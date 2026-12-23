@@ -10,6 +10,104 @@ the release folds them in below.
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-23
+
+### Added
+
+- `SignatureTuning::band_width` (#2250): 4 (the default) or 8 targets in a band-cascade claim,
+  eight sweeping one 64-byte cell per column. Same basis. Breaking: a struct literal of
+  `SignatureTuning` without `..`.
+- `F4Reduction::ordered_row_insert` (#2177) and `F4Reduction::indexed_term_sort` (#1941): opt-in
+  term handling for conventional F4, off at every preset; the basis is unchanged.
+  `BatchOutcome::ordered_candidates` carries a batch's rows under the first. Breaking: a struct
+  literal of `F4Reduction` or `BatchOutcome` without `..` must name the new fields.
+- `SignatureTuning::ranked_cascade` and `SigF4Statistics::claim_promotion_ranked` (#2156):
+  opt-in parallel cascade that admits promoted reducer rows instead of redoing the batch on one
+  thread. Off by default. Breaking: exhaustive `SignatureTuning` and `SigF4Statistics` literals
+  need the new fields.
+- `F4Reduction::fit_parallel_workers` (#2155): a batch too wide for the whole worker team's 64 MiB
+  workspace runs on the workers that fit instead of serially; off at every preset. With it,
+  `ParallelForwardStatistics::fitted_batches`. Breaking: a struct literal of either without `..`.
+- `grobner::memory_forecast` (#2153): an advisory forecast of one batch's payload bytes by
+  component and phase (`BatchShape`, `MemoryForecast`, spill candidates, a limit verdict), and
+  `PhaseRecorder`, an opt-in observer recording live heap by phase. Breaking: none.
+- `grobner::first_point::{solve, solve_batch}` (#1981) seek a verified point under a
+  cooperative wall budget and report each attempt. Breaking: none.
+- `transform::eliminate_affine_gated` and `FillGate` (#1978): affine elimination that takes a
+  substitution only while a bound on the system's term count stays within a factor of the input's.
+  `solve_one_projected` solves after it, lifts and verifies the point. Opt-in. Breaking: none.
+- `AffineElimination::defined_by` and `AffineElimination::pin` (#1978). Breaking: none.
+- `research-team-idle` feature and `m34_matrix --team-idle` (#1953): per-stage busy, waiting and
+  empty thread-seconds in signature and conventional F4 replies. Off by default; the probes
+  compile out without the feature. Breaking: none.
+- `grobner::signature_capture` and `SignatureBatchObserver::capture` (#1952): copy a signature
+  claim batch on the small or 31-bit lane and replay it with checked pivots and rows; the
+  `signature_matrix` example drives it. Breaking: none (the new trait method has a default).
+- `SignatureTuning::interreduction_lane_min_column_entries` optionally gates
+  small-prime final interreduction by mean column occupancy (#1949).
+  Breaking: exhaustive `SignatureTuning` literals need the new field. Set it
+  to zero to preserve existing behavior.
+- `SignatureStages::setup_sort` (#1941): on conventional F4 under `F4Diagnostics::measure_stages`,
+  the monic basis's term sorts alone, inside `setup`. Breaking: a struct literal of
+  `SignatureStages` without `..` must name the new field.
+- `F4Reduction::sparse_symbolic` and `MonicBasis::index_sparse_terms` (#1939): above 32
+  variables, the serial symbolic closure on support lists. Same rows, columns and basis; off by
+  default. Breaking: a struct literal of `F4Reduction` without `..`.
+- `F4Pairs::sparse_leads` and `PairQueue::with_sparse_leads` (#1939): above 32 variables, the
+  Gebauer–Möller update on support lists, forming a full-width lcm only for a stored pair. Same
+  pairs and basis; off by default. Breaking: a struct literal of `F4Pairs` without `..`.
+- `evaluate_parallel`, `interpolate_parallel` and `try_interpolate_parallel` (#1367): the forward
+  and inverse transforms on a team of worker threads, with results identical to `evaluate` and
+  `interpolate`. Power-of-two domains from 2^12 points take the cache-blocked multicore kernel;
+  every other case runs the serial transform. Breaking: none.
+- `grobner::sig_f4_resumable` and `grobner::sig_f4_checkpointed` (#1228): checkpoint and resume
+  for the signature engine at batch boundaries, exact and with cumulative counters, plus
+  `SigF4Checkpoint`, `SigF4ResumableError` and `SigF4Resumed`. Breaking: none.
+- `PowModRoute::{Shift, Transform, Wrapped}` and new `PowModStats` counters (`shifts`, transforms,
+  transform points) for the doc-hidden Frobenius-power hook (#1205). The default route is
+  unchanged. Breaking: none for callers; an exhaustive `match` on `PowModRoute` needs new arms.
+- `F4Reduction::dense_quadratic_fewest_fl` and `F4Reduction::admits_dense_quadratic` (#997):
+  fewest-terms reducers with the Faugère–Lachartre order, only on dense quadratic grevlex input.
+  Same basis; off by default. Breaking: a struct literal of `F4Reduction` without `..`.
+
+### Changed
+
+- `F4Pairs::sparse_leads`, `F4Reduction::ordered_row_insert`, `indexed_term_sort` and
+  `sparse_symbolic` (#2244) are on at `recommended` and `conventional`, behind their width gates;
+  `baseline` keeps them off. The basis is unchanged. Breaking: `reduce_batch` at the default now
+  returns generic-path candidates in `BatchOutcome::ordered_candidates`, not `candidates`.
+- `examples/comparand_arm` writes `comparand-arm-v2` (#2027): v1's `call_ns` (the process wall)
+  is `process_wall_ns`, beside `engine_solve_ns`, `engine_clock`, `engine_stages` and
+  `solve_returned`. `tier_arm::Attempt` gains `engine: EngineClock`. Breaking: a struct literal of
+  `Attempt`, and a reader of the arm's `call_ns`.
+- `grobner::first_point::solve` (#1981) passes each route's wall into F4 as a cancel, and a
+  cancelled conventional F4 (`f4_observed`, an observer's `should_stop`) now stops during input
+  normalisation and pair seeding, not only once batches start. Breaking: none.
+- `DispatchFeatures::sparse_bilinear()`, and so the opt-in `sparse_bilinear_conventional` rule
+  (#1858), now needs at least `SIGNATURE_SPARSE_BILINEAR_MIN_VARIABLES` (14, new) variables, a
+  degree-two share under 2/3 (was 9/10) and at least 6/5 generators a variable (was 5/4). The
+  rule stays off by default. Breaking: none.
+- `DispatchFeatures::partial_bilinear()`, and so the opt-in `SignatureTuning::bilinear_conventional`
+  rule (#1850), now also needs more generators than variables, so square bilinear inputs keep the
+  signature route. The rule stays off by default. Breaking: none.
+- `MsolveSolver` returns `Unsupported` for a `-l 42` tool cap at 2³¹ − 1 on a host whose C `rand()`
+  is Park–Miller (macOS, BSD), where msolve returns a smaller ideal's basis (#1593). glibc hosts
+  are unaffected. Breaking: none.
+
+### Fixed
+
+- The conventional F4 pair update no longer forms an lcm for every older element on every push,
+  as #1936 made it. The pair set and its order are unchanged. `PairUpdateCounts::lcms` and
+  `coprimality_tests` count the full-width update's work again (#2201). Breaking: none.
+- `SigF4Options::shared_lane_reducers` (#1595) no longer makes an indirect call per product, which
+  had made it up to 1.29× slower at one worker. Breaking: none.
+- CCS expansion now counts zero products for an empty matrix row in any factor position
+  (#1368). Unrepresentable counts return a limit error even with `max_products` set to
+  `usize::MAX`. No API changes.
+- F4, Wiedemann and resultant checkpoint writes now preserve occupied temporary files
+  and isolate concurrent writes. On Unix they also sync the current directory for a
+  bare filename (#1228). Breaking: none.
+
 ## [0.9.0] - 2026-12-15
 
 ### Added
@@ -871,6 +969,7 @@ breaking changes below matter only to anyone who built against a git revision.
 - **Breaking:** `grobner::research` — the cryptanalysis research moved out of the crate into a
   separate repository (#671).
 
+[0.10.0]: https://github.com/mfaulk/zeebra/releases/tag/v0.10.0
 [0.9.0]: https://github.com/mfaulk/zeebra/releases/tag/v0.9.0
 [0.8.0]: https://github.com/mfaulk/zeebra/releases/tag/v0.8.0
 [0.7.0]: https://github.com/mfaulk/zeebra/releases/tag/v0.7.0
