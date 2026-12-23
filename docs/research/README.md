@@ -383,8 +383,9 @@ pending | superseded by <note> | reference`, and the index is regenerated with
 | [Dedicated Montgomery squaring for the 4-limb fields (#1365)](montgomery-squaring.md) | #1365 | adopted. Montgomery squaring uses the dedicated eight-limb square. |  |
 | [MQ solver comparison methodology, and the F4 baseline column](mq-comparison-methodology.md) | #668 | reference. Records the comparison protocol for unlike MQ solver outputs. |  |
 | [Current-default MQ10 profile (#709)](mq10-current-profile.md) | #709 | reference — historical F4 elimination profile |  |
+| [msolve 0.12.0's work against 0.11.0's and Zeebra's, in three arms (#2257)](msolve-012-work.md) | #2257 | reference. msolve 0.12.0's default run does 0.07–0.33× of 0.11.0's coefficient products on 13 of 16 rows, and all of that is its new signature-based F4. Neither the row cache nor the linear substitution reopens: the cache saves no product by construction, and the two linear mechanisms move the total by at most 1.6%. |  |
 | [The msolve gap on `mq-random-10`, decomposed by work counts (#737)](msolve-gap.md) | #737 | superseded by msolve-small-prime-work.md for work counts and stage priorities |  |
-| [msolve 0.11.0: what it actually does, and which of it Zeebra may reimplement](msolve-implementation.md) | #505 | reference — implementation survey and historical F4 experiments |  |
+| [msolve 0.11.0: what it actually does, and which of it Zeebra may reimplement](msolve-implementation.md) | #505 | reference — implementation survey and historical F4 experiments; §7 reads release 0.12.0 |  |
 | [msolve `-l 42` at 2³¹ − 1 returns a smaller ideal's basis where `rand()` is Park–Miller (#1593)](msolve-l42-mersenne31.md) | #1593 | adopted — `-l 42` is verified on the bench host's glibc build; the panel and |  |
 | [The work gap to msolve at small primes, by degree (#1352, item 1)](msolve-small-prime-work.md) | #1352 | reference — per-degree work attribution |  |
 | [Multicore NTT: caller and crossover gate (#732)](multicore-ntt.md) | #732 | pending — keep serial dispatch until caller and scheduling costs justify a prototype |  |
