@@ -1,0 +1,3 @@
+field	size	block	reference_us	blocked_us	median_round_ratio
+bn254_fr	2^21	0	439629.9	439580.5	1.000
+bn254_fr	2^22	0	913740.3	918259.4	1.005

@@ -145,5 +145,6 @@ follow-up and not part of this kernel.
    through the blocked driver, then read `multiply` and `roots` for the 1.3× clause. #1367 left
    the serial default on the reference kernel because the layout alone was within 2–3% over wide
    fields; over 31-bit fields the layout alone is 1.4–1.7× before the packed row.
-3. **The bit reversal** (§5).
+3. **The bit reversal** (§5). Done since, in #2268
+   ([`2268-tiled-bit-reversal.md`](2268-tiled-bit-reversal.md)).
 4. **The pinned read** against Plonky3 at 1 and 16 threads, with `tools/bench-job`.
