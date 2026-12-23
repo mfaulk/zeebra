@@ -684,6 +684,15 @@ or an msolve input file. [`msolve-small-prime-work.md`](../research/msolve-small
 what they produced: back-substitution is now 2–7% of Zeebra's products, and the remaining 1.2–1.9x
 is forward elimination on matrices of about msolve's size.
 
+Since #2257 the script also counts msolve 0.12.0, which it recognises by `la_ff_common.c`. That
+release has more than one elimination, and each is counted: sparse pivots applied to one row, to
+a heap of columns or to a group of interleaved rows; dense pivots, by their span, reported again
+as `dense_products`; and the signature rounds, through msolve's own multiply-add count
+(`sig_products`, with a `ZB_ROUND final 2` line opening each). `ZB_NO_LINEAR=1` skips its two
+linear-generator mechanisms, and a `ZB_RC` line gives its row cache's tries and hits. Give the
+script a configured tree: the GitHub tag archive needs `./autogen.sh` and `./configure` first.
+[`msolve-012-work.md`](../research/msolve-012-work.md) is the three-arm recount it produced.
+
 [`docs/research/m27-baseline.md`](../research/m27-baseline.md) is the frozen baseline these
 ratios are quoted against: which cohort each engine's rows belong to, the cryptanalysis frontier by
 class, the `poseidon31-cico-t16-rf4-rp2` row resolved across its three cost tables, and the rule for

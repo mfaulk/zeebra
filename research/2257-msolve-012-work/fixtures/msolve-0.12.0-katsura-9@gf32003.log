@@ -1,0 +1,45 @@
+input in echelon form        9 x 54         15.23%ZB_ROUND final 0 forward_apps 0 forward_products 0 newpiv_apps 0 newpiv_products 0 final_apps 0 final_products 0 dense_apps 0 dense_products 0 sig_products 0 linear_substitutes 0 linear_tails 0
+        9 new       0 zero
+
+Legend for F4 information
+--------------------------------------------------------
+deg       current degree of pairs (signatures) selected in this round
+sel       number of pairs (signatures) selected in this round
+pairs     total number of pairs (pending signatures) in pair list
+mat       matrix dimensions (# rows x # columns)
+density   density of the matrix
+new data  # new elements for basis in this round
+          # zero reductions during linear algebra
+time(rd)  time of the current F4 round in seconds given
+          for real and cpu time
+--------------------------------------------------------
+
+deg     sel   pairs        mat          density            new data         time(rd) in sec (real|cpu)
+------------------------------------------------------------------------------------------------------
+  2       2      12      18 x 55         19.80%ZB_ROUND final 2 forward_apps 7 forward_products 55 newpiv_apps 0 newpiv_products 0 final_apps 0 final_products 0 dense_apps 0 dense_products 0 sig_products 0 linear_substitutes 0 linear_tails 0
+        2 new       0 zero         0.00 | 0.00
+  3      13      13     101 x 197         5.75%ZB_ROUND final 2 forward_apps 7 forward_products 55 newpiv_apps 0 newpiv_products 0 final_apps 0 final_products 0 dense_apps 0 dense_products 0 sig_products 290 linear_substitutes 0 linear_tails 0
+       10 new       0 zero         0.00 | 0.00
+  3       4      35      70 x 162        15.23%ZB_ROUND final 2 forward_apps 7 forward_products 55 newpiv_apps 0 newpiv_products 0 final_apps 0 final_products 0 dense_apps 0 dense_products 0 sig_products 8856 linear_substitutes 0 linear_tails 0
+        4 new       0 zero         0.00 | 0.00
+  4      39      48     397 x 556         5.04%ZB_ROUND final 2 forward_apps 7 forward_products 55 newpiv_apps 0 newpiv_products 0 final_apps 0 final_products 0 dense_apps 0 dense_products 0 sig_products 14201 linear_substitutes 0 linear_tails 0
+       26 new       2 zero         0.00 | 0.00
+  5     109     230     745 x 950         5.33%ZB_ROUND final 2 forward_apps 7 forward_products 55 newpiv_apps 0 newpiv_products 0 final_apps 0 final_products 0 dense_apps 0 dense_products 0 sig_products 169166 linear_substitutes 0 linear_tails 0
+       36 new      13 zero         0.00 | 0.00
+  6     299     711     530 x 748        16.01%ZB_ROUND final 2 forward_apps 7 forward_products 55 newpiv_apps 0 newpiv_products 0 final_apps 0 final_products 0 dense_apps 0 dense_products 0 sig_products 866637 linear_substitutes 0 linear_tails 0
+       35 new      28 zero         0.00 | 0.00
+  7     383     798     684 x 921        12.73%ZB_ROUND final 2 forward_apps 7 forward_products 55 newpiv_apps 0 newpiv_products 0 final_apps 0 final_products 0 dense_apps 0 dense_products 0 sig_products 2749949 linear_substitutes 0 linear_tails 0
+       21 new      17 zero         0.00 | 0.00
+  8     282     601     342 x 589        30.26%ZB_ROUND final 2 forward_apps 7 forward_products 55 newpiv_apps 0 newpiv_products 0 final_apps 0 final_products 0 dense_apps 0 dense_products 0 sig_products 4219254 linear_substitutes 0 linear_tails 0
+        7 new       8 zero         0.00 | 0.00
+  9     178     331     231 x 483        42.36%ZB_ROUND final 2 forward_apps 7 forward_products 55 newpiv_apps 0 newpiv_products 0 final_apps 0 final_products 0 dense_apps 0 dense_products 0 sig_products 4805247 linear_substitutes 0 linear_tails 0
+        1 new       3 zero         0.00 | 0.00
+ZB_RC tries 1547 hits 894 rows 653 bytes 425060
+ZB_RC tries 1547 hits 894 rows 653 bytes 425060
+------------------------------------------------------------------------------------------------------
+reduce final basis      149 x 405        44.12%ZB_ROUND final 1 forward_apps 7 forward_products 55 newpiv_apps 0 newpiv_products 0 final_apps 0 final_products 0 dense_apps 0 dense_products 0 sig_products 4979618 linear_substitutes 0 linear_tails 0
+      143 new       0 zero         0.00 | 0.00
+------------------------------------------------------------------------------------------------------
+
+---------------- TIMINGS ----------------
+ZB_COUNT forward_apps 7 forward_products 55 newpiv_apps 0 newpiv_products 0 final_apps 417 final_products 97171 dense_apps 401 dense_products 96848 sig_products 4979618 linear_substitutes 0 linear_tails 0

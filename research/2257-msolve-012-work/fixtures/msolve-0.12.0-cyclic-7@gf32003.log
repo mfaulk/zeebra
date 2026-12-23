@@ -1,0 +1,83 @@
+input in echelon form        7 x 44         14.29%ZB_ROUND final 0 forward_apps 0 forward_products 0 newpiv_apps 0 newpiv_products 0 final_apps 0 final_products 0 dense_apps 0 dense_products 0 sig_products 0 linear_substitutes 0 linear_tails 0
+        7 new       0 zero
+
+Legend for F4 information
+--------------------------------------------------------
+deg       current degree of pairs (signatures) selected in this round
+sel       number of pairs (signatures) selected in this round
+pairs     total number of pairs (pending signatures) in pair list
+mat       matrix dimensions (# rows x # columns)
+density   density of the matrix
+new data  # new elements for basis in this round
+          # zero reductions during linear algebra
+time(rd)  time of the current F4 round in seconds given
+          for real and cpu time
+--------------------------------------------------------
+
+deg     sel   pairs        mat          density            new data         time(rd) in sec (real|cpu)
+------------------------------------------------------------------------------------------------------
+  2       1      21       3 x 16         43.75%ZB_ROUND final 2 forward_apps 0 forward_products 0 newpiv_apps 0 newpiv_products 0 final_apps 0 final_products 0 dense_apps 0 dense_products 0 sig_products 0 linear_substitutes 0 linear_tails 0
+        1 new       0 zero         0.00 | 0.00
+  3       2      20       6 x 31         27.96%ZB_ROUND final 2 forward_apps 0 forward_products 0 newpiv_apps 0 newpiv_products 0 final_apps 0 final_products 0 dense_apps 0 dense_products 0 sig_products 14 linear_substitutes 0 linear_tails 0
+        1 new       0 zero         0.00 | 0.00
+  4       4      19      15 x 75         16.89%ZB_ROUND final 2 forward_apps 0 forward_products 0 newpiv_apps 0 newpiv_products 0 final_apps 0 final_products 0 dense_apps 0 dense_products 0 sig_products 59 linear_substitutes 0 linear_tails 0
+        2 new       0 zero         0.00 | 0.00
+  5       7      19      41 x 142        13.26%ZB_ROUND final 2 forward_apps 0 forward_products 0 newpiv_apps 0 newpiv_products 0 final_apps 0 final_products 0 dense_apps 0 dense_products 0 sig_products 297 linear_substitutes 0 linear_tails 0
+        3 new       1 zero         0.00 | 0.00
+  6      16      25      74 x 241        11.86%ZB_ROUND final 2 forward_apps 0 forward_products 0 newpiv_apps 0 newpiv_products 0 final_apps 0 final_products 0 dense_apps 0 dense_products 0 sig_products 1565 linear_substitutes 0 linear_tails 0
+        8 new       1 zero         0.00 | 0.00
+  7      39      77     119 x 362        14.04%ZB_ROUND final 2 forward_apps 0 forward_products 0 newpiv_apps 0 newpiv_products 0 final_apps 0 final_products 0 dense_apps 0 dense_products 0 sig_products 8382 linear_substitutes 0 linear_tails 0
+       17 new       2 zero         0.00 | 0.00
+  8     101     308     202 x 502        15.35%ZB_ROUND final 2 forward_apps 0 forward_products 0 newpiv_apps 0 newpiv_products 0 final_apps 0 final_products 0 dense_apps 0 dense_products 0 sig_products 48847 linear_substitutes 0 linear_tails 0
+       26 new       3 zero         0.00 | 0.00
+  9     300    1093     309 x 662        16.11%ZB_ROUND final 2 forward_apps 0 forward_products 0 newpiv_apps 0 newpiv_products 0 final_apps 0 final_products 0 dense_apps 0 dense_products 0 sig_products 207286 linear_substitutes 0 linear_tails 0
+       56 new       4 zero         0.00 | 0.00
+ 10     829    3646     409 x 744        21.17%ZB_ROUND final 2 forward_apps 0 forward_products 0 newpiv_apps 0 newpiv_products 0 final_apps 0 final_products 0 dense_apps 0 dense_products 0 sig_products 850955 linear_substitutes 0 linear_tails 0
+       92 new       6 zero         0.00 | 0.00
+ 11    1936    9657     687 x 1017       15.14%ZB_ROUND final 2 forward_apps 0 forward_products 0 newpiv_apps 0 newpiv_products 0 final_apps 0 final_products 0 dense_apps 0 dense_products 0 sig_products 2911933 linear_substitutes 0 linear_tails 0
+      104 new      13 zero         0.00 | 0.00
+
+signature-based F4 hands over to F4 (early round)
+
+ZB_RC tries 759 hits 0 rows 759 bytes 601284
+ZB_RC tries 759 hits 0 rows 759 bytes 601284
+  5       4     375      36 x 162        17.80%ZB_ROUND final 0 forward_apps 0 forward_products 0 newpiv_apps 0 newpiv_products 0 final_apps 0 final_products 0 dense_apps 0 dense_products 0 sig_products 6956450 linear_substitutes 0 linear_tails 0
+        4 new       0 zero         0.00 | 0.00
+  6      15     383     113 x 305        15.42%ZB_ROUND final 0 forward_apps 49 forward_products 1788 newpiv_apps 2 newpiv_products 254 final_apps 0 final_products 0 dense_apps 2 dense_products 254 sig_products 6956450 linear_substitutes 0 linear_tails 0
+        8 new       7 zero         0.00 | 0.00
+  7      35     414     218 x 457        16.68%ZB_ROUND final 0 forward_apps 607 forward_products 35311 newpiv_apps 18 newpiv_products 3364 final_apps 0 final_products 0 dense_apps 61 dense_products 11817 sig_products 6956450 linear_substitutes 0 linear_tails 0
+       15 new      20 zero         0.00 | 0.00
+  8      77     453     442 x 687        14.14%ZB_ROUND final 0 forward_apps 3445 forward_products 303314 newpiv_apps 92 newpiv_products 20712 final_apps 0 final_products 0 dense_apps 425 dense_products 99696 sig_products 6956450 linear_substitutes 0 linear_tails 0
+       20 new      57 zero         0.00 | 0.00
+  9     109     476     590 x 831        14.41%ZB_ROUND final 0 forward_apps 13269 forward_products 1404460 newpiv_apps 189 newpiv_products 44884 final_apps 0 final_products 0 dense_apps 1474 dense_products 364406 sig_products 6956450 linear_substitutes 0 linear_tails 0
+       23 new      86 zero         0.00 | 0.00
+ 10     136     466     804 x 1035       12.45%ZB_ROUND final 0 forward_apps 36588 forward_products 4073420 newpiv_apps 363 newpiv_products 87393 final_apps 0 final_products 0 dense_apps 3124 dense_products 782777 sig_products 6956450 linear_substitutes 0 linear_tails 0
+       34 new     102 zero         0.00 | 0.00
+ 11     239     412    1022 x 1085       13.77%ZB_ROUND final 0 forward_apps 70903 forward_products 8645156 newpiv_apps 674 newpiv_products 164594 final_apps 0 final_products 0 dense_apps 6672 dense_products 1696216 sig_products 6956450 linear_substitutes 0 linear_tails 0
+       40 new     211 zero         0.00 | 0.00
+ 12     363     363    1328 x 1299       12.01%ZB_ROUND final 0 forward_apps 136978 forward_products 18752023 newpiv_apps 1192 newpiv_products 285474 final_apps 0 final_products 0 dense_apps 14335 dense_products 3547615 sig_products 6956450 linear_substitutes 0 linear_tails 0
+       70 new     293 zero         0.00 | 0.00
+  6     114     409     329 x 382        24.18%ZB_ROUND final 0 forward_apps 235265 forward_products 35180715 newpiv_apps 3550 newpiv_products 715641 final_apps 0 final_products 0 dense_apps 39006 dense_products 8821272 sig_products 6956450 linear_substitutes 0 linear_tails 0
+       35 new      79 zero         0.00 | 0.00
+  7     159     512     452 x 426        25.79%ZB_ROUND final 0 forward_apps 248608 forward_products 36582408 newpiv_apps 4145 newpiv_products 801321 final_apps 0 final_products 0 dense_apps 42961 dense_products 9414522 sig_products 6956450 linear_substitutes 0 linear_tails 0
+        1 new     158 zero         0.00 | 0.00
+  8      30     359     333 x 440        25.70%ZB_ROUND final 0 forward_apps 272469 forward_products 39088081 newpiv_apps 4145 newpiv_products 801321 final_apps 0 final_products 0 dense_apps 43119 dense_products 9435536 sig_products 6956450 linear_substitutes 0 linear_tails 0
+        5 new      25 zero         0.00 | 0.00
+  9      63     357     546 x 629        17.74%ZB_ROUND final 0 forward_apps 277942 forward_products 39649819 newpiv_apps 4155 newpiv_products 802661 final_apps 0 final_products 0 dense_apps 43261 dense_products 9454709 sig_products 6956450 linear_substitutes 0 linear_tails 0
+       14 new      49 zero         0.00 | 0.00
+ 10     118     328     443 x 486        25.16%ZB_ROUND final 0 forward_apps 289785 forward_products 40919423 newpiv_apps 4246 newpiv_products 815128 final_apps 0 final_products 0 dense_apps 44128 dense_products 9575653 sig_products 6956450 linear_substitutes 0 linear_tails 0
+       29 new      89 zero         0.00 | 0.00
+ 11     210     249     557 x 527        23.42%ZB_ROUND final 0 forward_apps 307545 forward_products 43090523 newpiv_apps 4652 newpiv_products 872780 final_apps 0 final_products 0 dense_apps 47521 dense_products 10074424 sig_products 6956450 linear_substitutes 0 linear_tails 0
+       48 new     162 zero         0.00 | 0.00
+ 12     279     279     536 x 424        27.71%ZB_ROUND final 0 forward_apps 335389 forward_products 47096274 newpiv_apps 5780 newpiv_products 1040100 final_apps 0 final_products 0 dense_apps 57553 dense_products 11644432 sig_products 6956450 linear_substitutes 0 linear_tails 0
+       35 new     244 zero         0.00 | 0.00
+ 13     175     175     440 x 397        27.80%ZB_ROUND final 0 forward_apps 373461 forward_products 52001812 newpiv_apps 6375 newpiv_products 1125780 final_apps 0 final_products 0 dense_apps 67283 dense_products 13103932 sig_products 6956450 linear_substitutes 0 linear_tails 0
+        0 new     175 zero         0.00 | 0.00
+------------------------------------------------------------------------------------------------------
+reduce final basis      209 x 1133       11.39%ZB_ROUND final 1 forward_apps 395930 forward_products 54505889 newpiv_apps 6375 newpiv_products 1125780 final_apps 0 final_products 0 dense_apps 67283 dense_products 13103932 sig_products 6956450 linear_substitutes 0 linear_tails 0
+      209 new       0 zero         0.00 | 0.00
+------------------------------------------------------------------------------------------------------
+
+---------------- TIMINGS ----------------
+ZB_RC tries 4683 hits 779 rows 3904 bytes 1544028
+ZB_COUNT forward_apps 395930 forward_products 54505889 newpiv_apps 6375 newpiv_products 1125780 final_apps 49 final_products 6438 dense_apps 67283 dense_products 13103932 sig_products 6956450 linear_substitutes 0 linear_tails 0

@@ -1,6 +1,6 @@
 # msolve 0.11.0: what it actually does, and which of it Zeebra may reimplement
 
-**Verdict:** reference — implementation survey and historical F4 experiments
+**Verdict:** reference — implementation survey and historical F4 experiments; §7 reads release 0.12.0
 
 **Measured at:** `dbab79eb`, reproduced at `3139025d`; §4.1's scatter split is stamped base
 `a756eb95`, its column-sort A/B base `87e11e72`, its handle-scatter A/B base `19ff732c`, and
@@ -15,7 +15,12 @@ Source-grounded study for #264, a child of epic #256. The companion documents ar
 `docs/research/external-provenance-policy.md` (what may be reused — the binding constraint here).
 The adapter this study was written alongside is `src/grobner/external/msolve.rs` (#259).
 
-**Everything below was read from the pinned 0.11.0 tarball** unpacked at
+**§7 is release 0.12.0** (#2257), read at Zeebra `7249f332` from the tag `v0.12.0` (commit
+`ee8e27aa`, the GitHub tag archive, SHA-256 `79785757…a50375`, fetched 2026-12-23). It publishes
+no timing. §§1–6 describe 0.11.0 and are unchanged; where 0.12.0 replaced what they describe, §7
+says so.
+
+**Everything in §§1–6 was read from the pinned 0.11.0 tarball** unpacked at
 `~/.local/opt/zeebra-ext/src/msolve-0.11.0`, on 2026-11-06. File:line references are to that tree
 and are relative to `src/` (so `neogb/f4.c:671` means `src/neogb/f4.c:671`). Where a claim is a
 measurement rather than a reading it says so and names the command.
@@ -1386,3 +1391,229 @@ What can be said without it, because it is structural rather than numerical: mso
 `select` + `update` is a comparable share on the same instance is exactly the kind of question the
 mapping makes askable, and it should be asked before anyone concludes that one implementation's
 pair handling is cheap because the other's is.
+
+---
+
+## 7. Release 0.12.0: what changed under the F4 (#2257)
+
+Release 0.12.0 (2026-12-19) rebuilt the engine §1 and §2 describe. This section reads the six
+mechanisms #2257 lists from the source, with each one's rule and whether it runs by default. The
+counts that go with it are in [`msolve-012-work.md`](msolve-012-work.md). References are to the
+`v0.12.0` tree, relative to `src/neogb/`, by file and function. §0 is unchanged: this is a reading
+for understanding, and nothing here is a design to transliterate.
+
+Three things in §§1–2 no longer hold at 0.12.0:
+
+- **§1.9's `-q` dead end has a successor.** A new signature-based F4 (`sigf4.c`) runs first by
+  default over prime fields, with the user's prime (§7.6).
+- **§2's four field files are one template.** `la_ff_common.c` is included at the end of
+  `la_ff_8.c`, `la_ff_16.c`, `la_ff_32.c` and a new `la_ff_64.c`; `la_ff_small_prime.c` is a second
+  template for the delayed-reduction kernels. The 8-, 16-, 17- and 31-bit schedules of §2.4 remain.
+- **`-l 2` is no longer one sparse elimination.** It is still the default and still exact, but it
+  now chooses per matrix between the sparse echelon form and a dense route (§7.5).
+
+Only one of the six has a command-line switch, `--signature-f4`. The other five run whenever
+their eligibility test passes. For a DRL basis over an odd prime field below 2³² with `-g 2`,
+which is every row Zeebra compares on, all six are on.
+
+| Mechanism | Where | On by default | Rule in one line |
+|---|---|---|---|
+| Row cache between rounds | `symbol.c`, `cached_multiplied_polys_to_matrix_rows`; `f4.c`, `run_f4` | yes | serves a multiple's **term positions**, not a reduced row; dropped whole after two 100,000-try windows under 45% hits |
+| Linear generators | `f4.c`, `substitute_linear_generators_p`, `reduce_tails_by_linear_elements_p` | yes | a generator is replaced if its substitute has fewer terms; tails are rewritten by every new monic linear element, with no length test |
+| Shortest reducer, parallel search | `symbol.c`, `fr_find_reducer`, `symbolic_preprocessing` | yes | among up to 8 shortest divisors, the one adding fewest new monomials |
+| Bulk Gebauer–Möller update | `update.c`, `insert_and_update_spairs`, `remove_pairs_by_new_elements` | yes | one pass for all new elements of a round; lcms are not interned until a pair is selected |
+| Heap for sparse rows, dense kernels | `la_ff_common.c`, `reduce_sparse_row_by_pivots`, `exact_sparse_linear_algebra` | yes | heap below 1/32 fill and a pivot-length bound; dense route when the lower rows fill half of the `D` block |
+| Signature F4 with hand-over | `sigf4.c`, `sig_f4`, `sg_hand_over` | yes (`--signature-f4 -1`) | runs first; eight tests can stop it, and F4 goes on from its elements |
+
+### 7.1 The row cache: term positions kept between rounds
+
+**What it is.** In 0.11.0 each round had its own symbolic hash table, and a reducer row `m · g`
+was built by hashing every monomial of `g` times `m` into it (§1.3, §1.4). In 0.12.0 the rounds
+insert their monomials in the **basis** hash table and leave them there. `start_matrix_columns`
+(`hash.c`) turns this on at the end of `initialize_f4`, and a round's columns are then the entries
+collected in `ht->cl`. With monomials stable across rounds, the position list of a multiple can be
+kept: `rc_t` (`data.h`) maps the key (basis index, multiplier exponents) to the hash-table
+positions of that row's terms. `cached_multiplied_polys_to_matrix_rows` looks each reducer row up.
+A hit copies the positions (`memcpy`) and marks its columns. A miss builds the row as before and
+stores its positions.
+
+**What it is not.** The cached object is the **unreduced** multiple's support. Coefficients are
+not stored, because a multiple shares its basis element's coefficient array (§1.4). No elimination
+result is kept. The cache cannot change which rows a matrix has or what any reduction costs. It
+removes hash lookups from matrix construction and nothing else.
+
+**Eligibility.** No tracer (so not over the rationals), a field other than GF(2), not the Boolean
+ring, not the integers (`initialize_f4`). Inside a round: not the final reduction
+(`symbolic_preprocessing`).
+
+**Eviction.** There is no per-row eviction. Three things drop the whole cache:
+
+- *Hit rate* (`run_f4`). The first round's rows are all new, so the rate is read from round 2 on,
+  in windows of `RC_WINDOW` = 100,000 tries. A window under `RC_MIN_PERCENT` = 45% hits is bad,
+  and `RC_BAD_WINDOWS` = 2 bad windows in a row free the cache and return the rounds to a table of
+  their own (`stop_matrix_columns`). The source comment says the rows "pay off from about 45
+  percent of hits".
+- *A tail rewrite.* When a linear element rewrites basis tails (§7.2), the stored positions are
+  stale and `reduce_tails_by_linear_elements_p` frees the cache.
+- *Size.* Past `RC_MAX_BYTES` = 2²⁹ bytes of positions, `rc_insert` stores nothing more. Rows
+  already stored stay.
+
+A second memo rides on the same stable table: `rdc_lookup` keeps, per monomial, the reducer the
+last search chose, and reuses it unless that element is now redundant or a newer element that is no
+longer divides the monomial.
+
+**The signature rounds have their own variant** (`sig_cached_multiplied_polys`). Their symbolic
+table is emptied each round, so positions are kept in a side table `cht` and mapped through.
+Only rows of at least `RC_SIG_MIN_LEN` = 64 terms are kept. After 3,000 tries, a 1,000-try window
+under 40% hits turns it off for the rest of the run.
+
+### 7.2 Linear generators: one substitution, then tail rewriting
+
+Two functions, both new, both under one test in `initialize_f4` and `run_f4`: no tracer, no
+elimination order, DRL, odd characteristic, 8 to 32 coefficient bits, not Boolean, not the
+integers.
+
+**`substitute_linear_generators_p` runs once, before the generators enter the pair set and before
+the signature run.** It takes the generators whose every term has degree at most 1, row-reduces
+them over the variables, and reads each echelon row `x + L` as the value `x = −L`. Every other
+generator that holds such a variable is expanded by Horner's rule over the valued variables. The
+substitute replaces the generator **only if it has fewer terms**
+(`nr >= len` keeps the original). An expansion whose intermediate passes `64 · len + 4096` terms is
+given up. The linear generators stay, no variable leaves the ring, and a generator's lead monomial
+may change.
+
+**`reduce_tails_by_linear_elements_p` runs after the first update and after every F4 round.** A
+new basis element with a lead monomial of degree 1 and lead coefficient 1 expresses a variable.
+Every tail term of every other minimal element that the variable divides is replaced by the
+element's tail, until none is left. Lead monomials stay. **There is no length test:** a rewrite
+that lengthens an element is kept. The source cites Buchberger (1985) and gives the purpose as
+shorter elements and so smaller matrices. A GF(2) twin, `reduce_tails_by_linear_elements`, does
+the same with parities. The signature rounds do not call either.
+
+### 7.3 Reducer choice: shortest first, then fewest new monomials
+
+0.11.0 scanned the lead monomials in order and took the first divisor (§1.3). 0.12.0 builds an
+index per symbolic preprocessing call (`fr_initialize_reducer_index`): the lead monomials sorted
+by the **length of their element**, ties newest first, with divmasks and folded variable masks
+side by side for a vector filter (`fr_reducer_candidates`). `fr_find_reducer` walks it, so the
+first divisor found is a shortest one. It then collects up to `FR_TIES` = 8 divisors of that same
+length and picks the one whose multiple would add the fewest monomials that are not yet columns,
+judged on its `RED_TERMS` = 32 highest terms (`fr_new_terms_of_multiple`). Ties go to the newest.
+
+The search is parallel and the build is not. `symbolic_preprocessing` works in waves: it collects
+every column not yet handled, searches their reducers under `omp parallel for` (when there are
+more than 64), then generates the rows and inserts their new monomials serially in column order.
+The comment states the invariant: rows and columns come out as if one column were handled after
+the other, so the matrix does not depend on the thread count.
+
+Always on over fields. Over the integers a trie ordered by lead coefficient is used instead
+(`find_reducer`).
+
+### 7.4 The pair update: one pass per round
+
+`insert_and_update_spairs` takes all new elements of a round together.
+
+- **Fewer pairs are formed.** A new element pairs only with the non-redundant old elements and
+  the earlier new ones. Pairs with coprime lead monomials are never formed, found by disjoint
+  variable masks.
+- **New pairs are filtered by degree buckets.** A pair is dropped if a surviving pair of lower
+  lcm degree divides its lcm. Within a degree only equal lcms compete, found through a hash set.
+  Only the survivors are sorted.
+- **Old pairs are scanned in tiles** (`remove_pairs_by_new_elements`, `GM_TILE` = 2048 pairs):
+  all new elements are checked against one tile while it is in cache, on divmask complements
+  stored side by side. From 8,192 pairs on, a bitmap index over the variables narrows the scan.
+- **lcms are not looked up.** The comment gives the argument: if the new element `n` divides the
+  lcm of `(g, h)`, then `lcm(g, n)` divides it too, and the two are equal exactly when their
+  degrees are. So the test needs degrees, not hash-table entries. In a graded order a surviving
+  pair's lcm is interned only when the pair is selected, since most pairs are removed first.
+- **Selection is a partial sort.** `select_least_pairs` (`symbol.c`) is a quickselect that moves
+  the least `k` pairs to the front; only those are sorted.
+
+**One rule here changes the matrices, not just the bookkeeping.** In
+`select_spairs_by_minimal_degree`, a degree with more than `GFP_SPLIT_LEAST` = 2048 pairs over an
+odd prime field is not taken whole. Its 512 pairs of least lcm are reduced first, and the rest
+stay in the pair set, where that round's new elements can remove them. Over GF(p) the rest is then
+taken whole (the repeated split is GF(2)'s). No tracer, `-m` unset.
+
+### 7.5 Linear algebra: four ways to reduce a row
+
+`exact_sparse_linear_algebra` (`la_ff_common.c`) first picks a route for the whole matrix.
+
+**The dense route.** If the lower rows hold at least half as many entries as the `D` block has
+cells (`2 · nnz ≥ nrl · ncr`; one fifth when a trace is applied), the matrix is split as
+`[A B; C D]`. `sparse_AB_CD_linear_algebra` clears the `C` part with the known pivots and returns
+the remainders as dense rows of width `ncr`. `exact_dense_linear_algebra` echelonizes them with
+`reduce_dense_row_by_dense_new_pivots`, and `interreduce_dense_matrix` reduces the result in
+blocks of 64 pivots, two rows at a time. Not in the final reduction and not for normal forms.
+
+**The sparse route** is `exact_sparse_reduced_echelon_form`, §1's elimination with three changes:
+
+- *Groups of rows.* Lower rows that fill at least 1/32 of the columns right of their lead are
+  first reduced by the known pivots `LA_NR` at a time (8, 16 or 32 by field width and vector
+  width), interleaved so that one pivot term updates the whole group with one vector operation
+  (`reduce_dense_rows_by_known_pivots`). Each remainder then meets the new pivots alone.
+- *A heap for very sparse rows.* `reduce_sparse_row_by_pivots` keeps the row's nonzero columns in
+  a min-heap and visits only those, instead of clearing and scanning a dense row. A row takes it
+  when `32 · len < rc` and `64 · len · apl < rc`, where `rc` is the number of columns right of its
+  lead and `apl` the mean length of the known pivots plus one.
+- *Dense interreduction of the new pivots.* `interreduce_new_pivots_dense` converts the new
+  pivots to dense rows when their entries fill a quarter of their spans (`4 · nnz ≥ Σ spans`) and
+  there are at least two, then calls `interreduce_dense_matrix`. Otherwise the sparse sweep of
+  §1.5 runs, itself using the heap kernel for sparse pivots.
+
+A fourth form exists only in AVX-512 builds at 16 bits: `add_dense_pivot` also keeps a new pivot
+as a dense array when it has 64 terms and fills a quarter of its span, and the row kernel adds it
+with contiguous loads.
+
+### 7.6 Signature F4, and what the hand-over hands over
+
+`sigf4.c` describes itself as a batched F5 whose rounds are F4 matrices: Schreyer signatures,
+rewriting by the element of largest signature-to-lead ratio, reducers chosen by least ratio, rows
+reduced in signature order only by pivots of smaller signature. Zero reductions become syzygy
+signatures, joined by the Koszul syzygies of the inputs and of coprime pairs. Its references are
+Eder and Faugère's survey (2017), Roune and Stillman (2012) and Arri and Perry (2011). The
+elimination is its own (`sg_round`): bands of dense rows, a marked scan for sparse ones, and a
+running count of multiply-adds per round (`nsubs`) that two of the hand-over tests read.
+
+**Default.** `--signature-f4 -1`: run where no trace is learned. `sig_f4_applicable` requires a
+prime field with 2 < p < 2³¹ (or a 64-bit prime below 2⁶² with no tracer), DRL, no elimination
+block, and not the Boolean ring. `0` turns it off, `2` forbids the hand-over. Before it runs the
+input generators are put in echelon form (`echelonize_input_generators`).
+
+**The hand-over tests.** After each round `sg_hand_over` reads the round's new elements `nn`, its
+zero reductions, the new elements whose lead an earlier one divides (`ndiv`), and the gap between
+signature degree and lead degree:
+
+| msolve's label | Fires when |
+|---|---|
+| early round | first round with gap ≥ 2 and `nn` ≥ 100 (25 above 4 threads): zeros under 25% of `nn`, or `ndiv` over 60% |
+| gap round | first round with gap ≥ 4: zeros under half of `nn`, or `ndiv` over 60% |
+| outgrown | `nn` ≥ 5 and `ndiv` ≥ 80% of `nn` |
+| large round | `nn` ≥ 150, `ndiv` ≥ 25% and zeros under 10% |
+| pair work | the pairs an F4 update would form (`nn · old + nn(nn−1)/2`) reach 1,000 and 1.5 × the round's multiply-adds |
+| work | inside `sg_round`: the round passes 400 × the previous round's multiply-adds and 2²⁷ |
+| dense matrix | inside `sg_round`, exact linear algebra: at least 1,000 rows to reduce at 35% density |
+| degree | an exponent no longer fits the packed 16-bit lanes |
+
+A ninth test, `sg_probe_gate`, compares pending signatures with the pairs F4 would hold. It is
+live only over GF(16) and GF(256): the comment records that over odd characteristic it "hands
+over 8.5x before the signature-based run would have finished" on Katsura. Its rule is #2258's.
+
+**What F4 receives** (`sig_f4`, `initialize_f4`). If the run found any element, F4 starts from
+the run's elements as its generators, not from the input. After a test of `sg_hand_over`,
+`sg_keep_pairs` also passes a bitmap of the pairs still to do: a pair whose signature a criterion
+removed or a round already reduced is dropped from F4's first pair set. After a *work* or *dense
+matrix* stop there is no bitmap, and F4 forms every pair of those elements. If the run found
+nothing, the input generators are restored. A finished run skips F4's rounds and goes to the
+final reduction.
+
+### 7.7 What this changes for Zeebra's comparisons
+
+- **A default msolve run is now usually a signature run.** Any comparison that reads msolve 0.12.0
+  as "an F4" needs `--signature-f4 0` for that arm, and the default for the product comparison.
+- **msolve's first-divisor reducer choice, which `msolve-small-prime-work.md` §4 called "a
+  lever msolve does not pull", is gone.** It now pulls a stronger one than
+  `ReducerSelection::FewestTerms`.
+- **The counting tool had to follow the linear algebra.** 0.11.0 had one elimination to count;
+  0.12.0 has the four of §7.5 and the signature rounds' own. `tools/external/msolve-count.py`
+  counts each (`msolve-012-work.md` §1).
