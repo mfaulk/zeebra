@@ -1449,7 +1449,7 @@ mod tests {
                         .collect();
                     let quarter = F::<P>::random(&mut rng);
                     let mut expected = input.clone();
-                    for x in expected.chunks_exact_mut(4) {
+                    for x in expected.as_chunks_mut::<4>().0 {
                         let (a0, a1, b0, b1) = (x[0] + x[1], x[0] - x[1], x[2] + x[3], x[2] - x[3]);
                         let t = quarter * b1;
                         x.copy_from_slice(&[a0 + b0, a1 + t, a0 - b0, a1 - t]);
