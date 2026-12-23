@@ -1,0 +1,65 @@
+# Graeffe root finding: stage-separated cost against degree
+
+`graeffe_root` is [P937] Algorithm 2's forward phase with [P937] §5.3's progressive degree reduction and [PC] Algorithm 2 line 8's gcd descent. See `docs/research/graeffe-root-finding.md` §3.5 and §3.6.
+
+Degrees: [6561, 59049, 531441]
+
+
+## KoalaBear, 2^31 - 2^24 + 1, in a u32
+
+- an element is 4 bytes
+- two-adicity s = 24, so the largest power-of-two domain is 2^24
+- the odd part of q - 1 is 127, which is the order of the subgroup the iteration leaves the roots in
+
+### Stage-separated cost
+
+|    degree |  log2 d |   steps | xforms | forward s |  subgrp s | descent s |   total s |
+|-----------|---------|---------|--------|-----------|-----------|----------|-----------|
+|      6561 |   12.68 |      24 |     72 |    0.0016 |  0.000089 | 0.000278 |    0.0019 |
+|     59049 |   15.85 |      24 |     72 |    0.0116 |  0.000090 | 0.002031 |    0.0137 |
+|    531441 |   19.02 |      24 |     72 |    0.1767 |  0.000090 | 0.015357 |    0.1928 |
+
+### Transform sizes, memory and the subgroup search
+
+`peak bytes` is peak live heap from a counting allocator, attributed to the call alone. `est. bytes` is the retained `G_(2^i)` plus 4 x the largest transform's domain size, post-#161.
+
+|    degree | log2 max n | sum n / max n |   final deg |   peak bytes |   est. bytes |   stored |   cands |  root |
+|-----------|------------|---------------|-------------|--------------|--------------|----------|---------|-------|
+|      6561 |         13 |         59.91 |         126 |       630364 |       635540 |   126117 |       4 |  true |
+|     59049 |         16 |         50.99 |         126 |      4714180 |      4851164 |   950647 |       4 |  true |
+|    531441 |         20 |         39.00 |         126 |     38240676 |     44321692 |  6886119 |       6 |  true |
+
+The subgroup search took the Enumerated { points: 127 } route at the largest degree.
+Largest degree completed: 531441 (log2 19.02), in 0.1928 s.
+This does **not** reach the 3^13 = 1594323 target degree.
+
+
+## `roots` comparand over KoalaBear in a u64
+
+`src/poly/univariate/roots.rs`, the crate's existing gcd-based finder: `x^q mod f` by square-and-multiply with schoolbook multiplication and division, so `O(log q * d^2)`. Doubling until one measurement exceeds 3.00 s.
+
+|    degree |  log2 d |    seconds |   peak bytes | exponent |
+|-----------|---------|------------|--------------|----------|
+|       256 |       8 |     0.0026 |        32584 |        - |
+|       512 |       9 |     0.0053 |        98264 |     1.00 |
+|      1024 |      10 |     0.0107 |       196568 |     1.01 |
+|      2048 |      11 |     0.0228 |       393176 |     1.10 |
+|      4096 |      12 |     0.0483 |       786392 |     1.08 |
+|      8192 |      13 |     0.1013 |      1572824 |     1.07 |
+|     16384 |      14 |     0.2214 |      3145688 |     1.13 |
+|     32768 |      15 |     0.4914 |      6291416 |     1.15 |
+|     65536 |      16 |     1.0572 |     12582872 |     1.11 |
+|    131072 |      17 |     2.2687 |     25165784 |     1.10 |
+|    262144 |      18 |     4.8478 |     50331608 |     1.10 |
+
+**Largest degree `roots` reached: 262144 in 4.8478 s.** It does not reach 3^13 = 1594323.
+Extrapolating the measured quadratic growth to 3^13: 179 s = 0.0 hours. **An extrapolation of `roots`, not a measurement of it.**
+
+
+## What these figures are, and are not
+
+- A working order-2 transform validated against directly squared roots is a **unit test**. It establishes correctness of one transform and nothing about a challenge.
+- A degree-3^13 root find completing is a **benchmark of one stage of one family**. Per the scoreboard's class discipline this is `BenchmarkClass::Engineering` and could not be anything else until it produces a witness verified through the permutation.
+- It is **not** evidence about `poseidon31-cico-rf6-rp8`. The per-family cost measured here is separate from the number of families a CICO-2 witness needs, which is an open question tracked in `docs/research/graeffe-root-finding.md` §11 — §9.3's estimate there is marked superseded pending verification and is not quoted.
+- Nothing here reproduces the published attack. Three attack-specific components are absent: the round-skipping parametrization, the univariate construction, and candidate reconstruction through the permutation.
+- Timings are **post-#161**: `evaluate` and `interpolate` are the iterative in-place kernel at their `1 n B` and `2 n B` floors (`fast-univariate.md` §3.3). The pre-#161 figures are kept in `docs/research/graeffe-root-finding.md` §4.4, marked as such, because they are what quantifies #161's effect on a downstream consumer.

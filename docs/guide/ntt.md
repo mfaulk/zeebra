@@ -133,10 +133,17 @@ at one thread.
 
 Over BabyBear and KoalaBear on aarch64 the driver has a packed kernel: four-lane NEON butterflies
 in Montgomery form, reached through two hidden `FiniteField` hooks that default to the scalar loop
-(#1208). It leaves the same words as the scalar kernel. No public transform calls it yet;
-`ntt_layout kernel=packed` measures it, and on an Apple M4 Pro it is 2.6–3.0× the reference kernel
-from 2^10 to 2^22 as a development figure at `7ef2907b`
+(#1208). It leaves the same words as the scalar kernel. `ntt_layout kernel=packed` measures it,
+and on an Apple M4 Pro it is 2.6–3.0× the reference kernel from 2^10 to 2^22 as a development
+figure at `7ef2907b`
 ([`docs/research/1208-packed-butterflies.md`](../research/1208-packed-butterflies.md)).
+
+Over those two fields on aarch64 the serial transform takes that kernel from 2^7 elements, so
+`evaluate`, `interpolate`, transform multiplication and the univariate layer all run it. On the
+same laptop multiplication by the transform is 1.5–3.4× faster and a Graeffe root find 2.4–3.3×,
+as development figures at `8f08a70c`
+([`docs/research/1208-packed-caller.md`](../research/1208-packed-caller.md)). Every other field,
+and every field on x86-64, runs the reference kernel.
 
 From 256 KiB of buffer up, the driver's bit reversal moves tiles of at most 32 KiB through a
 buffer instead of swapping one pair at a time (#2268); it is the same permutation, and a team
