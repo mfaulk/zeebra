@@ -145,6 +145,11 @@ as development figures at `8f08a70c`
 ([`docs/research/1208-packed-caller.md`](../research/1208-packed-caller.md)). Every other field,
 and every field on x86-64, runs the reference kernel.
 
+For those two fields on aarch64 `fft_multiplication_crossover` is 256, not the 4-byte tier's
+4096, because the packed transform crosses Karatsuba between product degrees 126 and 254
+([`docs/research/1208-packed-crossover.md`](../research/1208-packed-crossover.md), development
+figures at `6b631d23`).
+
 From 256 KiB of buffer up, the driver's bit reversal moves tiles of at most 32 KiB through a
 buffer instead of swapping one pair at a time (#2268); it is the same permutation, and a team
 splits it. `ntt_layout against=packed against-reversal=0` reads it against the pairwise loop: on

@@ -100,8 +100,16 @@ use crate::{
 /// the vectorization will see the transform win from product degree 1024 rather than 4096, and
 /// Karatsuba at most 2.00x behind it in between. `multiply_above` takes an explicit threshold for
 /// exactly this kind of caller. Tracked as #244.
+///
+/// # Fields with packed butterflies
+///
+/// Where the transform runs packed butterflies ([`FiniteField::packed_butterflies`]: BabyBear and
+/// KoalaBear on aarch64, #1208) the transform is 2-3x faster and Karatsuba is not, and the
+/// crossing over KoalaBear is (126, 254], so the threshold is **256**. An unpinned development
+/// figure from an M4 Pro (`docs/research/1208-packed-crossover.md`).
 pub fn fft_multiplication_crossover<F: FiniteField>() -> u32 {
     match std::mem::size_of::<F>() {
+        0..=4 if F::packed_butterflies() => 256,
         0..=4 => 4096,
         // The 8-byte and wider tiers coincide at this measurement. Kept as separate arms rather
         // than collapsed: they are separate because the cost of one field multiplication differs
@@ -505,7 +513,15 @@ mod tests {
     #[test]
     fn test_the_crossover_follows_the_element_width() {
         assert_eq!(std::mem::size_of::<KoalaBear>(), 4);
-        assert_eq!(fft_multiplication_crossover::<KoalaBear>(), 4096);
+        // A field whose transform runs packed butterflies crosses 16x lower (#1208).
+        let four_bytes = if KoalaBear::packed_butterflies() {
+            256
+        } else {
+            4096
+        };
+        assert_eq!(fft_multiplication_crossover::<KoalaBear>(), four_bytes);
+        assert!(!Mersenne31::packed_butterflies());
+        assert_eq!(fft_multiplication_crossover::<Mersenne31>(), 4096);
         assert_eq!(std::mem::size_of::<Zp18446744069414584321>(), 8);
         assert_eq!(
             fft_multiplication_crossover::<Zp18446744069414584321>(),
