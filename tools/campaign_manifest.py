@@ -438,8 +438,10 @@ def comparand_job(m, rows, runner, commit, inputs, agent, issue, budget_s, compa
             configuration=tier,
             build=dict(profile='release', flags='thin LTO, codegen-units 16 (Cargo.toml)', recipe=recipe,
                        comparand=f'{comparand} at {binary}, sha256 {_sha(binary)}'),
+            # #2272: the job copies and re-hashes the comparand's binary; argv never names it in place.
+            pinned={comparand: dict(path=binary, sha256=_sha(binary))},
             argv=(['--catalog', '{inputs[record]}', '--id', '{id}', '--workers', '{workers}']
-                  + comparand_flags(m, tier, comparand) + ['--binary', binary])))
+                  + comparand_flags(m, tier, comparand) + ['--binary', f'{{pinned[{comparand}]}}'])))
     limits = dict(run.pop('limits'), kill_after_seconds=60, live_bytes=None,
                   aggregate_wall_seconds=budget_s, output_bytes=1 << 30)
     run.update(cpus=cpus, placement='whole-ccd', repetitions=1, interleave='rotate', seeds=[0], retries=0,

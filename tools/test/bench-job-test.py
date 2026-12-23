@@ -19,6 +19,10 @@ _spec = importlib.util.spec_from_loader('bench_job', _loader)
 bj = importlib.util.module_from_spec(_spec)
 _loader.exec_module(bj)
 aj = bj.aj
+ps = bj.ps
+# No test reads the host's pinned store or its swept build cache; a test that needs one names its own.
+os.environ['ZEEBRA_PINNED_STORE'] = '/nonexistent/zeebra-pinned-store'
+os.environ['ZEEBRA_SWEPT_ROOT'] = '/nonexistent/zeebra-swept-root'
 
 # A synthetic child: its first argument picks the behaviour, so one binary covers every outcome.
 CHILD = '''#!/bin/sh
@@ -324,8 +328,123 @@ class BenchJobTest(unittest.TestCase):
         state = self.state(job)
         self.assertEqual(state['stop']['reason'], 'binary-mismatch')
         self.assertEqual(state['stop']['arm'], 'b')
-        self.assertEqual(len(state['attempts']), 1)
+        self.assertEqual(len(state['attempts']), 0)
         self.assertEqual(bj.job_status(self.jobs / job)['state'], 'failed')
+
+    # #2272: a job whose binary copy is gone stops before its first attempt with a typed reason.
+    def test_a_missing_binary_is_refused_before_the_first_attempt(self):
+        job = self.job(self.manifest())
+        (self.jobs / job / 'bin' / 'b' / 'child').unlink()
+        r = self.cli('run', job, check=3)
+        self.assertIn('binary-missing', r.stderr)
+        state = self.state(job)
+        self.assertEqual((state['stop']['reason'], state['stop']['arm']), ('binary-missing', 'b'))
+        self.assertEqual(state['stop']['boundary'], 'before-first-attempt')
+        self.assertEqual(state['attempts'], [])
+        self.assertEqual(bj.job_status(self.jobs / job)['state'], 'failed')
+        self.assertIn('is stopped: binary-missing', self.cli('resume', job, check=3).stderr)
+
+    # A missing or changed input copy is refused the same way, naming the instance.
+    def test_a_missing_or_changed_input_is_refused_before_the_first_attempt(self):
+        src = self.tmp / 'in.ms'
+        src.write_text('x,y\n7\nx+y\n')
+        for damage, reason in ((Path.unlink, 'input-missing'), (lambda p: p.write_text('x\n'), 'input-mismatch')):
+            m = self.manifest(reps=1, instances=(('i1', ['ok']), (reason, ['ok'])))
+            m['instances'][1]['inputs'] = dict(ms=dict(path=str(src), sha256=sha(src)))
+            job = self.job(m)
+            copied = self.jobs / job / 'inputs' / reason / 'ms' / 'in.ms'
+            copied.chmod(0o644)
+            damage(copied)
+            self.assertIn(reason, self.cli('run', job, check=3).stderr)
+            stop = self.state(job)['stop']
+            self.assertEqual((stop['reason'], stop['instance'], stop['input']), (reason, reason, 'ms'))
+            self.assertEqual(self.state(job)['attempts'], [])
+
+    def pinned(self):
+        driver = self.tmp / 'build' / 'grobx-driver'
+        driver.write_text('#!/bin/sh\necho driver\n')
+        driver.chmod(0o755)
+        m = self.manifest(reps=1, instances=(('i1', ['ok']),))
+        m['arms'][1]['pinned'] = dict(driver=dict(path=str(driver), sha256=sha(driver)))
+        m['arms'][1]['argv'] = ['ok', '{pinned[driver]}']
+        return m, driver
+
+    # #2272: a file an arm runs beside its binary (a comparand's driver) is declared, copied, hashed and templated.
+    def test_pinned_files_are_copied_and_templated(self):
+        m, driver = self.pinned()
+        job = self.job(m)
+        copied = self.jobs / job / 'bin' / 'b' / 'pinned' / 'driver' / 'grobx-driver'
+        self.assertEqual(sha(copied), sha(driver))
+        self.assertTrue(os.access(copied, os.X_OK))
+        cell = next(c for c in bj.expand(m) if c['arm'] == 'b')
+        self.assertEqual(bj.argv(m, cell, self.jobs / job)[-1], str(copied))
+        self.cli('run', job, check=0)
+        self.assertEqual([a['status'] for a in self.state(job)['attempts']], ['ok', 'ok'])
+        m['arms'][1]['pinned']['driver']['sha256'] = '0' * 64
+        with self.assertRaisesRegex(bj.JobError, 'pinned driver'):
+            bj.validate(m)
+        m['arms'][1]['pinned'] = {'a/b': dict(path=str(driver), sha256=sha(driver))}
+        with self.assertRaisesRegex(bj.JobError, 'plain keys'):
+            bj.validate(m)
+        m['arms'][1]['pinned'] = {}
+        with self.assertRaisesRegex(bj.JobError, 'unknown field'):
+            bj.validate(m)
+
+    # A job whose pinned driver is gone or changed stops before its first attempt, not seconds into a cell.
+    def test_a_missing_or_changed_pinned_file_is_refused_before_the_first_attempt(self):
+        for damage, reason in ((Path.unlink, 'pinned-missing'), (lambda p: p.write_text('x\n'), 'pinned-mismatch')):
+            m, _ = self.pinned()
+            m['context']['job'] = reason
+            job = self.job(m)
+            copied = self.jobs / job / 'bin' / 'b' / 'pinned' / 'driver' / 'grobx-driver'
+            copied.chmod(0o755)
+            damage(copied)
+            self.assertIn(reason, self.cli('run', job, check=3).stderr)
+            stop = self.state(job)['stop']
+            self.assertEqual((stop['reason'], stop['arm'], stop['pinned']), (reason, 'b', 'driver'))
+            self.assertEqual(self.state(job)['attempts'], [])
+
+    # Submit refuses an argv that names a file under the swept build cache: the job would not copy it.
+    def test_submit_refuses_an_uncopied_file_under_the_swept_cache(self):
+        swept = self.tmp / 'cargo-target'
+        driver = swept / 'zeebra-2151-driver' / 'grobx-driver'
+        driver.parent.mkdir(parents=True)
+        driver.write_text('#!/bin/sh\n')
+        self.env['ZEEBRA_SWEPT_ROOT'] = str(swept)
+        m = self.manifest(reps=1)
+        m['arms'][0]['argv'] = ['ok', '--binary', str(driver)]
+        r = self.submit(m)
+        self.assertEqual(r.returncode, 64)
+        self.assertIn('arm.pinned', r.stderr)
+        m['arms'][0]['argv'] = ['ok', '--work-dir', str(swept / 'zeebra-2151-driver')]
+        self.assertEqual(self.submit(m).returncode, 0)
+
+    # A binary, pinned file or input whose path is gone is taken from the pinned store by its hash.
+    def test_submit_resolves_a_missing_file_from_the_pinned_store(self):
+        m, driver = self.pinned()
+        src = self.tmp / 'in.ms'
+        src.write_text('x,y\n7\nx+y\n')
+        m['instances'][0]['inputs'] = dict(ms=dict(path=str(src), sha256=sha(src)))
+        digests = dict(child=sha(self.child), driver=sha(driver), ms=sha(src))
+        store = self.tmp / 'pinned'
+        for path in (self.child, driver, src):
+            ps.put(path, root=store)
+            path.unlink()
+        r = self.submit(m)
+        self.assertEqual(r.returncode, 64)
+        self.assertIn('pinned store', r.stderr)
+        self.env['ZEEBRA_PINNED_STORE'] = str(store)
+        r = self.submit(m)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn('from the pinned store', r.stderr)
+        job = self.jobs / r.stdout.split()[-1]
+        self.assertEqual(sha(job / 'bin' / 'a' / 'child'), digests['child'])
+        self.assertEqual(sha(job / 'bin' / 'b' / 'pinned' / 'driver' / 'grobx-driver'), digests['driver'])
+        self.assertEqual(sha(job / 'inputs' / 'i1' / 'ms' / 'in.ms'), digests['ms'])
+        self.assertEqual(json.loads((job / 'builds.json').read_text())['a'], bj.embedded_profiles(job / 'bin' / 'a' / 'child'))
+        self.cli('run', job.name, check=0)
+        for d, _, _ in os.walk(store):
+            os.chmod(d, 0o755)
 
     # run --next takes the oldest queued job and leaves the rest queued.
     def test_run_next_takes_the_oldest(self):

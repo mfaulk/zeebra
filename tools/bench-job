@@ -32,6 +32,12 @@ one. The session announces its start and end on the window's tracker, reserves t
 releases it however the runner ends. A count in `run.workers` above 32 is refused at submit
 unless `run.workers_reason` states why (#1803). `run.park` (#1795) names the CPUs the session leaves
 to every other process, on CCDs no attempt uses; without it they are parked on the last CPU.
+
+A job runs only its own copies (#2272): the binary, the files under `arms[].pinned` (a comparand's
+driver, `{pinned[key]}` in argv) and the inputs. `submit` reads a path that is gone from the pinned
+store by its SHA-256 (tools/pinned_store.py) and refuses an argv word naming a file under the
+swept build cache. Before its first attempt a run re-hashes every copy and stops with
+`binary-missing`, `binary-mismatch`, `pinned-*` or `input-*` when one is gone or changed.
 """
 import argparse
 import datetime
@@ -69,6 +75,8 @@ MEMORY_HEADROOM = 8 << 30
 # docs/research/adaptive-selection-contracts.md §2 (#1004).
 TASK_CONTRACTS = ('T-GB', 'T-GB-conv', 'T-RAD', 'T-PT1', 'T-PTALL', 'T-ALG')
 EXIT_REFUSED, EXIT_CANCELLED, EXIT_BUSY, EXIT_USAGE = 3, 4, 75, 64
+# Where the host's timers delete by age (#2272): a job may copy a file from here, never run one in place.
+DEFAULT_SWEPT_ROOT = '/buildcache/cargo-target'
 # What `src/util/build_profile.rs` embeds in every artifact linking zeebra (#1172, #1173).
 BUILD_STAMP = re.compile(rb'zeebra-build-profile: (profile=[ -~]*)')
 
@@ -85,6 +93,7 @@ campaign = _module('bench_campaign', TOOLS / 'bench_campaign.py')
 bc = _module('bench_contamination', TOOLS / 'bench_contamination.py')
 bs = _module('bench_stats', TOOLS / 'bench_stats.py')
 bp = _module('bench_placement', TOOLS / 'bench_placement.py')
+ps = _module('pinned_store', TOOLS / 'pinned_store.py')
 WORKER_CAP = bp.WORKER_CAP
 ac = campaign.attempt_cgroup
 
@@ -158,6 +167,34 @@ def _require(cond, message):
         raise JobError(f'manifest: {message}')
 
 
+def stored_source(path, digest):
+    """Where submit reads a manifest's file: its path, or, when nothing is there any more, the pinned
+    store's object of that SHA-256 (`tools/pinned_store.py`, #2272). Returns (path, from_store)."""
+    path = Path(path or '')
+    if path.is_file() or not path.is_absolute() or not ps.DIGEST.match(str(digest)):
+        return path, False
+    try:
+        held = ps.lookup(digest)
+    except ps.StoreError:
+        held = None
+    return (held, True) if held is not None else (path, False)
+
+
+def binary_source(arm):
+    return stored_source(arm.get('binary'), arm.get('sha256'))[0]
+
+
+def swept_argument(arm):
+    """An argv word naming a file under the swept build cache, or None. The job copies its binary,
+    its `pinned` files and its inputs; a file it only names is gone after the next sweep."""
+    swept = Path(os.environ.get('ZEEBRA_SWEPT_ROOT') or DEFAULT_SWEPT_ROOT)
+    for word in arm['argv']:
+        path = Path(word)
+        if path.is_absolute() and swept in path.parents and path.is_file():
+            return word
+    return None
+
+
 def _source_problem(binary, commit):
     """Why a binary cannot be trusted to be `commit`, or None. A binary outside any git checkout is
     judged by its recipe alone; one inside a checkout must sit in a clean tree at that commit."""
@@ -191,7 +228,7 @@ def publication_build_problem(arm):
     """Why `arm`'s binary is not a publication instrument (`PUBLICATION_BUILDS`), or None. Judged on
     the embedded stamp's settings, so a pre-#1173 `release` build, which was the fat build under its
     old name, still qualifies."""
-    build, stamps = arm['build'], embedded_profiles(arm['binary'])
+    build, stamps = arm['build'], embedded_profiles(binary_source(arm))
     comparand = isinstance(build.get('comparand'), str)
     if not stamps:
         reason = build.get('profile_unverified')
@@ -224,7 +261,7 @@ def mixed_profiles_problem(arms):
     the same optimisation settings (#1459)."""
     seen = {}
     for arm in arms:
-        for stamp in embedded_profiles(arm['binary']):
+        for stamp in embedded_profiles(binary_source(arm)):
             seen.setdefault(_settings(stamp)[1], arm['name'])
     if len(seen) > 1:
         listed = ', '.join(f'{name}: {PUBLICATION_BUILDS.get(key, key)}' for key, name in sorted(seen.items()))
@@ -250,7 +287,7 @@ def incremental_problem(arms, mode):
     """Why the arms cannot share a ratio on incremental compilation, or None. An incremental build
     beside a non-incremental one is refused in both modes, because #1626's 5-18% was read in dev
     mode; a dev job that measures the incremental build on purpose says so on that arm."""
-    values = {arm['name']: incremental_of(embedded_profiles(arm['binary'])) for arm in arms}
+    values = {arm['name']: incremental_of(embedded_profiles(binary_source(arm))) for arm in arms}
     on = [arm['name'] for arm in arms if 'true' in values[arm['name']]
           and not (mode == 'dev' and _deliberate(arm))]
     off = [name for name, seen in values.items() if 'false' in seen]
@@ -266,7 +303,7 @@ def incremental_problem(arms, mode):
 def incremental_notes(arms):
     """One line per stamped arm that does not record the setting while another arm does. A stamp from
     before #1629 is accepted, so a baseline frozen earlier still pairs; the job is flagged instead."""
-    values = {arm['name']: incremental_of(embedded_profiles(arm['binary'])) for arm in arms}
+    values = {arm['name']: incremental_of(embedded_profiles(binary_source(arm))) for arm in arms}
     if not any(set(seen) - {NOT_RECORDED} for seen in values.values()):
         return []
     return [f'{name}: incremental not recorded (its stamp predates #1629) beside arms that record it; '
@@ -304,10 +341,19 @@ def validate(m):
         _require(arm.get('configuration') is None or (isinstance(arm['configuration'], str)
                                                       and NAME.match(arm['configuration'])),
                  f'arm {name}: configuration must be a plain name')
-        binary = Path(arm.get('binary', ''))
+        binary = binary_source(arm)
         _require(binary.is_absolute() and binary.is_file() and os.access(binary, os.X_OK),
-                 f'arm {name}: binary must be an absolute path to an executable')
+                 f'arm {name}: binary must be an absolute path to an executable (or its sha256 an object in '
+                 f'the pinned store)')
         _require(sha256_file(binary) == arm.get('sha256'), f'arm {name}: {binary} does not match its sha256')
+        for key, spec in _pinned(arm):
+            path = stored_source(spec.get('path'), spec.get('sha256'))[0]
+            _require(path.is_absolute() and path.is_file(),
+                     f'arm {name}: pinned {key} must be an absolute file (or its sha256 an object in the pinned store)')
+            _require(sha256_file(path) == spec.get('sha256'), f'arm {name}: pinned {key} does not match its sha256')
+        word = swept_argument(arm)
+        _require(word is None, f'arm {name}: argv names {word}, a file under the swept build cache that the job '
+                               'would not copy; declare it under arm.pinned and name it {pinned[<key>]} (#2272)')
         problem = _source_problem(binary, commit)
         _require(problem is None, f'arm {name}: {problem}')
         _require(build.get('profile_unverified') is None or isinstance(build['profile_unverified'], str),
@@ -322,8 +368,10 @@ def validate(m):
     _require(problem is None, problem)
     for inst in instances:
         for key, spec in _inputs(inst):
-            path = Path(spec['path'])
-            _require(path.is_absolute() and path.is_file(), f'instance {inst["name"]}: input {key} must be an absolute file')
+            path = stored_source(spec['path'], spec.get('sha256'))[0]
+            _require(path.is_absolute() and path.is_file(),
+                     f'instance {inst["name"]}: input {key} must be an absolute file (or its sha256 an object in '
+                     f'the pinned store)')
             _require(sha256_file(path) == spec.get('sha256'), f'instance {inst["name"]}: input {key} does not match its sha256')
         _require(isinstance(inst.get('params', {}), dict), f'instance {inst["name"]}: params must be an object')
         lineage = inst.get('lineage', {})
@@ -409,6 +457,20 @@ def _key(name):
 
 def binary_path(directory, arm):
     return directory / 'bin' / _key(arm['name']) / Path(arm['binary']).name
+
+
+def pinned_path(directory, arm, key):
+    return directory / 'bin' / _key(arm['name']) / 'pinned' / key / Path(arm['pinned'][key]['path']).name
+
+
+def _pinned(arm):
+    """(key, {path, sha256}) for the files an arm runs beside its binary, a comparand's driver say:
+    copied and re-hashed like the binary, and named in argv as `{pinned[key]}` (#2272)."""
+    pinned = arm.get('pinned') or {}
+    _require(isinstance(pinned, dict) and all(NAME.match(k) and '/' not in k for k in pinned)
+             and all(isinstance(v, dict) and isinstance(v.get('path'), str) for v in pinned.values()),
+             f'arm {arm["name"]}: pinned must map plain keys to files')
+    return list(pinned.items())
 
 
 def input_path(directory, inst, key=None):
@@ -685,6 +747,7 @@ def argv(m, cell, directory):
     inst = next(i for i in m['instances'] if i['name'] == cell['instance'])
     values = dict(inst.get('params', {}), instance=inst['name'], input=str(input_path(directory, inst) or ''),
                   inputs={k: str(input_path(directory, inst, k)) for k in inst.get('inputs') or {}},
+                  pinned={k: str(pinned_path(directory, arm, k)) for k in arm.get('pinned') or {}},
                   workers=cell['workers'], seed=cell['seed'], rep=cell['rep'], cpus=attempt_cpus(m, cell['workers']),
                   wall_seconds=m['run']['limits']['wall_seconds'], live_bytes=m['run']['limits'].get('live_bytes'),
                   rss_bytes=m['run']['limits'].get('rss_bytes'), heartbeat=str(heartbeat_path(directory, cell)))
@@ -734,12 +797,15 @@ def submit(path, unattended=False):
     shutil.rmtree(stage, ignore_errors=True)
     stage.mkdir()
     for arm in m['arms']:
-        _install(Path(arm['binary']), binary_path(stage, arm), arm['sha256'])
+        _install(arm['binary'], binary_path(stage, arm), arm['sha256'])
+        for key, spec in _pinned(arm):
+            _install(spec['path'], pinned_path(stage, arm, key), spec['sha256'])
     for inst in m['instances']:
         for key, spec in _inputs(inst):
-            _install(Path(spec['path']), input_path(stage, inst, key), spec['sha256'])
+            _install(spec['path'], input_path(stage, inst, key), spec['sha256'])
     (stage / 'manifest.json').write_bytes(canonical(m) + b'\n')
-    (stage / 'builds.json').write_bytes(canonical({a['name']: embedded_profiles(a['binary']) for a in m['arms']}) + b'\n')
+    (stage / 'builds.json').write_bytes(canonical({a['name']: embedded_profiles(binary_path(stage, a))
+                                                   for a in m['arms']}) + b'\n')
     aj.StudyJournal.create(stage / 'journal', journal_header(job_id, m), expand(m), journal_limits(m))
     if unattended:
         (stage / 'unattended').write_text(f'{now()}\n')
@@ -751,6 +817,9 @@ def submit(path, unattended=False):
 
 
 def _install(source, target, digest):
+    source, from_store = stored_source(source, digest)
+    if from_store:
+        print(f'bench-job: note: {target.name} ({digest[:16]}) taken from the pinned store', file=sys.stderr)
     target.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(source, target)
     target.chmod(0o555 if os.access(source, os.X_OK) else 0o444)
@@ -1548,6 +1617,36 @@ def _next_work(journal, retries):
     return None
 
 
+def artifact_problem(directory, arms, instances):
+    """Why the job's own copies cannot be run, as a journal stop, or None (#2272): the first binary,
+    pinned file or input that is gone (`*-missing`) or no longer hashes to the manifest's SHA-256
+    (`*-mismatch`). Checked for the whole manifest before the first attempt of a run, so a job whose
+    files were deleted stops there and not seconds into a cell, and again for each attempt's own."""
+    def state(path, expected):
+        try:
+            actual = sha256_file(path)
+        except OSError:
+            return 'missing', None
+        return (None, actual) if actual == expected else ('mismatch', actual)
+
+    for arm in arms:
+        files = [('binary', None, binary_path(directory, arm), arm['sha256'])]
+        files += [('pinned', key, pinned_path(directory, arm, key), spec['sha256']) for key, spec in _pinned(arm)]
+        for kind, key, path, expected in files:
+            problem, actual = state(path, expected)
+            if problem:
+                named = dict(pinned=key) if kind == 'pinned' else {}
+                return dict(reason=f'{kind}-{problem}', arm=arm['name'], path=str(path), expected=expected,
+                            actual=actual, **named)
+    for inst in instances:
+        for key, spec in _inputs(inst):
+            problem, actual = state(input_path(directory, inst, key), spec['sha256'])
+            if problem:
+                return dict(reason=f'input-{problem}', instance=inst['name'], input=key,
+                            path=str(input_path(directory, inst, key)), expected=spec['sha256'], actual=actual)
+    return None
+
+
 def run_job(directory, force_uncancel=False):
     m = load_manifest(directory)
     lock = open(directory / 'run.lock', 'a')
@@ -1597,6 +1696,13 @@ def run_job(directory, force_uncancel=False):
         print('bench-job: perf cannot count cycles here; the clock rule uses sampled scaling_cur_freq (#999)',
               file=sys.stderr, flush=True)
     own_load = 0
+    if (work := _next_work(journal, retries)) is not None:
+        refusal = artifact_problem(directory, m['arms'], m['instances'])
+        if refusal is not None:
+            with Deferred():
+                journal.record_stop(refusal.pop('reason'), attempt=attempt_id(directory.name, *work), at=now(),
+                                    boundary='before-first-attempt', **refusal)
+            raise JobError(f'{directory.name}: refused, {journal_stop(directory)}', EXIT_REFUSED)
     while (work := _next_work(journal, retries)) is not None:
         index, try_ = work
         cell, aid = plan[index], attempt_id(directory.name, index, try_)
@@ -1609,15 +1715,10 @@ def run_job(directory, force_uncancel=False):
             return EXIT_CANCELLED
         refusal = journal.refusal(limits['wall_seconds'] + limits.get('kill_after_seconds', 60))
         arm = next(a for a in m['arms'] if a['name'] == cell['arm'])
-        actual = sha256_file(binary_path(directory, arm))
-        if refusal is None and actual != arm['sha256']:
-            refusal = dict(reason='binary-mismatch', arm=arm['name'], path=str(binary_path(directory, arm)),
-                           expected=arm['sha256'], actual=actual)
         inst = next(i for i in m['instances'] if i['name'] == cell['instance'])
-        changed = [(k, s) for k, s in _inputs(inst) if sha256_file(input_path(directory, inst, k)) != s['sha256']]
-        if refusal is None and changed:
-            refusal = dict(reason='input-mismatch', instance=inst['name'], input=changed[0][0],
-                           expected=changed[0][1]['sha256'])
+        if refusal is None:
+            refusal = artifact_problem(directory, [arm], [inst])
+        actual = arm['sha256']  # what `artifact_problem` just read the job's copy as
         if refusal is not None:
             with Deferred():
                 journal.record_stop(refusal.pop('reason'), attempt=aid, at=now(), **refusal)
