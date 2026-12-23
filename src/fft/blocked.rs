@@ -7,6 +7,9 @@
 //! ladder; the remaining passes stream the whole buffer, each tile of twiddles compacted from the
 //! strided domain once and reused across every block of the pass.
 //!
+//! Above the cache the bit reversal moves square tiles through a buffer instead of swapping one
+//! pair at a time (#2268); it is the same permutation.
+//!
 //! Every phase splits into disjoint index ranges, so a team of workers runs it with a barrier
 //! between phases. The row kernel ([`Butterflies`]) always receives contiguous twiddles: it is the
 //! seam #1208's packed 31-bit butterflies plug into, with this driver unchanged.
@@ -65,6 +68,12 @@ const BLOCK_BYTES: usize = 1 << 17;
 const POISONED: &str = "another transform worker panicked";
 /// Twiddles compacted at a time in a streaming pass.
 const TILE: usize = 1 << 8;
+/// Bytes of the buffer from which the tiled bit reversal starts.
+const TILED_REVERSAL_BYTES: usize = 1 << 18;
+/// Bytes of one member's tile in the tiled bit reversal, so that it stays in the first-level cache.
+const REVERSAL_TILE_BYTES: usize = 1 << 15;
+/// The tile's side is at most `2^6` and at least `2^3` elements.
+const REVERSAL_BITS: std::ops::RangeInclusive<u32> = 3..=6;
 
 /// How a transform is cut up. `block` and `tile` are powers of two.
 #[derive(Clone, Copy, Debug)]
@@ -72,6 +81,9 @@ pub(crate) struct Plan {
     pub(crate) block: usize,
     pub(crate) tile: usize,
     pub(crate) workers: usize,
+    /// The bit reversal moves tiles of `2^reversal_bits` by `2^reversal_bits` elements; 0 is the
+    /// pairwise loop. A size below `2^(2 * reversal_bits)` takes the pairwise loop regardless.
+    pub(crate) reversal_bits: u32,
 }
 
 impl Plan {
@@ -85,7 +97,30 @@ impl Plan {
             block: by_bytes.min(by_workers),
             tile: TILE,
             workers,
+            reversal_bits: reversal_bits::<F>(n, workers),
         }
+    }
+}
+
+/// The tile side of the bit reversal for `n` elements of `F` over `workers` threads, as a bit
+/// count; 0 below the cache, or where a team would be left with fewer than four tile pairs each.
+fn reversal_bits<F>(n: usize, workers: usize) -> u32 {
+    let size = std::mem::size_of::<F>().max(1);
+    if n.saturating_mul(size) < TILED_REVERSAL_BYTES {
+        return 0;
+    }
+    let by_bytes = (REVERSAL_TILE_BYTES / size).max(1).ilog2() / 2;
+    let team = if workers > 1 {
+        (4 * workers).next_power_of_two().ilog2()
+    } else {
+        0
+    };
+    let by_team = n.ilog2().saturating_sub(team) / 2;
+    let bits = by_bytes.min(by_team).min(*REVERSAL_BITS.end());
+    if bits < *REVERSAL_BITS.start() {
+        0
+    } else {
+        bits
     }
 }
 
@@ -145,6 +180,11 @@ pub(crate) fn transform_blocked<F: FiniteField, K: Butterflies<F>>(
             ladder: &ladder,
             block,
             tile: plan.tile,
+            reversal_bits: if n >> (2 * plan.reversal_bits.min(31)) == 0 {
+                0
+            } else {
+                plan.reversal_bits
+            },
             workers: plan.workers.clamp(1, (n / 2).max(1)),
             kernel,
             finish,
@@ -211,6 +251,7 @@ struct Context<'a, F, K> {
     ladder: &'a [F],
     block: usize,
     tile: usize,
+    reversal_bits: u32,
     workers: usize,
     kernel: &'a K,
     finish: Finish<F>,
@@ -229,7 +270,11 @@ impl<F: FiniteField, K: Butterflies<F>> Context<'_, F, K> {
         let n = self.data.len;
         let workers = self.workers;
         if n > 1 {
-            self.bit_reverse(share(n, workers, index));
+            if self.reversal_bits == 0 {
+                self.bit_reverse(share(n, workers, index));
+            } else {
+                self.bit_reverse_tiled(index);
+            }
             barrier.wait();
 
             let blocks = n / self.block;
@@ -262,6 +307,56 @@ impl<F: FiniteField, K: Butterflies<F>> Context<'_, F, K> {
             if j > i {
                 // SAFETY: `i` and `j` are in bounds, distinct, and touched by this pair only.
                 unsafe { std::ptr::swap(self.data.ptr.add(i), self.data.ptr.add(j)) };
+            }
+        }
+    }
+
+    /// The same permutation as [`bit_reverse`](Self::bit_reverse), by tiles (COBRA, Carter and
+    /// Gatlin 1998). With `q = reversal_bits`, an index is `(a, b, c)`, `a` and `c` of `q` bits,
+    /// and its reversal is `(c', b', a')`. So the rows `(·, b, ·)` and `(·, b', ·)` map onto each
+    /// other: a unit of work is one such pair, owned through `b <= b'`, and member `index` takes
+    /// every `workers`th unit. Each row is `2^q` contiguous elements.
+    fn bit_reverse_tiled(&self, index: usize) {
+        let q = self.reversal_bits;
+        let side = 1usize << q;
+        let middle = self.data.len.trailing_zeros() - 2 * q;
+        let high = middle + q;
+        let reverse = |x: usize, bits: u32| {
+            if bits == 0 {
+                0
+            } else {
+                x.reverse_bits() >> (usize::BITS - bits)
+            }
+        };
+        let reversed: Vec<usize> = (0..side).map(|x| reverse(x, q)).collect();
+        // SAFETY (every `range` below): the rows of one unit belong to its member alone, and no
+        // two of the references taken here are live at once.
+        let row = |a: usize, b: usize| unsafe { self.data.range((a << high) | (b << q), side) };
+        let mut tile = vec![F::zero(); side * side];
+        let mut units = 0;
+        for b in 0..1usize << middle {
+            let partner = reverse(b, middle);
+            if partner < b {
+                continue;
+            }
+            units += 1;
+            if (units - 1) % self.workers != index {
+                continue;
+            }
+            // tile[(a', c)] <- (a, b, c)
+            for (a, &a_reversed) in reversed.iter().enumerate() {
+                tile[a_reversed << q..][..side].copy_from_slice(row(a, b));
+            }
+            // (c', b', a') <-> tile[(a', c)], which then holds what belongs at (a, b, c).
+            for (c, &c_reversed) in reversed.iter().enumerate() {
+                for (a_reversed, x) in row(c_reversed, partner).iter_mut().enumerate() {
+                    std::mem::swap(x, &mut tile[(a_reversed << q) | c]);
+                }
+            }
+            if partner != b {
+                for (a_reversed, &a) in reversed.iter().enumerate() {
+                    row(a, b).copy_from_slice(&tile[a_reversed << q..][..side]);
+                }
             }
         }
     }
@@ -459,12 +554,24 @@ mod tests {
     /// tiles, so that the streaming passes and their compaction run at every size.
     fn plans<F>(n: usize) -> Vec<Plan> {
         let mut plans: Vec<Plan> = [1, 2, 3, 8].iter().map(|&w| Plan::new::<F>(n, w)).collect();
-        for (block, tile, workers) in [(2, 1, 1), (4, 2, 3), (8, 4, 8), (2, 2, 5)] {
-            plans.push(Plan {
-                block,
-                tile,
-                workers,
-            });
+        // The tiled bit reversal with one-bit to four-bit sides, so that it runs from n = 4 up,
+        // with and without a middle field, alone and on teams larger than its units.
+        let tiled = [
+            (2, 1, 1, 1),
+            (4, 2, 3, 2),
+            (8, 4, 8, 1),
+            (2, 2, 5, 3),
+            (8, 4, 2, 4),
+        ];
+        for (block, tile, workers, reversal_bits) in tiled {
+            for reversal_bits in [0, reversal_bits] {
+                plans.push(Plan {
+                    block,
+                    tile,
+                    workers,
+                    reversal_bits,
+                });
+            }
         }
         plans
     }
@@ -528,6 +635,44 @@ mod tests {
         kernel_agrees_with_the_reference::<Bn254Fr, _>(&Packed, 0x120b, 10);
     }
 
+    /// The default plan tiles the bit reversal from 256 KiB up, with a tile of at most 32 KiB,
+    /// and leaves a team at least four units a member or the pairwise loop.
+    #[test]
+    fn test_the_default_plan_tiles_the_bit_reversal_above_the_cache() {
+        assert_eq!(Plan::new::<KoalaBear>(1 << 15, 1).reversal_bits, 0);
+        assert_eq!(Plan::new::<KoalaBear>(1 << 16, 1).reversal_bits, 6);
+        assert_eq!(Plan::new::<Bn254Fr>(1 << 12, 1).reversal_bits, 0);
+        assert_eq!(Plan::new::<Bn254Fr>(1 << 13, 1).reversal_bits, 5);
+        assert_eq!(Plan::new::<Bls12_381Fr>(1 << 13, 1).reversal_bits, 5);
+        // 2^16 elements over 8 workers: 32 units need 5 middle bits, which leaves 11 for two sides.
+        assert_eq!(Plan::new::<KoalaBear>(1 << 16, 8).reversal_bits, 5);
+        assert_eq!(Plan::new::<KoalaBear>(1 << 20, 8).reversal_bits, 6);
+        assert_eq!(Plan::new::<Bn254Fr>(1 << 13, 64).reversal_bits, 0);
+    }
+
+    /// The default plan's tiled reversal at 2^17 and 2^18, one worker and a team: the sizes the
+    /// sweeps above stop short of over a 4-byte element.
+    #[test]
+    fn test_the_tiled_bit_reversal_agrees_at_the_default_plans_sizes() {
+        type F = KoalaBear;
+        let mut rng = StdRng::seed_from_u64(0x2268);
+        for log_n in [17, 18] {
+            let n = 1usize << log_n;
+            let w = F::two_adic_root_of_unity(log_n, &mut rng);
+            let domain = FFTDomain::from_generator(w, n);
+            let input: Vec<F> = (0..n).map(|_| F::random(&mut rng)).collect();
+            let mut expected = input.clone();
+            transform_in_place(&mut expected, domain.powers());
+            for workers in [1, 3, 8] {
+                let plan = Plan::new::<F>(n, workers);
+                assert!(plan.reversal_bits > 0);
+                let mut values = input.clone();
+                transform_blocked(&mut values, domain.powers(), plan, &Packed, Finish::None);
+                assert!(values == expected, "n = {n}, {plan:?}");
+            }
+        }
+    }
+
     /// BLS12-381 Fr, sizes 2^1 to 2^16.
     #[test]
     fn test_blocked_agrees_with_the_reference_over_bls12_381() {
@@ -588,6 +733,7 @@ mod tests {
             block: 4,
             tile: 4,
             workers: 4,
+            reversal_bits: 0,
         };
         transform_blocked(&mut values, domain.powers(), plan, &Faulty, Finish::None);
     }

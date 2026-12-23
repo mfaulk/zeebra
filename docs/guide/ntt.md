@@ -138,6 +138,13 @@ in Montgomery form, reached through two hidden `FiniteField` hooks that default 
 from 2^10 to 2^22 as a development figure at `7ef2907b`
 ([`docs/research/1208-packed-butterflies.md`](../research/1208-packed-butterflies.md)).
 
+From 256 KiB of buffer up, the driver's bit reversal moves tiles of at most 32 KiB through a
+buffer instead of swapping one pair at a time (#2268); it is the same permutation, and a team
+splits it. `ntt_layout against=packed against-reversal=0` reads it against the pairwise loop: on
+the same laptop the packed transform is 1.75–1.78× faster at 2^20 on one worker, and the wide
+fields move by a few percent, as development figures at `9bae153c`
+([`docs/research/2268-tiled-bit-reversal.md`](../research/2268-tiled-bit-reversal.md)).
+
 ## The negacyclic transform: `F[x]/(x^n + 1)`
 
 Lattice schemes compute in `Z_q[x]/(x^n + 1)`: ML-KEM at `q = 3329`, ML-DSA at `q = 8380417`,
