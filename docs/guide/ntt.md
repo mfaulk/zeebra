@@ -131,6 +131,13 @@ To time the two against `ark-poly`, `examples/poly_vs_arkworks.rs` takes `zworke
 with `ark-poly`'s `parallel`. `examples/ntt_layout.rs` pairs the blocked kernel with the reference
 at one thread.
 
+Over BabyBear and KoalaBear on aarch64 the driver has a packed kernel: four-lane NEON butterflies
+in Montgomery form, reached through two hidden `FiniteField` hooks that default to the scalar loop
+(#1208). It leaves the same words as the scalar kernel. No public transform calls it yet;
+`ntt_layout kernel=packed` measures it, and on an Apple M4 Pro it is 2.6–3.0× the reference kernel
+from 2^10 to 2^22 as a development figure at `7ef2907b`
+([`docs/research/1208-packed-butterflies.md`](../research/1208-packed-butterflies.md)).
+
 ## The negacyclic transform: `F[x]/(x^n + 1)`
 
 Lattice schemes compute in `Z_q[x]/(x^n + 1)`: ML-KEM at `q = 3329`, ML-DSA at `q = 8380417`,

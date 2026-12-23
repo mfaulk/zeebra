@@ -49,15 +49,34 @@ pub mod unstable {
         tile: usize,
         workers: usize,
     ) {
-        use super::blocked::{transform_blocked, Finish, Plan, Scalar};
-        let mut plan = Plan::new::<F>(values.len(), workers);
+        use super::blocked::{transform_blocked, Finish, Scalar};
+        let plan = plan::<F>(values.len(), block, tile, workers);
+        transform_blocked(values, domain, plan, &Scalar, Finish::None);
+    }
+
+    /// [`transform_blocked_unstable`] with the field's own butterfly row, which is packed over
+    /// the 31-bit Montgomery fields on aarch64 and the scalar row elsewhere (#1208).
+    pub fn transform_packed_unstable<F: crate::FiniteField>(
+        values: &mut [F],
+        domain: &[F],
+        block: usize,
+        tile: usize,
+        workers: usize,
+    ) {
+        use super::blocked::{transform_blocked, Finish, Packed};
+        let plan = plan::<F>(values.len(), block, tile, workers);
+        transform_blocked(values, domain, plan, &Packed, Finish::None);
+    }
+
+    fn plan<F>(n: usize, block: usize, tile: usize, workers: usize) -> super::blocked::Plan {
+        let mut plan = super::blocked::Plan::new::<F>(n, workers);
         if block > 0 {
             plan.block = block;
         }
         if tile > 0 {
             plan.tile = tile;
         }
-        transform_blocked(values, domain, plan, &Scalar, Finish::None);
+        plan
     }
 }
 

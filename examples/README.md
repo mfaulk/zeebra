@@ -61,7 +61,7 @@ opening doc comment gives its arguments. `support/` holds modules that examples 
 | `univariate_scaling` | The univariate layer's cost against degree, per stage, over four fields. |
 | `univariate_primitives` | Zeebra's side of the per-primitive comparison with FLINT and NTL. |
 | `ntt_access` | Whether the NTT is bound by memory access or by arithmetic. |
-| `ntt_layout` | The cache-blocked radix-2 kernel against the reference, at one thread (#1367). |
+| `ntt_layout` | The cache-blocked radix-2 kernel against the reference (#1367), and with `kernel=packed` the packed 31-bit butterflies against either (#1208). |
 | `bluestein_crossover` | Where Bluestein beats the quadratic DFT at a prime-power factor. |
 | `karatsuba_crossover` | Where Karatsuba beats schoolbook multiplication, per element width. |
 | `multimodular_crossover` | Karatsuba against the multi-modular product over fields with no two-adic root. |

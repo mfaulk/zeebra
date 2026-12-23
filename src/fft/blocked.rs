@@ -18,6 +18,13 @@ use std::sync::{Condvar, Mutex};
 /// even[j] - t`, for every `j < even.len()`. `odd` and `twiddles` are at least as long as `even`.
 pub(crate) trait Butterflies<F>: Sync {
     fn row(&self, even: &mut [F], odd: &mut [F], twiddles: &[F]);
+
+    /// The passes of length 2 and 4 over `block` in one sweep, `quarter` being the second twiddle
+    /// of the length-4 pass. Returns whether it ran; a kernel without them leaves `block` alone.
+    #[inline]
+    fn first_two_passes(&self, _block: &mut [F], _quarter: F) -> bool {
+        false
+    }
 }
 
 /// The scalar butterfly, the same loop body as the reference kernel.
@@ -32,6 +39,22 @@ impl<F: FiniteField> Butterflies<F> for Scalar {
             *a = u + t;
             *b = u - t;
         }
+    }
+}
+
+/// The field's own row ([`FiniteField::butterfly_row`]): packed where the field has packed
+/// arithmetic (#1208), the scalar loop elsewhere.
+pub(crate) struct Packed;
+
+impl<F: FiniteField> Butterflies<F> for Packed {
+    #[inline]
+    fn row(&self, even: &mut [F], odd: &mut [F], twiddles: &[F]) {
+        F::butterfly_row(even, odd, twiddles);
+    }
+
+    #[inline]
+    fn first_two_passes(&self, block: &mut [F], quarter: F) -> bool {
+        F::butterfly_first_passes(block, quarter)
     }
 }
 
@@ -246,6 +269,10 @@ impl<F: FiniteField, K: Butterflies<F>> Context<'_, F, K> {
     /// Every pass of length `m <= block` over one block.
     fn local_passes(&self, block: &mut [F]) {
         let mut m = 2;
+        // The ladder holds the length-4 pass's twiddles at 1..3.
+        if block.len() >= 4 && self.kernel.first_two_passes(block, self.ladder[2]) {
+            m = 8;
+        }
         while m <= block.len() {
             let half = m / 2;
             let twiddles = &self.ladder[half - 1..m - 1];
@@ -420,10 +447,10 @@ impl Drop for PoisonOnPanic<'_> {
 
 #[cfg(test)]
 mod tests {
-    use super::{transform_blocked, Finish, Plan, Scalar};
+    use super::{transform_blocked, Butterflies, Finish, Packed, Plan, Scalar};
     use crate::{
         fft::{interpolate::reverse_tail_and_scale, transform::transform_in_place},
-        fields::{Bls12_381Fr, Bn254Fr, KoalaBear},
+        fields::{BabyBear, Bls12_381Fr, Bn254Fr, KoalaBear, Zp65537_32},
         FFTDomain, FiniteField, KnownOrder,
     };
     use rand::{prelude::StdRng, SeedableRng};
@@ -445,6 +472,15 @@ mod tests {
     /// The blocked transform, forward and inverse, equals the reference kernel at every size from
     /// 2^1 to `2^max_log` and every plan.
     fn agrees_with_the_reference<F: KnownOrder>(seed: u64, max_log: u32) {
+        kernel_agrees_with_the_reference::<F, _>(&Scalar, seed, max_log);
+    }
+
+    /// [`agrees_with_the_reference`] for any kernel.
+    fn kernel_agrees_with_the_reference<F: KnownOrder, K: Butterflies<F>>(
+        kernel: &K,
+        seed: u64,
+        max_log: u32,
+    ) {
         let mut rng = StdRng::seed_from_u64(seed);
         for log_n in 1..=max_log.min(F::two_adicity()) {
             let n = 1usize << log_n;
@@ -460,12 +496,12 @@ mod tests {
 
             for plan in plans::<F>(n) {
                 let mut values = input.clone();
-                transform_blocked(&mut values, domain.powers(), plan, &Scalar, Finish::None);
+                transform_blocked(&mut values, domain.powers(), plan, kernel, Finish::None);
                 assert!(values == forward, "forward, n = {n}, {plan:?}");
 
                 let mut values = input.clone();
                 let finish = Finish::ReverseAndScale(scale);
-                transform_blocked(&mut values, domain.powers(), plan, &Scalar, finish);
+                transform_blocked(&mut values, domain.powers(), plan, kernel, finish);
                 assert!(values == inverse, "inverse, n = {n}, {plan:?}");
             }
         }
@@ -475,6 +511,21 @@ mod tests {
     #[test]
     fn test_blocked_agrees_with_the_reference_over_bn254() {
         agrees_with_the_reference::<Bn254Fr>(0x1367, 16);
+    }
+
+    /// The packed kernel over the 31-bit transform fields and a 17-bit one, sizes 2^1 to 2^16:
+    /// rows of every length from one element up, so the vector body and its scalar tail both run.
+    #[test]
+    fn test_the_packed_kernel_agrees_with_the_reference_over_the_narrow_fields() {
+        kernel_agrees_with_the_reference::<KoalaBear, _>(&Packed, 0x1208, 16);
+        kernel_agrees_with_the_reference::<BabyBear, _>(&Packed, 0x1209, 16);
+        kernel_agrees_with_the_reference::<Zp65537_32, _>(&Packed, 0x120a, 16);
+    }
+
+    /// A field without packed arithmetic takes the scalar row through the same kernel.
+    #[test]
+    fn test_the_packed_kernel_is_the_scalar_row_over_a_wide_field() {
+        kernel_agrees_with_the_reference::<Bn254Fr, _>(&Packed, 0x120b, 10);
     }
 
     /// BLS12-381 Fr, sizes 2^1 to 2^16.

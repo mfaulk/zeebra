@@ -151,7 +151,137 @@ const fn sum_fits_in_32_bits(p: u32) -> bool {
     p <= 1u32 << 31
 }
 
+/// Butterflies on four residues at a time, for an odd modulus below 2^31 in Montgomery form
+/// (#1208). The words in and out are the same Montgomery residues in `[0, P)` that
+/// [`montgomery::mul`] and the scalar sum and difference produce.
+#[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
+mod packed {
+    use core::arch::aarch64::*;
+
+    /// Residues a vector.
+    pub const LANES: usize = 4;
+
+    /// Whether the kernel serves modulus `p`: Montgomery form, and `p < 2^31` so that a residue is
+    /// a nonnegative `i32` and a sum of two fits a `u32`.
+    pub const fn serves(p: u32) -> bool {
+        super::montgomery::uses_montgomery(p) && p < 1 << 31
+    }
+
+    /// The modulus and `mu = p^{-1} mod 2^32`, a copy in each lane.
+    #[derive(Clone, Copy)]
+    struct Constants {
+        modulus: uint32x4_t,
+        signed_modulus: int32x4_t,
+        mu: int32x4_t,
+    }
+
+    impl Constants {
+        #[inline]
+        #[target_feature(enable = "neon")]
+        unsafe fn new(p: u32, mu: u32) -> Self {
+            Constants {
+                modulus: vdupq_n_u32(p),
+                signed_modulus: vdupq_n_s32(p as i32),
+                mu: vdupq_n_s32(mu as i32),
+            }
+        }
+
+        /// The Montgomery product `x y 2^{-32} mod p`, reduced.
+        ///
+        /// A signed Montgomery reduction. With `C = x y < p^2` and `q = C * mu mod 2^32` read as
+        /// an `i32`, `C - q p` is a multiple of 2^32 and `d = (C - q p) / 2^32` lies in `(-p, p)`:
+        /// adding `p` when it is negative gives the residue. `vqdmulhq_s32` returns the high word
+        /// of a doubled product, so `d` is half the difference of two of them, which `vhsubq_s32`
+        /// takes without overflow; no doubling saturates, since no product has `i32::MIN` on
+        /// both sides.
+        #[inline]
+        #[target_feature(enable = "neon")]
+        unsafe fn mul(&self, x: uint32x4_t, y: uint32x4_t) -> uint32x4_t {
+            let (x, y) = (vreinterpretq_s32_u32(x), vreinterpretq_s32_u32(y));
+            let high = vqdmulhq_s32(x, y);
+            let q = vmulq_s32(vmulq_s32(x, y), self.mu);
+            let correction = vqdmulhq_s32(q, self.signed_modulus);
+            let d = vhsubq_s32(high, correction);
+            let negative = vreinterpretq_s32_u32(vcltq_s32(high, correction));
+            // `negative` is -1 in a lane to lift, so subtracting `negative * p` adds `p` there.
+            vreinterpretq_u32_s32(vmlsq_s32(d, negative, self.signed_modulus))
+        }
+
+        /// `x + y mod p`. The candidate `x + y - p` wraps below zero exactly when `x + y` is
+        /// already reduced, so the minimum of the two is the residue.
+        #[inline]
+        #[target_feature(enable = "neon")]
+        unsafe fn add(&self, x: uint32x4_t, y: uint32x4_t) -> uint32x4_t {
+            let sum = vaddq_u32(x, y);
+            vminq_u32(sum, vsubq_u32(sum, self.modulus))
+        }
+
+        /// `x - y mod p`, by the same minimum: `x - y` wraps exactly when `x - y + p` is the
+        /// residue.
+        #[inline]
+        #[target_feature(enable = "neon")]
+        unsafe fn sub(&self, x: uint32x4_t, y: uint32x4_t) -> uint32x4_t {
+            let difference = vsubq_u32(x, y);
+            vminq_u32(difference, vaddq_u32(difference, self.modulus))
+        }
+    }
+
+    /// `(even, odd) <- (even + w odd, even - w odd)` lane by lane, over slices whose common
+    /// length is a multiple of [`LANES`]. `mu` is `p^{-1} mod 2^32`.
+    ///
+    /// # Safety
+    /// [`serves`]`(p)` must hold, and every word must be below `p`.
+    #[inline]
+    #[target_feature(enable = "neon")]
+    pub unsafe fn butterfly_row_neon(
+        even: &mut [u32],
+        odd: &mut [u32],
+        twiddles: &[u32],
+        p: u32,
+        mu: u32,
+    ) {
+        let length = even.len().min(odd.len()).min(twiddles.len());
+        debug_assert_eq!(length % LANES, 0);
+        let k = Constants::new(p, mu);
+        for ((a, b), w) in even
+            .chunks_exact_mut(LANES)
+            .zip(odd.chunks_exact_mut(LANES))
+            .zip(twiddles.chunks_exact(LANES))
+        {
+            let u = vld1q_u32(a.as_ptr());
+            let t = k.mul(vld1q_u32(b.as_ptr()), vld1q_u32(w.as_ptr()));
+            vst1q_u32(a.as_mut_ptr(), k.add(u, t));
+            vst1q_u32(b.as_mut_ptr(), k.sub(u, t));
+        }
+    }
+
+    /// The transform's passes of length 2 and 4 over `values`, four groups of four at a time:
+    /// each group `(x0, x1, x2, x3)` becomes `(a0 + b0, a1 + i b1, a0 - b0, a1 - i b1)` with
+    /// `(a0, a1, b0, b1) = (x0 + x1, x0 - x1, x2 + x3, x2 - x3)` and `i = quarter`, the twiddle
+    /// of the second butterfly of a length-4 pass. `values.len()` is a multiple of 16.
+    ///
+    /// # Safety
+    /// As [`butterfly_row_neon`].
+    #[inline]
+    #[target_feature(enable = "neon")]
+    pub unsafe fn first_two_passes_neon(values: &mut [u32], quarter: u32, p: u32, mu: u32) {
+        debug_assert_eq!(values.len() % (4 * LANES), 0);
+        let k = Constants::new(p, mu);
+        let quarter = vdupq_n_u32(quarter);
+        for groups in values.chunks_exact_mut(4 * LANES) {
+            let x = vld4q_u32(groups.as_ptr());
+            let (a0, a1) = (k.add(x.0, x.1), k.sub(x.0, x.1));
+            let (b0, b1) = (k.add(x.2, x.3), k.sub(x.2, x.3));
+            let t = k.mul(b1, quarter);
+            let y = uint32x4x4_t(k.add(a0, b0), k.add(a1, t), k.sub(a0, b0), k.sub(a1, t));
+            vst4q_u32(groups.as_mut_ptr(), y);
+        }
+    }
+}
+
 #[derive(Copy, Clone, Debug, Default, Eq, Hash, PartialEq, Deserialize, Serialize)]
+// One `u32` and nothing else, so a slice of elements is a slice of words for `packed`.
+#[repr(transparent)]
 /// Element of a prime field with prime modulus P below 2^32.
 ///
 /// The same field as [`PrimeFieldElement64`](super::PrimeFieldElement64) over the same modulus,
@@ -287,6 +417,58 @@ impl<const P: u32> FiniteField for PrimeFieldElement32<P> {
 
     fn run_concurrent<J: crate::fields::ConcurrentJob<Self>>(job: J) -> Result<J::Output, J> {
         Ok(job.run())
+    }
+
+    #[inline]
+    fn butterfly_row(even: &mut [Self], odd: &mut [Self], twiddles: &[Self]) {
+        let length = even.len().min(odd.len()).min(twiddles.len());
+        #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
+        let done = if packed::serves(P) {
+            let lanes = length - length % packed::LANES;
+            // SAFETY: `Self` is `repr(transparent)` over `u32`, so each slice is `lanes` words;
+            // `even` and `odd` are exclusive borrows, and `packed::serves` is the kernel's
+            // precondition on the modulus. Every word it reads is a residue below P and so is
+            // every word it writes, which is the type's invariant.
+            unsafe {
+                packed::butterfly_row_neon(
+                    std::slice::from_raw_parts_mut(even.as_mut_ptr().cast::<u32>(), lanes),
+                    std::slice::from_raw_parts_mut(odd.as_mut_ptr().cast::<u32>(), lanes),
+                    std::slice::from_raw_parts(twiddles.as_ptr().cast::<u32>(), lanes),
+                    P,
+                    montgomery::n_prime(P).wrapping_neg(),
+                );
+            }
+            lanes
+        } else {
+            0
+        };
+        #[cfg(not(all(target_arch = "aarch64", target_feature = "neon")))]
+        let done = 0;
+        for i in done..length {
+            let t = twiddles[i] * odd[i];
+            let u = even[i];
+            even[i] = u + t;
+            odd[i] = u - t;
+        }
+    }
+
+    #[inline]
+    fn butterfly_first_passes(values: &mut [Self], quarter: Self) -> bool {
+        #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
+        if packed::serves(P) && values.len().is_multiple_of(4 * packed::LANES) {
+            // SAFETY: as in `butterfly_row`.
+            unsafe {
+                packed::first_two_passes_neon(
+                    std::slice::from_raw_parts_mut(values.as_mut_ptr().cast::<u32>(), values.len()),
+                    quarter.value,
+                    P,
+                    montgomery::n_prime(P).wrapping_neg(),
+                );
+            }
+            return true;
+        }
+        let _ = (values, quarter);
+        false
     }
 
     fn word_representation() -> Option<super::WordRepresentation<Self>> {
@@ -1181,5 +1363,114 @@ mod tests {
         for v in &values {
             assert!(v.value < 31, "{v:?} is not reduced");
         }
+    }
+
+    /// `butterfly_row` leaves what the scalar butterfly leaves, at every row length from 0 to 19
+    /// (vector body, tail, and neither), on rows that hold the extreme residues, over each kind
+    /// of modulus: Montgomery below 2^31, Montgomery above it, Mersenne-31 and an even modulus.
+    #[test]
+    fn test_butterfly_row_matches_the_scalar_butterfly() {
+        fn check<const P: u32>(seed: u64) {
+            type F<const P: u32> = PrimeFieldElement32<P>;
+            let mut rng = StdRng::seed_from_u64(seed);
+            let extremes = [0u64, 1, 2, (P - 1) as u64, (P - 2) as u64, (P / 2) as u64];
+            for length in 0..20usize {
+                for round in 0..40 {
+                    let mut draw = |i: usize| {
+                        if (i + round).is_multiple_of(3) {
+                            F::<P>::new(extremes[(i * 7 + round) % extremes.len()])
+                        } else {
+                            F::<P>::random(&mut rng)
+                        }
+                    };
+                    let even: Vec<F<P>> = (0..length).map(&mut draw).collect();
+                    let odd: Vec<F<P>> = (0..length).map(|i| draw(i + 1)).collect();
+                    let twiddles: Vec<F<P>> = (0..length).map(|i| draw(i + 2)).collect();
+
+                    let (mut a, mut b) = (even.clone(), odd.clone());
+                    F::<P>::butterfly_row(&mut a, &mut b, &twiddles);
+                    for i in 0..length {
+                        let t = twiddles[i] * odd[i];
+                        assert_eq!(a[i], even[i] + t, "P = {P}, length {length}, index {i}");
+                        assert_eq!(b[i], even[i] - t, "P = {P}, length {length}, index {i}");
+                    }
+                }
+            }
+        }
+        check::<2013265921>(1);
+        check::<2130706433>(2);
+        check::<65537>(3);
+        check::<31>(4);
+        check::<3>(5);
+        check::<2147483629>(6); // the largest prime below 2^31 other than Mersenne-31
+        check::<2147483647>(7);
+        check::<4294967291>(8);
+        check::<4294967290>(9);
+    }
+
+    /// Slices of unequal length are served over the shortest, the rest untouched.
+    #[test]
+    fn test_butterfly_row_stops_at_the_shortest_slice() {
+        let mut rng = StdRng::seed_from_u64(1208);
+        let mut even: Vec<KoalaBear> = (0..9).map(|_| KoalaBear::random(&mut rng)).collect();
+        let mut odd: Vec<KoalaBear> = (0..11).map(|_| KoalaBear::random(&mut rng)).collect();
+        let twiddles: Vec<KoalaBear> = (0..6).map(|_| KoalaBear::random(&mut rng)).collect();
+        let (before_even, before_odd) = (even.clone(), odd.clone());
+        KoalaBear::butterfly_row(&mut even, &mut odd, &twiddles);
+        for i in 0..6 {
+            let t = twiddles[i] * before_odd[i];
+            assert_eq!(even[i], before_even[i] + t);
+            assert_eq!(odd[i], before_even[i] - t);
+        }
+        assert_eq!(even[6..], before_even[6..]);
+        assert_eq!(odd[6..], before_odd[6..]);
+    }
+
+    /// Where `butterfly_first_passes` runs, it leaves what the passes of length 2 and 4 leave by
+    /// the scalar butterfly, with any element as the quarter twiddle; where it declines, it
+    /// leaves the values alone.
+    #[test]
+    fn test_butterfly_first_passes_match_the_scalar_passes() {
+        fn check<const P: u32>(seed: u64) -> bool {
+            type F<const P: u32> = PrimeFieldElement32<P>;
+            let mut rng = StdRng::seed_from_u64(seed);
+            let mut ran = false;
+            for length in [0usize, 4, 8, 16, 24, 32, 48, 64, 256] {
+                for round in 0..20 {
+                    let extremes = [0u64, 1, (P - 1) as u64, (P / 2) as u64];
+                    let input: Vec<F<P>> = (0..length)
+                        .map(|i| {
+                            if (i + round).is_multiple_of(4) {
+                                F::<P>::new(extremes[(i + round) % extremes.len()])
+                            } else {
+                                F::<P>::random(&mut rng)
+                            }
+                        })
+                        .collect();
+                    let quarter = F::<P>::random(&mut rng);
+                    let mut expected = input.clone();
+                    for x in expected.as_chunks_mut::<4>().0 {
+                        let (a0, a1, b0, b1) = (x[0] + x[1], x[0] - x[1], x[2] + x[3], x[2] - x[3]);
+                        let t = quarter * b1;
+                        x.copy_from_slice(&[a0 + b0, a1 + t, a0 - b0, a1 - t]);
+                    }
+                    let mut values = input.clone();
+                    if F::<P>::butterfly_first_passes(&mut values, quarter) {
+                        ran = true;
+                        assert_eq!(values, expected, "P = {P}, length {length}");
+                    } else {
+                        assert_eq!(values, input, "P = {P}, length {length}");
+                    }
+                }
+            }
+            ran
+        }
+        let packed = cfg!(all(target_arch = "aarch64", target_feature = "neon"));
+        assert_eq!(check::<2013265921>(1), packed);
+        assert_eq!(check::<2130706433>(2), packed);
+        assert_eq!(check::<65537>(3), packed);
+        assert_eq!(check::<2147483629>(4), packed);
+        assert!(!check::<2147483647>(5));
+        assert!(!check::<4294967291>(6));
     }
 }

@@ -11,7 +11,12 @@
 //! ```
 //!
 //! `blocks` lists block sizes in elements, `0` meaning the default plan. Fields: `bn254_fr`,
-//! `bls12_381_fr`, `goldilocks`, `babybear` (default: the two wide fields).
+//! `bls12_381_fr`, `goldilocks`, `babybear`, `koalabear` (default: the two wide fields).
+//!
+//! `kernel=packed` gives the blocked arm the field's own butterfly row, which is four-lane NEON
+//! over BabyBear and KoalaBear on aarch64 (#1208), and `against=blocked` makes the other arm the
+//! blocked transform with the scalar row, so the ratio isolates the kernel. `workers=N` runs the
+//! blocked arms on a team.
 
 #[path = "support/timing.rs"]
 mod timing;
@@ -20,9 +25,20 @@ use rand::{prelude::StdRng, SeedableRng};
 use std::{hint::black_box, time::Instant};
 use timing::median;
 use zeebra::{
-    fields::{BabyBear, Bls12_381Fr, Bn254Fr, Zp18446744069414584321},
-    transform_blocked_unstable, transform_reference_unstable, FFTDomain, KnownOrder,
+    fields::{BabyBear, Bls12_381Fr, Bn254Fr, KoalaBear, Zp18446744069414584321},
+    transform_blocked_unstable, transform_packed_unstable, transform_reference_unstable, FFTDomain,
+    KnownOrder,
 };
+
+/// Which kernels the two arms run.
+#[derive(Clone, Copy)]
+struct Arms {
+    /// The blocked arm uses the field's own butterfly row.
+    packed: bool,
+    /// The other arm is the blocked transform with the scalar row, not the reference kernel.
+    against_blocked: bool,
+    workers: usize,
+}
 
 /// Seconds for one call, the minimum over enough repetitions to pass 20 ms.
 fn time(mut f: impl FnMut()) -> f64 {
@@ -38,7 +54,28 @@ fn time(mut f: impl FnMut()) -> f64 {
     best
 }
 
-fn run<F: KnownOrder>(field: &str, min: u32, max: u32, blocks: &[usize], rounds: usize) {
+fn run<F: KnownOrder>(
+    field: &str,
+    min: u32,
+    max: u32,
+    blocks: &[usize],
+    rounds: usize,
+    arms: Arms,
+) {
+    let blocked_kernel = |values: &mut [F], domain: &[F], block: usize| {
+        if arms.packed {
+            transform_packed_unstable(values, domain, block, 0, arms.workers);
+        } else {
+            transform_blocked_unstable(values, domain, block, 0, arms.workers);
+        }
+    };
+    let other_kernel = |values: &mut [F], domain: &[F], block: usize| {
+        if arms.against_blocked {
+            transform_blocked_unstable(values, domain, block, 0, arms.workers);
+        } else {
+            transform_reference_unstable(values, domain);
+        }
+    };
     let mut rng = StdRng::seed_from_u64(1367);
     for log_n in min..=max.min(F::two_adicity()) {
         let n = 1usize << log_n;
@@ -49,21 +86,27 @@ fn run<F: KnownOrder>(field: &str, min: u32, max: u32, blocks: &[usize], rounds:
         let mut buffer = input.clone();
         for &block in blocks {
             buffer.copy_from_slice(&input);
-            transform_blocked_unstable(&mut buffer, domain.powers(), block, 0, 1);
+            blocked_kernel(&mut buffer, domain.powers(), block);
             assert!(buffer == expected, "{field} 2^{log_n} block {block}");
+            buffer.copy_from_slice(&input);
+            other_kernel(&mut buffer, domain.powers(), block);
+            assert!(
+                buffer == expected,
+                "{field} 2^{log_n} block {block}, other arm"
+            );
 
             let mut reference = Vec::with_capacity(rounds);
             let mut blocked = Vec::with_capacity(rounds);
             let arm_reference = |buffer: &mut Vec<F>| {
                 time(|| {
                     buffer.copy_from_slice(&input);
-                    transform_reference_unstable(black_box(buffer), domain.powers());
+                    other_kernel(black_box(buffer), domain.powers(), block);
                 })
             };
             let arm_blocked = |buffer: &mut Vec<F>| {
                 time(|| {
                     buffer.copy_from_slice(&input);
-                    transform_blocked_unstable(black_box(buffer), domain.powers(), block, 0, 1);
+                    blocked_kernel(black_box(buffer), domain.powers(), block);
                 })
             };
             for round in 0..rounds {
@@ -106,26 +149,53 @@ fn main() {
     let blocks: Vec<usize> = value("blocks").map_or(vec![0], |v| {
         v.split(',').map(|b| b.parse().unwrap()).collect()
     });
-    let named: Vec<&str> = ["bn254_fr", "bls12_381_fr", "goldilocks", "babybear"]
-        .into_iter()
-        .filter(|f| args.iter().any(|a| a == f))
-        .collect();
+    let arms = Arms {
+        packed: match value("kernel").as_deref() {
+            None | Some("scalar") => false,
+            Some("packed") => true,
+            Some(other) => panic!("kernel={other}: expected scalar or packed"),
+        },
+        against_blocked: match value("against").as_deref() {
+            None | Some("reference") => false,
+            Some("blocked") => true,
+            Some(other) => panic!("against={other}: expected reference or blocked"),
+        },
+        workers: number("workers", 1) as usize,
+    };
+    let named: Vec<&str> = [
+        "bn254_fr",
+        "bls12_381_fr",
+        "goldilocks",
+        "babybear",
+        "koalabear",
+    ]
+    .into_iter()
+    .filter(|f| args.iter().any(|a| a == f))
+    .collect();
     let fields = if named.is_empty() {
         vec!["bn254_fr", "bls12_381_fr"]
     } else {
         named
     };
     eprintln!(
-        "# build {}; ratio = blocked / reference",
-        zeebra::util::build_profile()
+        "# build {}; ratio = blocked / reference; blocked arm: {} row, {} worker(s); reference arm: {}",
+        zeebra::util::build_profile(),
+        if arms.packed { "the field's own" } else { "scalar" },
+        arms.workers,
+        if arms.against_blocked {
+            "blocked with the scalar row"
+        } else {
+            "the reference kernel"
+        },
     );
     println!("field\tsize\tblock\treference_us\tblocked_us\tmedian_round_ratio");
     for field in fields {
         match field {
-            "bn254_fr" => run::<Bn254Fr>(field, min, max, &blocks, rounds),
-            "bls12_381_fr" => run::<Bls12_381Fr>(field, min, max, &blocks, rounds),
-            "goldilocks" => run::<Zp18446744069414584321>(field, min, max, &blocks, rounds),
-            "babybear" => run::<BabyBear>(field, min, max, &blocks, rounds),
+            "bn254_fr" => run::<Bn254Fr>(field, min, max, &blocks, rounds, arms),
+            "bls12_381_fr" => run::<Bls12_381Fr>(field, min, max, &blocks, rounds, arms),
+            "goldilocks" => run::<Zp18446744069414584321>(field, min, max, &blocks, rounds, arms),
+            "babybear" => run::<BabyBear>(field, min, max, &blocks, rounds, arms),
+            "koalabear" => run::<KoalaBear>(field, min, max, &blocks, rounds, arms),
             _ => unreachable!(),
         }
     }
@@ -138,8 +208,27 @@ mod tests {
     /// The blocked arm equals the reference at small sizes over every field the example offers.
     #[test]
     fn arms_agree() {
-        run::<Bn254Fr>("bn254_fr", 2, 6, &[0, 2, 8], 1);
-        run::<Zp18446744069414584321>("goldilocks", 2, 6, &[0, 4], 1);
-        run::<BabyBear>("babybear", 2, 6, &[0, 4], 1);
+        let scalar = Arms {
+            packed: false,
+            against_blocked: false,
+            workers: 1,
+        };
+        run::<Bn254Fr>("bn254_fr", 2, 6, &[0, 2, 8], 1, scalar);
+        run::<Zp18446744069414584321>("goldilocks", 2, 6, &[0, 4], 1, scalar);
+        run::<BabyBear>("babybear", 2, 6, &[0, 4], 1, scalar);
+    }
+
+    /// The packed arm equals both other arms over the 31-bit fields, alone and on a team.
+    #[test]
+    fn the_packed_arm_agrees() {
+        for (against_blocked, workers) in [(false, 1), (true, 1), (true, 3)] {
+            let packed = Arms {
+                packed: true,
+                against_blocked,
+                workers,
+            };
+            run::<BabyBear>("babybear", 2, 8, &[0, 4], 1, packed);
+            run::<KoalaBear>("koalabear", 2, 8, &[0, 4], 1, packed);
+        }
     }
 }
