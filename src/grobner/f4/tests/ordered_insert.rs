@@ -130,6 +130,83 @@ fn test_ordered_insert_and_indexed_sort_keep_wide_bases() {
     );
 }
 
+/// #2262: wide sparse chains at 40 and 64 variables, and a dense quadratic control at 34, return
+/// the same basis and statistics with the support-keyed setup sort on, with the indexed sort on
+/// and off beneath it, under a graded order (where it serves) and under lex (where it declines).
+#[test]
+fn test_the_support_term_sort_keeps_the_basis() {
+    fn check<const N: usize, K: FiniteField>(
+        system: &[MultivariatePolynomial<N, K>],
+        orders: &[MonomialOrder],
+    ) {
+        for &order in orders {
+            for indexed in [false, true] {
+                let with = |support: bool| F4Options {
+                    reduction: F4Reduction {
+                        indexed_term_sort: indexed,
+                        support_term_sort: support,
+                        ..F4Options::conventional().reduction
+                    },
+                    ..F4Options::conventional()
+                };
+                let (expected, off) = f4_with_options(system, order, &with(false)).expect("fits");
+                let (basis, on) = f4_with_options(system, order, &with(true)).expect("fits");
+                assert_eq!(basis, expected, "{} {indexed}", order.name());
+                assert_eq!(on.batches, off.batches);
+            }
+        }
+    }
+    let orders = [
+        MonomialOrder::GradedReverseLexicographic,
+        MonomialOrder::GradedLexicographic,
+        MonomialOrder::Lexicographic,
+    ];
+    check(&wide_chain::<40>(), &orders);
+    check(&wide_chain::<64>(), &orders[..1]);
+    // Dense: one generator with every monomial of degree at most two in 34 variables, beside
+    // enough linear forms that the basis is small.
+    let monomial = |pairs: &[usize]| {
+        let mut exponents = [0u32; 34];
+        for &index in pairs {
+            exponents[index] += 1;
+        }
+        Monomial::<34>::new(&exponents)
+    };
+    let mut coefficient = 1u64;
+    let mut next = || {
+        coefficient = (coefficient * 7 + 3) % 1_000_003;
+        Zp541::new(coefficient % 540 + 1)
+    };
+    let mut dense = vec![(Monomial::one(), next())];
+    for i in 0..34 {
+        dense.push((monomial(&[i]), next()));
+        for j in i..34 {
+            dense.push((monomial(&[i, j]), next()));
+        }
+    }
+    let mut system = vec![MultivariatePolynomial::new(&dense)];
+    system.extend((1..34).map(|i| {
+        MultivariatePolynomial::new(&[
+            (monomial(&[i]), Zp541::new(1)),
+            (monomial(&[0]), Zp541::new(i as u64 + 1)),
+        ])
+    }));
+    check(&system, &orders[..2]);
+}
+
+/// #2262: the option is off at every preset.
+#[test]
+fn test_the_support_term_sort_is_off_at_every_preset() {
+    for options in [
+        F4Options::baseline(),
+        F4Options::recommended(),
+        F4Options::conventional(),
+        F4Options::default(),
+    ] {
+        assert!(!options.reduction.support_term_sort);
+    }
+}
+
 /// #2177: over GF(2), where packed batches hand back polynomials and generic batches ordered
 /// rows into the same run, the basis is the same under every packing rule.
 #[test]

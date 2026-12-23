@@ -2371,7 +2371,8 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
 
     /// #2156: whether the ranked cascade may take this batch: how many rows it can promote, and
     /// whether no two candidate reducer rows share a signature. A band announces its rows out of
-    /// rank order, which gives the serial pass's promotions only then.
+    /// rank order, which gives the serial pass's promotions only then; otherwise the cascade pass
+    /// takes one row to a claim, and phase A, which no promotion reaches, still bands (#2242).
     fn ranked(
         &self,
         block: &ReducerBlock<'_, N, F>,
@@ -2425,9 +2426,8 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             watch: self.live_watch.clone(),
             fixed_bytes: rows_bytes,
             band_rows: self.options.band_width,
-            band: self.options.band_cascade
-                && self.sweeps(block)
-                && ranked.is_none_or(|(_, distinct)| distinct),
+            band: self.options.band_cascade && self.sweeps(block),
+            one_row_pass: ranked.is_some_and(|(_, distinct)| !distinct),
             promote: ranked.map(|_| &promote as &super::claim::Promote<'_, N>),
             promote_capacity: ranked.map_or(0, |(count, _)| count),
             #[cfg(test)]

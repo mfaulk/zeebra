@@ -16,6 +16,10 @@
 //! of them, and those rows go back to the pool to be redone alone from their phase-A rows. A row
 //! that had already announced keeps its announcement: its lead lies left of every column the
 //! promoted row can reach.
+//!
+//! #2242: where two candidate reducer rows share a signature the pass takes one row to a claim
+//! ([`Claim::one_row_pass`]), since a band's out-of-order announcements could promote the wrong
+//! one. Phase A is banded all the same.
 
 use std::{
     cell::Cell,
@@ -262,7 +266,7 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
             };
         };
         let first = state.next_c;
-        let len = if self.band {
+        let len = if self.band && !self.one_row_pass {
             let at = state
                 .all
                 .partition_point(|s| s.cmp_in(&t, order) != Ordering::Greater);
