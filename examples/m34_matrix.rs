@@ -288,6 +288,8 @@
 //! from the call's return to the reply. `--digest streamed`, the default since #2133, hashes the
 //! same bytes in the same order without rendering the whole basis at once: windows of each
 //! element's text order it, on `--workers` threads, and `digest_scratch_bytes` is the most it held.
+//! `digest_order_renders` counts the partial renders the ordering made (#2266); far above
+//! `basis_elements` means deep ties among many elements.
 //! `--digest resident` renders every element first, as before #2133.
 
 #[path = "support/streamed_digest.rs"]
@@ -1988,6 +1990,13 @@ fn run<const N: usize, F: KnownOrder + Sync>(
                 .and_then(|(_, s)| s.as_ref())
                 .map_or(Json::Null, |s| Json::size(s.peak_scratch_bytes)),
         ),
+        (
+            "digest_order_renders",
+            digest
+                .as_ref()
+                .and_then(|(_, s)| s.as_ref())
+                .map_or(Json::Null, |s| Json::size(s.order_renders)),
+        ),
         ("teardown_ns", Json::nanos(teardown_ns)),
     ];
     if args.engine == "fallback" {
@@ -3524,6 +3533,8 @@ mod tests {
             assert_eq!(get(&resident, "digest"), "\"resident\"");
             assert_eq!(get(&resident, "digest_scratch_bytes"), "null");
             assert_ne!(get(&streamed, "digest_scratch_bytes"), "null");
+            assert_eq!(get(&resident, "digest_order_renders"), "null");
+            assert_ne!(get(&streamed, "digest_order_renders"), "null");
             for key in ["digest_ns", "teardown_ns", "digest_peak_rss_bytes"] {
                 get(&streamed, key);
             }
