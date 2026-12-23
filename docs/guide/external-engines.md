@@ -632,7 +632,8 @@ release-fat` build is fat LTO at one unit but stamps both empty, so the provisio
 set the two variables (#2135), which `tools/test/provision-drivers-test.sh` checks. A driver built by hand for the adapter needs the same two variables. Installs are
 copies (`install-driver.sh`), so a swept build directory costs a rebuild and nothing else; on the
 bench host the three default build directories also carry a `.sweep-keep` marker, which
-`~/bin/buildcache-sweep.sh` honours.
+`~/bin/buildcache-sweep.sh` honours and the host's second timer does not: a driver a job must
+run again goes in the pinned store (`benchmarking.md`, *Pinned artifacts*, #2272).
 
 The part that makes it checkable is that **the comparand reports its own floor**: the driver prints
 `#isa floor:` from a compile-time `cfg!(target_feature = ..)` — the only sound instrument, since a

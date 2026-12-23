@@ -1386,8 +1386,8 @@ GitHub CI has no performance gate. This repository has no self-hosted runner, an
 shared runners mean nothing. Performance campaigns stay local.
 
 `run --next` takes the oldest queued job instead of a named one. Exit status: 0 the plan finished
-(every attempt has an outcome, failures included), 3 refused (binary or input hash mismatch, or the
-journal's aggregate budget), 4 cancelled, 75 already running, 64 a usage or manifest error.
+(every attempt has an outcome, failures included), 3 refused (a binary, pinned file or input copy
+missing or not matching its hash, *Pinned artifacts* below, or the journal's aggregate budget), 4 cancelled, 75 already running, 64 a usage or manifest error.
 
 **`run.limits.aggregate_wall_seconds` is charged ahead, by the cap (#1856).** Before each attempt
 the runner adds one attempt's cap (`wall_seconds` + `kill_after_seconds`, default 60) to the child
@@ -1642,7 +1642,77 @@ as a time stop like the engine's own. Such a reply carries no statistics. Set th
 `wall_seconds` above `--wall-s` plus the grace, so the typed stop arrives before the kill.
 
 `tools/test/bench-job-test.sh` covers submit refusals (the publication build rule among them), plan determinism, SIGKILL and resume,
-cancel, timeouts, retries and binary tampering with synthetic children and a fake reservation.
+cancel, timeouts, retries, binary tampering and the start check with synthetic children and a fake
+reservation; `tools/test/pinned-store-test.py` covers the store.
+
+### Pinned artifacts: the store and the start check (#2272)
+
+A binary, a comparand's driver or an input that a later job must run again does not stay in a
+cargo target directory. Two host timers delete under `/buildcache/cargo-target` by age:
+
+| Timer | Rule | Honours `.sweep-keep` | Logs what it removes |
+|---|---|---|---|
+| `buildcache-sweep.timer` (user, 04:30), `~/bin/buildcache-sweep.sh` | a directory idle 2 days | yes | yes |
+| `buildcache-cleanup.timer` (system, 00:00), `/usr/local/bin/buildcache-cleanup.sh` | a directory whose newest file is 3 days old, except `mfaulk-*` and `interactive-*` | **no** | no |
+
+The second is what emptied M44's `.sweep-keep` directories on 2026-12-22: the marker holds a
+directory past the first timer's two days, and so into the second timer's three. A marker is
+therefore not a pin on this host.
+
+**The store.** `tools/pinned_store.py` keeps a file under its SHA-256, at `$ZEEBRA_PINNED_STORE`
+(default `/buildcache/bench-jobs/pinned`): on the build volume, outside every path those timers
+and `cargo clean` touch. It refuses a root inside a `cargo-target` or `target` directory, `$HOME`
+or the checkout. An object is `sha256/<digest>/<name>`, read-only in a read-only directory, so an
+`rm -rf` by its owner fails on it; no command removes one.
+
+```sh
+tools/pinned_store.py put "$CARGO_TARGET_DIR/release/examples/comparand_arm" --note 'Z0 at <commit>, #NNNN'
+tools/pinned_store.py get 58ac8f0976b1          # the object's path: a digest, or 8+ leading digits
+tools/pinned_store.py get <sha256> --to ./comparand_arm
+tools/pinned_store.py verify [<sha256> ...]     # re-hash every object, or the ones named
+tools/pinned_store.py list [--json]
+```
+
+| Command | 0 | 1 | 2 |
+|---|---|---|---|
+| `get`, `list` | the path, or the listing | no such object, or none at all | the read failed: no store there, a malformed one, an ambiguous prefix, an object that no longer matches its digest |
+| `verify` | every object checked matches | a `MISMATCH`, `MISSING` or `ABSENT` line, or nothing to check | it could not run |
+| `put` | stored (or already there; a damaged object is replaced) | | refused |
+
+A store that is not there is status 2, not 1: that is what a deleted store looks like.
+
+**In a manifest.** Name the store's path (`get` prints it) as `arms[].binary` and as an input's
+`path`, so the manifest outlives the build directory. If a named path is gone at `submit`, the
+file is taken from the store by its `sha256` and a note says so. A file an arm runs beside its
+binary goes under `arms[].pinned` and into argv as `{pinned[<key>]}`:
+
+```json
+{"name": "grobx-gb-selected", "binary": "/buildcache/bench-jobs/pinned/sha256/58ac…/comparand_arm",
+ "sha256": "58ac…", "pinned": {"grobx": {"path": "/buildcache/bench-jobs/pinned/sha256/9d23…/grobx-driver",
+                                           "sha256": "9d23…"}},
+ "argv": ["--catalog", "{inputs[record]}", "--binary", "{pinned[grobx]}"]}
+```
+
+`submit` copies a pinned file into the job (`bin/<arm>/pinned/<key>/`) and re-hashes it, as it
+does the binary. `campaign_manifest.py comparand-arms` writes this for the comparand's binary.
+`submit` refuses an argv word that names a file under the swept cache
+(`$ZEEBRA_SWEPT_ROOT`, default `/buildcache/cargo-target`): the job would not hold a copy of it.
+A dynamically linked comparand (msolve) is copied alone; its libraries stay in the provisioned
+prefix, which no timer touches.
+
+**The start check.** Before the first attempt of every `run` and `resume`, the runner re-hashes
+every binary, pinned file and input copy the manifest names, and each attempt re-hashes its own.
+The first one that is gone or changed stops the job, exit status 3, with a typed journal stop:
+
+| `stop.reason` | The job's copy of |
+|---|---|
+| `binary-missing`, `binary-mismatch` | an arm's binary (`stop.arm`) |
+| `pinned-missing`, `pinned-mismatch` | an arm's pinned file (`stop.arm`, `stop.pinned`) |
+| `input-missing`, `input-mismatch` | an instance's input (`stop.instance`, `stop.input`) |
+
+The stop carries `path`, `expected` and `actual`, and `boundary: before-first-attempt` when no
+attempt of that run had started. None of them resumes: a job is its manifest's bytes, so restore
+the file under the same hash from the store and submit the remaining cells as a new job.
 
 ### Matching a rebuild to a measured binary by hash (#1021)
 

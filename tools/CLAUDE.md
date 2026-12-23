@@ -8,6 +8,7 @@ a new script: most needs already have one.
 | Time something for the record | `bench-job` under a reservation (`bench-reserve.sh`); `docs/guide/benchmarking.md` |
 | Read 32 or 64 workers | `bench_placement.py plan` for the manifest's run keys, then a whole-box `bench-job` inside a declared window (`bench-job window declare`) |
 | Read above 32 workers on clean attempts | 56 workers on seven CCDs: `bench_placement.py plan --leave-ccds 1`, `campaign_manifest.py arms --park`, the same declared window (#1795; a 64-worker attempt is always flagged, #1762) |
+| Keep a binary, driver or input a later job must run again | `pinned_store.py put`, then name the path `get` prints in the manifest; never a path under `/buildcache/cargo-target`, which two timers empty (#2272) |
 | Know whether a build would disturb a measurement | `bench-job quiet-needed`: exit 0 lists the jobs and any open whole-box window |
 | Bound a run's memory | `rss-guard.sh`. Never find the measured process with `pgrep -f` (#328) |
 | Bound an attempt and all its children | `attempt_cgroup.py`: one capped cgroup for the solver, its children and the verifier |

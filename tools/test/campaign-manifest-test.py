@@ -343,7 +343,10 @@ class ForcedRouteArms(unittest.TestCase):
             self.assertEqual(argv[argv.index('--arm') + 1], comparand)
             self.assertEqual(argv[argv.index('--wall-s') + 1], str(tier['solver_wall_seconds']))
             self.assertEqual(argv[argv.index('--rss-bytes') + 1], str(tier['rss_bytes']))
-            self.assertEqual(argv[argv.index('--binary') + 1], str(self.matrix.resolve()))
+            # #2272: the comparand's own binary is a pinned file the job copies, not a path it only names.
+            self.assertEqual(argv[argv.index('--binary') + 1], f'{{pinned[{comparand}]}}')
+            self.assertEqual(arm['pinned'], {comparand: dict(path=str(self.matrix.resolve()),
+                                                             sha256=cm._sha(self.matrix))})
             self.assertIn('git archive abc1234', arm['build']['recipe'])
             self.assertIn(f'{comparand} at ', arm['build']['comparand'])
         run = job['run']

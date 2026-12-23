@@ -186,13 +186,14 @@ missing.
 | `context.issue`, `context.agent` | the owning issue and `scripts/agent/zb-claim.sh id`, required |
 | `arms[].name` | unique; `[A-Za-z0-9._/-]`, the rotation unit |
 | `arms[].commit` | 7–40 hex; the source the binary was built from |
-| `arms[].binary`, `arms[].sha256` | absolute path at submit time and its SHA-256, which must match; the job copies it |
+| `arms[].binary`, `arms[].sha256` | absolute path at submit time and its SHA-256, which must match; the job copies it. A path that is gone is read from the pinned store by that SHA-256 (`tools/pinned_store.py`, #2272), and so is an input's |
 | `arms[].build.{profile,flags,recipe}` | strings; `recipe` must contain `git archive <commit>`. In `publication` mode `profile` must be the one named by the stamp embedded in the binary, and that stamp must carry the settings of a `--release` or a `--profile release-fat` build (#1173; `docs/guide/benchmarking.md`, *Which profile a figure is built with*). Every stamped arm of the job must carry the same settings (#1459) |
 | `arms[].build.profile_unverified` | optional string; why a Zeebra binary carries no build-profile stamp (a commit before #1173). Required for such an arm in `publication` mode, and printed by `report` |
 | `arms[].build.comparand` | optional; an externally provisioned comparand's provenance (provision script, upstream pin). It stands in for the `git archive` recipe, which a Zeebra arm still needs (#966) |
 | `arms[].workers` | optional subset of `run.workers`; the arm runs only at those counts (Track G's 16-worker best-supported arm beside 1-worker arms, #966) |
 | `arms[].instances` | optional list of instance names; the arm runs only on those (a cell whose A/B arms differ by instance, #1107) |
-| `arms[].argv` | template; `{field}` placeholders take `instance.params` and `instance`, `input`, `inputs[<key>]`, `workers`, `seed`, `rep`, `cpus`, `wall_seconds`, `live_bytes` |
+| `arms[].argv` | template; `{field}` placeholders take `instance.params` and `instance`, `input`, `inputs[<key>]`, `pinned[<key>]`, `workers`, `seed`, `rep`, `cpus`, `wall_seconds`, `live_bytes` |
+| `arms[].pinned` | optional `{key: {path, sha256}}` (#2272): files the arm runs beside its binary, a comparand's driver say. Each is copied and re-hashed like the binary, and argv names one as `{pinned[key]}`. An argv word naming a file under the swept build cache is refused at submit |
 | `arms[].contract` | optional task contract: `T-GB`, `T-GB-conv`, `T-RAD`, `T-PT1`, `T-PTALL` or `T-ALG` (`adaptive-selection-contracts.md` §2, #1004) |
 | `arms[].configuration` | optional portfolio configuration id, a plain name (default: the arm's name) |
 | `instances[].name`, `.params` | unique name; template values |
