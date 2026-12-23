@@ -1,6 +1,6 @@
 //! The cache-blocked, optionally multicore radix-2 transform (#1367).
 //!
-//! It performs exactly the butterflies of [`transform_in_place`](super::transform), on the same
+//! It performs exactly the butterflies of [`transform_reference`](super::transform), on the same
 //! operands, in a different order, so its output is identical to the reference kernel's and the
 //! reference stays the differential oracle. After the bit reversal, every pass of length at most
 //! `block` runs block by block while the block is cache-resident, reading a compact per-pass twiddle
@@ -139,7 +139,7 @@ pub(crate) enum Finish<F> {
 
 /// Transform `values` in place over `domain` (the powers of a primitive `n`th root of unity, `n` a
 /// power of two), then apply `finish`. The output is identical to
-/// [`transform_in_place`](super::transform::transform_in_place) followed by `finish`.
+/// [`transform_reference`](super::transform::transform_reference) followed by `finish`.
 ///
 /// With `plan.workers > 1` the phases run on a team of scoped threads, when `F` is `Send + Sync`;
 /// a field that is not runs the same phases on the calling thread.
@@ -544,7 +544,10 @@ impl Drop for PoisonOnPanic<'_> {
 mod tests {
     use super::{transform_blocked, Butterflies, Finish, Packed, Plan, Scalar};
     use crate::{
-        fft::{interpolate::reverse_tail_and_scale, transform::transform_in_place},
+        fft::{
+            interpolate::reverse_tail_and_scale,
+            transform::transform_reference as transform_in_place,
+        },
         fields::{BabyBear, Bls12_381Fr, Bn254Fr, KoalaBear, Zp65537_32},
         FFTDomain, FiniteField, KnownOrder,
     };
