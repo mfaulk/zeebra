@@ -225,15 +225,21 @@ struct Reply {
     stats: grobx::Stats,
     report: Option<String>,
 }
+// #2163: with `announce_solve` the driver says on stderr, one JSON line each, that the solve
+// started and that it returned. A supervisor that kills the process during the digest then knows
+// the solve had finished, and one that kills it inside the solve knows it had not.
+fn announce(event: Value) {
+    eprintln!("{event}");
+}
 fn solve(input: &Value) -> Result<Value, String> {
-    run(input, false)
+    run(input, false, &mut announce)
 }
 // `--parse-only` (#2151): every check and parse a solve makes, then grobx's own read of the whole
 // system, and no computation. The reply carries counts and digests, not the input or its echoes.
 fn parse(input: &Value) -> Result<Value, String> {
-    run(input, true)
+    run(input, true, &mut announce)
 }
-fn run(input: &Value, parse_only: bool) -> Result<Value, String> {
+fn run(input: &Value, parse_only: bool, announce: &mut dyn FnMut(Value)) -> Result<Value, String> {
     let start = Instant::now();
     let variables = strings(input, "variables")?;
     // No upper bound: grobx states none, and the 128 this had was the adapter's own (#1855).
@@ -290,6 +296,10 @@ fn run(input: &Value, parse_only: bool) -> Result<Value, String> {
     let digest_only = match input.get("digest_only") {
         None => false,
         Some(v) => v.as_bool().ok_or("invalid digest_only")?,
+    };
+    let announce_solve = match input.get("announce_solve") {
+        None => false,
+        Some(v) => v.as_bool().ok_or("invalid announce_solve")?,
     };
     if !matches!(mode, "raw" | "certified") {
         return Err("unsupported objective".into());
@@ -367,9 +377,19 @@ fn run(input: &Value, parse_only: bool) -> Result<Value, String> {
         output["kernel_peak_rss_bytes"] = json!(peak_rss());
         return Ok(output);
     }
+    if announce_solve {
+        announce(json!({"event":"solve_started"}));
+    }
     let start = Instant::now();
     let result = grobx::groebner(&text, &params);
     let solve_ns = start.elapsed().as_nanos() as u64;
+    if announce_solve {
+        let stopped = match &result {
+            Err(grobx::Error::Stopped { stop, .. }) => Some(stop.name()),
+            _ => None,
+        };
+        announce(json!({"event":"solve_returned","solve_ns":solve_ns,"stopped":stopped}));
+    }
     // #1476: the peak before a digest-only reply parses the basis, which a full reply never does.
     let call_peak = peak_rss();
     // At this pin a stop and a rejection are errors that carry the report; the reply keeps
@@ -921,6 +941,31 @@ mod tests {
         assert!(result["stopped"].is_string());
         assert!(result["certified"].is_null());
         assert!(result["basis"].is_null());
+    }
+    // #2163: with `announce_solve` the solve's start and its return are announced before the
+    // digest, a stop is named in the second, and a request without it announces nothing.
+    #[test]
+    fn an_announced_solve_reports_its_start_and_its_return() {
+        let mut input = small_request();
+        let mut events = Vec::new();
+        run(&input, false, &mut |e| events.push(e)).unwrap();
+        assert!(events.is_empty(), "silent unless asked");
+        input["announce_solve"] = json!(true);
+        let reply = run(&input, false, &mut |e| events.push(e)).unwrap();
+        assert_eq!(events[0], json!({"event":"solve_started"}));
+        assert_eq!(events[1]["event"], "solve_returned");
+        assert_eq!(events[1]["solve_ns"], reply["solve_ns"]);
+        assert!(events[1]["stopped"].is_null() && events.len() == 2);
+        input["wall_ns"] = json!(0);
+        events.clear();
+        let reply = run(&input, false, &mut |e| events.push(e)).unwrap();
+        assert_eq!(events[1]["stopped"], reply["stopped"]);
+        assert!(events[1]["stopped"].is_string());
+        events.clear();
+        run(&input, true, &mut |e| events.push(e)).unwrap();
+        assert!(events.is_empty(), "a parse-only request solves nothing");
+        input["announce_solve"] = json!("yes");
+        assert!(solve(&input).is_err());
     }
     // #1332: `signatures: false` is grobx's public plain-only route, with the same basis.
     #[test]

@@ -1434,8 +1434,10 @@ def classify(metadata):
 # journal written before it replays unchanged. docs/research/benchmark-schema.md §8 is the contract.
 SELECTION_SCHEMA = 'selection-outcome-v1'
 SELECTION_STATUSES = ('completed-verified', 'completed-unverified', 'timeout', 'memory-refusal', 'rss-limit',
-                      'unsupported', 'process-failure', 'incorrect-output', 'not-run')
-CHILD_OUTCOMES = ('complete', 'unsupported', 'memory-refusal', 'time-stop', 'incorrect-output')
+                      'unsupported', 'process-failure', 'incorrect-output', 'output-unfinished', 'not-run')
+# `output-unfinished` (#2163): a comparand's solve returned inside the solver wall and its process
+# was still writing the answer when its declared output grace ended. Not a time stop.
+CHILD_OUTCOMES = ('complete', 'unsupported', 'memory-refusal', 'time-stop', 'incorrect-output', 'output-unfinished')
 ACCEPTANCE_MODES = ('deterministic', 'certified-randomized', 'probabilistic')
 CHARGED_COSTS = ('feature', 'inference', 'probe', 'discarded', 'conversion', 'verification', 'fallback')
 AUDIT_COSTS = ('audit',)
@@ -1549,6 +1551,7 @@ _CAMPAIGN_STATUS = {
     'memory-refusal': 'internal-limit-refusal', 'rss-limit': 'memory-stop', 'timeout': 'timeout',
     'unsupported': 'unsupported-capability', 'process-failure': 'infrastructure-failure',
     'not-run': 'infrastructure-failure', 'incorrect-output': 'incorrect-output',
+    'output-unfinished': 'output-unfinished',
 }
 # `FglmError` and `SolveError` variants, which selection-outcome-v1 reads as unclassified stops. They
 # are named here and not there, so the committed lex studies replay unchanged.
@@ -1565,7 +1568,8 @@ _RESIDENT_STOP = 'MemoryCeilingExceeded'
 def campaign_class(outcome, child, contaminated=False):
     """#1441's class of one attempt, with the limit that stopped it, the limit's value and the charge
     at the stop, where the error carries them. `incorrect-output` is kept apart from the six classes:
-    a wrong answer stops its rung and is never a bounded negative result."""
+    a wrong answer stops its rung and is never a bounded negative result. So is `output-unfinished`
+    (#2163): a solve that returned with its answer unwritten is neither a completion nor a timeout."""
     error = child.get('error') or child.get('detail') or ''
     found = re.match(r'(?:(?:Budget|Grobner|Fglm)\()*([A-Za-z]+)(?: \{(.*)\})?', error)
     name, body = (found.group(1), found.group(2) or '') if found else ('', '')

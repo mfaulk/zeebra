@@ -5,7 +5,8 @@
 //! [`ExternalSolver`](super::ExternalSolver) adapters answer a different question (a board row
 //! at one worker, parsed and cross-checked), so this drives the two binaries directly through
 //! the same [`Supervisor`], whose wall and resident-size stops are what make `timeout` and
-//! `memory` typed and not inferred from an exit status.
+//! `memory` typed and not inferred from an exit status. The wall bounds the comparand's solve and
+//! not its process (#2163): see [`attempt`].
 
 use std::{
     path::{Path, PathBuf},
@@ -72,12 +73,82 @@ pub struct EngineClock {
     pub solve_returned: Option<bool>,
 }
 
-/// The comparand's clock from `reply` (grobx's JSON) or `log` (msolve's `-v 1` output).
+/// What a comparand's log says of its solve while it runs (#2163): grobx's driver announces the
+/// start and the return on request, and msolve prints its F4 block, unbuffered, when F4 returns.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+struct SolveSeen {
+    /// The comparand said its solve started. msolve never does.
+    announced: bool,
+    /// The solve's own clock, once the comparand reported the solve finished.
+    returned: Option<Duration>,
+    /// The comparand reported its solve ended at its own limit.
+    stopped: bool,
+}
+
+impl SolveSeen {
+    /// The solve returned with its own clock inside `wall`.
+    fn inside(&self, wall: Duration) -> bool {
+        self.returned.is_some_and(|solve| solve <= wall)
+    }
+}
+
+/// A line of `grobx-driver`'s `announce_solve` stream.
+fn grobx_event(line: &str) -> Option<Json> {
+    let json = Json::parse(line.trim()).ok()?;
+    json.get("event").is_some().then_some(json)
+}
+
+/// grobx's reply: its log without the announcements, which share the file.
+fn grobx_reply(log: &str) -> String {
+    let lines = log.lines().filter(|line| grobx_event(line).is_none());
+    lines.collect::<Vec<_>>().join("\n")
+}
+
+fn solve_seen(comparand: Comparand, log: &str) -> SolveSeen {
+    let mut seen = SolveSeen::default();
+    match comparand {
+        Comparand::Grobx => {
+            for event in log.lines().filter_map(grobx_event) {
+                match event.get("event").and_then(Json::as_str) {
+                    Some("solve_started") => seen.announced = true,
+                    Some("solve_returned") => {
+                        let ns = event.get("solve_ns").and_then(Json::as_int);
+                        let ns = ns.and_then(|ns| u64::try_from(ns).ok());
+                        seen.stopped = event.get("stopped").is_some_and(|s| *s != Json::Null);
+                        seen.returned = ns.map(Duration::from_nanos).filter(|_| !seen.stopped);
+                    }
+                    _ => {}
+                }
+            }
+        }
+        Comparand::Msolve => {
+            let stages = super::msolve::parse_stages(log);
+            seen.returned = stages
+                .iter()
+                .find(|(name, _)| name == MSOLVE_F4)
+                .map(|&(_, d)| d);
+        }
+    }
+    seen
+}
+
+/// The comparand's clock from `reply` (grobx's JSON) or `log` (msolve's `-v 1` output, grobx's
+/// announcements when it was killed before it replied).
 fn engine_clock(comparand: Comparand, reply: &str, log: &str) -> EngineClock {
     match comparand {
         Comparand::Grobx => {
             let Ok(json) = Json::parse(reply) else {
-                return EngineClock::default();
+                let seen = solve_seen(comparand, log);
+                let ended = seen.returned.is_some() || seen.stopped;
+                return EngineClock {
+                    solve: seen.returned,
+                    stages: seen
+                        .returned
+                        .map(|d| ("solve_ns".to_string(), d))
+                        .into_iter()
+                        .collect(),
+                    solve_returned: (seen.announced || ended).then_some(seen.returned.is_some()),
+                };
             };
             let stages: Vec<(String, Duration)> = ["parse_ns", "solve_ns", "basis_m33_ns"]
                 .into_iter()
@@ -118,8 +189,12 @@ fn engine_clock(comparand: Comparand, reply: &str, log: &str) -> EngineClock {
 pub enum Outcome {
     /// The comparand returned a basis inside the limits.
     Completed,
-    /// The wall passed: the supervisor's kill, or the comparand's own deadline.
+    /// The wall passed with the solve not returned: the supervisor's kill at the wall, or the
+    /// comparand's own deadline.
     Timeout,
+    /// The solve returned inside the wall and the process was still writing its answer when its
+    /// output grace ended (#2163). Not a time stop: [`EngineClock::solve`] has the solve's time.
+    OutputUnfinished,
     /// The memory ceiling was crossed: the supervisor's kill, or the comparand's own budget.
     Memory,
     /// The comparand does not take the rung; [`Attempt::limit`] names the bound that excludes it.
@@ -134,6 +209,7 @@ impl Outcome {
         match self {
             Self::Completed => "completed",
             Self::Timeout => "timeout",
+            Self::OutputUnfinished => "output-unfinished",
             Self::Memory => "memory",
             Self::Refused => "refused",
             Self::Error => "error",
@@ -146,7 +222,8 @@ impl Outcome {
 pub struct Attempt {
     pub outcome: Outcome,
     /// The limit that ended or excluded the attempt: `wall_seconds=N` or `rss_bytes=N` for a
-    /// stop, the comparand's bound for a refusal. `None` for a completion or an error.
+    /// stop, `output_grace_seconds=N` for an unfinished output, the comparand's bound for a
+    /// refusal. `None` for a completion or an error.
     pub limit: Option<String>,
     /// What the comparand or the supervisor said, for a stop, a refusal or an error.
     pub detail: Option<String>,
@@ -373,11 +450,17 @@ fn msolve_elements(output: &str) -> Option<usize> {
 }
 
 /// The typed outcome of a supervised process and what it wrote: `reply` is grobx's JSON, or
-/// msolve's output file.
+/// msolve's output file, and `seen` what the log said of the solve when the process ended.
+///
+/// The wall bounds the solve (#2163). A process killed with its solve returned inside the wall
+/// is [`Outcome::OutputUnfinished`]; a timeout is a kill with the solve not returned. A grobx
+/// driver that announced no solve cannot be told apart, and is an error.
 fn classify(
     comparand: Comparand,
     process: &ProcessMeasurement,
     limits: &Limits,
+    output_grace: Duration,
+    seen: &SolveSeen,
     reply: &str,
     log: &str,
 ) -> (Outcome, Option<String>, Option<String>) {
@@ -387,7 +470,20 @@ fn classify(
         return (Outcome::Memory, bytes(limits), Some(detail));
     }
     if process.timed_out {
-        let detail = "the supervisor stopped it at the wall".to_string();
+        if seen.inside(limits.wall) {
+            let grace = format!("output_grace_seconds={}", output_grace.as_secs());
+            let detail = "the solve returned inside the wall; the supervisor stopped the process \
+                          at the end of its output grace"
+                .to_string();
+            return (Outcome::OutputUnfinished, Some(grace), Some(detail));
+        }
+        if comparand == Comparand::Grobx && !seen.announced && !seen.stopped {
+            let detail = "the supervisor stopped it at the wall and grobx-driver had announced \
+                          no solve: a build without announce_solve (#2163) cannot be attributed"
+                .to_string();
+            return (Outcome::Error, None, Some(detail));
+        }
+        let detail = "the supervisor stopped it at the wall, its solve not returned".to_string();
         return (Outcome::Timeout, Some(seconds(limits)), Some(detail));
     }
     if process.exit_code != Some(0) {
@@ -438,6 +534,7 @@ fn grobx_request(instance: &Instance, limits: &Limits) -> Json {
         ("mode", Json::string("raw")),
         ("exact_reduction", Json::Bool(true)),
         ("digest_only", Json::Bool(true)),
+        ("announce_solve", Json::Bool(true)),
         (
             "generators",
             Json::Array(instance.system.iter().map(Json::string).collect()),
@@ -489,12 +586,17 @@ fn prepare(
 /// Runs `comparand` on `instance` under `limits`: its wall, its worker count and its memory
 /// ceiling, the last enforced on the comparand's own process by the supervisor's sampling. A
 /// bound the comparand states refuses the rung before anything is spawned.
+///
+/// The wall bounds the solve (#2163). At the wall the supervisor reads the comparand's log: a
+/// solve that has not returned is killed there, and one that has gets `output_grace` more to
+/// write its answer (grobx's digest, msolve's basis text).
 pub fn attempt(
     comparand: Comparand,
     binary: &str,
     work_dir: &Path,
     instance: &Instance,
     limits: &Limits,
+    output_grace: Duration,
 ) -> Attempt {
     if let Some((limit, detail)) = refusal(comparand, instance) {
         return Attempt::unrun(Outcome::Refused, Some(limit), detail);
@@ -506,7 +608,10 @@ pub fn attempt(
         }
     };
     let supervisor = Supervisor::new(limits.wall).with_max_rss_bytes(limits.max_rss_bytes);
-    let process = match supervisor.run(&invocation) {
+    let log_path = invocation.output_path.clone();
+    let solve_returned = || solve_seen(comparand, &read_output(&log_path)).inside(limits.wall);
+    let process = match supervisor.run_with_output_grace(&invocation, output_grace, solve_returned)
+    {
         Ok(process) => process,
         Err(SpawnError::Unavailable { binary, reason }) => {
             let detail = format!("{binary} is unavailable: {reason}");
@@ -514,8 +619,26 @@ pub fn attempt(
         }
         Err(error) => return Attempt::unrun(Outcome::Error, None, format!("{error:?}")),
     };
-    let (reply, log) = (read_output(&answer), read_output(&invocation.output_path));
-    let (outcome, limit, detail) = classify(comparand, &process, limits, &reply, &log);
+    let log = read_output(&invocation.output_path);
+    let reply = match comparand {
+        Comparand::Grobx => grobx_reply(&log),
+        Comparand::Msolve => read_output(&answer),
+    };
+    let seen = solve_seen(comparand, &log);
+    let (outcome, limit, detail) = classify(
+        comparand,
+        &process,
+        limits,
+        output_grace,
+        &seen,
+        &reply,
+        &log,
+    );
+    let mut engine = engine_clock(comparand, &reply, &log);
+    if outcome == Outcome::Timeout && engine.solve_returned.is_none() {
+        // msolve's F4 block is unbuffered and was not in the log the supervisor read at the wall.
+        engine.solve_returned = Some(false);
+    }
     let json = (comparand == Comparand::Grobx)
         .then(|| Json::parse(&reply).ok())
         .flatten();
@@ -541,7 +664,7 @@ pub fn attempt(
         limit,
         detail,
         wall: process.wall,
-        engine: engine_clock(comparand, &reply, &log),
+        engine,
         peak_rss_bytes: process.peak_rss_bytes.max(own_peak),
         basis_elements,
         basis_sha256: text("basis_reduced_v1").filter(|_| completed),
@@ -590,6 +713,7 @@ mod tests {
             exit_code,
             timed_out,
             memory_limited,
+            output_grace_entered: false,
         }
     }
 
@@ -610,6 +734,11 @@ mod tests {
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
         path.to_string_lossy().into_owned()
     }
+
+    const GRACE: Duration = Duration::from_secs(60);
+
+    // msolve 0.11.0's `-v 1` block, copied from a run with the figures changed.
+    const MSOLVE_TIMINGS: &str = "---------------- TIMINGS ----------------\noverall(elapsed)        12.34 sec\noverall(cpu)            40.00 sec\nselect                  0.10 sec   2.6%\nconvert                 0.20 sec  18.1%\n-----------------------------------------\nmsolve overall time           13.00 sec (elapsed) /  41.00 sec (cpu)\n";
 
     const RECORD: &str = r#"{"schema":"corpus-instance-v1","id":"x@p31","order":"grevlex",
         "field":{"characteristic":"2147483647","extension_degree":1,"defining_polynomial":[]},
@@ -671,14 +800,71 @@ mod tests {
     #[test]
     fn test_supervised_stops_are_typed_by_the_limit_crossed() {
         let l = limits();
+        let seen = solve_seen(Comparand::Grobx, "{\"event\":\"solve_started\"}\n");
         for comparand in [Comparand::Grobx, Comparand::Msolve] {
-            let (outcome, limit, _) = classify(comparand, &process(None, false, true), &l, "", "");
+            let of = |p: &ProcessMeasurement| classify(comparand, p, &l, GRACE, &seen, "", "");
+            let (outcome, limit, _) = of(&process(None, false, true));
             assert_eq!(outcome, Outcome::Memory);
             assert_eq!(limit.as_deref(), Some("rss_bytes=68719476736"));
-            let (outcome, limit, _) = classify(comparand, &process(None, true, false), &l, "", "");
+            let (outcome, limit, _) = of(&process(None, true, false));
             assert_eq!(outcome, Outcome::Timeout);
             assert_eq!(limit.as_deref(), Some("wall_seconds=1800"));
         }
+    }
+
+    /// A kill at the wall is a timeout only when the solve had not returned: a returned solve is
+    /// `output-unfinished` naming the grace, and a grobx driver that announced nothing is an error.
+    #[test]
+    fn test_a_kill_is_typed_by_whether_the_solve_had_returned() {
+        let (l, killed) = (limits(), process(None, true, false));
+        let of = |comparand, log: &str| {
+            let seen = solve_seen(comparand, log);
+            classify(comparand, &killed, &l, GRACE, &seen, "", log)
+        };
+        let started = "{\"event\":\"solve_started\"}\n";
+        let returned =
+            format!("{started}{{\"event\":\"solve_returned\",\"solve_ns\":7,\"stopped\":null}}\n");
+        let (outcome, limit, _) = of(Comparand::Grobx, &returned);
+        assert_eq!(outcome, Outcome::OutputUnfinished);
+        assert_eq!(limit.as_deref(), Some("output_grace_seconds=60"));
+        assert_eq!(of(Comparand::Grobx, started).0, Outcome::Timeout);
+        let (outcome, limit, detail) = of(Comparand::Grobx, "");
+        assert_eq!((outcome, limit), (Outcome::Error, None));
+        assert!(detail.unwrap().contains("announce_solve"));
+        let stopped = format!(
+            "{started}{{\"event\":\"solve_returned\",\"solve_ns\":7,\"stopped\":\"deadline\"}}\n"
+        );
+        assert_eq!(of(Comparand::Grobx, &stopped).0, Outcome::Timeout);
+        assert_eq!(of(Comparand::Msolve, "").0, Outcome::Timeout);
+        assert_eq!(
+            of(Comparand::Msolve, MSOLVE_TIMINGS).0,
+            Outcome::OutputUnfinished
+        );
+        // A solve clock past the wall is not a solve inside it.
+        let late = MSOLVE_TIMINGS.replace("12.34", "1800.01");
+        assert_eq!(of(Comparand::Msolve, &late).0, Outcome::Timeout);
+    }
+
+    /// A killed grobx driver's announcements give the solve clock its reply never did, and the
+    /// reply is read past them.
+    #[test]
+    fn test_grobx_announcements_carry_the_clock_of_a_killed_driver() {
+        let started = "{\"event\":\"solve_started\"}\n";
+        let clock = engine_clock(Comparand::Grobx, "", started);
+        assert_eq!((clock.solve, clock.solve_returned), (None, Some(false)));
+        let log = format!(
+            "{started}{{\"event\":\"solve_returned\",\"solve_ns\":19000000000,\"stopped\":null}}\n"
+        );
+        let clock = engine_clock(Comparand::Grobx, "", &log);
+        assert_eq!(clock.solve, Some(Duration::from_secs(19)));
+        assert_eq!(clock.solve_returned, Some(true));
+        assert_eq!(clock.stages.len(), 1);
+        let whole = format!("{log}{{\"stopped\":null,\"solve_ns\":19000000000}}\n");
+        assert_eq!(
+            grobx_reply(&whole).trim(),
+            "{\"stopped\":null,\"solve_ns\":19000000000}"
+        );
+        assert_eq!(grobx_reply(&log).trim(), "");
     }
 
     /// grobx's own deadline and memory stops are typed by their kind, and any other stop is an
@@ -686,7 +872,8 @@ mod tests {
     #[test]
     fn test_grobx_stops_are_typed_by_kind() {
         let (l, done) = (limits(), process(Some(0), false, false));
-        let of = |reply: &str| classify(Comparand::Grobx, &done, &l, reply, "");
+        let none = SolveSeen::default();
+        let of = |reply: &str| classify(Comparand::Grobx, &done, &l, GRACE, &none, reply, "");
         assert_eq!(of(r#"{"stopped":null}"#).0, Outcome::Completed);
         assert_eq!(of(r#"{"stopped":"deadline"}"#).0, Outcome::Timeout);
         let (outcome, limit, _) = of(r#"{"stopped":"memory"}"#);
@@ -704,6 +891,10 @@ mod tests {
     fn test_a_failed_process_is_an_error_with_its_log() {
         let l = limits();
         let failed = process(Some(3), false, false);
+        let none = SolveSeen::default();
+        let classify = |c, p: &ProcessMeasurement, l: &Limits, reply: &str, log: &str| {
+            super::classify(c, p, l, GRACE, &none, reply, log)
+        };
         let (outcome, limit, detail) = classify(Comparand::Msolve, &failed, &l, "", "bad\ninput\n");
         assert_eq!((outcome, limit), (Outcome::Error, None));
         assert_eq!(detail.as_deref(), Some("exit Some(3): input"));
@@ -753,8 +944,7 @@ mod tests {
     /// returned; a log without the block says nothing.
     #[test]
     fn test_msolve_log_carries_its_f4_clock() {
-        // msolve 0.11.0's `-v 1` block, copied from a run with the figures changed.
-        let log = "---------------- TIMINGS ----------------\noverall(elapsed)        12.34 sec\noverall(cpu)            40.00 sec\nselect                  0.10 sec   2.6%\nconvert                 0.20 sec  18.1%\n-----------------------------------------\nmsolve overall time           13.00 sec (elapsed) /  41.00 sec (cpu)\n";
+        let log = MSOLVE_TIMINGS;
         let clock = engine_clock(Comparand::Msolve, "", log);
         assert_eq!(clock.solve, Some(Duration::from_millis(12340)));
         assert_eq!(clock.solve_returned, Some(true));
@@ -766,7 +956,7 @@ mod tests {
     }
 
     /// The grobx request states the tier's wall, ceiling and worker count and asks for the exact
-    /// reduction.
+    /// reduction and the solve's announcements.
     #[test]
     fn test_the_grobx_request_states_the_limits() {
         let request = grobx_request(&instance(31), &limits());
@@ -775,6 +965,7 @@ mod tests {
         assert_eq!(int("wall_ns"), 1_800_000_000_000);
         assert_eq!(int("rss_bytes"), 64 << 30);
         assert_eq!(request.get("exact_reduction"), Some(&Json::Bool(true)));
+        assert_eq!(request.get("announce_solve"), Some(&Json::Bool(true)));
         assert_eq!(request.get("order").unwrap().as_str(), Some("grevlex"));
     }
 
@@ -794,6 +985,7 @@ mod tests {
             &dir.join("done"),
             &instance(31),
             &l,
+            GRACE,
         );
         assert_eq!(
             (a.outcome, a.limit.clone()),
@@ -823,12 +1015,14 @@ mod tests {
             &dir.join("slow"),
             &instance(31),
             &short,
+            GRACE,
         );
         assert_eq!(a.outcome, Outcome::Timeout, "{a:?}");
         assert_eq!(a.limit.as_deref(), Some("wall_seconds=0"));
         assert_eq!(
-            a.engine.solve_returned, None,
-            "a killed process says nothing"
+            a.engine.solve_returned,
+            Some(false),
+            "killed at the wall with no solve clock in its log"
         );
 
         let broken = script(&dir, "echo no such option >&2; exit 2");
@@ -838,6 +1032,7 @@ mod tests {
             &dir.join("broken"),
             &instance(31),
             &l,
+            GRACE,
         );
         assert_eq!(a.outcome, Outcome::Error, "{a:?}");
         assert!(a.detail.unwrap().contains("no such option"));
@@ -849,14 +1044,72 @@ mod tests {
             &dir.join("none"),
             &instance(31),
             &l,
+            GRACE,
         );
         assert_eq!(a.outcome, Outcome::Error, "{a:?}");
 
         let wide = instance(18446744069414584321);
-        let a = attempt(Comparand::Msolve, &absent, &dir.join("wide"), &wide, &l);
+        let a = attempt(
+            Comparand::Msolve,
+            &absent,
+            &dir.join("wide"),
+            &wide,
+            &l,
+            GRACE,
+        );
         assert_eq!(a.outcome, Outcome::Refused);
         assert_eq!(a.limit.as_deref(), Some("characteristic<2147483648"));
         assert!(!dir.join("wide").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The wall bounds the solve: a driver still writing after a returned solve finishes inside
+    /// the grace or is `output-unfinished` with its solve clock, one inside its solve is a
+    /// timeout, and one that announces nothing is an error.
+    #[cfg(unix)]
+    #[test]
+    fn test_an_attempt_separates_the_solve_from_the_output() {
+        let dir = scratch("grace");
+        let wall = Limits::wall(Duration::from_millis(300)).with_workers(1);
+        let run = |name: &str, body: &str, grace: Duration| {
+            let work = dir.join(name);
+            std::fs::create_dir_all(&work).unwrap();
+            let binary = script(&work, body);
+            attempt(
+                Comparand::Grobx,
+                &binary,
+                &work,
+                &instance(31),
+                &wall,
+                grace,
+            )
+        };
+        let started = r#"echo '{"event":"solve_started"}' >&2"#;
+        let returned = r#"echo '{"event":"solve_returned","solve_ns":42,"stopped":null}' >&2"#;
+        let reply = r#"echo '{"stopped":null,"basis_reduced_v1":"ab12","solve_ns":42}'"#;
+
+        let body = format!("{started}; {returned}; sleep 1; {reply}");
+        let a = run("late-reply", &body, Duration::from_secs(60));
+        assert_eq!(a.outcome, Outcome::Completed, "{a:?}");
+        assert_eq!(a.basis_sha256.as_deref(), Some("ab12"));
+        assert!(a.wall > wall.wall, "the reply came inside the grace");
+
+        let body = format!("{started}; {returned}; sleep 30; {reply}");
+        let a = run("digesting", &body, Duration::from_millis(200));
+        assert_eq!(a.outcome, Outcome::OutputUnfinished, "{a:?}");
+        assert_eq!(a.limit.as_deref(), Some("output_grace_seconds=0"));
+        assert_eq!(a.engine.solve, Some(Duration::from_nanos(42)));
+        assert_eq!(a.engine.solve_returned, Some(true));
+        assert_eq!(a.basis_sha256, None);
+
+        let a = run("solving", &format!("{started}; sleep 30"), GRACE);
+        assert_eq!(a.outcome, Outcome::Timeout, "{a:?}");
+        assert_eq!(a.engine.solve_returned, Some(false));
+        assert!(a.wall < Duration::from_secs(20), "killed at the wall");
+
+        let a = run("silent", "sleep 30", GRACE);
+        assert_eq!(a.outcome, Outcome::Error, "{a:?}");
+        assert_eq!(a.engine.solve_returned, None);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

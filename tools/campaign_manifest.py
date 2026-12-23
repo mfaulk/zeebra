@@ -389,22 +389,43 @@ def forced_job(m, rows, matrix, commit, inputs, agent, issue, budget_s, tier='di
                 arms=arms, instances=instances, run=run)
 
 
-def comparand_flags(m, tier, comparand):
-    """`comparand_arm` flags of a tier: the solver's wall and the RSS ceiling, the ones a Zeebra
-    attempt of the tier runs under (M43 plan §5)."""
+# What a comparand's runner keeps of the job wall for itself: the spawn, the kill and its reply.
+RUNNER_RESERVE_SECONDS = 30
+
+
+def comparand_grace(m, tier, output_grace_s=None):
+    """(output grace, job wall) of a comparand arm (#2163). The tier's solver wall bounds the
+    comparand's solve; a solve that returned gets the grace to write its answer. The default is the
+    slack a Zeebra arm's post-call work has, the job wall past the solver wall, less the runner's
+    reserve. A longer one raises the job wall, so the runner always ends the attempt itself and a
+    job-wall kill with no reply never stands in for an outcome."""
     t = m['tiers'][tier]
-    return ['--arm', comparand, '--tier', tier, '--wall-s', str(t['solver_wall_seconds']),
+    slack = t['wall_seconds'] - t['solver_wall_seconds'] - RUNNER_RESERVE_SECONDS
+    grace = slack if output_grace_s is None else output_grace_s
+    if grace < 0:
+        raise ValueError(f'tier {tier}: an output grace of {grace} s; state one of 0 or more (--output-grace-s)')
+    return grace, max(t['wall_seconds'], t['solver_wall_seconds'] + grace + RUNNER_RESERVE_SECONDS)
+
+
+def comparand_flags(m, tier, comparand, output_grace_s=None):
+    """`comparand_arm` flags of a tier: the solver's wall and the RSS ceiling, the ones a Zeebra
+    attempt of the tier runs under (M43 plan §5). `output_grace_s` adds the output grace a runner
+    since #2163 requires; the committed plans of older, frozen runners call this without it."""
+    t = m['tiers'][tier]
+    grace = [] if output_grace_s is None else ['--output-grace-s', str(output_grace_s)]
+    return ['--arm', comparand, '--tier', tier, '--wall-s', str(t['solver_wall_seconds']), *grace,
             '--rss-bytes', str(t['rss_bytes'])]
 
 
 def comparand_job(m, rows, runner, commit, inputs, agent, issue, budget_s, comparands, tier='selected',
                   binaries=None, workers_reason=None, generators=None, gamba=None, air=None,
-                  cpus=FORCED_CPUS):
+                  cpus=FORCED_CPUS, output_grace_s=None):
     """A `bench-job` manifest of the comparands' attempts at `rows` (#1907). `comparands` maps
     `grobx` or `msolve` to the worker count it runs at, the one it was fastest at on the rung
     below (plan §5). `runner` is the built `comparand_arm` example; `binaries` names a
     comparand's own binary, looked up on PATH otherwise. Only `T-GB` rows: a converting task's
-    comparand route is `tools/external/point_pipeline.py`'s."""
+    comparand route is `tools/external/point_pipeline.py`'s. `output_grace_s` is
+    `comparand_grace`'s."""
     by_id = {r['id']: r for r in m['rows']}
     unknown = [r for r in rows if r not in by_id]
     if unknown:
@@ -413,6 +434,7 @@ def comparand_job(m, rows, runner, commit, inputs, agent, issue, budget_s, compa
     if strange or not comparands:
         raise ValueError(f'comparands are {", ".join(COMPARANDS)}, not {", ".join(strange) or "none"}')
     run = preset(m, tier, comparands.values(), workers_reason)
+    grace, job_wall = comparand_grace(m, tier, output_grace_s)
     instances = []
     for rid in rows:
         row = by_id[rid]
@@ -441,8 +463,8 @@ def comparand_job(m, rows, runner, commit, inputs, agent, issue, budget_s, compa
             # #2272: the job copies and re-hashes the comparand's binary; argv never names it in place.
             pinned={comparand: dict(path=binary, sha256=_sha(binary))},
             argv=(['--catalog', '{inputs[record]}', '--id', '{id}', '--workers', '{workers}']
-                  + comparand_flags(m, tier, comparand) + ['--binary', f'{{pinned[{comparand}]}}'])))
-    limits = dict(run.pop('limits'), kill_after_seconds=60, live_bytes=None,
+                  + comparand_flags(m, tier, comparand, grace) + ['--binary', f'{{pinned[{comparand}]}}'])))
+    limits = dict(run.pop('limits'), wall_seconds=job_wall, kill_after_seconds=60, live_bytes=None,
                   aggregate_wall_seconds=budget_s, output_bytes=1 << 30)
     run.update(cpus=cpus, placement='whole-ccd', repetitions=1, interleave='rotate', seeds=[0], retries=0,
                limits=limits)
@@ -506,6 +528,9 @@ def main():
     others.add_argument('--issue', type=int, required=True)
     others.add_argument('--budget-s', type=int, required=True, help="the job's aggregate wall")
     others.add_argument('--tier', choices=TIERS, default='selected')
+    others.add_argument('--output-grace-s', type=int,
+                        help="seconds a returned solve may take to write its answer (#2163); default the "
+                             "tier's job wall past its solver wall, less the runner's reserve")
     others.add_argument('--grobx', help='grobx-driver, when it is not on PATH')
     others.add_argument('--msolve', help='msolve, when it is not on PATH')
     others.add_argument('--workers-reason', help=f'why the job needs more than {MAX_WORKERS} workers')
@@ -520,7 +545,7 @@ def main():
                                 args.commit, Path(args.inputs).resolve(), args.agent, args.issue,
                                 args.budget_s, dict(args.comparand), args.tier,
                                 dict(grobx=args.grobx, msolve=args.msolve), args.workers_reason, args.bin,
-                                args.gamba, args.air, args.cpus)
+                                args.gamba, args.air, args.cpus, args.output_grace_s)
         except (ValueError, OSError) as e:
             print(f'campaign_manifest comparand-arms: {e}', file=sys.stderr)
             return 2

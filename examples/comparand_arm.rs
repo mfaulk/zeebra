@@ -2,15 +2,18 @@
 //! comparand rule), as one JSON line.
 //!
 //! cargo run --release --example comparand_arm -- --catalog FILE --id ID --arm grobx|msolve
-//!     --workers N --wall-s S [--rss-bytes B] [--tier NAME] [--binary PATH] [--work-dir DIR]
+//!     --workers N --wall-s S --output-grace-s G [--rss-bytes B] [--tier NAME] [--binary PATH]
+//!     [--work-dir DIR]
 //!
 //! The record is the `corpus-instance-v1` one `m34_matrix` reads. `--wall-s` and `--rss-bytes` are
 //! the tier's (`tools/campaign_manifest.py comparand-arms` writes them); both are enforced on the
 //! comparand's own process by `zeebra::grobner::external::Supervisor`, and grobx is given them as
-//! its own deadline and budget too. `--binary` defaults to `$ZEEBRA_GROBX_DRIVER` or `grobx-driver`,
-//! and to `msolve`. `outcome` is `completed`, `timeout`, `memory`, `refused` or `error`; `limit`
-//! names the limit that stopped or excluded the attempt. Exit 0 with a typed outcome, 2 for
-//! `error`, 64 for a bad command line.
+//! its own deadline and budget too. `--wall-s` bounds the comparand's solve (#2163): a solve that
+//! has returned at the wall gets `--output-grace-s` more to write its answer. `--binary` defaults
+//! to `$ZEEBRA_GROBX_DRIVER` or `grobx-driver`, and to `msolve`. `outcome` is `completed`,
+//! `timeout`, `output-unfinished`, `memory`, `refused` or `error`; `limit` names the limit that
+//! stopped or excluded the attempt. Exit 0 with a typed outcome, 2 for `error`, 64 for a bad
+//! command line.
 
 use std::{path::PathBuf, time::Duration};
 
@@ -29,6 +32,7 @@ struct Args {
     arm: Comparand,
     workers: usize,
     wall: Duration,
+    output_grace: Duration,
     rss_bytes: Option<u64>,
     tier: Option<String>,
     binary: Option<String>,
@@ -37,6 +41,7 @@ struct Args {
 
 fn parse_args(raw: &[String]) -> Result<Args, String> {
     let (mut catalog, mut id, mut arm, mut wall) = (None, None, None, None);
+    let mut output_grace = None;
     let (mut workers, mut rss_bytes, mut tier, mut binary, mut work_dir) =
         (1, None, None, None, None);
     let mut words = raw.iter();
@@ -61,6 +66,10 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
                 let seconds: u64 = value()?.parse().ok().filter(|&s| s > 0).ok_or("--wall-s")?;
                 wall = Some(Duration::from_secs(seconds));
             }
+            "--output-grace-s" => {
+                let seconds: u64 = value()?.parse().ok().ok_or("--output-grace-s")?;
+                output_grace = Some(Duration::from_secs(seconds));
+            }
             "--rss-bytes" => {
                 rss_bytes = Some(
                     value()?
@@ -82,6 +91,10 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         arm: arm.ok_or("--arm is required")?,
         workers,
         wall: wall.ok_or("--wall-s is required: an arm states its tier's wall")?,
+        output_grace: output_grace.ok_or(
+            "--output-grace-s is required: an arm states how long a returned solve may take to \
+             write its answer (0 for none)",
+        )?,
         rss_bytes,
         tier,
         binary,
@@ -107,6 +120,7 @@ fn selection_outcome(outcome: Outcome) -> Option<&'static str> {
     match outcome {
         Outcome::Completed => Some("complete"),
         Outcome::Timeout => Some("time-stop"),
+        Outcome::OutputUnfinished => Some("output-unfinished"),
         Outcome::Memory => Some("memory-refusal"),
         Outcome::Refused => Some("unsupported"),
         Outcome::Error => None,
@@ -127,7 +141,7 @@ fn reply(args: &Args, record: Option<&Json>, done: &Attempt) -> Json {
         .and_then(|f| f.get("characteristic"))
         .and_then(Json::as_str);
     let mut fields = vec![
-        ("schema", Json::string("comparand-arm-v2")),
+        ("schema", Json::string("comparand-arm-v3")),
         ("id", Json::string(&args.id)),
         ("digest", of("normalized_input_digest")),
         (
@@ -142,6 +156,10 @@ fn reply(args: &Args, record: Option<&Json>, done: &Attempt) -> Json {
             "limits",
             Json::object([
                 ("wall_seconds", Json::int(args.wall.as_secs())),
+                (
+                    "output_grace_seconds",
+                    Json::int(args.output_grace.as_secs()),
+                ),
                 ("rss_bytes", args.rss_bytes.map_or(Json::Null, Json::int)),
             ]),
         ),
@@ -224,7 +242,14 @@ fn run(args: &Args) -> (Option<Json>, Attempt) {
     let work_dir = args.work_dir.clone().unwrap_or_else(|| {
         std::env::temp_dir().join(format!("comparand-arm-{}", std::process::id()))
     });
-    let done = attempt(args.arm, &binary(args), &work_dir, &instance, &limits);
+    let done = attempt(
+        args.arm,
+        &binary(args),
+        &work_dir,
+        &instance,
+        &limits,
+        args.output_grace,
+    );
     // A basis written as text can be gigabytes, and the default directory is often a tmpfs.
     if args.work_dir.is_none() {
         let _ = std::fs::remove_dir_all(&work_dir);
@@ -251,16 +276,23 @@ mod tests {
     fn args(extra: &[&str]) -> Result<Args, String> {
         let mut raw = vec!["--catalog", "c.json", "--id", "x@p31"];
         raw.extend_from_slice(extra);
+        if !extra.contains(&"--no-grace") {
+            raw.extend_from_slice(&["--output-grace-s", "360"]);
+        }
+        raw.retain(|word| *word != "--no-grace");
         parse_args(&raw.iter().map(|s| s.to_string()).collect::<Vec<_>>())
     }
 
-    /// An arm states its comparand and its wall; the worker count, ceiling and tier are parsed.
+    /// An arm states its comparand, its wall and its output grace; the worker count, ceiling and
+    /// tier are parsed.
     #[test]
     fn the_arm_and_the_wall_are_required() {
         assert!(args(&["--arm", "grobx"]).is_err());
         assert!(args(&["--wall-s", "1800"]).is_err());
         assert!(args(&["--arm", "magma", "--wall-s", "1800"]).is_err());
         assert!(args(&["--arm", "grobx", "--wall-s", "0"]).is_err());
+        let undeclared = args(&["--arm", "grobx", "--wall-s", "1800", "--no-grace"]);
+        assert!(undeclared.unwrap_err().contains("--output-grace-s"));
         let stated = [
             "--arm",
             "msolve",
@@ -297,6 +329,8 @@ mod tests {
         assert_eq!(word("reason").as_deref(), Some("characteristic<2^64"));
         let limits = out.get("limits").unwrap();
         assert_eq!(limits.get("wall_seconds").unwrap().as_int(), Some(1740));
+        let grace = limits.get("output_grace_seconds").unwrap().as_int();
+        assert_eq!(grace, Some(360));
         assert_eq!(limits.get("rss_bytes").unwrap().as_int(), Some(64));
         let (record, failed) = run(&a);
         assert!(record.is_none());
@@ -328,7 +362,7 @@ mod tests {
         let int = |k: &str| out.get(k).and_then(Json::as_int);
         assert_eq!(
             out.get("schema").unwrap().as_str(),
-            Some("comparand-arm-v2")
+            Some("comparand-arm-v3")
         );
         assert!(out.get("call_ns").is_none());
         assert_eq!(int("process_wall_ns"), Some(88_000_000_000));
@@ -352,6 +386,7 @@ mod tests {
         let words: Vec<_> = [
             Outcome::Completed,
             Outcome::Timeout,
+            Outcome::OutputUnfinished,
             Outcome::Memory,
             Outcome::Refused,
             Outcome::Error,
@@ -362,6 +397,7 @@ mod tests {
         let expected = [
             Some("complete"),
             Some("time-stop"),
+            Some("output-unfinished"),
             Some("memory-refusal"),
             Some("unsupported"),
             None,
@@ -384,6 +420,7 @@ mod tests {
         let run_with = |extra: &[&str]| {
             let mut raw = vec!["--catalog", catalog.to_str().unwrap(), "--id", "x@p31"];
             raw.extend_from_slice(&["--arm", "msolve", "--wall-s", "5"]);
+            raw.extend_from_slice(&["--output-grace-s", "0"]);
             raw.extend_from_slice(&["--binary", "/nonexistent/msolve"]);
             raw.extend_from_slice(extra);
             let raw: Vec<String> = raw.iter().map(|s| s.to_string()).collect();

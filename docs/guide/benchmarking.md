@@ -1226,27 +1226,47 @@ comparand on it:
 
 | Arm | Runs | Limits it is given |
 |---|---|---|
-| `grobx-gb-<tier>` | `grobx-driver`, `order: grevlex`, `mode: raw`, `exact_reduction: true`, `digest_only: true` | `--workers`, and the wall and ceiling as its own deadline and budget |
+| `grobx-gb-<tier>` | `grobx-driver`, `order: grevlex`, `mode: raw`, `exact_reduction: true`, `digest_only: true`, `announce_solve: true` | `--workers`, and the wall and ceiling as its own deadline and budget |
 | `msolve-gb-<tier>` | `msolve -g 2 -l 2 -t W` | `--workers`; msolve has no limit of its own |
 
 - **The limits are the tier's**: `--wall-s` is its `solver_wall_seconds` (1,740 s at `discovery`,
   13,920 s at `selected`) and `--rss-bytes` its `rss_bytes` (64 GiB, 256 GiB). The runner's
   supervisor (`zeebra::grobner::external::Supervisor`) samples the comparand's own process and
   kills it at either, so both stops are typed and the runner still exits 0. The job's wall and
-  cgroup cap (`run.limits`, the same as a Zeebra arm's) bound the runner and the comparand
-  together from outside. `bench-job`'s `rss-guard.sh` watches the runner, which is small; the
-  comparand's ceiling is the supervisor's and the cgroup's.
-- **`outcome` is one of five**, in the reply's one JSON line (`schema: comparand-arm-v2`):
+  cgroup cap (`run.limits`) bound the runner and the comparand together from outside.
+  `bench-job`'s `rss-guard.sh` watches the runner, which is small; the comparand's ceiling is the
+  supervisor's and the cgroup's.
+- **The wall bounds the solve, and the output has its own declared grace (#2163).** At
+  `--wall-s` the supervisor reads the comparand's log. A solve that has not returned is killed
+  there. One that has returned, with its own clock inside the wall, gets `--output-grace-s` more
+  to write its answer (grobx's digest of the basis, msolve's basis text) and is killed at the end
+  of that. "Returned" is what the comparand wrote: grobx's driver announces
+  `{"event":"solve_started"}` and `{"event":"solve_returned","solve_ns":N,"stopped":S}` on stderr
+  when asked (`announce_solve`), and msolve prints its F4 `TIMINGS` block, unbuffered, when F4
+  returns. The wall counts from the comparand's spawn, so its parse of the input is inside it.
+  Zeebra's side is the same rule: the solver wall is the engine's own deadline on the call
+  (`--wall-s`, a `TimeBudgetExceeded` stop), and the digest and teardown after the call
+  (`post_call_ns`, below) run in the job wall's slack.
+- **`comparand-arms` declares the grace.** By default it is the slack a Zeebra arm has, the
+  tier's job wall past its solver wall, less a 30 s reserve for the runner (450 s at `selected`,
+  30 s at `discovery`). `--output-grace-s G` states another, and a longer one raises the job's
+  `run.limits.wall_seconds` to solver wall + G + 30, so the runner always ends the attempt and
+  replies. A job-wall kill of the runner leaves no reply: `bench-job` types it `timeout`, and for
+  a comparand arm that is an unattributed attempt to rerun, not a time stop.
+- **`outcome` is one of six**, in the reply's one JSON line (`schema: comparand-arm-v3`):
 
   | `outcome` | Means | `limit` |
   |---|---|---|
-  | `completed` | a basis inside the limits | `null` |
-  | `timeout` | the supervisor's kill at the wall, or grobx's own deadline | `wall_seconds=N` |
+  | `completed` | a basis inside the limits, written inside the wall or the grace | `null` |
+  | `timeout` | the solve had not returned at the wall: the supervisor's kill there, or grobx's own deadline. `solve_returned` is `false` | `wall_seconds=N` |
+  | `output-unfinished` | the solve returned inside the wall and the process was killed at the end of the grace, still writing. `engine_solve_ns` has the solve; there is no digest | `output_grace_seconds=N` |
   | `memory` | the supervisor's kill at the ceiling, or grobx's own budget | `rss_bytes=N` |
   | `refused` | the comparand does not take the rung; nothing is spawned | the bound: `characteristic<2147483648` (msolve), `characteristic<2^64`, `prime-field` |
-  | `error` | an absent binary, a non-zero exit, an unreadable reply; exit status 2 | `null` |
+  | `error` | an absent binary, a non-zero exit, an unreadable reply, or a grobx driver killed at the wall having announced no solve (a build before #2163); exit status 2 | `null` |
 
-  `detail` says who stopped it. The reply also carries `limits`, `tier`, `workers`,
+  `detail` says who stopped it. **Only `timeout` is a time stop.** An `output-unfinished`
+  attempt finished its solve and is scored neither as a stop nor as a verified completion; an
+  `error` is rerun. The reply also carries `limits` (with `output_grace_seconds`), `tier`, `workers`,
   `peak_rss_bytes` (the comparand's, not the runner's), `guarantee`, `version` and `command`.
 - **Two clocks (#2027).** `process_wall_ns` is the comparand's process wall. On grobx it also
   holds the driver's `reduced-basis-v1` digest of the basis, computed on one thread after the
@@ -1259,18 +1279,18 @@ comparand on it:
   msolve's `f4/<label>`). `engine_solve_ns` is `null` unless the solve returned.
   `comparand-arm-v1` records (M43 packages A, C, F and I) call the process wall `call_ns`; their
   readers take the engine clock from the log `--work-dir` kept (`research/1908-z0/tables.py`).
-- **The tier's wall bounds the process**, digest included: a grobx solve that returns inside the
-  wall can still be typed `timeout` while the driver digests. `solve_returned` says, on any
-  outcome, whether the solve had returned: `true` when the comparand reported a finished solve
-  (msolve's F4 block is in the log, grobx replied without a stop), `false` when it reported its
-  own stop, `null` when it wrote nothing that says, which is every grobx attempt the supervisor
-  killed (the driver replies once, at the end). Read a `timeout` with `solve_returned: null` on
-  grobx as unattributed, not as a solve past the wall.
+- **`solve_returned`** says, on any outcome, whether the solve had returned: `true` when the
+  comparand reported a finished solve (msolve's F4 block is in the log, grobx replied or announced
+  it without a stop), `false` when it reported its own stop or was killed at the wall inside its
+  solve, `null` when nothing says (an `error`, a memory stop before any announcement).
+- **Records before #2163.** In `comparand-arm-v1` and `-v2` records the wall bounded the whole
+  process, digest included, and a killed grobx driver wrote nothing: read a grobx `timeout` with
+  `solve_returned: null` there as unattributed, not as a solve past the wall.
 - **A completion's digest.** grobx's reply gives `basis_sha256`, the `reduced-basis-v1` digest
   `m34_matrix` reports, so the two bases compare by one string. msolve's gives `basis_elements`
   from its header and no digest.
 - **`bench-job` reads the same reply**: it carries `selection_outcome` (`complete`, `time-stop`,
-  `memory-refusal`, `unsupported`), and an `error` is a failed attempt. Read the frontier table's
+  `output-unfinished`, `memory-refusal`, `unsupported`), and an `error` is a failed attempt. Read the frontier table's
   class from `outcome`; `selection-outcome-v1` has no word that tells a supervisor's memory stop
   from an engine's own refusal.
 - **Scratch.** The comparand's input and output go to `$TMPDIR/comparand-arm-<pid>`, removed
@@ -1279,7 +1299,7 @@ comparand on it:
 - **Only `T-GB` rows.** A converting row's comparand route is
   [`point_pipeline.py`](external-engines.md#a-comparands-whole-route-to-a-verified-point-t-pt1)'s.
 - Outside `bench-job`, one attempt is
-  `comparand_arm --catalog c.json --id ID --arm grobx --workers 8 --wall-s 1740 --rss-bytes 68719476736`.
+  `comparand_arm --catalog c.json --id ID --arm grobx --workers 8 --wall-s 1740 --output-grace-s 30 --rss-bytes 68719476736`.
 
 ### After the call: digest, teardown and the runner's peak (#2133, #2152)
 

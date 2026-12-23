@@ -2265,11 +2265,23 @@ class SelectionOutcomeTest(unittest.TestCase):
             (('ok', dict(selection_outcome='unsupported')), 'unsupported'),
             (('failed', {}), 'process-failure'),
             (('ok', dict(selection_outcome='incorrect-output')), 'incorrect-output'),
+            (('ok', dict(selection_outcome='output-unfinished')), 'output-unfinished'),
             (('cancelled', {}), 'not-run'),
         ]
         for (run_status, child), status in cases:
             self.assertEqual(self.outcome(run_status, child)['status'], status, (run_status, child))
         self.assertEqual({s for _, s in cases}, set(bj.SELECTION_STATUSES))
+
+    # #2163: a returned solve whose output was cut is neither a completion time nor a censored
+    # timeout, and its campaign class is kept apart from a time stop.
+    def test_an_unfinished_output_is_not_a_time_stop(self):
+        child = dict(selection_outcome='output-unfinished', reason='output_grace_seconds=450')
+        out = self.outcome('ok', child)
+        self.assertEqual((out['status'], out['completion_ms'], out['censored_at_ms']), ('output-unfinished', None, None))
+        self.assertEqual(out['reason'], 'output_grace_seconds=450')
+        read = bj.campaign_class(out, child)
+        self.assertEqual(read['class'], 'output-unfinished')
+        self.assertNotIn(read['class'], bj.CAMPAIGN_CLASSES)
 
     # A censored attempt carries its cap and never a finite completion time, in-solver stops included.
     def test_a_timeout_has_no_completion_time(self):

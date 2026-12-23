@@ -275,6 +275,7 @@ Nothing new is journaled, so every journal written before this schema replays un
 | `unsupported` | a typed refusal before work (`Unsupported`, `refused`) | none | no |
 | `process-failure` | a nonzero exit that is not a cap or guard, a child-reported failure, or a stop the classifier cannot name | none | no |
 | `incorrect-output` | a rejected certificate, or a basis digest different from the reference | none | no |
+| `output-unfinished` | a comparand arm whose solve returned inside the solver wall and whose process was killed at the end of its output grace (#2163) | none; not censored | no |
 | `not-run` | a cancelled attempt | none | no |
 
 - **Censoring.** A censored attempt (`timeout`) records the cap C, never its wall. An in-solver time
@@ -308,6 +309,9 @@ one of:
   resident bytes. `tools/frontier-audit.py` keeps the same split.
 - **`incorrect-output` is a seventh value, outside the six.** A wrong answer stops its rung and is
   filed as a bug. It is never a bounded negative result.
+- **`output-unfinished` is an eighth, also outside the six (#2163).** The solve finished and the
+  answer was not written: it is not a `timeout`, carries no `censored_at_ms`, and is not a
+  `completion`, since nothing was verified.
 - **The selection status is unchanged.** It still reads a conversion limit and `MemoryCeilingExceeded`
   as `process-failure`, so the committed lex studies replay as they did.
 
@@ -318,7 +322,7 @@ which is what every attempt was before this schema.
 
 | Key | Values |
 |---|---|
-| `selection_outcome` | `complete`, `unsupported`, `memory-refusal`, `time-stop`, `incorrect-output`. Any other value is refused |
+| `selection_outcome` | `complete`, `unsupported`, `memory-refusal`, `time-stop`, `incorrect-output`, `output-unfinished`. Any other value is refused |
 | `reason` | free text, kept on the record |
 | `verified` | `true` when the arm's own runtime check passed |
 | `acceptance` | `deterministic`, `certified-randomized`, `probabilistic` (the #1029 acceptance modes, `adaptive-selection-contracts.md` §8.4) |

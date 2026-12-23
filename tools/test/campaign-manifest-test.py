@@ -359,6 +359,26 @@ class ForcedRouteArms(unittest.TestCase):
         self.assertEqual((argv[argv.index('--wall-s') + 1], argv[argv.index('--rss-bytes') + 1]),
                          ('1740', str(64 * 2**30)))
 
+    # #2163: an arm declares its output grace, by default the job wall's slack past the solver wall
+    # less the runner's reserve; a longer one raises the job wall, which bounds no score.
+    def test_comparand_arms_declare_their_output_grace(self):
+        tier = self.m['tiers']['selected']
+        slack = tier['wall_seconds'] - tier['solver_wall_seconds'] - cm.RUNNER_RESERVE_SECONDS
+        job = self.comparands()
+        for arm in job['arms']:
+            self.assertEqual(arm['argv'][arm['argv'].index('--output-grace-s') + 1], str(slack))
+        self.assertEqual(job['run']['limits']['wall_seconds'], tier['wall_seconds'])
+        long = self.comparands(output_grace_s=3600)
+        argv = long['arms'][0]['argv']
+        self.assertEqual((argv[argv.index('--output-grace-s') + 1], argv[argv.index('--wall-s') + 1]),
+                         ('3600', str(tier['solver_wall_seconds'])))
+        self.assertEqual(long['run']['limits']['wall_seconds'],
+                         tier['solver_wall_seconds'] + 3600 + cm.RUNNER_RESERVE_SECONDS)
+        self.assertEqual(self.comparands(output_grace_s=0)['run']['limits']['wall_seconds'], tier['wall_seconds'])
+        with self.assertRaisesRegex(ValueError, 'output grace'):
+            self.comparands(output_grace_s=-1)
+        self.assertNotIn('--output-grace-s', cm.comparand_flags(self.m, 'selected', 'grobx'))
+
     # A comparand arm is refused for an unknown engine, a converting row, a missing binary or a wide team.
     def test_comparand_arm_refusals(self):
         with self.assertRaisesRegex(ValueError, 'comparands are'):
