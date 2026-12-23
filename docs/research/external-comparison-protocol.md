@@ -277,6 +277,43 @@ The five outcomes, and what each licenses:
   adapter must establish its own positive evidence of completion — a terminal marker plus the
   absence of an error line — before any number it printed is trusted.
 
+### A tier's wall bounds the solve, and only a stop inside the solve is a time stop (#2163)
+
+A matched cell gives both solvers one wall. What that wall bounds decides what a "stop" is, so it
+is fixed here and is the same on both sides:
+
+1. **The wall bounds the engine's solve.** For Zeebra that is the library call (`call_ns`), ended
+   by the engine's own deadline. For a comparand it is its solve as it reports it (grobx's
+   `solve_ns`, msolve's F4 `overall(elapsed)`), ended by the supervisor's kill at the wall when the
+   comparand has not reported the solve returned, or by the comparand's own deadline.
+2. **Output has a separate, declared grace.** Digesting or writing a basis is not solving. A
+   process whose solve returned inside the wall may run on for the grace its record declares
+   (`limits.output_grace_seconds`), and the job wall is set to cover wall + grace, so the job wall
+   bounds no score.
+3. **A time stop needs the evidence of one.** A comparand's attempt is a time stop only when its
+   own record says `timeout`: it was killed at the solver wall with no finished solve in its log,
+   or it stopped at its own deadline. Both carry `solve_returned: false`.
+4. **A finished solve with unfinished output is `output-unfinished`.** It is not a time stop and
+   not a `> wall` bound, and it is not a verified completion either, since there is no digest to
+   compare. Its solve clock is recorded. A cell that needs the digest reruns with a longer grace.
+5. **No record, no stop.** An attempt whose runner was killed from outside (the job wall, a
+   cancel) with no reply is unattributed. It is rerun, and until then the cell is empty. A grobx
+   driver that cannot announce its solve (a build before #2163) and is killed at the wall is an
+   `error` for the same reason.
+
+So a **lead** over a comparand in a matched cell requires Zeebra's verified completion and the
+comparand's `timeout` under rule 3. An `output-unfinished`, an `error` or a missing reply on the
+comparand's side supports no lead. The same reading applies with the roles exchanged. Records
+before this rule (`comparand-arm-v1`, `-v2`) bounded the comparand's whole process: a grobx
+`timeout` there with `solve_returned: null` is unattributed. The grobx row "killed at the job
+wall, no reply" in [`m44-f-frontier.md`](m44-f-frontier.md) §4 is the case rule 5 names: under
+this rule it is rerun before it supports a lead.
+
+Enforced by `tier_arm::attempt` and `Supervisor::run_with_output_grace`
+(`src/grobner/external/`), and by `campaign_manifest.py comparand-arms`, which declares the grace
+and sizes the job wall. The flags and the outcome table are in
+[`benchmarking.md`](../guide/benchmarking.md#comparand-arms-under-a-tier-1907-m43).
+
 ### Two measured capability gaps, which are results and not apologies
 
 Both come from #308's provisioning survey, and both are findings the competitive report should

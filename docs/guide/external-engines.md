@@ -731,8 +731,11 @@ neither flag could have been decided without the other.
 ## A comparand's attempt under a campaign tier (`T-GB`)
 
 `examples/comparand_arm` (#1907) runs grobx or msolve on one campaign record under a tier's wall
-and memory ceiling at a stated worker count, and prints one `comparand-arm-v2` line whose
-`outcome` is `completed`, `timeout`, `memory`, `refused` or `error`. The line keeps two clocks
+and memory ceiling at a stated worker count, and prints one `comparand-arm-v3` line whose
+`outcome` is `completed`, `timeout`, `output-unfinished`, `memory`, `refused` or `error`. The
+tier's wall bounds the comparand's solve, and a solve that returned inside it gets a declared
+grace (`--output-grace-s`) to write its answer: killed past that it is `output-unfinished`, which
+is not a time stop (#2163). The line keeps two clocks
 apart (#2027): `process_wall_ns`, the comparand's process, which on grobx holds the driver's
 digest of the basis, and `engine_solve_ns`, the comparand's own solve clock (grobx's `solve_ns`,
 msolve's F4 `overall(elapsed)`), the one comparable with Zeebra's `call_ns`. It is

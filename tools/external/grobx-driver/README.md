@@ -170,6 +170,14 @@ Zeebra's conventional Monte Carlo route. Every `run` line in the report then rea
 engine-by=signatures-off`. The random-tests-off arm is a separate, modified build:
 [`research/m36-gates/`](research/m36-gates/).
 
+**Solve announcements (#2163).** With `announce_solve: true` (boolean, default false) the driver
+writes two JSON lines to stderr, each as it happens: `{"event":"solve_started"}` before it calls
+grobx, and `{"event":"solve_returned","solve_ns":N,"stopped":S}` when the call returns, `S` being
+the reply's `stopped`. The reply on stdout is unchanged. A supervisor that bounds the solve and
+not the process (`tier_arm`, `docs/guide/benchmarking.md`, *Comparand arms under a tier*) reads
+them to tell a kill inside the solve from a kill during the digest, which the one reply at the
+end cannot. A parse-only request announces nothing. A build before #2163 ignores the field.
+
 **Digest-only replies (#1020).** With `digest_only: true` the reply's `basis` and `cofactors` are
 `null`; it carries `basis_m33`, the `m33-basis-v1` digest of the basis text (the one
 `tools/external/basis_digest.py` computes, and `research/m33-baseline/admission.py::grobx_digest`

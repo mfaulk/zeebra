@@ -190,6 +190,11 @@ pub struct ProcessMeasurement {
 
     /// True when a sampled RSS reading crossed the requested ceiling and the child was killed.
     pub memory_limited: bool,
+
+    /// True when the wall passed with the solve reported returned, so the child ran on into the
+    /// output grace of [`Supervisor::run_with_output_grace`] (#2163). With `timed_out` it was
+    /// killed at the end of the grace: its solve finished and its output did not.
+    pub output_grace_entered: bool,
 }
 
 impl ProcessMeasurement {
@@ -455,11 +460,40 @@ impl Supervisor {
         self.run_with_before_poll(invocation, |_| {})
     }
 
+    /// [`Supervisor::run`] where the wall bounds the child's solve and not its whole process
+    /// (#2163).
+    ///
+    /// `solve_returned` is asked once, when the wall passes with the child still running. `false`
+    /// kills the child there, as `run` does. `true` lets it run for `output_grace` more, to write
+    /// what it computed, and kills it at the end of that; the measurement then carries
+    /// [`ProcessMeasurement::output_grace_entered`]. The memory ceiling holds throughout.
+    ///
+    /// # Errors
+    /// As [`Supervisor::run`].
+    pub fn run_with_output_grace(
+        &self,
+        invocation: &Invocation,
+        output_grace: Duration,
+        mut solve_returned: impl FnMut() -> bool,
+    ) -> Result<ProcessMeasurement, SpawnError> {
+        self.supervise(invocation, |_| {}, output_grace, &mut solve_returned)
+    }
+
     // A test can release an exiting child precisely between status and RSS observations.
     fn run_with_before_poll(
         &self,
         invocation: &Invocation,
+        before_poll: impl FnMut(u32),
+    ) -> Result<ProcessMeasurement, SpawnError> {
+        self.supervise(invocation, before_poll, Duration::ZERO, &mut || false)
+    }
+
+    fn supervise(
+        &self,
+        invocation: &Invocation,
         mut before_poll: impl FnMut(u32),
+        output_grace: Duration,
+        solve_returned: &mut dyn FnMut() -> bool,
     ) -> Result<ProcessMeasurement, SpawnError> {
         if let Some(absent) = invocation.unavailable() {
             return Err(absent);
@@ -494,7 +528,8 @@ impl Supervisor {
         let pid = child.id();
 
         let mut watcher = Watcher::new(pid, self.rss_policy, self.poll_interval);
-        let deadline = started + self.wall_limit;
+        let mut deadline = started + self.wall_limit;
+        let mut output_grace_entered = false;
         let mut timed_out = false;
         let mut memory_limited = false;
         let status = loop {
@@ -540,6 +575,11 @@ impl Supervisor {
                 }
             }
             if Instant::now() >= deadline {
+                if !output_grace_entered && !output_grace.is_zero() && solve_returned() {
+                    output_grace_entered = true;
+                    deadline += output_grace;
+                    continue;
+                }
                 // Killed and reaped. Leaving it would accumulate one zombie per timeout across a
                 // sweep, and an unreaped child keeps its output file open.
                 let _ = child.kill();
@@ -563,6 +603,7 @@ impl Supervisor {
             exit_code: status.and_then(|status| status.code()),
             timed_out,
             memory_limited,
+            output_grace_entered,
         })
     }
 }
@@ -1057,6 +1098,59 @@ mod tests {
             "{:?} is not a prompt kill",
             measurement.wall
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A child whose solve is reported returned at the wall runs on into the output grace and is
+    /// killed at its end, flagged as past the grace and not as a plain timeout of the solve.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn test_a_returned_solve_gets_the_output_grace_and_no_longer() {
+        let dir = scratch("grace-kill");
+        let invocation = Invocation::new("/bin/sleep", &dir, dir.join("out")).arg("30");
+        let mut asked = 0;
+        let measurement = Supervisor::new(Duration::from_millis(100))
+            .with_poll_interval(Duration::from_millis(5))
+            .run_with_output_grace(&invocation, Duration::from_millis(200), || {
+                asked += 1;
+                true
+            })
+            .expect("/bin/sleep is runnable");
+        assert_eq!(asked, 1, "the solve is asked after once, at the wall");
+        assert!(measurement.timed_out && measurement.output_grace_entered);
+        assert!(measurement.wall >= Duration::from_millis(300));
+        assert!(measurement.wall < Duration::from_secs(10));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A child that finishes inside the output grace succeeded, and the record says it used the
+    /// grace.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn test_a_child_finishing_inside_the_output_grace_succeeds() {
+        let dir = scratch("grace-ok");
+        let invocation = Invocation::new("/bin/sleep", &dir, dir.join("out")).arg("0.4");
+        let measurement = Supervisor::new(Duration::from_millis(100))
+            .with_poll_interval(Duration::from_millis(5))
+            .run_with_output_grace(&invocation, Duration::from_secs(20), || true)
+            .expect("/bin/sleep is runnable");
+        assert!(measurement.succeeded(), "{measurement:?}");
+        assert!(measurement.output_grace_entered);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A child whose solve has not returned at the wall is killed there, grace or no grace.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn test_an_unreturned_solve_is_killed_at_the_wall_despite_a_grace() {
+        let dir = scratch("grace-none");
+        let invocation = Invocation::new("/bin/sleep", &dir, dir.join("out")).arg("30");
+        let measurement = Supervisor::new(Duration::from_millis(100))
+            .with_poll_interval(Duration::from_millis(5))
+            .run_with_output_grace(&invocation, Duration::from_secs(20), || false)
+            .expect("/bin/sleep is runnable");
+        assert!(measurement.timed_out && !measurement.output_grace_entered);
+        assert!(measurement.wall < Duration::from_secs(10));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

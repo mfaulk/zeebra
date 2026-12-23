@@ -80,6 +80,8 @@ def outcome(row):
         tag, _ = job['_legacy_outcome'](child)
     if tag in ('timeout', 'time-stop'):
         return 'timeout'
+    if tag == 'output-unfinished':
+        return tag
     if tag in ('memory', 'memory-stop', 'memory-refusal', 'rss-limit', 'memory-cap'):
         return 'memory-stop'
     if tag in ('unsupported', 'unsupported-field'):

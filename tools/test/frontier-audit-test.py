@@ -73,7 +73,7 @@ class AuditTest(unittest.TestCase):
         self.assertEqual(report['cells'][-1]['problems'], ['unexpected'])
 
     def test_outcomes_are_not_holes(self):
-        for status in ('timeout', 'memory-stop', 'unsupported', 'refused', 'invalid', 'unverified'):
+        for status in ('timeout', 'output-unfinished', 'memory-stop', 'unsupported', 'refused', 'invalid', 'unverified'):
             with self.subTest(status=status):
                 report = self.inspect(attempt(status=status, verified=False))
                 self.assertEqual(report['findings'], int(status in ('invalid', 'unverified')))
