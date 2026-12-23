@@ -335,6 +335,36 @@ where
     fn word_residue(&self) -> Option<u64> {
         None
     }
+
+    /// One row of radix-2 butterflies over the common length of the three slices:
+    /// `(even[i], odd[i]) <- (even[i] + w * odd[i], even[i] - w * odd[i])` with `w = twiddles[i]`.
+    ///
+    /// The hook through which a field with packed arithmetic serves the transform (#1208). The
+    /// default is the scalar loop, and an override must leave the same elements.
+    #[doc(hidden)]
+    #[inline]
+    fn butterfly_row(even: &mut [Self], odd: &mut [Self], twiddles: &[Self]) {
+        for ((a, b), w) in even.iter_mut().zip(odd.iter_mut()).zip(twiddles) {
+            let t = *w * *b;
+            let u = *a;
+            *a = u + t;
+            *b = u - t;
+        }
+    }
+
+    /// The transform's passes of length 2 and 4 over `values` at once, where a field has them
+    /// packed (#1208): each group `(x0, x1, x2, x3)` becomes
+    /// `(a0 + b0, a1 + quarter * b1, a0 - b0, a1 - quarter * b1)` with
+    /// `(a0, a1, b0, b1) = (x0 + x1, x0 - x1, x2 + x3, x2 - x3)`.
+    ///
+    /// Returns whether it ran. The default does nothing and returns `false`, and so may an
+    /// override for a length it does not serve; the caller then runs the two passes by
+    /// [`Self::butterfly_row`].
+    #[doc(hidden)]
+    #[inline]
+    fn butterfly_first_passes(_values: &mut [Self], _quarter: Self) -> bool {
+        false
+    }
 }
 
 /// A field element prepared as a repeated multiplier, with up to two words of precomputation.
