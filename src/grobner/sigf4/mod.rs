@@ -301,8 +301,10 @@ pub struct SignatureTuning {
     /// serial pass would promote, that row joins the cascade at its signature, and a free worker
     /// takes the least row available. Every batch's rows, every outcome counter and the basis are
     /// the serial pass's; product counts and the claim counters differ. Takes precedence over
-    /// [`keep_cascade`](Self::keep_cascade) where both apply. Off by default: it reads 1.18× the
+    /// [`keep_cascade`](Self::keep_cascade) where both apply. Off by default: it read 1.18× the
     /// kept cascade on BabyBear Eco-14 at eight workers (`docs/research/2242-2244-default-flips.md`).
+    /// That loss was phase A run unbanded and is removed (`docs/research/2242-ranked-phase-a.md`);
+    /// the default waits on a pinned guard read.
     pub ranked_cascade: bool,
     /// #1652: above one worker, build symbolic preprocessing's rounds on the team. Each round's
     /// reducer searches run on the calling thread in the serial order; its rows are read by the

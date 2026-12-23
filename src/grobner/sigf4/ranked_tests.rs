@@ -193,6 +193,19 @@ fn test_ranked_cascade_matches_the_serial_pass_under_graded_lex() {
     assert!(ranked > 0);
 }
 
+/// #2242: a batch with two candidate reducer rows of one signature still bands phase A, which
+/// no promotion reaches; only its cascade pass takes one row to a claim. Under graded lex, where
+/// such batches occur, every target of every lane batch is therefore counted as banded.
+#[test]
+fn test_ranked_cascade_bands_phase_a_where_candidate_signatures_repeat() {
+    let lex = MonomialOrder::GradedLexicographic;
+    let options = with(&forced(true, false), 8, true);
+    let (basis, s) = sig_f4_reported(&eco::<8, Mersenne31>(), lex, &options);
+    basis.expect("the engine finishes");
+    assert!(s.claim_promotion_ranked > 0);
+    assert_eq!(s.band_rows, s.targets - s.promoted_reducers);
+}
+
 /// Repeated ranked runs at 32 workers give the same basis, batches and outcome counters.
 #[test]
 fn test_ranked_cascade_is_deterministic_across_runs() {
@@ -412,12 +425,13 @@ impl<F: FiniteField> Synthetic<F> {
     }
 
     /// The ranked claim over this batch: in field rows, or in the 31-bit lane one row to a claim
-    /// or, with `band`, four.
+    /// or, with `band`, four; with `one_row_pass` (#2242) only phase A takes four.
     fn ranked(
         &self,
         workers: usize,
         adversary: Option<Adversary>,
         lane: Option<bool>,
+        one_row_pass: bool,
     ) -> (Rows<F>, Rows<F>)
     where
         F: Send + Sync,
@@ -447,6 +461,7 @@ impl<F: FiniteField> Synthetic<F> {
             fixed_bytes: 0,
             band: lane == Some(true),
             band_rows: crate::linalg::lane::BAND_ROWS,
+            one_row_pass,
             promote: Some(&promote as &Promote<'_, 1>),
             promote_capacity: self.reducer_rows.len(),
             adversary,
@@ -475,7 +490,8 @@ impl<F: FiniteField> Synthetic<F> {
 
 /// On synthetic batches with promotions, chains of promoted rows, singular and zero rows, the
 /// ranked claim returns the serial pass's outcome and exact row for every target and promoted
-/// row, in field rows and in the 31-bit lane one row or four to a claim, at 1–16 and 32 workers,
+/// row, in field rows and in the 31-bit lane one row or four to a claim, or four in phase A only,
+/// at 1–16 and 32 workers,
 /// with and without seeded adverse schedules.
 #[test]
 fn test_synthetic_ranked_claims_match_the_serial_pass_with_promotions() {
@@ -504,12 +520,13 @@ fn test_synthetic_ranked_claims_match_the_serial_pass_with_promotions() {
                         slow_publication: 4 * (seed % 4),
                         cancel_after: None,
                     };
-                    for lane in [None, Some(false), Some(true)] {
+                    let modes = [None, Some(false), Some(true)].map(|lane| (lane, false));
+                    for (lane, one_row) in modes.into_iter().chain([(Some(true), true)]) {
                         for adversary in [None, Some(adversary)] {
-                            let got = batch.ranked(workers, adversary, lane);
+                            let got = batch.ranked(workers, adversary, lane, one_row);
                             assert!(
                                 got == expected,
-                                "seed {seed}, {m} targets, w={workers} lane={lane:?} {adversary:?}"
+                                "seed {seed}, {m} targets, w={workers} lane={lane:?} one_row={one_row} {adversary:?}"
                             );
                         }
                     }
