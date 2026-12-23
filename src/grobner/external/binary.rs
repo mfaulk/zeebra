@@ -63,28 +63,8 @@ impl BinaryField {
         if field.characteristic != 2 || !matches!(field.extension_degree, 4 | 8) {
             return Err(other());
         }
-        let Some(text) = field.defining_polynomial.as_deref() else {
-            return Err(Unsupported::Representation {
-                detail: format!(
-                    "{} names no defining polynomial, and two engines' default GF(2^{}) need \
-                     not be the same ring",
-                    field.name, field.extension_degree
-                ),
-            });
-        };
-        let Some(bits) = defining_bits(text) else {
-            return Err(Unsupported::Representation {
-                detail: format!("cannot read the defining polynomial {text:?} over GF(2)"),
-            });
-        };
-        if bits.checked_ilog2() != Some(field.extension_degree) {
-            return Err(Unsupported::Representation {
-                detail: format!(
-                    "the defining polynomial {text} does not have degree {}",
-                    field.extension_degree
-                ),
-            });
-        }
+        let bits = stated_modulus(field)?;
+        let text = field.defining_polynomial.as_deref().unwrap_or_default();
         match [Self::Gf16, Self::Gf256Mq]
             .into_iter()
             .find(|admitted| admitted.modulus() == bits)
@@ -104,6 +84,43 @@ impl BinaryField {
             }),
         }
     }
+}
+
+/// The defining polynomial a characteristic-2 extension states, as a bit pattern.
+///
+/// For an engine that takes the modulus as input (OpenF4), and the first half of
+/// [`BinaryField::admitted`] for the engines that do not. It checks that a polynomial is stated,
+/// reads as one over GF(2) and has the field's degree. It does not check irreducibility.
+pub(crate) fn stated_modulus(field: &FieldSpec) -> Result<u64, Unsupported> {
+    if field.characteristic != 2 || field.extension_degree < 2 {
+        return Err(Unsupported::ExtensionField {
+            characteristic: field.characteristic,
+            extension_degree: field.extension_degree,
+        });
+    }
+    let Some(text) = field.defining_polynomial.as_deref() else {
+        return Err(Unsupported::Representation {
+            detail: format!(
+                "{} names no defining polynomial, and two engines' default GF(2^{}) need \
+                 not be the same ring",
+                field.name, field.extension_degree
+            ),
+        });
+    };
+    let Some(bits) = defining_bits(text) else {
+        return Err(Unsupported::Representation {
+            detail: format!("cannot read the defining polynomial {text:?} over GF(2)"),
+        });
+    };
+    if bits.checked_ilog2() != Some(field.extension_degree) {
+        return Err(Unsupported::Representation {
+            detail: format!(
+                "the defining polynomial {text} does not have degree {}",
+                field.extension_degree
+            ),
+        });
+    }
+    Ok(bits)
 }
 
 /// A defining polynomial over GF(2) in one indeterminate, as a bit pattern.

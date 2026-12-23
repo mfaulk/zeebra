@@ -504,6 +504,52 @@ cargo test --lib grobner::external::singular::tests::test_real_planted_binary_ro
 cargo test --lib grobner::external::m4gb::tests::test_real_planted_binary_rows_verify
 ```
 
+### OpenF4: any stated modulus, AES's GF(256) included (#2006)
+
+`OpenF4Solver` drives OpenF4 `7155c6ec` (GPL-3.0-or-later, subprocess only) through
+`tools/external/openf4-driver`, which `tools/external/provision-openf4.sh` builds and installs as
+`$ZEEBRA_EXT_PREFIX/bin/openf4-driver`. `ZEEBRA_OPENF4_DRIVER` names another path. It serves the
+reduced grevlex basis and nothing else
+([`2006-openf4-binary-extensions.md`](../research/2006-openf4-binary-extensions.md)):
+
+| `FieldSpec` | Zeebra type | Served |
+|---|---|---|
+| `FieldSpec::prime(p)`, p ≤ 4,294,967,291 | any prime type | yes; GF(2) with no field equations added |
+| `FieldSpec::extension(2, 4, "t^4+t+1")` | `Gf16` | yes |
+| `FieldSpec::extension(2, 8, "t^8+t^4+t^3+t^2+1")` | `Gf256Mq` (`0x11D`) | yes |
+| `FieldSpec::extension(2, 8, "t^8+t^4+t^3+t+1")` | `Gf256` (`0x11B`, AES) | yes |
+| any other extension | | refused by name |
+
+OpenF4 takes the defining polynomial as input, so it computes in the ring the instance names.
+That makes it the one outside engine that can check a basis over AES's modulus, which Singular
+and M4GB refuse. The adapter still admits only the three moduli above, each tied to its crate
+type by a test, because OpenF4 does not check that a modulus is irreducible.
+
+The adapter never sends an instance's text as written. OpenF4 drops a variable whose name is a
+prefix of another (`x1` beside `x10`) and keeps only the first of two terms on one monomial, both
+without a warning. So variables are renamed to `v000`, `v001`, …, terms are merged, and over an
+extension each bit pattern becomes a polynomial in `t` and is read back from one. Exponents above
+255 are refused. Every basis is verified against Zeebra coefficient by coefficient, in the
+field's arithmetic, so over an extension the reference is registered at the row's width:
+
+```rust
+use zeebra::fields::X8_X4_X3_X_1;
+use zeebra::grobner::external::{OpenF4Solver, ZeebraSolver};
+
+let reference = ZeebraSolver::new().with_binary_instantiation::<8, X8_X4_X3_X_1>().unwrap();
+let work_dir = std::env::temp_dir().join("openf4-gf256-aes");
+let openf4 = OpenF4Solver::from_env(&work_dir).unwrap().with_reference(reference);
+# let _ = (openf4, std::fs::remove_dir_all(work_dir));
+```
+
+The serial build serves one worker and fails a run that asks for more; the `openmp` variant is
+unqualified until #2010 checks it. The live tests skip with `NOT CHECKED` when the driver is
+absent, and `ZEEBRA_REQUIRE_OPENF4=1` turns that into a failure:
+
+```sh
+cargo test --lib grobner::external::openf4
+```
+
 `GroebnerJlSolver` and `SagebrushSolver` are built the same way, and both read what
 `tools/external/env.sh` exports: `GroebnerJlSolver::from_env(work_dir)` and
 `SagebrushSolver::from_env(work_dir)`. Two things about them are worth knowing before reading

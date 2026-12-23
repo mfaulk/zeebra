@@ -28,6 +28,8 @@ pub mod groebner_rs;
 pub mod m4gb;
 #[cfg(feature = "external-runners")]
 pub mod msolve;
+#[cfg(feature = "external-runners")]
+pub mod openf4;
 pub mod process;
 #[cfg(feature = "external-runners")]
 pub mod public_corpus;
@@ -72,6 +74,8 @@ pub use groebner_rs::GroebnerRsSolver;
 pub use m4gb::{M4gbCounters, M4gbSolver};
 #[cfg(feature = "external-runners")]
 pub use msolve::MsolveSolver;
+#[cfg(feature = "external-runners")]
+pub use openf4::OpenF4Solver;
 pub use process::{
     read_output, CpuBasis, Invocation, ProcessMeasurement, RssBasis, RssPolicy, SpawnError,
     Supervisor,
