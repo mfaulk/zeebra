@@ -96,6 +96,7 @@ routes of `pow_mod` only past their own crossovers.
    reference kernel, so this change does nothing there.
 2. **The pinned read** and the Plonky3 comparand.
 3. **The multiplication crossover** over the packed fields, which now sits one doubling lower.
+   Done since ([`1208-packed-crossover.md`](1208-packed-crossover.md)).
 4. **The layout alone.** Over KoalaBear with the scalar row and over Goldilocks the blocked
    driver is 0.46–0.85 of the reference kernel from 2^8 to 2^20 on this laptop
    (`ntt_layout koalabear goldilocks`, not recorded). Routing every field of 8 bytes or less
