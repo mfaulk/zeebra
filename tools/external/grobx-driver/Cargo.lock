@@ -82,8 +82,8 @@ dependencies = [
 
 [[package]]
 name = "grobx"
-version = "0.202.1"
-source = "git+https://github.com/code1-de/grobx?rev=0ac297af76c594162e0de80578be9a84e0d3d795#0ac297af76c594162e0de80578be9a84e0d3d795"
+version = "0.202.2"
+source = "git+https://github.com/code1-de/grobx?rev=4062aef6b7e226675071e2732f1f9d59ed50969d#4062aef6b7e226675071e2732f1f9d59ed50969d"
 dependencies = [
  "chacha20",
  "getrandom",

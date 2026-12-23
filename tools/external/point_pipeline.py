@@ -62,7 +62,7 @@ STAGES = ('construction', 'basis', 'conversion', 'solve_other', 'extraction', 'r
 # Capability bounds, read from each tool's source and the adapters that state them, never
 # discovered by a timed read. msolve 0.12.0: `src/grobner/external/msolve.rs` (`MAX_CHARACTERISTIC`,
 # `MAX_CHARACTERISTIC_ELIMINANT`), and below 2^15 its default output is the reduced lex basis in
-# the parametrization's envelope. grobx: `src/grobner/external/grobx.rs` and grobx 0.202.1's
+# the parametrization's envelope. grobx: `src/grobner/external/grobx.rs` and grobx 0.202.2's
 # `fglm::MAX_STAIRCASE` (FGLM to lex up to that quotient dimension, F4 in lex above it).
 MSOLVE_BASIS_BELOW = 1 << 62
 MSOLVE_PARAMETRIZATION_BELOW = 1_515_531_528

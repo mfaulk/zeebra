@@ -1,18 +1,19 @@
 # Pinned grobx subprocess driver
 
 This isolated **GPL-3.0-only** workspace links grobx at
-`0ac297af76c594162e0de80578be9a84e0d3d795` (grobx 0.202.1, tag `v0.202.1`). It contains original integration code and
+`4062aef6b7e226675071e2732f1f9d59ed50969d` (grobx 0.202.2, tag `v0.202.2`). It contains original integration code and
 copies no engine/checker implementation into Zeebra's MIT library. The root crate has no new
 runtime dependency. The upstream license is available in the pinned Git checkout; distributing
 the executable requires satisfying its GPL terms and those of its dependencies.
 
-The pin moved from 0.73.3 (`1854835d`) to 0.155.1 (`8005a2a1`) in #987, and to 0.202.1 in #1549.
-Committed cohorts measured at an earlier pin still replay: `wide-corpus.py` keeps all three in
+The pin moved from 0.73.3 (`1854835d`) to 0.155.1 (`8005a2a1`) in #987, to 0.202.1 (`0ac297af`)
+in #1549 and to 0.202.2 in #2304 (*The 0.202.2 pin*, below).
+Committed cohorts measured at an earlier pin still replay: `wide-corpus.py` keeps all four in
 `PUBLISHED_REVISIONS`, which replays accept, while a live run accepts only the current `REVISIONS`
 entry. Every figure in M33 to M37 is against 0.155.1. To rebuild that driver, take this directory
 from the commit before #1549 (`git archive 02487dce tools/external/grobx-driver`).
 
-**What 0.202.1 changed for the driver (#1549).**
+**What 0.202.1 changed for the driver (#1549).** 0.202.2 changes none of it.
 
 - grobx computes on several threads, and its own default is every thread of the machine. The
   driver requires `workers` and passes it as `Threads::Count`; it never takes the default.

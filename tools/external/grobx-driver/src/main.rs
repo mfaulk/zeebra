@@ -4,7 +4,7 @@ use std::{
     num::NonZeroUsize,
     time::{Duration, Instant},
 };
-const REVISION: &str = "0ac297af76c594162e0de80578be9a84e0d3d795";
+const REVISION: &str = "4062aef6b7e226675071e2732f1f9d59ed50969d";
 #[global_allocator]
 static GLOBAL: grobx::Allocator = grobx::Allocator;
 fn identity() -> Value {

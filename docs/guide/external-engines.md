@@ -807,7 +807,7 @@ first base-field point the row's verifier accepts, on M41 §1's clock, and write
 | Arm | Returns | Runs at | Mode |
 |---|---|---|---|
 | msolve 0.12.0 | a rational parametrization, x_i = −v_i(t)/d(t) over an eliminant w(t); below 2¹⁵ the reduced lex basis | p < 1,515,531,528 (its basis alone runs below 2⁶²) | default output, `-l 2 -t W -v 2` |
-| grobx 0.202.1 | the reduced lex basis | p < 2⁶⁴ | `order: lex`, `mode: raw`, `exact_reduction: true`: grevlex F4, then FGLM up to D = 65,535 and F4 in lex above |
+| grobx 0.202.2 | the reduced lex basis | p < 2⁶⁴ | `order: lex`, `mode: raw`, `exact_reduction: true`: grevlex F4, then FGLM up to D = 65,535 and F4 in lex above |
 | Zeebra | one point | every prime | `m34_matrix --task point --stages` with the tier's admission flags |
 
 The driver does the rest of each comparand's route, timed as stages: the eliminant's roots by
@@ -1012,10 +1012,11 @@ resource usage. The generated board marks old polled observations and child snap
 ## grobx
 
 The optional `GrobxSolver` adapter drives a separately built GPL-3.0-only executable at
-`0ac297af76c594162e0de80578be9a84e0d3d795` (grobx 0.202.1; the pin moved from 0.155.1 in #1549). It
+`4062aef6b7e226675071e2732f1f9d59ed50969d` (grobx 0.202.2, `grobx::PINNED_VERSION`; the pin moved
+from 0.155.1 to 0.202.1 in #1549 and to 0.202.2 in #2304, a release whose engine is 0.202.1's). It
 supports prime fields below 2^64, grevlex/lex reduced bases and lex-basis tasks. It refuses graded
 lex, weighted/block orders, extension fields, conversion/eliminant/solution tasks and multiworker
-requests. grobx 0.202.1 computes on several threads; the adapter asks for one, and the driver takes
+requests. grobx from 0.202.1 computes on several threads; the adapter asks for one, and the driver takes
 any stated count (`tools/external/grobx-driver/README.md`). No GPL engine code enters the root
 dependency graph.
 
