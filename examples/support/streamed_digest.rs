@@ -44,6 +44,8 @@ pub struct StreamStats {
     pub text_bytes: usize,
     /// The deepest window offset a tie needed.
     pub tie_depth: usize,
+    /// The `render` calls the ordering made; each one costs a whole element's setup.
+    pub order_renders: usize,
 }
 
 pub fn streamed_digest(
@@ -129,6 +131,7 @@ fn sort_from(
         out.shrink_to_fit();
         (out, continues, indices[k])
     });
+    stats.order_renders += keyed.len();
     let key_bytes: usize = keyed.iter().map(|k| k.0.len()).sum::<usize>()
         + keyed.len() * std::mem::size_of::<(Vec<u8>, bool, usize)>();
     let index_bytes = elements.count() * std::mem::size_of::<usize>();
@@ -303,5 +306,25 @@ mod streamed_digest_tests {
         assert_eq!(stats.text_bytes, 2000 * 20_000);
         // Two 16-text batches are 640 kB, the keys about 0.6 MB; the document is 40 MB.
         assert!(stats.peak_scratch_bytes < 2_000_000, "{stats:?}");
+    }
+
+    /// #2266: pairs that agree for 30 kB are ordered in a few renders per element, not one per
+    /// 256-byte window, inside the first level's key budget.
+    #[test]
+    fn deep_pair_ties_cost_a_bounded_number_of_renders() {
+        let set: Vec<Vec<u8>> = (0..1000u32)
+            .map(|k| {
+                let mut text = format!("[{:08}]", (k / 2 * 7919) % 500).into_bytes();
+                text.resize(30_000, b'0' + (k / 2 % 10) as u8);
+                text.push(b'a' + (k % 2) as u8);
+                text
+            })
+            .collect();
+        let (got, stats) = streamed_digest(&Texts(set.clone()), b"[", b"]", plan(1, 256, 4));
+        assert_eq!(got, resident(&set, b"[", b"]"));
+        assert!(stats.tie_depth >= 256, "{stats:?}");
+        assert!(stats.order_renders <= 3 * set.len(), "{stats:?}");
+        // The first level's budget: 1000 keys of 256 bytes and their headers, plus the index.
+        assert!(stats.peak_scratch_bytes <= 1000 * (256 + 40 + 8), "{stats:?}");
     }
 }
