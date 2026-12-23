@@ -1,9 +1,9 @@
 use super::{
     computational_datum, draws_are_park_miller, eliminant_answer, failure_from_log,
-    host_rand_is_park_miller, input_file, leading_monomial, parse_basis, parse_list,
-    parse_parametrization, parse_stages, render_eliminant, unknown_identifier,
+    host_rand_is_park_miller, input_file, leading_monomial, parse_basis, parse_lex_basis,
+    parse_list, parse_parametrization, parse_stages, render_eliminant, unknown_identifier,
     unverified_configuration, MsolveSolver, Parametrization, MAX_CHARACTERISTIC,
-    MAX_CHARACTERISTIC_ELIMINANT, MAX_STAGES,
+    MAX_CHARACTERISTIC_ELIMINANT, MAX_CHARACTERISTIC_LEX, MAX_STAGES, MIN_CHARACTERISTIC_ELIMINANT,
 };
 use crate::{
     fields::PrimeFieldElement64,
@@ -21,9 +21,8 @@ use crate::{
 use std::time::Duration;
 
 const GREVLEX: MonomialOrder = MonomialOrder::GradedReverseLexicographic;
-/// The corpus's reference field, `2^31 - 1`. Also msolve's own ceiling less one, so the basis
-/// fixtures pin that the top of the supported range works — and it is **above** the eliminant
-/// ceiling, which is why the eliminant rungs use `P30`.
+/// The corpus's reference field, `2^31 - 1`. Also the ceiling of msolve's `-x` less one, and
+/// **above** the eliminant ceiling, which is why the eliminant rungs use `P30`.
 const P31: u64 = REFERENCE_CHARACTERISTIC;
 /// The corpus's reference field type, for recomputing a rung's basis in Zeebra.
 type Reference = PrimeFieldElement64<REFERENCE_CHARACTERISTIC>;
@@ -36,10 +35,11 @@ type Reference = PrimeFieldElement64<REFERENCE_CHARACTERISTIC>;
 const P30: u64 = corpus::ALTERNATE_CHARACTERISTIC;
 
 // ---------------------------------------------------------------------------------------
-// Fixtures. Every one is **verbatim output of msolve 0.11.0** on this machine, captured on
-// 2026-11-06 from an input file this adapter's own `input_file` generated. Recorded rather
-// than re-run so that the parse, the normalization and the agreement with Zeebra are all
-// tested in CI with no msolve installed.
+// Fixtures. Every one is **verbatim output of msolve** on this machine from an input file this
+// adapter's own `input_file` generated: 0.11.0 on 2026-11-06 unless it says 0.12.0, which is
+// 2026-12-23 (#2256). The 0.11.0 basis and parametrization fixtures are byte-identical under
+// 0.12.0. Recorded rather than re-run so that the parse, the normalization and the agreement
+// with Zeebra are all tested in CI with no msolve installed.
 // ---------------------------------------------------------------------------------------
 
 /// `msolve -g 2` on **the corpus's `katsura-4`** at [`REFERENCE_CHARACTERISTIC`], the exact
@@ -155,6 +155,72 @@ const ADDED_VARIABLE_PARAMETRIZATION: &str = "\
 [[11,
 [311843434, 18732829, 277220721, 227251407, 410133853, 509849746, 1013921499, 597713747, 848965636, 1013763370, 376241973, 501401011]]]
 ]]]]]:
+";
+
+/// 0.12.0's default mode on `x^2-2, y-x-1` over `GF(101)`: below `2^15` the envelope carries the
+/// reduced lex basis and not a parametrization.
+const SMALL_PRIME_LEX_BASIS: &str =
+    "[0, [101, \n2, \n2, \n['x', 'y'],\n[0,1],\n[1*y^2+99*y^1+100,\n1*x^1+100*y^1+1]]]:\n";
+
+/// 0.12.0's default mode on `x^2-1, y^2-1` over `GF(101)`: not in shape position, and still the
+/// input's own two variables, where the same system at `2^30 + 3` comes back with an added `A`.
+const SMALL_PRIME_LEX_BASIS_NOT_IN_SHAPE_POSITION: &str =
+    "[0, [101, \n2, \n4, \n['x', 'y'],\n[0,1],\n[1*y^2+100,\n1*x^2+100]]]:\n";
+
+/// 0.12.0's `-x 2` on [`pair`] over `GF(2^31 - 1)`.
+const PAIR_LEX_BASIS: &str = "\
+#Reduced Groebner basis data
+#---
+#field characteristic: 2147483647
+#variable order:       x1, x2
+#monomial order:       lexicographical
+#length of basis:      2 elements sorted by increasing leading monomials
+#---
+[1*x2^2+2147483646,
+1*x1^2+1*x2^1]:
+";
+
+/// The `-v 1` log of that run, trimmed to the blocks the adapter reads and with the grevlex
+/// basis size changed from 2 to 3, so a test can tell which of the two sizes was compared.
+const PAIR_LEX_LOG: &str = "
+---------------- TIMINGS ----------------
+overall(elapsed)        0.00 sec
+overall(cpu)            0.00 sec
+select                  0.00 sec   0.0%
+symbolic prep.          0.00 sec   3.6%
+update                  0.00 sec   0.0%
+convert                 0.00 sec  11.6%
+linear algebra          0.00 sec   9.8%
+reduce gb               0.00 sec   0.0%
+-----------------------------------------
+
+---------- COMPUTATIONAL DATA -----------
+size of basis                     3
+#terms in basis                   4
+-----------------------------------------
+
+
+---------------- TIMINGS ----------------
+overall(elapsed)        0.00 sec
+overall(cpu)            0.00 sec
+normal forms(elapsed)   0.00 sec
+-----------------------------------------
+
+---------- COMPUTATIONAL DATA -----------
+degree of ideal                   4
+#dense rows                       4
+#normal forms                     1
+deg. elim. pol.                   2
+size of basis                     2
+#terms in basis                   4
+-----------------------------------------
+
+
+------------------------------------------------------------------------------------
+msolve computation time       1.25 sec (elapsed) /  1.20 sec (cpu)
+msolve output time            0.50 sec (elapsed) /  0.45 sec (cpu)
+msolve overall time           1.75 sec (elapsed) /  1.65 sec (cpu)
+------------------------------------------------------------------------------------
 ";
 
 /// The default mode on `cyclic::<4>` over `GF(1073741827)`: `-1` in the third field.
@@ -1107,6 +1173,97 @@ fn test_a_computational_datum_is_read_from_its_padded_column() {
 }
 
 // ---------------------------------------------------------------------------------------
+// 0.12.0: the lex basis, the small-prime default mode, the run totals
+// ---------------------------------------------------------------------------------------
+
+/// Below `2^15` the default mode's lex basis yields the eliminant as its first element.
+#[test]
+fn test_a_small_prime_lex_basis_yields_the_eliminant() {
+    let instance = instance("gen", 101, &["x", "y"], &["x^2-2", "y-x-1"]);
+    let parsed = parse_parametrization(SMALL_PRIME_LEX_BASIS).expect("parses");
+    assert!(matches!(parsed, Parametrization::LexBasis { .. }));
+    let answer = eliminant_answer(parsed, &instance, "").expect("a lex basis is an answer");
+    assert_eq!(answer.invariants.quotient_dimension, Some(2));
+    assert_eq!(answer.invariants.eliminant_degree, Some(2));
+    assert_eq!(answer.eliminant.as_deref(), Some("y^2+99*y+100"));
+}
+
+/// Out of shape position the small-prime eliminant is still the first element, of lower degree
+/// than the quotient dimension, with no variable added.
+#[test]
+fn test_a_small_prime_lex_basis_out_of_shape_position_yields_the_eliminant() {
+    let instance = instance("square", 101, &["x", "y"], &["x^2-1", "y^2-1"]);
+    let parsed =
+        parse_parametrization(SMALL_PRIME_LEX_BASIS_NOT_IN_SHAPE_POSITION).expect("parses");
+    let answer = eliminant_answer(parsed, &instance, "").expect("a lex basis is an answer");
+    assert_eq!(answer.invariants.quotient_dimension, Some(4));
+    assert_eq!(answer.invariants.eliminant_degree, Some(2));
+    assert_eq!(answer.eliminant.as_deref(), Some("y^2+100"));
+}
+
+/// A small-prime lex basis whose first element is not univariate in the last variable is
+/// rejected, not read as an eliminant.
+#[test]
+fn test_a_small_prime_lex_basis_without_a_univariate_first_element_is_rejected() {
+    let instance = instance("gen", 101, &["x", "y"], &["x^2-2", "y-x-1"]);
+    let swapped = SMALL_PRIME_LEX_BASIS.replace("1*y^2+99*y^1+100", "1*x^1*y^1+100");
+    let parsed = parse_parametrization(&swapped).expect("parses");
+    assert!(matches!(
+        eliminant_answer(parsed, &instance, ""),
+        Err(RunFailure::SelfInconsistent { .. })
+    ));
+}
+
+/// `-x 2` output parses to the lex leading monomials, checked against the lex basis's own size
+/// in the log and not the grevlex basis's.
+#[test]
+fn test_a_lex_basis_parses_against_the_last_logged_size() {
+    let answer =
+        parse_lex_basis(PAIR_LEX_BASIS, &pair(P31), PAIR_LEX_LOG).expect("the lex basis parses");
+    assert_eq!(
+        answer.invariants,
+        Invariants::none().with_leading_monomials(vec!["x2^2".to_string(), "x1^2".to_string()])
+    );
+    // The same file is not a grevlex basis, and a grevlex basis is not a lex one.
+    assert!(matches!(
+        parse_basis(PAIR_LEX_BASIS, &pair(P31), ""),
+        Err(RunFailure::SelfInconsistent { .. })
+    ));
+    assert!(matches!(
+        parse_lex_basis(KATSURA_4_BASIS, &corpus_instance("katsura-4", P31), ""),
+        Err(RunFailure::SelfInconsistent { .. })
+    ));
+}
+
+/// The run totals 0.12.0 prints after the blocks are kept under msolve's labels, elapsed only.
+#[test]
+fn test_the_run_totals_are_stages_under_msolves_labels() {
+    let stages = parse_stages(PAIR_LEX_LOG);
+    let named = |name: &str| {
+        stages
+            .iter()
+            .find(|(label, _)| label == name)
+            .map(|(_, elapsed)| *elapsed)
+    };
+    assert_eq!(
+        named("msolve/computation time"),
+        Some(Duration::from_millis(1250))
+    );
+    assert_eq!(
+        named("msolve/output time"),
+        Some(Duration::from_millis(500))
+    );
+    assert_eq!(
+        named("msolve/overall time"),
+        Some(Duration::from_millis(1750))
+    );
+    assert_eq!(
+        named("sparse-fglm/normal forms(elapsed)"),
+        Some(Duration::ZERO)
+    );
+}
+
+// ---------------------------------------------------------------------------------------
 // Capability: `supports`
 // ---------------------------------------------------------------------------------------
 
@@ -1164,7 +1321,8 @@ fn test_the_eliminant_ceiling_is_lower_than_the_basis_ceiling() {
         .is_supported());
 }
 
-/// An extension field is unsupported: msolve's input format has no syntax for one.
+/// An extension field is unsupported: msolve reads GF(16) and GF(256) in a byte encoding this
+/// adapter does not write.
 #[test]
 fn test_an_extension_field_is_unsupported() {
     let solver = solver("msolve", "ext");
@@ -1189,7 +1347,8 @@ fn test_characteristic_zero_is_unsupported_because_it_means_the_rationals() {
     ));
 }
 
-/// A basis under lex or grlex is unsupported: `-g` only ever computes grevlex.
+/// A reduced basis posed under lex or grlex is unsupported: `-g` only ever computes grevlex,
+/// and the lex basis is its own task.
 #[test]
 fn test_a_non_grevlex_basis_is_an_unsupported_order() {
     let solver = solver("msolve", "order");
@@ -1211,35 +1370,110 @@ fn test_a_non_grevlex_basis_is_an_unsupported_order() {
     }
 }
 
-/// The tasks msolve has no mode for are refused by name, not approximated.
+/// The solution tasks are refused by name, and the four msolve has a mode for are on offer.
 ///
-/// `LexBasis` and `LexBasisByConversion`: msolve has no lex order at all — `-e` is a two-block
-/// degrevlex elimination order and the parametrization is not a basis. The two solution tasks:
-/// over `GF(p)` msolve returns a rational parametrization and its root-isolation path is for
-/// rational input, so **operation (c) is not a mode msolve has**. Confirmed independently of
-/// the provisioning survey, which found the same of all four comparands.
+/// Over `GF(p)` msolve returns a rational parametrization or a basis and its root-isolation path
+/// is for rational input, so enumerating points is not a mode msolve has.
 #[test]
 fn test_the_tasks_msolve_has_no_mode_for_are_refused_by_name() {
     let solver = solver("msolve", "tasks");
-    for task in [
-        Task::LexBasis,
-        Task::LexBasisByConversion,
-        Task::OneFiniteFieldSolution,
-        Task::AllFiniteFieldSolutions,
-    ] {
+    for task in [Task::OneFiniteFieldSolution, Task::AllFiniteFieldSolutions] {
         match solver.supports(&pair(P30), task) {
             Support::No(Unsupported::Task { task: reported }) => assert_eq!(reported, task),
             other => panic!("expected {} to be refused, got {:?}", task, other),
         }
     }
-    // And the two it does serve are on offer.
-    for task in [Task::ReducedGrobnerBasis, Task::UnivariateEliminant] {
+    for task in [
+        Task::ReducedGrobnerBasis,
+        Task::UnivariateEliminant,
+        Task::LexBasisByConversion,
+    ] {
         assert!(
             solver.supports(&pair(P30), task).is_supported(),
             "{} should be supported",
             task
         );
     }
+}
+
+/// A lex basis is on offer by `-x`: by conversion from any posed order, and as the lex basis
+/// itself only where the instance is posed under lex.
+#[test]
+fn test_the_lex_tasks_are_served_and_the_lex_basis_needs_a_lex_instance() {
+    let solver = solver("msolve", "lex-tasks");
+    let mut posed_lex = pair(P31);
+    posed_lex.order = MonomialOrder::Lexicographic;
+    assert!(solver.supports(&posed_lex, Task::LexBasis).is_supported());
+    assert!(solver
+        .supports(&posed_lex, Task::LexBasisByConversion)
+        .is_supported());
+    assert!(solver
+        .supports(&pair(P31), Task::LexBasisByConversion)
+        .is_supported());
+    match solver.supports(&pair(P31), Task::LexBasis) {
+        Support::No(Unsupported::Order { order }) => assert_eq!(order, GREVLEX),
+        other => panic!("expected an unsupported order, got {:?}", other),
+    }
+}
+
+/// The lex tasks stop at `2^31`, below the basis ceiling and above the eliminant's.
+#[test]
+fn test_the_lex_ceiling_is_two_to_the_31() {
+    let solver = solver("msolve", "lex-char");
+    const { assert!(MAX_CHARACTERISTIC_ELIMINANT < MAX_CHARACTERISTIC_LEX) };
+    const { assert!(MAX_CHARACTERISTIC_LEX < MAX_CHARACTERISTIC) };
+    assert_eq!(MAX_CHARACTERISTIC_LEX, 1 << 31);
+    let above = pair((1 << 32) + 15);
+    assert!(solver
+        .supports(&above, Task::ReducedGrobnerBasis)
+        .is_supported());
+    match solver.supports(&above, Task::LexBasisByConversion) {
+        Support::No(Unsupported::Characteristic {
+            supported_below, ..
+        }) => assert_eq!(supported_below, MAX_CHARACTERISTIC_LEX),
+        other => panic!("expected the lex ceiling, got {:?}", other),
+    }
+}
+
+/// The basis ceiling is `2^62`: the largest prime below it is served and `2^62` is not.
+#[test]
+fn test_the_basis_ceiling_is_two_to_the_62() {
+    let solver = solver("msolve", "wide-char");
+    assert_eq!(MAX_CHARACTERISTIC, 1 << 62);
+    for p in [2_147_483_659, 4_294_967_291, (1 << 62) - 57] {
+        assert!(
+            solver
+                .supports(&pair(p), Task::ReducedGrobnerBasis)
+                .is_supported(),
+            "{}",
+            p
+        );
+    }
+    assert!(matches!(
+        solver.supports(&pair(1 << 62), Task::ReducedGrobnerBasis),
+        Support::No(Unsupported::Characteristic { .. })
+    ));
+}
+
+/// The eliminant ceiling is the prime bound msolve 0.12.0 prints, and its floor is `GF(2)`.
+#[test]
+fn test_the_eliminant_range_is_gf2_to_msolves_printed_bound() {
+    let solver = solver("msolve", "elim-range");
+    assert_eq!(MAX_CHARACTERISTIC_ELIMINANT, 1_515_531_528);
+    assert_eq!(MIN_CHARACTERISTIC_ELIMINANT, 2);
+    for p in [2, 3, 32003, 1_515_531_527] {
+        assert!(
+            solver
+                .supports(&pair(p), Task::UnivariateEliminant)
+                .is_supported(),
+            "{}",
+            p
+        );
+    }
+    assert!(matches!(
+        solver.supports(&pair(1_515_531_529), Task::UnivariateEliminant),
+        Support::No(Unsupported::Characteristic { .. })
+    ));
 }
 
 /// A generator carrying one of msolve's delimiters is refused rather than silently split.
@@ -1406,10 +1640,24 @@ fn test_an_unsupported_instance_is_not_a_timing() {
 /// as one.
 #[test]
 fn test_msolves_error_lines_are_recognised() {
-    assert!(matches!(
-        failure_from_log("Warning: characteristic must be 0 or < 2^31\n", Some(1)),
-        RunFailure::Reported { .. }
-    ));
+    for line in [
+        "Warning: characteristic must be < 2^62\n",
+        "Warning: characteristic must be 0 or < 2^31\n",
+        "For field characteristics >= 2^31 msolve only computes Groebner bases (option -g 1 or -g 2).\n",
+        "Over GF(16) and GF(256) msolve only computes Groebner bases (option -g 1 or -g 2).\n",
+        "Error: not implemented yet (rational parametrizations need a characteristic < 1515531528)\n",
+        "Error when parsing term x*z (unknown variable or invalid coefficient for finite field: z)\n",
+        "Error when parsing term x10*x10 (variable appears multiple times)\n",
+    ] {
+        assert!(
+            matches!(
+                failure_from_log(line, Some(1)),
+                RunFailure::Reported { .. }
+            ),
+            "{:?}",
+            line
+        );
+    }
     assert!(matches!(
         failure_from_log("\n=====> Computation failed <=====\n", Some(1)),
         RunFailure::Reported { .. }
@@ -1440,6 +1688,15 @@ fn test_the_invocation_sets_verbosity_threads_and_the_basis_mode() {
     assert!(line.contains("-v 1"), "{}", line);
     assert!(line.contains("-t 8"), "{}", line);
     assert!(line.contains("-g 2"), "{}", line);
+
+    let lex = solver.run(&pair(P30), Task::LexBasisByConversion, &limits);
+    let line = lex.command_line.expect("a recorded command line");
+    assert!(line.contains("-x 2"), "{}", line);
+    assert!(
+        !line.split_whitespace().any(|token| token == "-g"),
+        "{}",
+        line
+    );
 
     // The eliminant uses the default mode, so it must *not* pass `-g`. Asserted over the
     // command line's **tokens**: the recorded line embeds the temporary input and output paths,
@@ -1937,6 +2194,314 @@ fn test_a_real_msolve_does_not_pass_off_an_augmented_ideal() {
         !report.status.is_timing_evidence(),
         "a substituted problem must never be a timing"
     );
+}
+
+// ---------------------------------------------------------------------------------------
+// 0.12.0's capability table, against the installed binary (#2256)
+
+/// A completed run's basis as polynomials over `F`, sorted by their rendering.
+fn parsed_basis<const N: usize, F: FiniteField>(
+    status: &RunStatus,
+    instance: &Instance,
+    order: MonomialOrder,
+    who: &str,
+) -> Vec<String> {
+    let answer = match status {
+        RunStatus::Complete(answer) => answer,
+        other => panic!("{} did not complete {}: {:?}", who, instance.name, other),
+    };
+    let names: [&str; N] = instance
+        .variable_refs()
+        .try_into()
+        .unwrap_or_else(|_| panic!("{} has {} variables", instance.name, N));
+    let mut rendered: Vec<String> = answer
+        .basis
+        .as_ref()
+        .unwrap_or_else(|| panic!("{} returned no basis text", who))
+        .iter()
+        .map(|element| {
+            let parsed = MultivariatePolynomial::<N, F>::parse(element, names)
+                .unwrap_or_else(|e| panic!("{}'s {:?} does not parse: {}", who, element, e));
+            crate::grobner::differential::polynomial_to_string(&parsed, &names, order)
+        })
+        .collect();
+    rendered.sort_unstable();
+    rendered
+}
+
+/// katsura-5 over `GF(P)`: msolve's reduced grevlex basis against Zeebra's F4, as polynomials.
+fn assert_katsura_5_agrees_at<F: FiniteField>(binary: &str, characteristic: u64) {
+    let names = ["x1", "x2", "x3", "x4", "x5"];
+    let system = katsura::<5, F>();
+    let posed = instance(
+        "katsura-5",
+        characteristic,
+        &names,
+        &system
+            .iter()
+            .map(|p| crate::grobner::differential::polynomial_to_string(p, &names, GREVLEX))
+            .collect::<Vec<_>>()
+            .iter()
+            .map(String::as_str)
+            .collect::<Vec<_>>(),
+    );
+    let mut solver = MsolveSolver::new(
+        binary,
+        std::env::temp_dir().join(format!("zeebra-msolve-live-wide-{}", std::process::id())),
+    );
+    let report = solver.run(
+        &posed,
+        Task::ReducedGrobnerBasis,
+        &Limits::wall(Duration::from_secs(60)),
+    );
+    let theirs = parsed_basis::<5, F>(&report.status, &posed, GREVLEX, "msolve");
+    let mut ours: Vec<String> = f4(&system, GREVLEX)
+        .expect("Zeebra computes katsura-5")
+        .iter()
+        .map(|p| crate::grobner::differential::polynomial_to_string(p, &names, GREVLEX))
+        .collect();
+    ours.sort_unstable();
+    assert!(theirs.len() > 5, "katsura-5 at {}", characteristic);
+    assert_eq!(ours, theirs, "katsura-5 at {}", characteristic);
+}
+
+/// From `2^31` to `2^62` msolve's `-g 2` returns the reduced basis Zeebra's F4 computes.
+///
+/// The widened range of [`MAX_CHARACTERISTIC`], at its three edges: the first prime above `2^31`,
+/// the first above `2^32`, and the last below `2^62`.
+#[test]
+fn test_a_real_msolve_agrees_with_zeebra_from_two_to_the_31_to_two_to_the_62() {
+    let Some(binary) = installed_binary() else {
+        return;
+    };
+    assert_katsura_5_agrees_at::<PrimeFieldElement64<2_147_483_659>>(&binary, 2_147_483_659);
+    assert_katsura_5_agrees_at::<PrimeFieldElement64<4_294_967_311>>(&binary, 4_294_967_311);
+    assert_katsura_5_agrees_at::<PrimeFieldElement64<4_611_686_018_427_387_847>>(
+        &binary,
+        4_611_686_018_427_387_847,
+    );
+}
+
+/// msolve's `-x 2` and Zeebra's FGLM return the same lex basis of katsura-5 at `2^31 - 1`, a
+/// prime above the eliminant ceiling, and `-x` reports cyclic-4 as not zero-dimensional.
+#[test]
+fn test_a_real_msolve_and_zeebra_return_the_same_lex_basis() {
+    use crate::grobner::external::zeebra::ZeebraSolver;
+
+    let Some(binary) = installed_binary() else {
+        return;
+    };
+    let lex = MonomialOrder::Lexicographic;
+    let katsura_5 = corpus_instance("katsura-5", P31);
+    let limits = Limits::wall(Duration::from_secs(60));
+    let mut msolve = MsolveSolver::new(
+        &binary,
+        std::env::temp_dir().join(format!("zeebra-msolve-live-lex-{}", std::process::id())),
+    );
+    let theirs = msolve.run(&katsura_5, Task::LexBasisByConversion, &limits);
+    let ours = ZeebraSolver::new().run(&katsura_5, Task::LexBasisByConversion, &limits);
+    assert_eq!(
+        parsed_basis::<5, Reference>(&ours.status, &katsura_5, lex, "zeebra"),
+        parsed_basis::<5, Reference>(&theirs.status, &katsura_5, lex, "msolve"),
+    );
+    // The conversion is charged to its own block, which is what a conversion row sums.
+    for stage in ["f4/overall(elapsed)", "sparse-fglm/overall(elapsed)"] {
+        assert!(
+            theirs
+                .measurement
+                .stages
+                .iter()
+                .any(|(name, _)| name == stage),
+            "{} missing from {:?}",
+            stage,
+            theirs.measurement.stages
+        );
+    }
+
+    let cyclic_4 = corpus_instance("cyclic-4", P31);
+    match &msolve
+        .run(&cyclic_4, Task::LexBasisByConversion, &limits)
+        .status
+    {
+        RunStatus::Failed(RunFailure::Reported { message }) => {
+            assert!(message.contains("not zero-dimensional"), "{:?}", message)
+        }
+        other => panic!("cyclic-4 has no lex basis by -x; got {:?}", other),
+    }
+}
+
+/// Below `2^15`, where msolve answers with a lex basis, its eliminant is Zeebra's: katsura-5 at
+/// 32003, and cyclic-5 at characteristic two, where 0.11.0 looped.
+#[test]
+fn test_a_real_msolve_and_zeebra_return_the_same_small_prime_eliminants() {
+    use crate::grobner::external::zeebra::ZeebraSolver;
+
+    let Some(binary) = installed_binary() else {
+        return;
+    };
+    let limits = Limits::wall(Duration::from_secs(60));
+    let mut msolve = MsolveSolver::new(
+        &binary,
+        std::env::temp_dir().join(format!("zeebra-msolve-live-small-{}", std::process::id())),
+    );
+    for (name, characteristic, degree) in [
+        ("katsura-5", corpus::SMALL_PRIME_CHARACTERISTIC, 16),
+        ("cyclic-5", corpus::BINARY_CHARACTERISTIC, 15),
+    ] {
+        let posed = corpus_instance(name, characteristic);
+        let eliminant = |status: RunStatus, who: &str| match status {
+            RunStatus::Complete(answer) => answer,
+            other => panic!(
+                "{}'s eliminant of {} at {} did not complete: {:?}",
+                who, name, characteristic, other
+            ),
+        };
+        let theirs = eliminant(
+            msolve
+                .run(&posed, Task::UnivariateEliminant, &limits)
+                .status,
+            "msolve",
+        );
+        let ours = eliminant(
+            ZeebraSolver::new()
+                .run(&posed, Task::UnivariateEliminant, &limits)
+                .status,
+            "zeebra",
+        );
+        assert_eq!(theirs.invariants.eliminant_degree, Some(degree), "{}", name);
+        assert_eq!(
+            ours.invariants.eliminant_degree,
+            theirs.invariants.eliminant_degree
+        );
+        // Both sides render descending with residues in [0, p), so the text is the polynomial.
+        assert_eq!(ours.eliminant, theirs.eliminant, "{}", name);
+    }
+}
+
+/// With `--signature-f4 0`, msolve's plain F4 returns the basis its default engine returns.
+#[test]
+fn test_a_real_msolve_f4_only_arm_returns_the_default_arms_basis() {
+    let Some(binary) = installed_binary() else {
+        return;
+    };
+    let katsura_6 = corpus_instance("katsura-6", P31);
+    let wall = Limits::wall(Duration::from_secs(60));
+    let mut solver = MsolveSolver::new(
+        &binary,
+        std::env::temp_dir().join(format!("zeebra-msolve-live-f4-{}", std::process::id())),
+    );
+    let basis = |report: RunReport| match report.status {
+        RunStatus::Complete(answer) => answer.basis.expect("a basis"),
+        other => panic!("katsura-6 did not complete: {:?}", other),
+    };
+    let default = basis(solver.run(&katsura_6, Task::ReducedGrobnerBasis, &wall));
+    let f4_only = solver.run(
+        &katsura_6,
+        Task::ReducedGrobnerBasis,
+        &wall.clone().with_tool_cap("--signature-f4 0"),
+    );
+    assert!(f4_only
+        .command_line
+        .as_deref()
+        .is_some_and(|line| line.contains("--signature-f4 0")));
+    assert_eq!(default, basis(f4_only));
+}
+
+/// The installed msolve refuses, in its own words, what the capability table says it refuses,
+/// and reads the two extension fields and the boolean ring the adapter does not pose.
+///
+/// Driven past the adapter, whose `supports` never lets these reach msolve.
+#[test]
+fn test_a_real_msolve_states_the_bounds_the_adapter_declares() {
+    let Some(binary) = installed_binary() else {
+        return;
+    };
+    let dir = std::env::temp_dir().join(format!("zeebra-msolve-live-raw-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("a scratch directory");
+    let raw = |tag: &str, input: &str, flags: &[&str]| -> (bool, String, String) {
+        let (path, out) = (
+            dir.join(format!("{tag}.ms")),
+            dir.join(format!("{tag}.out")),
+        );
+        std::fs::write(&path, input).expect("a writable scratch file");
+        let _ = std::fs::remove_file(&out);
+        let run = std::process::Command::new(&binary)
+            .arg("-f")
+            .arg(&path)
+            .arg("-o")
+            .arg(&out)
+            .args(flags)
+            .output()
+            .expect("msolve runs");
+        (
+            run.status.success(),
+            std::fs::read_to_string(&out).unwrap_or_default(),
+            String::from_utf8_lossy(&run.stderr).into_owned(),
+        )
+    };
+    let small = |line_2: &str| format!("x,y\n{line_2}\nx^2-2,\ny-x-1\n");
+
+    // The basis ceiling: the last prime below 2^62 runs, 2^62 does not.
+    let (ok, out, _) = raw("p62", &small("4611686018427387847"), &["-g", "2"]);
+    assert!(ok && out.contains("#field characteristic: 4611686018427387847"));
+    let (ok, out, log) = raw("p62-over", &small("4611686018427387904"), &["-g", "2"]);
+    assert!(!ok && out.is_empty() && log.contains("characteristic must be < 2^62"));
+
+    // The lex ceiling: -x at 2^31 - 1 runs, above 2^31 msolve only has -g.
+    let (ok, out, _) = raw("lex31", &small("2147483647"), &["-x", "2"]);
+    assert!(ok && out.contains("#monomial order:       lexicographical"));
+    let (ok, _, log) = raw("lex32", &small("4294967311"), &["-x", "2"]);
+    assert!(!ok && log.contains("msolve only computes Groebner bases"));
+    let (ok, _, log) = raw("param32", &small("4294967311"), &[]);
+    assert!(!ok && log.contains("msolve only computes Groebner bases"));
+
+    // The eliminant ceiling, in msolve's own figure, and the 2^15 switch to a lex basis.
+    let (ok, out, _) = raw("elim-in", &small("1515531527"), &[]);
+    assert!(ok && out.contains("[1515531526, 1515531525, 1]"));
+    let (ok, out, log) = raw("elim-over", &small("1515531529"), &[]);
+    assert!(!ok && out.is_empty());
+    assert!(log.contains("Prime 1515531529 is too large."));
+    assert!(log.contains("rational parametrizations need a characteristic < 1515531528"));
+    let (_, out, _) = raw("below-2-15", &small("32749"), &[]);
+    assert!(out.contains("1*y^2+32747*y^1+32748"), "{}", out);
+    let (_, out, _) = raw("above-2-15", &small("32771"), &[]);
+    assert!(out.contains("[32770, 32769, 1]"), "{}", out);
+
+    // What 0.11.0 misread silently is an error: an undeclared factor, a repeated variable.
+    for (tag, generator, words) in [
+        ("undeclared", "x*z-1", "unknown variable"),
+        ("repeated", "x*x-1", "variable appears multiple times"),
+    ] {
+        let input = format!("x,y\n1073741827\n{generator},\ny-1\n");
+        let (ok, out, log) = raw(tag, &input, &["-g", "2"]);
+        assert!(!ok && out.is_empty(), "{}", tag);
+        assert!(log.contains("Error when parsing term"), "{}", log);
+        assert!(log.contains(words), "{}", log);
+    }
+
+    // GF(16), GF(256) and the boolean ring: -g only, in msolve's own encodings.
+    let (ok, out, _) = raw(
+        "gf16",
+        "x,y\n2^4\n0x3*x^2+0xb*y+1,\nx*y+0x7\n",
+        &["-g", "2"],
+    );
+    assert!(ok && out.contains("GF(16), coefficient byte encoding via: @^4 + @ + 1"));
+    let (ok, out, _) = raw(
+        "gf256",
+        "x,y\n2^8\n0x1b*x^2+0xb3*y+1,\nx*y+0x7\n",
+        &["-g", "2"],
+    );
+    assert!(ok && out.contains("GF(256), coefficient byte encoding via: @^8 + @^4 + @^3 + @ + 1"));
+    let (ok, _, log) = raw("gf256-param", "x,y\n2^8\nx^2+y+1,\nx*y+0x7\n", &[]);
+    assert!(!ok && log.contains("msolve only computes Groebner bases"));
+    let (ok, _, log) = raw("gf65536", "x,y\n2^16\nx^2+y+1,\nx*y+1\n", &["-g", "2"]);
+    assert!(!ok && log.contains("only 2^4 and 2^8 are supported"));
+    let boolean = "x,y,z\nboolean\nx*y+z+1,\ny*z+x,\nx*z+y+1\n";
+    let (ok, out, _) = raw("boolean", boolean, &["-g", "2"]);
+    assert!(ok && out.contains("#boolean ring:         x^2 = x for all variables x"));
+    let (ok, _, log) = raw("boolean-param", boolean, &[]);
+    assert!(!ok && log.contains("msolve only computes Groebner bases"));
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 // ---------------------------------------------------------------------------------------

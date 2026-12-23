@@ -1292,6 +1292,9 @@ tools/campaign_manifest.py comparand-arms --row mq-full-16-s0@m31 \
   --agent "$(scripts/agent/zb-claim.sh id)" --issue 1910 --budget-s 30000 > manifest.json
 ```
 
+`msolve` is msolve as it ships, which from 0.12.0 on is its signature-based F4;
+`--comparand msolve-f4=32` is the same binary with `--signature-f4 0`, the classical F4 (#2256).
+
 Each arm is `examples/comparand_arm` (built with `cargo build --release --example
 comparand_arm`), which reads the `corpus-instance-v1` record `m34_matrix` reads and runs one
 comparand on it:
@@ -1333,7 +1336,7 @@ comparand on it:
   | `timeout` | the solve had not returned at the wall: the supervisor's kill there, or grobx's own deadline. `solve_returned` is `false` | `wall_seconds=N` |
   | `output-unfinished` | the solve returned inside the wall and the process was killed at the end of the grace, still writing. `engine_solve_ns` has the solve; there is no digest | `output_grace_seconds=N` |
   | `memory` | the supervisor's kill at the ceiling, or grobx's own budget | `rss_bytes=N` |
-  | `refused` | the comparand does not take the rung; nothing is spawned | the bound: `characteristic<2147483648` (msolve), `characteristic<2^64`, `prime-field` |
+  | `refused` | the comparand does not take the rung; nothing is spawned | the bound: `characteristic<4611686018427387904` (msolve 0.12.0, 2^62), `characteristic<2^64`, `prime-field` |
   | `error` | an absent binary, a non-zero exit, an unreadable reply, or a grobx driver killed at the wall having announced no solve (a build before #2163); exit status 2 | `null` |
 
   `detail` says who stopped it. **Only `timeout` is a time stop.** An `output-unfinished`

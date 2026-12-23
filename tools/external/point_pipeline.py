@@ -21,8 +21,9 @@ on the first point an independent implementation of the original statement accep
 - `check`: the row's verifier (`tools/permutation_models.py` for a permutation row, evaluation of
   the original equations otherwise).
 
-Neither comparand returns a point over GF(p): msolve returns a rational parametrization, and only
-below 1,515,531,529; grobx returns a lex basis below 2^64. The driver does the rest, timed as
+Neither comparand returns a point over GF(p): msolve returns a rational parametrization (below
+2^15, from 0.12.0 on, the reduced lex basis), and only
+below 1,515,531,528; grobx returns a lex basis below 2^64. The driver does the rest, timed as
 stages, so every arm's figure is the same whole route. An arm that cannot run a row is recorded
 `unsupported-field`, never skipped. Outcome classes: `verified-point`, `no-base-field-point`,
 `unsupported-field`, `timeout`, `memory-stop`, and apart from them `positive-dimensional`,
@@ -59,11 +60,13 @@ APART = ('positive-dimensional', 'rejected-point', 'failure')
 STAGES = ('construction', 'basis', 'conversion', 'solve_other', 'extraction', 'reconstruction', 'check')
 
 # Capability bounds, read from each tool's source and the adapters that state them, never
-# discovered by a timed read. msolve: `src/grobner/external/msolve.rs` (`MAX_CHARACTERISTIC`,
-# `MAX_CHARACTERISTIC_ELIMINANT`). grobx: `src/grobner/external/grobx.rs` and grobx 0.202.1's
+# discovered by a timed read. msolve 0.12.0: `src/grobner/external/msolve.rs` (`MAX_CHARACTERISTIC`,
+# `MAX_CHARACTERISTIC_ELIMINANT`), and below 2^15 its default output is the reduced lex basis in
+# the parametrization's envelope. grobx: `src/grobner/external/grobx.rs` and grobx 0.202.1's
 # `fglm::MAX_STAIRCASE` (FGLM to lex up to that quotient dimension, F4 in lex above it).
-MSOLVE_BASIS_BELOW = 1 << 31
-MSOLVE_PARAMETRIZATION_BELOW = 1_515_531_529
+MSOLVE_BASIS_BELOW = 1 << 62
+MSOLVE_PARAMETRIZATION_BELOW = 1_515_531_528
+MSOLVE_LEX_OUTPUT_BELOW = 1 << 15
 GROBX_BELOW = 1 << 64
 GROBX_FGLM_STAIRCASE = 65535
 
@@ -93,10 +96,12 @@ def support(arm, p):
         return 'one point', 'm34_matrix --task point: grevlex basis, FGLM to lex, the library\'s point search'
     if arm == 'msolve':
         if p >= MSOLVE_BASIS_BELOW:
-            return None, f'msolve: prime fields need p < 2^31 (`-g 2` refuses p = {p})'
+            return None, f'msolve: prime fields need p < 2^62 (`-g 2` refuses p = {p})'
         if p >= MSOLVE_PARAMETRIZATION_BELOW:
             return None, ('msolve: the basis runs, but its parametrization (sparse FGLM) refuses '
-                          f'p >= {MSOLVE_PARAMETRIZATION_BELOW}, so it has no route to a point')
+                          f'p >= {MSOLVE_PARAMETRIZATION_BELOW}, so its default output has no route to a point')
+        if p < MSOLVE_LEX_OUTPUT_BELOW:
+            return 'a reduced lex basis', 'msolve -l 2 -t W (default output over GF(p), p < 2^15)'
         return 'a rational parametrization', 'msolve -l 2 -t W (default output over GF(p))'
     if arm == 'grobx':
         if p >= GROBX_BELOW:
@@ -302,13 +307,24 @@ def parse_lex_basis(text, variables, p):
             for poly in public.parse_grobx_basis(text, variables)]
 
 
+LEX_ENVELOPE = re.compile(r"^\[0,\s*\[\s*\d+\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*\[([^\]]*)\]\s*,\s*\[([-\d,\s]*)\]\s*,"
+                          r"\s*\[([^\[\]]*)\]\s*\]\s*\]$")
+
+
 def parse_parametrization(text):
-    """msolve's parametrization file over GF(p) (`msolve.rs`, `parse_parametrization`) as
+    """msolve's default output over GF(p) (`msolve.rs`, `parse_parametrization`) as
     ('none',) | ('positive-dimensional',)
-    | ('zero', variables, form, eliminant, denominator, coordinates, quotient dimension)."""
+    | ('zero', variables, form, eliminant, denominator, coordinates, quotient dimension)
+    | ('lex', variables, form, basis text, quotient dimension), which 0.12.0 writes below 2^15."""
     body = text.strip()
-    if not body.endswith(':'):
+    if not body.endswith(']:'):
         raise ValueError('truncated msolve output: no closing ]:')
+    lex = LEX_ENVELOPE.match(body[:-1].strip())
+    if lex:
+        variables = [v.strip().strip("'") for v in lex[3].split(',')]
+        if len(variables) != int(lex[1]):
+            raise ValueError('the variable count differs from the variable list')
+        return ('lex', variables, [int(c) for c in lex[4].split(',')], '[' + lex[5] + ']:', int(lex[2]))
     value = ast.literal_eval(body[:-1].strip())
     if value[0] == -1:
         return ('none',)
@@ -451,6 +467,13 @@ def run_msolve(record, a, scratch):
         return dict(result, stop=stop, failure=None if stop else f'msolve exited {rc}: '
                     + (Path(scratch) / 'stderr').read_text(errors='replace').strip()[-200:])
     parsed = parse_parametrization((Path(scratch) / 'out.ms').read_text())
+    if parsed[0] == 'lex':
+        _, used, form, text, dimension = parsed
+        if list(used) != list(variables) or any(form[:-1]) or form[-1] != 1:
+            raise ValueError('a lex basis whose variables or linear form are not the input\'s')
+        result['quotient_dimension'] = dimension
+        basis = parse_lex_basis(text, variables, p)
+        return dict(result, points=lambda roots: lex_points(basis, len(variables), p, roots))
     if parsed[0] != 'zero':
         return dict(result, answer=parsed[0])
     result['quotient_dimension'] = parsed[6]

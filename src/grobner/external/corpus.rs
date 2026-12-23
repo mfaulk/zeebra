@@ -35,7 +35,7 @@ pub const REFERENCE_CHARACTERISTIC: u64 = 2_147_483_647;
 /// `cyclic5-16.ms` is a 16-bit prime for the same reason.
 ///
 /// **It makes the eliminant a two-engine task where it was one.** msolve's eliminant stops below
-/// [`ceilings::MSOLVE_ELIMINANT`] = `1515531529` and the reference prime is **above** it, so at
+/// [`ceilings::MSOLVE_ELIMINANT`] = `1515531528` and the reference prime is **above** it, so at
 /// `2^31 − 1` the eliminant has exactly one external engine — Singular — and nothing to triangulate
 /// it. `32003` is five orders of magnitude below that bound and msolve joins.
 /// `test_the_small_prime_adds_msolve_to_the_eliminant_task` is the assertion. Zeebra's own adapter
@@ -622,11 +622,15 @@ impl Equivalence {
 /// every per-family statement about it should be a consequence of these four numbers rather than
 /// an independent claim. [`corroboration`] is that consequence.
 pub mod ceilings {
-    /// msolve's prime-field bound for a basis, `iofiles.c:564`.
+    /// msolve's prime-field bound for a grevlex basis, `2^62` from 0.12.0 on.
     pub use crate::grobner::external::msolve::MAX_CHARACTERISTIC as MSOLVE;
 
-    /// msolve's **much lower** bound on the univariate eliminant, `linalg-fglm.c:38`. Above it the
-    /// sparse-FGLM failure is laundered into a retry loop with no exit.
+    /// msolve's bound on a lex basis by `-x`, `2^31`.
+    pub use crate::grobner::external::msolve::MAX_CHARACTERISTIC_LEX as MSOLVE_LEX;
+
+    /// msolve's **much lower** bound on the univariate eliminant, the `1515531528` its rational
+    /// parametrization needs. At or above it 0.12.0 stops with an error and 0.11.0 retried
+    /// without exit.
     pub use crate::grobner::external::msolve::MAX_CHARACTERISTIC_ELIMINANT as MSOLVE_ELIMINANT;
 
     /// Singular's prime-field bound, which is also its `fglm` bound.
@@ -655,7 +659,7 @@ pub mod ceilings {
 /// [`ceilings`], so a corrected ceiling corrects every statement that depends on it.
 ///
 /// A field such as `2^64 - 353`, which only Groebner.jl reaches, therefore has one engine and no
-/// corroborator — while the band below `2^62` has two and the band below `2^31` has four.
+/// corroborator — while the band below `2^62` has three and the band below `2^31` has four.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
 pub enum Corroboration {
     /// Four engines. Only the basis task below `2^31` reaches this.
@@ -710,28 +714,29 @@ impl Corroboration {
 /// The highest characteristic at which `engine` performs `task`, or `None` if it has no route.
 ///
 /// **Ceilings are task-specific, and the differences are large.** msolve's eliminant bound is
-/// below a tenth of its basis bound and Sagebrush's FGLM bound is an eighth of its basis bound.
+/// far below its basis bound, its lex bound sits between them, and Sagebrush's FGLM bound is far
+/// below its basis bound too.
 /// Declaring only a basis bound is what lets a sweep run a worker into its wall limit and record a
 /// limit stop where the truth is a capability gap.
 ///
-/// **An absent arm means an absent task, not an unlimited one.** Three of the four engines have no
+/// **An absent arm means an absent task, not an unlimited one.** Two of the four engines have no
 /// route for some task at any field, each refused by name in the engine's own `supports`:
-/// msolve has no lex order, Groebner.jl 0.10.11 has no FGLM, and neither Sagebrush nor Groebner.jl
-/// has an eliminant. Every arm here was checked against the adapter that implements it; the three
-/// that were wrong are recorded in `test_the_conversion_comparands_are_singular_and_sagebrush`.
+/// Groebner.jl 0.10.11 has no FGLM, and neither Sagebrush nor Groebner.jl has an eliminant. msolve
+/// had no lex order until 0.12.0's `-x` (#2256). Every arm here was checked against the adapter
+/// that implements it, in `test_the_conversion_comparands_are_msolve_singular_and_sagebrush`.
 fn ceiling_for(engine: &str, task: super::Task) -> Option<u64> {
     use super::Task::*;
     match (engine, task) {
         // Basis routes: each engine's own prime-field bound.
-        ("msolve", ReducedGrobnerBasis | LexBasis) => Some(ceilings::MSOLVE),
+        ("msolve", ReducedGrobnerBasis) => Some(ceilings::MSOLVE),
+        ("msolve", LexBasis) => Some(ceilings::MSOLVE_LEX),
         ("singular", ReducedGrobnerBasis | LexBasis) => Some(ceilings::SINGULAR),
         ("sagebrush", ReducedGrobnerBasis | LexBasis) => Some(ceilings::SAGEBRUSH),
         ("groebner.jl", ReducedGrobnerBasis | LexBasis) => Some(ceilings::GROEBNER_JL),
 
-        // Conversion. **msolve is absent, not merely limited**: it has no lex order at all — `-g`
-        // is grevlex only, `-e` is a two-block degrevlex elimination order, and the parametrization
-        // is not a basis — so `msolve.rs` refuses the task by name before looking at the field.
-        // Sagebrush *does* convert, through `fglm.rs`, and pays a cap an eighth of its basis bound.
+        // Conversion. msolve 0.12.0 converts with `-x` below `2^31`; Sagebrush converts through
+        // `fglm.rs` and pays the same cap, far below its basis bound.
+        ("msolve", LexBasisByConversion) => Some(ceilings::MSOLVE_LEX),
         ("singular", LexBasisByConversion) => Some(ceilings::SINGULAR),
         ("sagebrush", LexBasisByConversion) => Some(ceilings::SAGEBRUSH_FGLM),
 

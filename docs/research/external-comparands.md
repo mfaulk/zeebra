@@ -30,7 +30,8 @@ The original provisioning below was executed on **2026-11-06**; the separately d
 | GMP | **6.3.0** (`sha256 a3c2b802…38898`) | `gmplib.org` tarball | msolve, FLINT |
 | MPFR | **4.2.2** (`sha256 b67ba038…6ce01`) | `mpfr.org` tarball | FLINT, msolve |
 | FLINT | **3.6.0** (`sha256 b95e2c77…4c36b`) | GitHub release tarball | msolve |
-| **msolve** | **0.11.0** (`sha256 0f32011c…cdb98`) | `msolve.lip6.fr/downloads/v0.11.0/` | comparand |
+| **msolve** | **0.12.0** (tag `v0.12.0`, commit `ee8e27aa…603553d`; archive `sha256 59d2b3d6…6b7ba`) | GitHub tag archive | comparand |
+| msolve, previous pin | 0.11.0 (`sha256 0f32011c…cdb98`) | `msolve.lip6.fr/downloads/v0.11.0/` | kept beside it as `bin/msolve-0.11.0` |
 | **Julia** | **1.11.7** (`sha256 aa592411…68c05`) | official generic-linux-x86_64 tarball | Groebner.jl host |
 | **Groebner.jl** | **0.10.11** | Julia General registry | comparand |
 | AbstractAlgebra.jl | **0.50.5** | Julia General registry | Groebner.jl's ring API |
@@ -79,7 +80,14 @@ distributions that ship a generated `configure`:
   ("note this *.tar.gz differs from the unconfigured one provided via github releases"); both a
   git checkout and the GitHub release require `./autogen.sh`, i.e. `autoreconf -fiv`.
 
-So **msolve is pinned by release tarball and sha256, not by git commit.** Its `configure.ac:5`
+That was the 0.11.0 pin. **0.12.0 (#2256) is pinned by tag, commit and archive sha256**: the
+preconfigured `msolve.lip6.fr` tarball could not be fetched from the bench host, so
+`provision.sh` takes GitHub's archive of `v0.12.0` and runs `autogen.sh` with autoconf 2.72,
+automake 1.18.1 and libtool 2.5.4, each built from a pinned GNU tarball into the prefix. Where
+the host's Perl has no `threads` module (Fedora 44), two stub modules stand in: automake only
+uses it to parallelize its own run.
+
+For 0.11.0, **msolve was pinned by release tarball and sha256, not by git commit.** Its `configure.ac:5`
 declares `AC_INIT([msolve], [0.11.0], …)`, the same version git `master` declares at
 `b364edcb04a1ad32bff34f5ca3ca35f299d2f477` (the SHA in the provenance policy's table, fetched
 the same day), but *the tarball is the artefact that was built and measured* and the two are not
@@ -97,7 +105,7 @@ and three of the four have a trap.
 
 | tool | how degrevlex is requested | how the variable order is set | trap |
 |---|---|---|---|
-| msolve | **default and only order** for `-g`; `-e` makes a two-block elimination order, each block degrevlex | the order of names on line 1 of the input file, greatest first | none for `-g`; msolve may **add a variable** (§3.4), and a factor naming an **undeclared** variable is dropped with no signal (§3.8) |
+| msolve | **the only order** for `-g`; `-e` makes a two-block elimination order, each block degrevlex; 0.12.0's `-x` returns a lex basis (§3.0) | the order of names on line 1 of the input file, greatest first | none for `-g`; msolve may **add a variable** (§3.4); 0.11.0 dropped a factor naming an **undeclared** variable with no signal (§3.8), 0.12.0 refuses it (§3.0) |
 | Groebner.jl | `ordering = DegRevLex()` on `groebner` | the order of the name vector given to `polynomial_ring`, greatest first | `leading_monomial` reports against the **ring's** `internal_ordering`, not `ordering=` (§4.2) |
 | Sagebrush | `Order::DegRevLex` argument to `f4::groebner_p` | index in the packed exponent word: variable 0 in the **highest** bit field | terms are stored in **lex** order whatever the order argument is (§5.2) |
 | Singular | `dp` in the ring declaration | the order of variables in the ring declaration, greatest first | `Dp` is degree **lexicographical**; `dp` is degree **reverse** lexicographical |
@@ -116,18 +124,77 @@ assessed here.
 
 ---
 
-## 3. msolve 0.11.0
+## 3. msolve 0.12.0 (and what §3.1–§3.8 recorded of 0.11.0)
 
 **Licence GPL-2.0-or-later; subprocess comparand only** (policy §2, §7). Binary at
-`$PREFIX/bin/msolve`. Built with
-`CC="gcc -std=gnu17" ./configure --prefix=$PREFIX CPPFLAGS=-I$PREFIX/include
-LDFLAGS="-L$PREFIX/lib -Wl,-rpath,$PREFIX/lib"`; OpenMP is on by default
+`$PREFIX/bin/msolve`, a link to `bin/msolve-0.12.0`; `bin/msolve-0.11.0` is the previous pin.
+Built with
+`CC="gcc -std=gnu17" ./configure --prefix=$PREFIX/msolve-0.12.0 CPPFLAGS=-I$PREFIX/include
+CFLAGS="-O2 -march=native" LDFLAGS="-L$PREFIX/lib -Wl,-rpath,$PREFIX/lib"`; OpenMP is on by default
 (`configure.ac:44-53`). The `-Wl,-rpath` matters: msolve runs with **no `LD_LIBRARY_PATH`**,
 verified with `env -u LD_LIBRARY_PATH msolve -V`.
 
 `./configure` warns `unrecognized options: --with-gmp, --with-flint`. That is correct and
 harmless — msolve has no such flags, it finds the libraries through `AC_SEARCH_LIBS`
 (`configure.ac:29-41`), which is why the paths go in `CPPFLAGS`/`LDFLAGS`.
+
+### 3.0 What 0.12.0 changed (#2256)
+
+Read off the binary `provision.sh` builds, on the bench host (Fedora 44, gcc 16.2.1, znver3). The
+source citations in §3.1–§3.8 are to the 0.11.0 tarball and are kept as the record of that
+release; where a subsection's behaviour changed, this one says so.
+
+**Build flags.** 0.11.0 was configured with no `CFLAGS`, which is `-g -O2` and no vector kernels.
+0.12.0's `configure` still adds no `-march`, and its AVX2 and AVX-512 kernels are compiled only
+when the compiler defines the feature macros, so the pin passes `CFLAGS="-O2 -march=native"`.
+`bin/msolve-0.12.0.build` records the flags, the resolved `-march` and the kernels the
+preprocessor selects; on the bench host that is `znver3` and `SSE2 SSSE3 AVX2 FMA3` (no AVX-512
+on that CPU). A figure taken with 0.11.0's flags is a figure for a different build.
+
+**Fields** (supersedes §3.3's bounds):
+
+| Line 2 | `-g 2` | `-x 2` | default mode |
+|---|---|---|---|
+| `2` | basis | lex basis | lex basis in the parametrization envelope |
+| prime p < 2^15 (to 32749) | basis | lex basis | lex basis in the parametrization envelope |
+| prime, 32771 ≤ p < 1515531528 | basis | lex basis | rational parametrization |
+| prime, 1515531528 ≤ p < 2^31 | basis | lex basis | exit 1: `Prime <p> is too large.`, `Error: not implemented yet (rational parametrizations need a characteristic < 1515531528)` |
+| prime, 2^31 ≤ p < 2^62 | basis | exit 255 | exit 255: `For field characteristics >= 2^31 msolve only computes Groebner bases (option -g 1 or -g 2).` |
+| p ≥ 2^62 | exit 1: `Warning: characteristic must be < 2^62` | same | same |
+| `2^4`, `2^8` | basis over GF(16), GF(256) | exit 255 | exit 255: `Over GF(16) and GF(256) msolve only computes Groebner bases` |
+| `boolean` (or `--boolean`) | basis in the boolean ring | exit 255 | exit 255 |
+| `2^2`, `2^16`, `3^2` | exit 1: `Bad file format (only 2^4 and 2^8 are supported as fields of non-prime order)` | | |
+| a composite (`4`, `15`) | **accepted, no warning** | | |
+
+Primes run on each side of each bound: 2, 3, 32003, 32749, 32771, 1515531529, 1518500213,
+2147483647, 2147483659, 4294967291, 4294967311, 2^60 − 93, 2^61 − 1, 2^62 − 57, and `2^62`.
+Katsura-5 bases at 2147483659, 4294967311 and 2^62 − 57 agree with Zeebra's
+(`msolve::tests::test_a_real_msolve_agrees_with_zeebra_from_two_to_the_31_to_two_to_the_62`).
+
+- **The eliminant no longer loops.** §3.3's unbounded retry above `1518500213` is gone: the
+  guard moved down to the documented-safe `1515531528` and is an error. So is the loop at GF(2)
+  (0.11.0 on cyclic-5 wrote 434,716 log lines in ten seconds; 0.12.0 returns the degree-15
+  eliminant).
+- **Below 2^15 the default output is a lex basis**, `[0, [p, n, D, [vars], [form], [g_1, …]]]:`,
+  with no genericity substitution, so §3.4's added variable `A` appears only from 2^15 up.
+- **`-x 2` is a lex order** (`#monomial order: lexicographical` in the header), which §2's table
+  said msolve did not have. A positive-dimensional input gives `[1, n, -1, []]:`.
+- **GF(16) and GF(256)** take hexadecimal byte coefficients over the moduli `@^4 + @ + 1` and
+  `@^8 + @^4 + @^3 + @ + 1`; the second is AES's `0x11B`, not the corpus's `0x11D`.
+
+**Parser** (supersedes §3.8's silent drop). A factor naming an undeclared variable is now exit 1,
+`Error when parsing term x*z (unknown variable or invalid coefficient for finite field: z)`. A
+variable repeated in one term (`x10*x10`) is refused too, `(variable appears multiple times)`;
+0.11.0 kept the last exponent and returned a basis of a different ideal with exit 0. Trailing and
+doubled commas are tolerated.
+
+**Engine and log.** The default Gröbner engine is the signature-based F4 (`signature-based F4 -1`
+under `-v 1`); `--signature-f4 0` selects 0.11.0's engine. 0.11.0, 0.12.0 and 0.12.0 with
+`--signature-f4 0` wrote the same `-g 2` bytes on an 11-variable Katsura at 2³¹ − 1. The `-v 1` log
+ends with `msolve computation time`, `msolve output time` and `msolve overall time` in elapsed and
+CPU seconds; the F4 block's `overall(elapsed)` covers the signature part as well.
+
+**`-l 42` at 2³¹ − 1 (#1593) is unchanged**: [`msolve-l42-mersenne31.md`](msolve-l42-mersenne31.md) §9.
 
 ### 3.1 Input syntax
 
@@ -231,10 +298,11 @@ modulus as `1515531528` — the kernels accumulate eight products before folding
 Neither `DOT2_ACC8_MAX_MODULUS` nor its length companion is **ever compared against anything** in
 msolve's tree. So the runtime guard admits `p ≤ 1518500212` while the stated precondition stops at
 `1515531528` — a **2 968 684-wide window** that runs to completion with no accumulation guarantee.
-`src/grobner/external/msolve.rs` bounds the eliminant task at the documented-safe
-`MAX_CHARACTERISTIC_ELIMINANT = 1515531529` (exclusive) for that reason, not at msolve's own guard.
+Under 0.11.0 `src/grobner/external/msolve.rs` bounded the eliminant task at the documented-safe
+`1515531529` (exclusive) for that reason, not at msolve's own guard; 0.12.0 guards at
+`1515531528` itself (§3.0), which is the constant's value now.
 
-**So §8's "msolve and Singular stop at 2^31 − 1" is true for a basis and not for an eliminant.**
+**So §8's "msolve and Singular stop at 2^31 − 1" was true of 0.11.0 for a basis and not for an eliminant.**
 For conversion comparisons msolve stops at ~1.5e9, which puts `Mersenne31`, `Zp2147483647` and
 hence `corpus::REFERENCE_CHARACTERISTIC` out of range — a sharper limitation than a 2^31 ceiling.
 Full source-grounded treatment in

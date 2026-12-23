@@ -116,8 +116,8 @@ SQUARES_PARAMETRIZATION = ("[0, [31, \n3, \n4, \n['x', 'y', 'A'],\n[1,2,1],\n[1,
 class Capabilities(unittest.TestCase):
     def test_the_bounds_are_the_adapters(self):
         source = (ROOT / 'src/grobner/external/msolve.rs').read_text()
-        self.assertIn('pub const MAX_CHARACTERISTIC: u64 = 1 << 31;', source)
-        self.assertEqual(pp.MSOLVE_BASIS_BELOW, 1 << 31)
+        self.assertIn('pub const MAX_CHARACTERISTIC: u64 = 1 << 62;', source)
+        self.assertEqual(pp.MSOLVE_BASIS_BELOW, 1 << 62)
         found = re.search(r'pub const MAX_CHARACTERISTIC_ELIMINANT: u64 = ([0-9_]+);', source)
         self.assertEqual(pp.MSOLVE_PARAMETRIZATION_BELOW, int(found[1].replace('_', '')))
 
@@ -127,13 +127,17 @@ class Capabilities(unittest.TestCase):
             self.assertEqual(table[(field, 'msolve')]['outcome'], 'unsupported-field', field)
             self.assertIsNone(table[(field, 'msolve')]['answer'])
             self.assertEqual(table[(field, 'grobx')]['answer'], 'a reduced lex basis')
-        self.assertEqual(table[('gf31', 'msolve')]['answer'], 'a rational parametrization')
+        # #2256: below 2^15 msolve 0.12.0's default output is the lex basis, a parametrization above.
+        self.assertEqual(table[('gf31', 'msolve')]['answer'], 'a reduced lex basis')
+        self.assertEqual(pp.support('msolve', 1073741827)[0], 'a rational parametrization')
         self.assertIn('basis runs', table[('koalabear', 'msolve')]['reason'])
+        for field in ('w59', 'goldilocks'):
+            self.assertIn('2^62', table[(field, 'msolve')]['reason'])
 
     def test_an_unsupported_field_is_a_record_not_a_skip(self):
         out = pp.attempt(args(arm='msolve', row='pt-feistel-mimc-r3@w59'))
         self.assertEqual(out['outcome'], 'unsupported-field')
-        self.assertIn('2^31', out['reason'])
+        self.assertIn('2^62', out['reason'])
         self.assertIn('construction', out['stages'])
 
 
@@ -167,6 +171,11 @@ class Extraction(unittest.TestCase):
             self.assertEqual(len(points), count)
             _, accepts, _ = pp.verifier(system)
             self.assertTrue(all(accepts(x) for x in points), points)
+        # #2256: msolve 0.12.0's default output for SQUARES at GF(31), the lex basis and no added variable.
+        lex = pp.parse_parametrization("[0, [31, \n2, \n4, \n['x', 'y'],\n[0,1],\n[1*y^2+30,\n1*x^2+30]]]:\n")
+        self.assertEqual(lex[:3] + lex[4:], ('lex', ['x', 'y'], [0, 1], 4))
+        points = pp.lex_points(pp.parse_lex_basis(lex[3], ['x', 'y'], 31), 2, 31, lambda f: pp.python_roots(f, 31))
+        self.assertEqual(sorted(map(tuple, points)), [(1, 1), (1, 30), (30, 1), (30, 30)])
         self.assertEqual(pp.parse_parametrization('[-1]:'), ('none',))
         self.assertEqual(pp.parse_parametrization('[1, 3, -1, []]:'), ('positive-dimensional',))
         with self.assertRaises(ValueError):
