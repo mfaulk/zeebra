@@ -82,17 +82,23 @@ def arm(template, name, which, bins, instances, workers, extra=()):
     return a
 
 
-def checked(instances):
+def checked(instances, job):
+    """`instances` pointed at the job's own input copies, each SHA-checked against the job's record.
+    The original paths went with the 2026-12-21/22 buildcache wipe; the copies are what the job ran."""
+    out = []
     for inst in instances:
-        rec = inst['inputs']['record']
+        rec = dict(inst['inputs']['record'])
+        rec['path'] = str(JOBS_ROOT / job / 'inputs' / inst['name'].replace('/', '__') / 'record' / 'record.json')
+        inst = dict(inst, inputs=dict(inst['inputs'], record=rec))
+        out.append(inst)
         if sha(rec['path']) != rec['sha256']:
             raise SystemExit(f"{rec['path']}: SHA-256 is not the one its job recorded")
-    return instances
+    return out
 
 
 def guards(bins):
-    guard_i = checked([i for j in GUARD_JOBS for i in manifest(j)['instances']])
-    wide_i = checked(list(manifest(MQ20_JOB)['instances']) + list(manifest(POSEIDON_JOB)['instances']))
+    guard_i = [i for j in GUARD_JOBS for i in checked(manifest(j)['instances'], j)]
+    wide_i = checked(manifest(MQ20_JOB)['instances'], MQ20_JOB) + checked(manifest(POSEIDON_JOB)['instances'], POSEIDON_JOB)
     gt = manifest(GUARD_JOBS[0])['arms'][0]
     wt = arm_template(MQ20_JOB, 'zeebra-gb')
     if arm_template(POSEIDON_JOB, 'zeebra-gb')['argv'] != wt['argv']:
@@ -115,7 +121,7 @@ def heldout(bins, bin_dir, work):
             raise SystemExit(f'{rid}: its generator is not under --bin')
         campaign.check_identity(row, record)
         made[rid] = campaign.instance(row, record, work / 'inputs' / 'heldout')
-    mq = checked(list(manifest(MQ_HELDOUT_JOB)['instances']))
+    mq = checked(manifest(MQ_HELDOUT_JOB)['instances'], MQ_HELDOUT_JOB)
     gb = arm_template(BILINEAR_JOB, 'zeebra-gb')
     if arm_template(POSEIDON_JOB, 'zeebra-gb')['argv'] != gb['argv']:
         raise SystemExit('the bilinear and Poseidon2 jobs ran different command lines')
