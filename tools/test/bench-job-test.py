@@ -209,6 +209,26 @@ class BenchJobTest(unittest.TestCase):
         self.assertEqual(bj.job_status(self.jobs / job)['state'], 'queued')
         self.assertEqual(self.submit(m).returncode, 64)
 
+    # A `started` file that names no runner reads as interrupted and does not raise (#2228).
+    def test_status_reads_a_started_file_that_names_no_runner(self):
+        job = self.job(self.manifest())
+        for text in ('', '\n', 'not-a-pid 2026-01-01\n'):
+            (self.jobs / job / 'started').write_text(text)
+            self.assertEqual(bj.job_status(self.jobs / job)['state'], 'interrupted', repr(text))
+        self.cli('resume', job, check=0)
+        self.assertEqual(bj.job_status(self.jobs / job)['state'], 'done')
+
+    # The runner's record appears whole: an exclusive write refuses a second runner and leaves no scratch file.
+    def test_started_is_written_whole_and_exclusively(self):
+        started = self.tmp / 'started'
+        bj._write_started(started, exclusive=True)
+        self.assertEqual(bj._started_pid(started), os.getpid())
+        with self.assertRaises(FileExistsError):
+            bj._write_started(started, exclusive=True)
+        bj._write_started(started, exclusive=False)
+        self.assertEqual(bj._started_pid(started), os.getpid())
+        self.assertEqual([p.name for p in self.tmp.glob('started*')], ['started'])
+
     # The plan is a pure function of the manifest: instances x workers x seeds in turn, arms rotated per rep.
     def test_plan_is_deterministic(self):
         m = self.manifest(reps=3)
