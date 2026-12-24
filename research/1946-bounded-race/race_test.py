@@ -316,6 +316,9 @@ class Plan(unittest.TestCase):
         self.assertEqual(race.stop_status(dict(status='stopped', error='TimeBudgetExceeded { .. }')), 'timeout')
         self.assertEqual(race.stop_status(dict(status='stopped', stop_class='timeout')), 'timeout')
         self.assertEqual(race.stop_status(dict(status='stopped', error='TooManyLiveBytes { .. }')), 'memory-stop')
+        self.assertEqual(race.stop_status(dict(status='stopped', error='Budget(TimeBudgetExceeded { .. })')), 'timeout')
+        self.assertEqual(race.stop_status(dict(status='stopped', error='TooManyNonzeros { nonzeros: 2, limit: 1 }')),
+                         'memory-stop')
         self.assertEqual(race.stop_status(dict(status='refused', error='Unsupported: x')), 'stopped')
         self.assertEqual(race.stop_status({}), 'stopped')
 

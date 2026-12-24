@@ -6,6 +6,7 @@
     race.py stops   --matrix BIN --records DIR --out DIR [--only SUBSTRING]
     race.py run     --matrix BIN --records DIR --out DIR [--only SUBSTRING] [--repetitions 3]
     race.py observe --matrix BIN --records DIR --out DIR [--only SUBSTRING]
+    race.py half    --matrix BIN --records DIR --out DIR [--only SUBSTRING]
     race.py one     --matrix BIN --catalog FILE --id ID --workers W --memory-ceiling BYTES
                     --wall-s S --k K --variant continue|restart [--split-cpus]
 
@@ -35,6 +36,10 @@ discarded probe included), `cpu_seconds` (each child's user and system time from
 `stops` is step 1: each engine under `--wall-s` well below its completion, the overrun past the
 limit, and what an external SIGTERM or SIGKILL costs. `observe` records what the stage heartbeat
 (#1907) shows of each route at each probe length; nothing decides on it.
+
+`half` runs the dispatcher alone at half the workers and half the ceiling on the rows it routes
+correctly: what the halving costs with no rival beside it, so a race's cost divides into the
+halving and the rivalry. It was added after the race had been read and decides nothing.
 
 `one` is a single race as one command with one reply line, the shape a job runner starts: the
 survivor's reply with a `race` object beside it. `--split-cpus` (Linux) pins each contestant to
@@ -121,9 +126,9 @@ def complete(reply):
 def stop_status(reply):
     """How a reply that is not complete is scored: `timeout`, `memory-stop` or `stopped`."""
     error = str(reply.get('error') or '')
-    if reply.get('stop_class') == 'timeout' or error.startswith('TimeBudgetExceeded'):
+    if reply.get('stop_class') == 'timeout' or 'TimeBudgetExceeded' in error:
         return 'timeout'
-    if error.startswith(('TooManyLiveBytes', 'TooManyLiveEntries', 'MatrixTooLarge', 'TooManyMatrix')):
+    if 'TooMany' in error or 'TooLarge' in error:    # a size limit, each derived from the ceiling
         return 'memory-stop'
     return 'stopped'
 
@@ -457,7 +462,8 @@ def cmd_run(a):
         waited = time.monotonic()
         while compiler_running() and time.monotonic() - waited < 1800:     # the one start condition
             time.sleep(5)
-        record = dict(attempt(a, cell, workdir), waited_s=round(time.monotonic() - waited, 1))
+        waited = round(time.monotonic() - waited, 1)
+        record = dict(attempt(a, cell, workdir), waited_s=waited)
         append(journal, record)
         print(f"{index}/{len(cells)} {cell['row']} {cell['arm']} rep {cell['rep']}: {record['status']} "
               f"{record['elapsed_s']:.3f} s, winner {record['winner']} ({record['decided_by']}), "
@@ -592,6 +598,33 @@ def cmd_observe(a):
                   f"{sorted(k for k, v in beats.items() if v)}", flush=True)
 
 
+def cmd_half(a):
+    out = pathlib.Path(a.out)
+    out.mkdir(parents=True, exist_ok=True)
+    journal = out / 'half.jsonl'
+    done = journal_done(journal, lambda r: (r['row'], r['rep']))
+    for row in ROWS:
+        rid = row['id']
+        if row['role'] == 'failure' or (a.only is not None and a.only not in rid):
+            continue
+        for repetition in range(REPETITIONS):
+            if (rid, repetition) in done:
+                continue
+            workdir = out / 'raw-half' / f'{rid}-{repetition}'
+            workdir.mkdir(parents=True, exist_ok=True)
+            while compiler_running():
+                time.sleep(5)
+            load = os.getloadavg()[0]
+            contestant = solo(a.matrix, record_path(a.records, rid), rid, 'adaptive', workers=WORKERS // 2,
+                              memory_bytes=MEMORY_BYTES // 2, wall_s=BUDGET_S)
+            result = race([contestant], probe_s=None, variant=None, wall_s=BUDGET_S + HARNESS_MARGIN_S,
+                          memory_kb=MEMORY_BYTES // 2048, workdir=workdir)
+            append(journal, dict(slim(result), kind='half', row=rid, family=row['family'], role=row['role'],
+                                 arm='adaptive', rep=repetition, workers=WORKERS // 2, budget_s=BUDGET_S,
+                                 memory_bytes=MEMORY_BYTES // 2, load1=load))
+            print(f"{rid} rep {repetition}: {result['status']} {result['elapsed_s']:.3f} s, load {load:.1f}", flush=True)
+
+
 # ---------------------------------------------------------------------------------------------
 # The inputs.
 
@@ -685,7 +718,7 @@ def main():
     r.add_argument('--out', required=True)
     r.add_argument('--air')
     r.add_argument('rows', nargs='*')
-    for name in ('stops', 'run', 'observe'):
+    for name in ('stops', 'run', 'observe', 'half'):
         s = sub.add_parser(name)
         s.add_argument('--matrix', required=True)
         s.add_argument('--records', required=True)
@@ -705,7 +738,7 @@ def main():
     if a.command == 'list':
         print(listing())
     else:
-        {'records': cmd_records, 'stops': cmd_stops, 'run': cmd_run, 'observe': cmd_observe, 'one': cmd_one}[a.command](a)
+        {'records': cmd_records, 'stops': cmd_stops, 'run': cmd_run, 'observe': cmd_observe, 'one': cmd_one, 'half': cmd_half}[a.command](a)
 
 
 if __name__ == '__main__':

@@ -2,7 +2,7 @@
 """The tables of the bounded race's laptop read (#1946).
 
     tables.py tables records.jsonl.gz      the tables in tables.md
-    tables.py pack DIR --out records.jsonl.gz   stops.jsonl, attempts.jsonl and observe.jsonl of a run
+    tables.py pack DIR --out records.jsonl.gz   the stops, attempts, observe and half journals of a run
     tables.py --self-test
 
 Exit 0: tables printed. Exit 1: a completed attempt disagrees on a row's basis digest, or an
@@ -139,6 +139,15 @@ def summary(cells, rows, arm, against):
     return out
 
 
+def peak_bytes(record):
+    """An upper bound on what an attempt held at once, from each child's own high-water mark: the
+    probe's children together, or a restart alone, whichever is larger. The polled sum
+    (`peak_rss_kb`) is what the ceiling was enforced on; it misses a child shorter than a poll."""
+    probe = sum(c.get('maxrss_bytes') or 0 for c in record['children'] if c.get('phase') != 'restart')
+    again = max((c.get('maxrss_bytes') or 0 for c in record['children'] if c.get('phase') == 'restart'), default=0)
+    return max(probe, again)
+
+
 def rows_of(meta, role, held_out=None, skip=()):
     """Rows of a role; `held_out` True keeps only the held-out families, False only the others."""
     return [row for row, m in meta.items()
@@ -188,8 +197,10 @@ def med(values):
 
 def outcome(reps):
     """A cell's median outer clock, or how its attempts ended when not all completed."""
+    if not reps:
+        return '–'
     done = [r['elapsed_s'] for r in reps.values() if r['status'] == 'complete']
-    if len(done) == len(reps) and reps:
+    if len(done) == len(reps):
         return num(med(done))
     kinds = collections.Counter(r['stop_class'] or r['status'] for r in reps.values() if r['status'] != 'complete')
     text = ', '.join(f'{n} {k}' for k, n in sorted(kinds.items()))
@@ -266,7 +277,10 @@ def alone_section(cells, meta, short):
         arms = cells[row]
         base = lambda rep, arms=arms: oracle(arms, rep)     # noqa: E731
         regret = med(paired(arms, 'adaptive', base))
-        routes = sorted({str(r.get('route')) for r in arms.get('adaptive', {}).values()})
+        routes = sorted({r['route'] for r in arms.get('adaptive', {}).values() if r.get('route')})
+        if not routes:      # a stopped call names no route: what `--route-only` told the races
+            routes = sorted({f"{r['static']} (`--route-only`)" for arm, reps in arms.items() if arm.startswith('race-')
+                             for r in reps.values() if r.get('static')}) or ['–']
         best = [min((e for e in race.ENGINES if rep in arms.get(e, {}) and arms[e][rep]['status'] == 'complete'),
                     key=lambda e, rep=rep: arms[e][rep]['elapsed_s'], default='–')
                 for rep in sorted(arms.get('f4', {}))]
@@ -283,8 +297,9 @@ def race_section(cells, meta):
     lines = ['## 3. The race, row by row', '',
              'Median outer clock; who won and how, by repetition (`p` finished inside the probe, `s` kept as '
              'the static choice, `v` the sole survivor); regret is the race over the faster forced route, '
-             'cost the race over the dispatcher, both paired by repetition. Thread-seconds and CPU-seconds '
-             'are the race\'s over the dispatcher\'s; the peak is the largest polled sum of resident sets.', '']
+             'cost the race over the dispatcher, both paired by repetition. Thread-seconds, CPU-seconds and '
+             'the peak are the race\'s over the dispatcher\'s. The peak is each child\'s own high-water mark, '
+             'the probe\'s two summed, so an upper bound on the sum held at once.', '']
     short = {'finished-in-probe': 'p', 'static': 's', 'sole-survivor': 'v', 'none-left': 'x', None: '–'}
     rows = []
     for row in ordered(meta):
@@ -302,9 +317,11 @@ def race_section(cells, meta):
             rows.append((f'`{row}`', k, variant, outcome(reps), won, num(med(paired(arms, arm, base))),
                          num(med(paired(arms, arm, dispatcher(arms)))), num(against('thread_seconds'), 2),
                          num(against('cpu_seconds'), 2),
-                         num(max(r['peak_rss_kb'] for r in reps.values()) / 1024, 0)))
+                         num(max(map(peak_bytes, reps.values())) / 2**20, 0),
+                         num(med([peak_bytes(r) / peak_bytes(arms['adaptive'][rep]) for rep, r in reps.items()
+                                  if rep in arms.get('adaptive', {}) and peak_bytes(arms['adaptive'][rep])]), 2)))
     lines += [table(('Row', 'k (s)', 'After the probe', 'Race (s)', 'Winner', 'Regret', 'Cost', 'Thread-s ÷ dispatcher',
-                     'CPU-s ÷ dispatcher', 'Peak (MiB)'), rows), '']
+                     'CPU-s ÷ dispatcher', 'Peak (MiB)', 'Peak ÷ dispatcher'), rows), '']
     return lines
 
 
@@ -384,6 +401,35 @@ def choice_section(cells, meta, short):
     return lines
 
 
+def half_section(records, cells, meta):
+    """The cost of a race divided: the halving alone, and the rival beside it."""
+    half = collections.defaultdict(list)
+    for r in records:
+        if r.get('kind') == 'half' and r['status'] == 'complete':
+            half[r['row']].append(r['elapsed_s'])
+    if not half:
+        return []
+    lines = ['## 7. What the halving costs without a rival', '',
+             'The dispatcher alone at 4 workers under half the ceiling, a pass run after the race and outside '
+             'its rotation, so these are ratios of medians and not paired. `Halving` is that call over the '
+             'dispatcher at 8; `rival` is the race at k = 3, `continue`, over the call at 4 alone: what the '
+             'second route\'s four threads and the harness add.', '']
+    rows = []
+    for row in ordered(meta):
+        if row not in half:
+            continue
+        arms = cells[row]
+        full = med([r['elapsed_s'] for r in arms.get('adaptive', {}).values() if r['status'] == 'complete'])
+        raced = med([r['elapsed_s'] for r in arms.get('race-continue-k3', {}).values() if r['status'] == 'complete'])
+        alone = med(half[row])
+        rows.append((f'`{row}`', meta[row]['role'], num(full), num(alone), num(raced),
+                     num(alone / full if full else None), num(raced / alone if raced else None),
+                     num(raced / full if raced and full else None)))
+    lines += [table(('Row', 'Role', 'Dispatcher at 8 (s)', 'Dispatcher at 4, alone (s)', 'Race, k = 3 continue (s)',
+                     'Halving', 'Rival', 'Race ÷ dispatcher at 8'), rows), '']
+    return lines
+
+
 def observe_section(records):
     seen = [r for r in records if r.get('kind') == 'observe']
     if not seen:
@@ -392,14 +438,17 @@ def observe_section(records):
              'Each route alone at 4 workers under half the ceiling with `--heartbeat-s 1`, the beat file read '
              'at each k. A signature beat carries `degree` and `pending`; a conventional F4 beat carries '
              'neither. `b` batches, `d` degree, `e` basis elements, `p` pending, `r` the largest matrix\'s '
-             'rows; `done` when the route had finished, `–` when no beat had been written.', '']
+             'rows; `done` when the route had finished, `stopped` when it had given up at a limit, `–` when '
+             'no beat with counts had been written.', '']
 
     def beat(record, k):
         if record['status'] == 'complete' and record['elapsed_s'] <= k:
             return f"done at {record['elapsed_s']:.2f} s"
+        if record['elapsed_s'] < k:
+            return f"stopped at {record['elapsed_s']:.2f} s"
         b = (record['beats'] or {}).get(str(k))
         if not b or not b.get('counts'):
-            return '–' if record['elapsed_s'] >= k else 'ended'
+            return '–'
         c = b['counts']
         parts = [f"b {c['batches']}"]
         parts += [f'd {c["degree"]}'] if 'degree' in c else []
@@ -425,6 +474,7 @@ def ledger(records, cells, meta, short):
     loads = sorted(r['load1'] for r in attempts)
     beside = sum(bool(r.get('compiler_at_start') or r.get('compiler_at_end')) for r in attempts)
     children = sum(len(r['children']) for r in attempts)
+    routes = [r['route_s'] for r in attempts if r['arm'].startswith('race-')]
     lines += ['## Ledger', '',
               f'- {len(attempts)} attempts over {len(cells)} rows, {children} child processes; '
               + ', '.join(f'{n} {s}' for s, n in sorted(status.items())) + '.',
@@ -432,6 +482,9 @@ def ledger(records, cells, meta, short):
               f'- One-minute load at an attempt\'s start: {loads[0]:.1f} to {loads[-1]:.1f}, median '
               f'{statistics.median(loads):.1f}. A `rustc` was running at the start or the end of {beside} attempts.',
               f'- Every completed attempt of a row returned one `reduced-basis-v1` digest ({len(cells)} rows).',
+              '- The static choice (`--route-only`, inside a race\'s clock): '
+              + (f'median {1000 * statistics.median(routes):.0f} ms, largest {1000 * max(routes):.0f} ms'
+                 if routes else 'no race') + '.',
               '- Not scored, every forced call under 0.3 s: '
               + (', '.join(f'`{f}`' for f in sorted(short)) if short else 'no family') + '.', '']
     return lines
@@ -446,12 +499,14 @@ def render(records):
         lines += alone_section(cells, meta, short) + race_section(cells, meta) + k_section(cells, meta, short)
         lines += choice_section(cells, meta, short)
     lines += observe_section(records)
+    if cells:
+        lines += half_section(records, cells, meta)
     return '\n'.join(lines).rstrip() + '\n'
 
 
 def pack(directory, out):
     records = []
-    for name in ('stops.jsonl', 'attempts.jsonl', 'observe.jsonl'):
+    for name in ('stops.jsonl', 'attempts.jsonl', 'observe.jsonl', 'half.jsonl'):
         path = pathlib.Path(directory) / name
         if path.exists():
             for r in iter_jsonl(path):
@@ -469,7 +524,8 @@ def self_test():
         return dict(kind='attempt', row=row, family=family, role=role, arm=arm, rep=rep, elapsed_s=seconds,
                     status=status, stop_class=None if status == 'complete' else status, basis_sha256=digest,
                     budget_s=60, memory_bytes=16 << 30, workers=8, peak_workers=8, peak_rss_kb=1000,
-                    thread_seconds=8 * seconds, cpu_seconds=6 * seconds, load1=3.0, children=[{}],
+                    thread_seconds=8 * seconds, cpu_seconds=6 * seconds, load1=3.0, route_s=0.004,
+                    children=[dict(phase='probe', maxrss_bytes=1 << 20)],
                     decided_by=decided, winner=winner, route='Signature')
 
     def row(name, family, role, f4, sig, adaptive, races):
@@ -542,6 +598,9 @@ def self_test():
             dict(kind='observe', row='bl', engine='f4', status='complete', elapsed_s=0.4, beats={})]
     text = render(seen)
     assert 'b 2, d 4, e 30, p 9' in text and 'done at 0.40 s' in text, text
+    halves = [dict(kind='half', row='ka', status='complete', elapsed_s=4.1, rep=i) for i in range(3)]
+    text = render(records + halves)
+    assert '| `ka` | control | 4.000 | 4.100 | 4.200 | 1.025 | 1.024 | 1.050 |' in text, text
     print('tables.py: self-test passed')
 
 
