@@ -175,6 +175,21 @@ pub struct SignatureTuning {
     /// [`prime31_lane_min_reuse`](Self::prime31_lane_min_reuse) is. `0` forces the lane on every
     /// batch. 4 by default.
     pub prime64_lane_min_reuse: u32,
+    /// #1817: reduce each batch in the 9-limb lane (72-byte cells, one reduction per cell read;
+    /// see [`crate::linalg::lane::wide`]) when the field is offered one
+    /// ([`WideLane::offered`](crate::linalg::lane::wide::WideLane::offered)): a 4-limb Montgomery
+    /// prime field with a modulus from 2^192 and a top limb under the lane's bound, such as
+    /// BN254's and BLS12-381's scalar fields; ignored otherwise. The pivots stay field rows and
+    /// only the working row changes, so every row, counter and basis is unchanged, on either
+    /// cascade and at any [`workers`](SigF4Options::workers). The final interreduction stays in
+    /// the field. Which batches take it is
+    /// [`wide_lane_min_reuse`](Self::wide_lane_min_reuse)'s rule. Off by default.
+    pub wide_lane: bool,
+    /// #1817: the 9-limb lane's per-batch rule, read as
+    /// [`prime31_lane_min_reuse`](Self::prime31_lane_min_reuse) is. The lane converts no row;
+    /// what the rule keeps out is a batch with little reuse, whose working row is scanned at 72
+    /// bytes a column for few products. `0` forces the lane on every batch. 4 by default.
+    pub wide_lane_min_reuse: u32,
     /// #1843: the small-prime lane's per-batch rule ([`SigF4Options::small_prime_lane`]), read as
     /// [`prime31_lane_min_reuse`](Self::prime31_lane_min_reuse) is: a batch takes the lane only
     /// when the batch before it predicts at least this many coefficient products per matrix entry
@@ -409,6 +424,8 @@ impl Default for SignatureTuning {
             prime31_lane_min_reuse: 4,
             prime64_lane: false,
             prime64_lane_min_reuse: 4,
+            wide_lane: false,
+            wide_lane_min_reuse: 4,
             resident_live_share: true,
             small_prime_lane_min_reuse: Self::small_prime_lane_defaults(
                 Self::SMALL_PRIME_LANE_BY_DEFAULT,
@@ -704,7 +721,8 @@ pub struct SigF4Statistics {
     pub coefficient_products: u64,
     pub products_on_zero_rows: u64,
     pub products_on_singular_rows: u64,
-    /// #1123: batches whose reducer block ran in a lane.
+    /// #1123: batches whose reducer block ran in a lane, or whose working rows ran in the 9-limb
+    /// lane (#1817).
     pub lane_batches: usize,
     /// #1607: target rows reduced in a band sweep ([`SignatureTuning::band`]).
     pub band_rows: usize,

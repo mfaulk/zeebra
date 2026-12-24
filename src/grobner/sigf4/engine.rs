@@ -71,6 +71,9 @@ mod pairs_team;
 
 #[path = "recorder.rs"]
 mod recorder;
+
+#[path = "wide.rs"]
+mod wide;
 use recorder::{
     CarryRoute, CellDepth, DensityTrace, Knob, Knobs, PassRecorder, PromotionReach,
     SymbolicRecorder,
@@ -1907,11 +1910,18 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         } else {
             (None, 0)
         };
+        // #1817: the 9-limb lane, which no field with a word lane has, under the same rule. Its
+        // cell is charged as a word lane's is, whether or not this batch takes it.
+        let wide = wide::allowed::<F>(self.options, entries, ncols);
+        let charged_cell = charged_cell.max(wide.map_or(0, |wide| wide.cell_bytes()));
+        let wide = wide.filter(|_| admits(true, self.options.wide_lane_min_reuse));
         // #1296's census reduces its combinations against field rows.
         let lane = lane.filter(|_| !Knobs::census_field_rows(self.options));
-        self.stats.lane_batches += usize::from(lane.is_some());
+        let wide = wide.filter(|_| lane.is_none() && !Knobs::census_field_rows(self.options));
+        self.stats.lane_batches += usize::from(lane.is_some() || wide.is_some());
         // #1407. The density trace of `research-work` reads the touched path's counters.
         let scan = lane.is_none()
+            && wide.is_none()
             && self.options.column_scan
             && !recorder::Density::ON
             && self.lane_reuse.scans(ncols);
@@ -1974,6 +1984,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             lane: lane.map(|lane| (lane, lane_rows.as_slice())),
             field_copies,
             charged_cell,
+            wide,
         };
         self.stats.elimination_setup += clock.elapsed();
         drop(setup);
@@ -3092,6 +3103,9 @@ pub(super) struct ReducerBlock<'a, const N: usize, F> {
     /// #1384: the cell width the live budget charges a workspace: that of the lane the run's
     /// options and field allow a batch of this size, whether or not this batch takes it.
     pub(super) charged_cell: usize,
+    /// #1817: the 9-limb lane, when the batch's workspaces reduce in it. The rows are the field
+    /// route's ([`wide`]), so `lane` is then `None` and `field_copies` holds.
+    pub(super) wide: Option<crate::linalg::lane::wide::WideLane<F>>,
 }
 
 impl<const N: usize, F> ReducerBlock<'_, N, F> {
@@ -3187,10 +3201,11 @@ impl<const N: usize, F> ReducerBlock<'_, N, F> {
     where
         F: FiniteField,
     {
-        match &self.lane {
-            Some((lane, _)) => Workspace::with_lane(self.ncols, Some(*lane)),
-            None if self.scan => Workspace::scanning(self.ncols),
-            None => Workspace::new(self.ncols),
+        match (&self.lane, self.wide) {
+            (Some((lane, _)), _) => Workspace::with_lane(self.ncols, Some(*lane)),
+            (None, Some(wide)) => Workspace::wide(wide, self.ncols),
+            (None, None) if self.scan => Workspace::scanning(self.ncols),
+            (None, None) => Workspace::new(self.ncols),
         }
     }
 
@@ -3198,6 +3213,9 @@ impl<const N: usize, F> ReducerBlock<'_, N, F> {
     /// `u64`). Scratch only; the live budget charges [`Self::charged_cell`] instead (#1384).
     pub(super) fn workspace_bytes(&self) -> usize {
         let cell = self.lane.as_ref().map_or(0, |(lane, _)| lane.cell_bytes());
+        let cell = self
+            .wide
+            .map_or(cell, |_| crate::linalg::lane::wide::CELL_BYTES);
         Workspace::<F>::bytes_with_cells(self.ncols, cell)
     }
 
@@ -3272,6 +3290,8 @@ pub(super) struct Workspace<F> {
     scan: bool,
     /// #945: when present, every row is reduced here and `acc` is empty.
     lane: Option<LaneWorkspace<F>>,
+    /// #1817: the same in 9-limb cells, against field pivots ([`wide`]).
+    wide: Option<crate::linalg::lane::wide::WideWorkspace<F>>,
 }
 
 impl<F> Workspace<F> {
@@ -3295,12 +3315,14 @@ impl<F: FiniteField> Workspace<F> {
                 touched: Vec::new(),
                 scan: false,
                 lane: Some(LaneWorkspace::new(lane, ncols)),
+                wide: None,
             },
             None => Self {
                 acc: vec![F::zero(); ncols],
                 touched: vec![0; ncols.div_ceil(64)],
                 scan: false,
                 lane: None,
+                wide: None,
             },
         }
     }
@@ -3314,6 +3336,7 @@ impl<F: FiniteField> Workspace<F> {
             touched: Vec::new(),
             scan: true,
             lane: None,
+            wide: None,
         }
     }
 
@@ -3338,6 +3361,9 @@ impl<F: FiniteField> Workspace<F> {
                     }
                 })
             });
+        }
+        if let Some(workspace) = &mut self.wide {
+            return wide::reduce(workspace, entries, pivot);
         }
         self.reduce_field(entries, pivot)
     }
@@ -3372,7 +3398,7 @@ impl<F: FiniteField> Workspace<F> {
         F: 'p,
     {
         assert!(
-            self.lane.is_none(),
+            self.lane.is_none() && self.wide.is_none(),
             "a lane workspace reduces through reduce_pivots"
         );
         // #1817's count of products per cell, zero-sized unless `research-cell-depth`.

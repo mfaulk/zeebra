@@ -360,6 +360,51 @@ fn test_the_configuration_ignores_limits_only() {
     assert_eq!(configuration(&limited), base);
     let lanes = options().configured(|o| o.small_prime_lane = !o.small_prime_lane);
     assert_ne!(configuration(&lanes), base);
+    // #1817: the 9-limb lane and its threshold are part of the identity, as every lane is.
+    let wide = options().configured(|o| o.wide_lane = true);
+    assert_ne!(configuration(&wide), base);
+    let ruled = options().configured(|o| o.wide_lane_min_reuse += 1);
+    assert_ne!(configuration(&ruled), base);
+}
+
+// #1817: with the 9-limb lane forced, a stop at every batch boundary of Katsura-4 over BN254's
+// scalar field resumes to the same basis, counters and rows, and a checkpoint written with the
+// lane on is refused by a run with it off.
+#[test]
+fn test_every_boundary_resumes_exactly_in_the_wide_lane() {
+    use crate::fields::Bn254Fr;
+    let system = katsura::<5, Bn254Fr>();
+    let wide = SigF4Options::default().configured(|o| {
+        o.wide_lane = true;
+        o.wide_lane_min_reuse = 0;
+    });
+    for options in [wide.clone(), wide.clone().configured(|o| o.workers = 2)] {
+        let (expected, full) = complete(&system, GREVLEX, &options, None);
+        assert_eq!(expected, f4(&system, GREVLEX).unwrap());
+        assert!(full.batches > 1 && full.lane_batches == full.batches);
+        for limit in 0..full.batches {
+            let label = format!("workers {} stopped at {limit}", options.workers);
+            let (error, checkpoint, first) = stopped(&system, GREVLEX, &options, Some(limit), None);
+            assert_eq!(error, batch_limit(limit), "{label}");
+            let (basis, resumed) = complete(&system, GREVLEX, &options, Some(&checkpoint));
+            assert_eq!(basis, expected, "{label}");
+            assert_eq!(read_counters(&resumed), read_counters(&full), "{label}");
+            assert_eq!(rows(&[&first, &resumed]), rows(&[&full]), "{label}");
+        }
+    }
+    let (_, checkpoint, _) = stopped(&system, GREVLEX, &wide, Some(1), None);
+    let field = SigF4Options::default();
+    let (refused, _) = sig_f4_resumable(&system, GREVLEX, &field, None, Some(&checkpoint));
+    assert!(
+        matches!(
+            refused,
+            Err(SigF4ResumableError::Resume(CheckpointError::Mismatch {
+                what: "configuration",
+                ..
+            }))
+        ),
+        "{refused:?}"
+    );
 }
 
 fn by_batches(path: &Path, every: usize) -> CheckpointSchedule {

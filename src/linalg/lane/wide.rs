@@ -1,5 +1,7 @@
 //! Forward elimination over a 4-limb Montgomery prime field in 9-limb cells with delayed
-//! reduction (#1817). No engine selects it yet.
+//! reduction (#1817). Both engines select it behind a switch that is off by default
+//! (`SignatureTuning::wide_lane`, `F4Lanes::wide_lane`), and only where [`WideLane::offered`]
+//! answers.
 //!
 //! The field stores `x̃ = x * 2^256 mod p` in four limbs. A cell is nine limbs, an integer `C`
 //! below `2^576`, with the invariant
@@ -41,6 +43,9 @@ type Limbs = [u64; 4];
 /// A working-row cell, little-endian.
 type Cell = [u64; 9];
 
+/// Bytes one working-row cell takes: 72.
+pub const CELL_BYTES: usize = size_of::<Cell>();
+
 const EMPTY: Cell = [0; 9];
 const NOUGHT: Limbs = [0; 4];
 const NONE: u32 = u32::MAX;
@@ -53,6 +58,12 @@ pub const TOP_LIMB_BOUND: u64 = (1 << 63) - (1 << 30);
 /// The kernel takes fewer columns than this, so no cell takes `2^32` products and every column
 /// fits a `u32` beside the kernel's empty marker.
 pub const MAX_COLUMNS: usize = u32::MAX as usize;
+
+/// The engines are offered the lane from a modulus of `2^192`, one whose top limb is nonzero
+/// ([`WideLane::offered`]). Below it most of a stored residue's limbs are zero and nothing has
+/// measured 72-byte cells against the field's own product: the crate's one such field is the
+/// 68-bit Proth68 scalar field.
+pub const MIN_OFFERED_BITS: u32 = 192;
 
 /// The 9-limb arithmetic of one modulus.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -287,6 +298,13 @@ impl<F: FiniteField> WideLane<F> {
         })
     }
 
+    /// The lane as an engine may select it: [`Self::for_field`] where the modulus is at least
+    /// `2^`[`MIN_OFFERED_BITS`]. [`Self::for_field`] stays exact below that; this is a rule about
+    /// where 72-byte cells are worth offering, not about correctness.
+    pub fn offered() -> Option<Self> {
+        Self::for_field().filter(|lane| lane.arithmetic.p[3] != 0)
+    }
+
     /// The prime, as little-endian limbs.
     pub fn modulus(&self) -> [u64; 4] {
         self.arithmetic.p
@@ -294,7 +312,7 @@ impl<F: FiniteField> WideLane<F> {
 
     /// Bytes one working-row cell takes: 72.
     pub fn cell_bytes(&self) -> usize {
-        size_of::<Cell>()
+        CELL_BYTES
     }
 
     /// [`crate::linalg::reduce_rows_against_pivots_with`] through the lane: the contract of
@@ -534,6 +552,85 @@ impl<F: FiniteField> WideRow<F> {
     }
 }
 
+/// A monic pivot held as the field holds it, lead first, for [`WideWorkspace::reduce_field`]: the
+/// stored coefficients are already the Montgomery limbs the lane multiplies, so a field row is
+/// applied where it lies and no row is converted.
+#[derive(Debug)]
+pub enum FieldPivot<'p, F> {
+    /// `(column, coefficient)` entries.
+    Entries(&'p [(u32, F)]),
+    /// Columns and coefficients apart, as many of each.
+    Columns(&'p [u32], &'p [F]),
+    /// The same with two-byte columns.
+    Narrow(&'p [u16], &'p [F]),
+}
+
+impl<F> Clone for FieldPivot<'_, F> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<F> Copy for FieldPivot<'_, F> {}
+
+/// A pivot a [`WideWorkspace`] applies.
+trait Applied {
+    /// `cells += multiplier * self` right of the lead, unreduced. Returns the products spent and
+    /// one past the last column the pivot holds.
+    fn apply(&self, cells: &mut [Cell], multiplier: &Limbs) -> (u64, usize);
+}
+
+impl<F: FiniteField> Applied for &WideRow<F> {
+    #[inline(always)]
+    fn apply(&self, cells: &mut [Cell], multiplier: &Limbs) -> (u64, usize) {
+        apply(cells, &self.pivot, multiplier);
+        (self.nonzeros(), self.pivot.tail())
+    }
+}
+
+/// `cells += multiplier * (columns, values)`, unreduced, over a field pivot right of its lead.
+#[inline(always)]
+fn apply_apart<F: FiniteField, C: Copy + Into<u32>>(
+    cells: &mut [Cell],
+    columns: &[C],
+    values: &[F],
+    multiplier: &Limbs,
+) -> (u64, usize) {
+    debug_assert_eq!(columns.len(), values.len(), "a coefficient per column");
+    let (Some(tail), Some(values)) = (columns.get(1..), values.get(1..)) else {
+        return (0, 0);
+    };
+    for (&column, value) in tail.iter().zip(values) {
+        madd(
+            &mut cells[column.into() as usize],
+            &limbs(value),
+            multiplier,
+        );
+    }
+    let last = columns.last().map_or(0, |&c| c.into() as usize + 1);
+    (tail.len() as u64, last)
+}
+
+impl<F: FiniteField> Applied for FieldPivot<'_, F> {
+    #[inline(always)]
+    fn apply(&self, cells: &mut [Cell], multiplier: &Limbs) -> (u64, usize) {
+        match *self {
+            FieldPivot::Entries(row) => {
+                let Some(tail) = row.get(1..) else {
+                    return (0, 0);
+                };
+                for (column, value) in tail {
+                    madd(&mut cells[*column as usize], &limbs(value), multiplier);
+                }
+                let last = row.last().map_or(0, |e| e.0 as usize + 1);
+                (tail.len() as u64, last)
+            }
+            FieldPivot::Columns(columns, values) => apply_apart(cells, columns, values, multiplier),
+            FieldPivot::Narrow(columns, values) => apply_apart(cells, columns, values, multiplier),
+        }
+    }
+}
+
 /// A 9-limb working row that fully reduces: [`super::LaneWorkspace`] for a [`WideLane`].
 #[derive(Clone, Debug)]
 pub struct WideWorkspace<F> {
@@ -564,11 +661,33 @@ impl<F: FiniteField> WideWorkspace<F> {
     pub fn reduce<'p>(
         &mut self,
         entries: &[(u32, F)],
-        mut pivot: impl FnMut(usize) -> Option<&'p WideRow<F>>,
+        pivot: impl FnMut(usize) -> Option<&'p WideRow<F>>,
     ) -> (Vec<(u32, F)>, u64)
     where
         F: 'p,
     {
+        self.reduce_by(entries, pivot)
+    }
+
+    /// [`Self::reduce`] against monic pivots in field form, lead first. A pivot's unit lead is
+    /// not read, and the products counted are its entries right of the lead.
+    pub fn reduce_field<'p>(
+        &mut self,
+        entries: &[(u32, F)],
+        pivot: impl FnMut(usize) -> Option<FieldPivot<'p, F>>,
+    ) -> (Vec<(u32, F)>, u64)
+    where
+        F: 'p,
+    {
+        self.reduce_by(entries, pivot)
+    }
+
+    #[inline(always)]
+    fn reduce_by<P: Applied>(
+        &mut self,
+        entries: &[(u32, F)],
+        mut pivot: impl FnMut(usize) -> Option<P>,
+    ) -> (Vec<(u32, F)>, u64) {
         let (Some(&(first, _)), Some(&(last, _))) = (entries.first(), entries.last()) else {
             return (Vec::new(), 0);
         };
@@ -586,9 +705,10 @@ impl<F: FiniteField> WideWorkspace<F> {
                 if residue != NOUGHT {
                     match pivot(column) {
                         Some(row) => {
-                            apply(cells, &row.pivot, &arithmetic.multiplier(&residue));
-                            products += row.nonzeros();
-                            tail = tail.max(row.pivot.tail());
+                            let (spent, reached) =
+                                row.apply(cells, &arithmetic.multiplier(&residue));
+                            products += spent;
+                            tail = tail.max(reached);
                         }
                         None => out.push((column as u32, element::<F>(residue))),
                     }
@@ -605,8 +725,8 @@ mod tests {
     use rand::{rngs::StdRng, Rng, SeedableRng};
 
     use super::{
-        load, madd, Arithmetic, Cell, Limbs, WideLane, WideRow, WideWorkspace, EMPTY, MAX_COLUMNS,
-        NOUGHT, TOP_LIMB_BOUND,
+        load, madd, Arithmetic, Cell, FieldPivot, Limbs, WideLane, WideRow, WideWorkspace, EMPTY,
+        MAX_COLUMNS, MIN_OFFERED_BITS, NOUGHT, TOP_LIMB_BOUND,
     };
     use crate::{
         fields::{
@@ -688,6 +808,32 @@ mod tests {
         assert!(WideLane::<Bls12_381Fq>::for_field().is_none());
         assert!(WideLane::<PrimeFieldElement64<18446744069414584321>>::for_field().is_none());
         assert!(WideLane::<Zp31>::for_field().is_none());
+    }
+
+    // An engine is offered the lane from 2^192: every admitted field of the crate but the 68-bit
+    // Proth68 scalar field, and no field the lane refuses.
+    #[test]
+    fn test_the_lane_is_offered_to_engines_from_a_modulus_of_2_to_the_192() {
+        fn offered<F: FiniteField>() {
+            let lane = WideLane::<F>::offered().expect("a modulus from 2^192");
+            assert!(big(&lane.modulus()) >= &BigUInt::one() << MIN_OFFERED_BITS as usize);
+        }
+        offered::<Bn254Fr>();
+        offered::<Bls12_381Fr>();
+        offered::<Bn254Fq>();
+        offered::<Bls12_377Fr>();
+        offered::<PallasFr>();
+        offered::<VestaFr>();
+        offered::<Curve25519Fr>();
+        let proth = WideLane::<Proth68Fr>::for_field().expect("admitted, and exact");
+        assert!(big(&proth.modulus()) < &BigUInt::one() << MIN_OFFERED_BITS as usize);
+        assert!(WideLane::<Proth68Fr>::offered().is_none());
+        assert!(WideLane::<Secp256k1Fq>::offered().is_none());
+        assert!(WideLane::<Secp256k1Fr>::offered().is_none());
+        assert!(WideLane::<Curve25519Fq>::offered().is_none());
+        assert!(WideLane::<Bls12_381Fq>::offered().is_none());
+        assert!(WideLane::<PrimeFieldElement64<18446744069414584321>>::offered().is_none());
+        assert!(WideLane::<Zp31>::offered().is_none());
     }
 
     // The refusal is the top limb's: the first limb at the bound is out, the last below it is in,
@@ -1213,6 +1359,77 @@ mod tests {
                     assert!(seen.windows(2).all(|w| w[0] < w[1]), "ascending, once each");
                 }
             }
+        }
+        every_admitted_field!(field);
+    }
+
+    // Pivots held as field rows, in each of the three forms, give the rows and the product count
+    // that lane rows give: a field row is applied where it lies.
+    #[test]
+    fn test_field_pivots_reduce_as_lane_rows_do() {
+        fn field<F: FiniteField>() {
+            let mut rng = StdRng::seed_from_u64(11);
+            let columns = 70;
+            let pivots: Vec<Option<Vec<(u32, F)>>> = (0..columns)
+                .map(|c| {
+                    rng.gen_bool(0.6).then(|| {
+                        let mut row = vec![(c as u32, F::ONE)];
+                        let density = if rng.gen_bool(0.5) { 0.9 } else { 0.05 };
+                        for cc in c + 1..columns {
+                            if rng.gen_bool(density) {
+                                row.push((cc as u32, nonzero::<F>(&mut rng)));
+                            }
+                        }
+                        row
+                    })
+                })
+                .collect();
+            type Apart<F> = (Vec<u32>, Vec<u16>, Vec<F>);
+            let apart: Vec<Option<Apart<F>>> = pivots
+                .iter()
+                .map(|p| {
+                    p.as_ref().map(|row| {
+                        (
+                            row.iter().map(|e| e.0).collect(),
+                            row.iter().map(|e| e.0 as u16).collect(),
+                            row.iter().map(|e| e.1).collect(),
+                        )
+                    })
+                })
+                .collect();
+            let rows = wide_rows(&pivots);
+            let mut workspace = WideWorkspace::new(lane::<F>(), columns);
+            for round in 0..8 {
+                let mut entries = Vec::new();
+                for c in 0..columns {
+                    if rng.gen_bool(0.3) {
+                        entries.push((c as u32, nonzero::<F>(&mut rng)));
+                    }
+                }
+                let expected = workspace.reduce(&entries, |c| rows[c].as_ref());
+                assert_eq!(expected, reference(columns, &entries, &pivots));
+                let by_entries = workspace
+                    .reduce_field(&entries, |c| pivots[c].as_deref().map(FieldPivot::Entries));
+                assert_eq!(by_entries, expected, "round {round}");
+                let by_columns = workspace.reduce_field(&entries, |c| {
+                    apart[c]
+                        .as_ref()
+                        .map(|(wide, _, values)| FieldPivot::Columns(wide, values))
+                });
+                assert_eq!(by_columns, expected, "round {round}");
+                let by_narrow = workspace.reduce_field(&entries, |c| {
+                    apart[c]
+                        .as_ref()
+                        .map(|(_, narrow, values)| FieldPivot::Narrow(narrow, values))
+                });
+                assert_eq!(by_narrow, expected, "round {round}");
+            }
+            // A pivot that is its lead alone costs nothing and changes nothing else.
+            let lone = [(3u32, F::ONE)];
+            let reduced = workspace.reduce_field(&[(3, top::<F>()), (5, F::ONE)], |c| {
+                (c == 3).then_some(FieldPivot::Entries(&lone))
+            });
+            assert_eq!(reduced, (vec![(5, F::ONE)], 0));
         }
         every_admitted_field!(field);
     }

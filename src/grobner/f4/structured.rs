@@ -34,7 +34,7 @@ use crate::{
     grobner::f4::{macaulay::MacaulayMatrix, symbolic::RowKind},
     linalg::{
         echelon::{reduce_rows_against_pivots_tuned, row_echelon_tuned, Backend},
-        lane::Lane,
+        lane::{wide::WideLane, Lane},
         sparse::{back_substitute_pivots_within, EliminationStatistics, SparseMatrix},
     },
     FiniteField,
@@ -222,6 +222,21 @@ pub fn eliminate_to<const N: usize, F: FiniteField>(
     eliminate_to_in(plan, form, backend, None, false, matrix, max_nonzeros)
 }
 
+/// The lane a forward pass against the reducer block runs in: a word lane (#1183, #1409) or the
+/// 9-limb lane (#1817).
+pub(crate) enum ForwardLane<'a, F> {
+    Word(&'a Lane<F>),
+    Wide(&'a WideLane<F>),
+}
+
+impl<F> Clone for ForwardLane<'_, F> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<F> Copy for ForwardLane<'_, F> {}
+
 /// [`eliminate_to`], with the forward pass against the reducer block run in `lane` when one is
 /// given (#1183). The lane reproduces [`Backend::Adaptive`]'s rows entry for entry, so a caller
 /// passes one only under that backend.
@@ -235,7 +250,7 @@ pub(crate) fn eliminate_to_in<const N: usize, F: FiniteField>(
     plan: BlockPlan,
     form: RowForm,
     backend: Backend,
-    lane: Option<&Lane<F>>,
+    lane: Option<ForwardLane<'_, F>>,
     uncounted: bool,
     matrix: &mut MacaulayMatrix<N, F>,
     max_nonzeros: usize,
@@ -263,15 +278,19 @@ pub(crate) fn eliminate_to_in<const N: usize, F: FiniteField>(
 fn eliminate_in_echelon<const N: usize, F: FiniteField>(
     plan: BlockPlan,
     backend: Backend,
-    lane: Option<&Lane<F>>,
+    lane: Option<ForwardLane<'_, F>>,
     uncounted: bool,
     matrix: &mut MacaulayMatrix<N, F>,
     max_nonzeros: usize,
 ) -> Result<BlockOutcome, usize> {
     let forward = |matrix: &mut SparseMatrix<F>, split| match lane {
-        Some(lane) => lane
-            .kernel()
-            .reduce_rows_against_pivots(lane, matrix, split, max_nonzeros),
+        Some(ForwardLane::Word(lane)) => {
+            lane.kernel()
+                .reduce_rows_against_pivots(lane, matrix, split, max_nonzeros)
+        }
+        Some(ForwardLane::Wide(lane)) => {
+            lane.reduce_rows_against_pivots(matrix, split, max_nonzeros)
+        }
         None => reduce_rows_against_pivots_tuned(backend, uncounted, matrix, split, max_nonzeros),
     };
     if plan == BlockPlan::Baseline {
@@ -898,8 +917,6 @@ mod tests {
         generators: &[MultivariatePolynomial<N, G>],
         wide: bool,
     ) {
-        use super::{eliminate_to_in, RowForm};
-        let order = MonomialOrder::GradedReverseLexicographic;
         let lane = if wide {
             LaneOptions::PRIME64
                 .select::<G>()
@@ -907,6 +924,16 @@ mod tests {
         } else {
             LaneOptions::PRIME31.select::<G>().expect("a 31-bit prime")
         };
+        forward_lane_reproduces_every_batch(generators, super::ForwardLane::Word(&lane));
+    }
+
+    /// [`lane_reproduces_every_batch`] for a given lane.
+    fn forward_lane_reproduces_every_batch<const N: usize, G: FiniteField>(
+        generators: &[MultivariatePolynomial<N, G>],
+        lane: super::ForwardLane<'_, G>,
+    ) {
+        use super::{eliminate_to_in, RowForm};
+        let order = MonomialOrder::GradedReverseLexicographic;
         let (_, _, trace) =
             trace_batches(generators, order, &F4Options::conventional()).expect("within limits");
         assert!(!trace.batches().is_empty());
@@ -930,7 +957,7 @@ mod tests {
                         (matrix, outcome)
                     };
                     let (expected, reference) = run(None);
-                    let (actual, outcome) = run(Some(&lane));
+                    let (actual, outcome) = run(Some(lane));
                     assert_eq!(actual, expected, "batch {index}, {plan:?}, {form:?}");
                     let (s, r) = (&outcome.statistics, &reference.statistics);
                     assert_eq!(
@@ -961,6 +988,231 @@ mod tests {
         lane_reproduces_every_batch(&katsura::<6, Zp18446744069414584321>(), true);
         lane_reproduces_every_batch(&cyclic::<5, Zp18446744073709551557>(), true);
         lane_reproduces_every_batch(&katsura::<5, Zp4294967311>(), true);
+    }
+
+    /// Five quadratics in five variables holding every monomial of degree at most two, with
+    /// seeded coefficients across the field's range.
+    fn dense_mq<G: FiniteField>() -> Vec<MultivariatePolynomial<5, G>> {
+        use rand::{rngs::StdRng, SeedableRng};
+        let mut rng = StdRng::seed_from_u64(1817);
+        let mut monomials = vec![[0u32; 5]];
+        for i in 0..5 {
+            let mut e = [0; 5];
+            e[i] = 1;
+            monomials.push(e);
+            for j in i..5 {
+                let mut e = [0; 5];
+                e[i] += 1;
+                e[j] += 1;
+                monomials.push(e);
+            }
+        }
+        (0..5)
+            .map(|_| {
+                let terms: Vec<_> = monomials
+                    .iter()
+                    .map(|e| (crate::Monomial::new(e), G::random(&mut rng) + G::ONE))
+                    .collect();
+                MultivariatePolynomial::new(&terms)
+            })
+            .collect()
+    }
+
+    /// #1817: the 9-limb lane leaves the adaptive backend's echelon and reduced rows exactly, with
+    /// its work counters, on every batch of Katsura-5 and dense MQ over BN254's and BLS12-381's
+    /// scalar fields.
+    #[test]
+    fn test_wide_lane_reproduces_the_adaptive_echelon_form() {
+        use crate::{
+            fields::{Bls12_381Fr, Bn254Fr},
+            linalg::lane::wide::WideLane,
+        };
+        fn field<G: FiniteField>() {
+            let lane = WideLane::<G>::offered().expect("a field the lane is offered");
+            let lane = super::ForwardLane::Wide(&lane);
+            forward_lane_reproduces_every_batch(&katsura::<6, G>(), lane);
+            forward_lane_reproduces_every_batch(&dense_mq::<G>(), lane);
+        }
+        field::<Bn254Fr>();
+        field::<Bls12_381Fr>();
+    }
+
+    /// #1817: F4 with the 9-limb lane on its serial forward pass returns the reduced basis and
+    /// batch counters it returns without it, forced on every batch and under the reuse rule.
+    #[test]
+    fn test_wide_lane_keeps_the_f4_basis() {
+        use crate::{
+            fields::{Bls12_381Fr, Bn254Fr},
+            grobner::f4::{f4_reported, ParallelForward},
+        };
+        fn agrees<const N: usize, G: FiniteField>(
+            generators: &[MultivariatePolynomial<N, G>],
+            min_reuse: usize,
+        ) {
+            let options = |on: bool| F4Options {
+                lanes: F4Lanes {
+                    wide_lane: on,
+                    forward_lane_min_reuse: min_reuse,
+                    ..F4Lanes::default()
+                },
+                parallel: F4Parallel {
+                    forward: ParallelForward::Serial,
+                    ..F4Parallel::default()
+                },
+                ..F4Options::conventional()
+            };
+            let order = MonomialOrder::GradedReverseLexicographic;
+            let (expected, reference) = f4_reported(generators, order, &options(false));
+            let (actual, statistics) = f4_reported(generators, order, &options(true));
+            assert_eq!(actual.unwrap(), expected.unwrap());
+            let work = |s: &crate::grobner::f4::F4Statistics| {
+                (
+                    s.batches,
+                    s.elements_added,
+                    s.row_operations,
+                    s.total_initial_nonzeros,
+                    s.total_final_nonzeros,
+                )
+            };
+            assert_eq!(work(&statistics), work(&reference));
+        }
+        agrees(&katsura::<6, Bn254Fr>(), 0);
+        agrees(&katsura::<6, Bn254Fr>(), 40);
+        // A worker pass does not take the lane: the same batches go to the team either way.
+        // (Its row operations vary from run to run, so they are not compared.)
+        let team = |on: bool| F4Options {
+            lanes: F4Lanes {
+                wide_lane: on,
+                forward_lane_min_reuse: 0,
+                ..F4Lanes::default()
+            },
+            parallel: F4Parallel {
+                forward: ParallelForward::Forced { workers: 2 },
+                ..F4Parallel::default()
+            },
+            ..F4Options::conventional()
+        };
+        let order = MonomialOrder::GradedReverseLexicographic;
+        let system = katsura::<6, Bn254Fr>();
+        let (off, off_stats) = f4_reported(&system, order, &team(false));
+        let (on, on_stats) = f4_reported(&system, order, &team(true));
+        assert_eq!(on.unwrap(), off.unwrap());
+        assert!(off_stats.parallel_forward.batches > 0);
+        assert_eq!(
+            on_stats.parallel_forward.batches,
+            off_stats.parallel_forward.batches
+        );
+        agrees(&katsura::<6, Bls12_381Fr>(), 0);
+        agrees(&dense_mq::<Bn254Fr>(), 0);
+        agrees(&cyclic::<5, Bls12_381Fr>(), 0);
+    }
+
+    /// #1817: the 9-limb lane answers to the forward lanes' reuse rule and to its own switch, and
+    /// is selected only for a field it is offered to.
+    #[test]
+    fn test_forward_wide_lane_follows_the_previous_batch_reuse() {
+        use crate::{
+            fields::{Bn254Fr, Mersenne31, Proth68Fr},
+            linalg::dispatch::{select, Kernel, Request},
+        };
+        let lanes = |wide_lane, forward_lane_min_reuse| F4Lanes {
+            wide_lane,
+            forward_lane_min_reuse,
+            ..F4Lanes::default()
+        };
+        let on = lanes(true, 40);
+        assert!(!on.forward_wide(None));
+        assert!(!on.forward_wide(Some((39 * 10, 10))));
+        assert!(on.forward_wide(Some((40 * 10, 10))));
+        assert!(lanes(true, 0).forward_wide(None));
+        assert!(!lanes(false, 0).forward_wide(None));
+        assert!(!lanes(false, 40).forward_wide(Some((400, 1))));
+        // The word lanes' switches do not turn it on, nor it them.
+        let word = F4Options {
+            lanes: F4Lanes {
+                prime31_lane: true,
+                prime64_lane: true,
+                forward_lane_min_reuse: 0,
+                ..F4Lanes::default()
+            },
+            ..F4Options::conventional()
+        };
+        assert!(!word.lanes.forward_wide(None));
+        let wide = F4Options {
+            lanes: lanes(true, 0),
+            ..F4Options::conventional()
+        };
+        assert!(wide.forward_lanes(None).select::<Mersenne31>().is_none());
+        let kernel = |request: bool| Request {
+            lanes: wide.forward_lanes(None),
+            wide: request,
+            ..Request::default()
+        };
+        assert!(matches!(
+            select::<Bn254Fr>(Backend::Adaptive, kernel(wide.lanes.forward_wide(None))),
+            Kernel::Wide(_)
+        ));
+        assert!(matches!(
+            select::<Proth68Fr>(Backend::Adaptive, kernel(true)),
+            Kernel::Field(_)
+        ));
+    }
+
+    /// #1817: conventional F4 ignores the switch over a field the lane is not offered to: no lane
+    /// at all (BabyBear, Goldilocks, a six-limb field, a full 256-bit modulus, 2^255 - 19) and a
+    /// modulus under 2^192 (Proth68's scalar field). It is off at every preset.
+    #[test]
+    fn test_wide_lane_is_ignored_where_it_is_not_offered() {
+        use crate::{
+            fields::{
+                BabyBear, Bls12_381Fq, Curve25519Fq, Proth68Fr, Secp256k1Fq,
+                Zp18446744069414584321 as Goldilocks,
+            },
+            grobner::f4::{f4_reported, ParallelForward},
+            linalg::dispatch::{select, Kernel, Request},
+        };
+        fn ignored<G: FiniteField>() {
+            let options = |on: bool| F4Options {
+                lanes: F4Lanes {
+                    wide_lane: on,
+                    forward_lane_min_reuse: 0,
+                    ..F4Lanes::default()
+                },
+                parallel: F4Parallel {
+                    forward: ParallelForward::Serial,
+                    ..F4Parallel::default()
+                },
+                ..F4Options::conventional()
+            };
+            let order = MonomialOrder::GradedReverseLexicographic;
+            let system = katsura::<5, G>();
+            let (expected, _) = f4_reported(&system, order, &options(false));
+            let (actual, _) = f4_reported(&system, order, &options(true));
+            assert_eq!(actual.unwrap(), expected.unwrap());
+            let request = Request {
+                wide: options(true).lanes.forward_wide(None),
+                ..Request::default()
+            };
+            assert!(request.wide);
+            assert!(matches!(
+                select::<G>(Backend::Adaptive, request),
+                Kernel::Field(_)
+            ));
+        }
+        ignored::<BabyBear>();
+        ignored::<Goldilocks>();
+        ignored::<Bls12_381Fq>();
+        ignored::<Secp256k1Fq>();
+        ignored::<Curve25519Fq>();
+        ignored::<Proth68Fr>();
+        for options in [
+            F4Options::default(),
+            F4Options::conventional(),
+            F4Options::recommended(),
+            F4Options::baseline(),
+        ] {
+            assert!(!options.lanes.wide_lane && !options.signature.wide_lane);
+        }
     }
 
     /// #1183, #1409: F4 with the 31-bit lane, or with `wide` the 64-bit lane, on its serial

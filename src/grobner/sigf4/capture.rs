@@ -232,6 +232,7 @@ impl Snapshot {
             lane: Some((lane, &rows)),
             field_copies: false,
             charged_cell: self.cell_bytes,
+            wide: None,
         };
         let mut first = Duration::ZERO;
         let mut samples = Vec::new();
@@ -331,6 +332,7 @@ impl Snapshot {
             lane: None,
             field_copies: false,
             charged_cell: self.cell_bytes,
+            wide: None,
         };
         // A stored value is half a cell wide in both narrow lanes.
         let value = self.cell_bytes / 2;
