@@ -21,6 +21,11 @@ Jobs. A cell is a row at a worker count; a pair is two arms of a cell in one rep
   command line. Neither rule fires on a guard row (`routes.tsv`).
 - `r1`, 3: the 13 Kipnis-Shamir rows at 1, 8 and 32. `f4` and `r1` on all; `off` on the nine
   whose signature route M43 R saw finish inside 20 s; `r2` at 1 and 8 (R2 fires on 11 of them).
+  **Cancelled at attempt 83 of 393**: its `r2` arm also ran on `m7-n7-k6-r4-s1`, which R2 does not
+  fire on, so the arm took the signature route there and stopped at the wall (130 s of a 900 s
+  estimate each time). The 82 completed attempts stay in the record.
+- `r1-rest`, 3, **added when `r1` was cancelled**: `r1` again with `r2` on the 11 rows it fires
+  on. Its pairs pool with `r1`'s.
 - `r1-slow`, 1: `f4`, `r1`, `off` on the four rows whose signature route M43 R did not see finish
   inside 20 s, at 1, 8 and 32. A cut: three repetitions of a 120 s stop are 0.8 h for one outcome.
 - `r1-small`, 15: `off`, `r1`, `f4` on `gen-phosphorylation-7@p31` at 1, 8 and 32, a 20 ms call
@@ -61,12 +66,15 @@ RULE_CAP, RULE_KILL = 150, 30
 # M43 R (`m43-r-adoption.md` 2.3): the forced signature route was not inside 20 s on these four.
 KS_SLOW = ('gf31/minrank-ks-m7-n7-k6-r4-s1', 'gf31/minrank-ks-m8-n8-k6-r4-s1',
            'm31/minrank-ks-m9-n9-k5-r5-s1', 'gf31/minrank-ks-m9-n9-k6-r5-s1')
+# The two Kipnis-Shamir rows R2 does not fire on (`routes.tsv`).
+KS_R2_QUIET = ('gf31/minrank-ks-m6-n6-k4-r3-s1', 'gf31/minrank-ks-m7-n7-k6-r4-s1')
 # The one held-out row of #1858's refit that the rule fires on (`routes.tsv`).
 SPARSE_HELD_OUT_FIRED = ('babybear/bilinear-6x8-s6-m21-d150',)
 # name: repetitions, the child wall expected (s), the charge-ahead budget (s).
 JOBS = {
     'guards': dict(reps=3, estimate=3530),      # 3 arms x 392 s x 3 (m45-a-baseline.md 1)
     'r1': dict(reps=3, estimate=900),           # f4 and r1 134 s, r2 56 s, off 103 s a repetition
+    'r1-rest': dict(reps=3, estimate=850),      # f4 and r1 134 s, r2 41 s, off 103 s a repetition
     'r1-slow': dict(reps=1, estimate=1570),     # off: 12 cells at the 120 s cap at worst; f4, r1 130 s
     'r1-small': dict(reps=15, estimate=10),     # 9 cells of 20 ms
     'r2': dict(reps=3, estimate=5140),          # f4 and r2 131 s each, off 1,450 s a repetition
@@ -140,11 +148,12 @@ def job(name):
         limits = dict(base_run['limits'])
     else:
         limits = dict(base_run['limits'], wall_seconds=RULE_CAP, kill_after_seconds=RULE_KILL)
-        if name == 'r1':
+        if name in ('r1', 'r1-rest'):
             rows, workers = ks, [1, 8, 32]
             quick = [i for i in ks if i['name'] not in KS_SLOW]
+            fires = rows if name == 'r1' else [i for i in ks if i['name'] not in KS_R2_QUIET]
             arms = [rule_arm('f4', rows, workers), rule_arm('r1', rows, workers),
-                    rule_arm('off', quick, workers), rule_arm('r2', rows, [1, 8])]
+                    rule_arm('off', quick, workers), rule_arm('r2', fires, [1, 8])]
         elif name == 'r1-slow':
             rows, workers = [i for i in ks if i['name'] in KS_SLOW], [1, 8, 32]
             arms = [rule_arm(a, rows, workers) for a in ('f4', 'r1', 'off')]
