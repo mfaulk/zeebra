@@ -2548,7 +2548,6 @@ fn routed_point<const N: usize, F: KnownOrder>(
     ));
     let returned_by = report.attempts.last().map(|attempt| attempt.route);
     let outcome = report.outcome;
-    let solve_error: Option<String> = None;
     let call = clock.elapsed();
     *CALL_RETURNED.lock().unwrap() = Some(Instant::now());
     let call_cpu = process_cpu()
@@ -2565,17 +2564,15 @@ fn routed_point<const N: usize, F: KnownOrder>(
             Some("PointRejected: the returned point fails the original equations".to_string())
         }
         Complete::Found(_) | Complete::NoneCertified(_) => None,
-        Complete::Unknown(stop) => Some(solve_error.unwrap_or_else(|| {
-            if *stop == Stop::Budget && call >= args.wall {
-                format!(
-                    "TimeBudgetExceeded {{ elapsed_millis: {}, budget_millis: {} }}",
-                    call.as_millis(),
-                    args.wall.as_millis()
-                )
-            } else {
-                format!("Unknown({stop:?})")
-            }
-        })),
+        Complete::Unknown(stop) => Some(if *stop == Stop::Budget && call >= args.wall {
+            format!(
+                "TimeBudgetExceeded {{ elapsed_millis: {}, budget_millis: {} }}",
+                call.as_millis(),
+                args.wall.as_millis()
+            )
+        } else {
+            format!("Unknown({stop:?})")
+        }),
     };
     // `point` keeps the complete route's words, and is null where nothing was established.
     let (point, coordinates) = match &outcome {
