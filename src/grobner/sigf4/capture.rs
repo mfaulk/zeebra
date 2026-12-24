@@ -93,8 +93,27 @@ pub fn pivots_of(answers: &[Answer]) -> Vec<u32> {
 /// A verified replay: the clocks of the sampled passes and the rows the last pass produced.
 #[derive(Debug)]
 pub struct Replayed {
+    /// The verification pass's clock: the one pass that meets the rows cold, as the engine does
+    /// (#2171).
+    pub first: Duration,
     pub samples: Vec<Duration>,
     pub answers: Vec<Answer>,
+}
+
+/// What one pass over a batch addresses, counted from the snapshot by reducing each target in
+/// turn (#2171). It is a count of the rows the kernel's loops name, not measured memory traffic.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Stream {
+    /// Pivot rows applied: reducers, and elements found earlier in the batch.
+    pub applications: u64,
+    /// Nonzero coefficient products, which equals [`Snapshot::products`].
+    pub products: u64,
+    /// Bytes of the applied pivots as the lane stores them: columns and values for a sparse
+    /// pivot, the whole span for a dense one.
+    pub pivot_bytes: u64,
+    /// Accumulator cells those applications address: one per stored value, so a dense pivot's
+    /// zeros count.
+    pub cells: u64,
 }
 
 type Target<const N: usize, F> = (Signature<N>, Vec<(u32, F)>);
@@ -214,6 +233,7 @@ impl Snapshot {
             field_copies: false,
             charged_cell: self.cell_bytes,
         };
+        let mut first = Duration::ZERO;
         let mut samples = Vec::new();
         let mut last = Vec::new();
         for i in 0..=repeats {
@@ -249,14 +269,142 @@ impl Snapshot {
             if report.outcomes.iter().map(|o| o.products).sum::<u64>() != self.products {
                 return Err("product count differs");
             }
-            if i != 0 {
+            if i == 0 {
+                first = report.phase_a + report.cascade;
+            } else {
                 samples.push(report.phase_a + report.cascade)
             }
             last = got;
         }
         Ok(Replayed {
+            first,
             samples,
             answers: last,
         })
+    }
+
+    /// Count what a pass addresses ([`Stream`]): each target is reduced in signature order by
+    /// the reducers its signature admits and by the elements found before it, as the kernel's
+    /// answer requires. Fails unless the rows and the product total it reaches are the captured
+    /// ones, so a count is never reported for a reduction the kernel did not do.
+    pub fn stream<const N: usize, F: FiniteField>(&self) -> Result<Stream, &'static str> {
+        let lane = LaneOptions::new(true, true, false)
+            .select::<F>()
+            .ok_or("unsupported field")?;
+        let ncols = self.columns.len();
+        if lane.modulus() != self.modulus || lane.cell_bytes() != self.cell_bytes {
+            return Err("incompatible kernel or column map");
+        }
+        let decode = |row: &Row| -> Result<Target<N, F>, &'static str> {
+            if row.exponents.len() != N
+                || row.entries.is_empty()
+                || row.entries.iter().any(|&(c, _)| c as usize >= ncols)
+            {
+                return Err("invalid signature or sparse entries");
+            }
+            Ok((
+                Signature::new(Monomial::new(&row.exponents), row.index),
+                row.entries
+                    .iter()
+                    .map(|&(c, v)| (c, F::new(u64::from(v))))
+                    .collect(),
+            ))
+        };
+        let reducers = self
+            .reducers
+            .iter()
+            .map(decode)
+            .collect::<Result<Vec<_>, _>>()?;
+        let sigs: Vec<_> = reducers.iter().map(|r| r.0).collect();
+        let mut at = vec![NONE; ncols];
+        for (i, (_, row)) in reducers.iter().enumerate() {
+            at[row[0].0 as usize] = i as u32;
+        }
+        let block = ReducerBlock::<N, F> {
+            order: ORDER,
+            rows: &[],
+            shared: &[],
+            sigs: &sigs,
+            at: &at,
+            ncols,
+            scan: false,
+            lane: None,
+            field_copies: false,
+            charged_cell: self.cell_bytes,
+        };
+        // A stored value is half a cell wide in both narrow lanes.
+        let value = self.cell_bytes / 2;
+        let cost = |row: &[(u32, F)]| {
+            let stored = LaneRow::from_monic(&lane, lane.kernel(), row);
+            let bytes = stored.bytes();
+            let index = if stored.is_sparse() {
+                size_of::<u32>()
+            } else {
+                0
+            };
+            (bytes as u64, (bytes / (value + index)) as u64)
+        };
+        let reducer_cost: Vec<_> = reducers.iter().map(|(_, row)| cost(row)).collect();
+        let mut elements: Vec<Vec<(u32, F)>> = Vec::new();
+        let mut element_cost: Vec<(u64, u64)> = Vec::new();
+        let mut element_at = vec![NONE; ncols];
+        let mut out = Stream::default();
+        let mut cells = vec![F::ZERO; ncols];
+        for (target, answer) in self.targets.iter().zip(&self.answers) {
+            let (t, entries) = decode(target)?;
+            for &(c, v) in &entries {
+                cells[c as usize] = v;
+            }
+            let mut row = Vec::new();
+            for c in entries[0].0 as usize..ncols {
+                let v = cells[c];
+                if v == F::ZERO {
+                    continue;
+                }
+                let (pivot, (bytes, addressed)) = if block.admits(c, &t) {
+                    let r = at[c] as usize;
+                    (reducers[r].1.as_slice(), reducer_cost[r])
+                } else if element_at[c] != NONE {
+                    let e = element_at[c] as usize;
+                    (elements[e].as_slice(), element_cost[e])
+                } else {
+                    row.push((c as u32, v));
+                    cells[c] = F::ZERO;
+                    continue;
+                };
+                for &(k, x) in &pivot[1..] {
+                    cells[k as usize] -= v * x;
+                }
+                cells[c] = F::ZERO;
+                out.applications += 1;
+                out.products += pivot.len() as u64 - 1;
+                out.pivot_bytes += bytes;
+                out.cells += addressed;
+            }
+            let kind = block.classify(&t, &row);
+            if kind == Kind::Element {
+                let inverse = row[0].1.inverse();
+                for (_, v) in &mut row {
+                    *v *= inverse;
+                }
+            }
+            let got = Answer {
+                kind: match kind {
+                    Kind::Zero => 0,
+                    Kind::Singular => 1,
+                    Kind::Element => 2,
+                },
+                entries: encode(&lane, &row),
+            };
+            if got != *answer {
+                return Err("reduced rows differ");
+            }
+            if kind == Kind::Element {
+                element_at[row[0].0 as usize] = elements.len() as u32;
+                element_cost.push(cost(&row));
+                elements.push(row);
+            }
+        }
+        Ok(out)
     }
 }
