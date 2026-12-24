@@ -213,7 +213,8 @@ assert!(statistics.probe.is_none() && statistics.f4.is_some());
   for the complete route with `complete_only()`.
 
 A chain the probe solves costs about two passes: one to index, one reduction a generator. The
-read behind the default is [`m45-s-point.md`](../research/m45-s-point.md).
+read behind the default is [`m45-s-point.md`](../research/m45-s-point.md); the probe's work and
+time on the AIR chain are in [`2329-point-probe-cost.md`](../research/2329-point-probe-cost.md).
 
 `solve_one_controlled` is `solve_one_reported` under a caller's `FglmControl`
 (see [*Bounding one conversion*](#bounding-one-conversion-fglmcontrol)): the deadline and the

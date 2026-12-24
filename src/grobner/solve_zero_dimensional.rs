@@ -139,8 +139,9 @@ pub struct PointProbe {
 
 impl PointProbe {
     /// The default work limit, in passes over the input. A chain the probe solves costs two, one
-    /// to index the generators and one reduction of each, plus its root extractions; the rest
-    /// is room for the re-reductions a stalled pass makes before the probe gives up.
+    /// to index the generators and one reduction of each, plus its root extractions (the AIR
+    /// chain: exactly two at heights 1 to 4, `docs/research/2329-point-probe-cost.md`); the
+    /// rest is room for the re-reductions a stalled pass makes before the probe gives up.
     pub const DEFAULT_MAX_PASSES: u32 = 64;
 
     /// No probe: the complete route alone.
