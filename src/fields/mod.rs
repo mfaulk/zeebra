@@ -53,7 +53,7 @@ pub use prime_field_384::{
 pub use prime_field_64::PrimeFieldElement64;
 pub use runtime_prime::{ModulusError, RuntimePrimeField, MAX_RUNTIME_MODULUS};
 pub use sqrt::legendre_symbol;
-pub use word_representation::WordRepresentation;
+pub use word_representation::{MontgomeryRepresentation, WordRepresentation};
 
 // === non-prime fields ===
 //

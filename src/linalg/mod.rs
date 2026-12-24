@@ -11,6 +11,7 @@
 //! | Sparse rows and the sparse elimination F4 was built on | `sparse` | `SparseMatrix`, `SparseRow` |
 //! | Dense rows, and a dense scratch row over sparse pivots | `dense` | `DenseRows`, `DenseAccumulator` |
 //! | Word-lane elimination with delayed reduction, prime fields | `lane` | `dispatch::LaneOptions` |
+//! | 9-limb delayed reduction for 4-limb Montgomery primes, selected by no route yet | `lane::wide` | `WideLane::for_field` |
 //! | Bit-packed elimination over GF(2) | `gf2` | GF(2) row kernels |
 //! | Elimination on several workers | `concurrent` | used by F4's parallel reduction |
 //! | Textbook LU and Gauss-Jordan on a dense `Matrix` | `crout`, `gauss_jordan` | `crout_lu`, `gauss_jordan_elimination` |

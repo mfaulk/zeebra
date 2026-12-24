@@ -172,6 +172,12 @@ where
         None
     }
 
+    /// The stored four-limb Montgomery residues, if this field's elements are held as such.
+    /// The 9-limb lane (#1817) reads them and decides for itself whether the modulus fits.
+    fn montgomery_representation() -> Option<super::MontgomeryRepresentation<Self>> {
+        None
+    }
+
     /// Runs `job` with `Self: Send + Sync` in scope, or hands it back for a field without them.
     ///
     /// This also supports jobs that carry lifetimes or const parameters. A field

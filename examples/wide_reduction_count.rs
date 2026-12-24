@@ -21,7 +21,11 @@
 //!   pay;
 //! - **shape**: the control, [`shape_forward`]. The lane's loop with the field's own reduced
 //!   product in it, so the lane's ratio splits into what delaying the reduction buys and what
-//!   the loop's shape buys. The three timed arms rotate their order every repetition.
+//!   the loop's shape buys;
+//! - **library**: #1817's kernel, `WideLane::reduce_rows_against_pivots`, which reads the stored
+//!   Montgomery limbs and so has no conversion to clock apart. Held to the shipped rows too.
+//!
+//! The four timed arms rotate their order every repetition.
 //!
 //! The batches are conventional F4's, the route the count's evidence was taken on. The default
 //! graded route is the signature engine, which reduces far fewer rows: the report carries that
@@ -29,7 +33,7 @@
 //!
 //! The lane arithmetic is [`wide`]: a 9-limb cell, unreduced 8-limb products, and one 5-round
 //! Montgomery reduction per read. Its bound is in `docs/research/bn254-reduction-count.md`.
-//! Public API only: the instrument adds nothing to the library.
+//! The prototype is on the public API only; the library arm is the kernel #1817 built from it.
 
 use std::{
     hint::black_box,
@@ -44,6 +48,7 @@ use zeebra::{
         f4_reported, CriticalPair, F4Options, F4Parallel, ParallelForward, ParallelSymbolic,
     },
     linalg::{
+        lane::wide::WideLane,
         reduce_rows_against_pivots_with,
         sparse::{SparseMatrix, SparseRow},
         Backend,
@@ -767,6 +772,8 @@ struct Census {
     shipped: Duration,
     shape: Duration,
     lane: LaneTimes,
+    /// The library's kernel, `WideLane::reduce_rows_against_pivots`.
+    library: Duration,
 }
 
 impl Census {
@@ -778,6 +785,7 @@ impl Census {
             shipped: Duration::ZERO,
             shape: Duration::ZERO,
             lane: LaneTimes::default(),
+            library: Duration::ZERO,
         }
     }
 }
@@ -797,10 +805,24 @@ impl<const N: usize, F: Wide> BatchObserver<N, F> for Census {
             convert: Duration::MAX,
             kernel: Duration::MAX,
         };
+        let mut library = Duration::MAX;
+        let wide = WideLane::<F>::for_field().expect("a field the lane admits");
         for rep in 0..self.reps {
             // Rotating order, so no arm always runs on another's warm cache.
-            for arm in [rep % 3, (rep + 1) % 3, (rep + 2) % 3] {
-                if arm == 1 {
+            for arm in (0..4).map(|k| (rep + k) % 4) {
+                if arm == 3 {
+                    let mut reduced = matrix.matrix().clone();
+                    let started = Instant::now();
+                    let statistics = wide
+                        .reduce_rows_against_pivots(&mut reduced, split, usize::MAX)
+                        .expect("no budget");
+                    library = library.min(started.elapsed());
+                    assert!(
+                        reduced.rows()[split..] == lower[..],
+                        "the library lane left the shipped kernel's rows"
+                    );
+                    assert_eq!(statistics.row_operations as u64, applications);
+                } else if arm == 1 {
                     let (rows, time) = shape_forward(matrix.matrix(), split);
                     assert!(
                         rows[..] == lower[..],
@@ -838,6 +860,7 @@ impl<const N: usize, F: Wide> BatchObserver<N, F> for Census {
         self.shape += shape;
         self.lane.convert += lane.convert;
         self.lane.kernel += lane.kernel;
+        self.library += library;
     }
 }
 
@@ -963,6 +986,15 @@ fn run<const N: usize, F: Wide>(
         (
             "ratio_lane_with_conversions",
             fl(shipped / (census.lane.kernel + census.lane.convert).as_secs_f64()),
+        ),
+        ("library_lane_ns", Json::nanos(census.library)),
+        (
+            "ratio_library_lane",
+            fl(shipped / census.library.as_secs_f64()),
+        ),
+        (
+            "library_over_prototype",
+            fl(census.library.as_secs_f64() / census.lane.kernel.as_secs_f64()),
         ),
     ])
 }
@@ -1106,8 +1138,8 @@ mod tests {
         }
     }
 
-    // On a small system the replica, the control and the lane match the shipped rows (asserted per
-    // batch in every arm order) and the
+    // On a small system the replica, the control, the lane and the library's kernel match the
+    // shipped rows (asserted per batch in every arm order) and the
     // counters are consistent: every product lands in a read cell, and every multiplier is a read.
     #[test]
     fn test_the_census_counters_are_consistent() {
@@ -1154,6 +1186,7 @@ mod tests {
         .unwrap();
         assert!(census.count.applications > 0);
         assert!(census.lane.kernel > Duration::ZERO && census.shape > Duration::ZERO);
+        assert!(census.library > Duration::ZERO);
     }
 
     // The ceiling is the declared formula: no saving is a ceiling of one.
