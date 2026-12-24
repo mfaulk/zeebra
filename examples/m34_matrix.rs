@@ -983,9 +983,10 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         return Err("--team-idle requires the research-team-idle feature and the gb task on f4, cap16, sig or adaptive".into());
     }
     // #2329: the point task's default entry is the library's, the orchestrator, on the arms
-    // whose engine is an `F4Options` the library can be handed.
-    let orchestrable =
-        a.task == Task::OnePoint && ["f4", "cap16", "adaptive"].contains(&a.engine.as_str());
+    // whose engine is an `F4Options` the library can be handed. A frozen basis has no engine.
+    let orchestrable = a.task == Task::OnePoint
+        && !a.frozen_basis
+        && ["f4", "cap16", "adaptive"].contains(&a.engine.as_str());
     if !point_route_given && orchestrable && !a.route_only {
         a.point_route = PointRoute::Orchestrated;
     }
@@ -5514,7 +5515,8 @@ mod tests {
         assert!(field_of(&full, "frozen_basis_sha256").is_none());
         let point = args(&["--task", "point", "--frozen-basis"]).unwrap();
         let found = solve(&record, &point).unwrap();
-        let whole = solve(&record, &args(&["--task", "point"]).unwrap()).unwrap();
+        let whole = ["--task", "point", "--point-route", "complete"];
+        let whole = solve(&record, &args(&whole).unwrap()).unwrap();
         assert_eq!(text(&found, "coordinates"), text(&whole, "coordinates"));
     }
 
@@ -6186,6 +6188,18 @@ mod tests {
         for task in ["gb", "lex"] {
             assert_eq!(route(&["--task", task]), Ok(PointRoute::Complete), "{task}");
         }
+        assert_eq!(
+            route(&["--task", "point", "--frozen-basis"]),
+            Ok(PointRoute::Complete)
+        );
+        assert!(route(&[
+            "--task",
+            "point",
+            "--frozen-basis",
+            "--point-route",
+            "orchestrated"
+        ])
+        .is_err());
         for (name, parsed) in [
             ("complete", PointRoute::Complete),
             ("orchestrated", PointRoute::Orchestrated),

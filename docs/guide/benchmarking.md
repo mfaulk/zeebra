@@ -1281,6 +1281,7 @@ arms. Every reply records it as `point_route`.
 The default follows the library's: `solve_one` opens with the probe since M45
 ([solving-systems.md](solving-systems.md#the-probe-before-the-complete-route)). A point row that
 needs the lex basis' digest, or the harness's own stage clocks, asks for `--point-route complete`.
+`--frozen-basis` has no engine to hand the library and stays on `complete`.
 
 The `projected` and `orchestrated-unprojected` routes left with the fill-gated projection
 (#2329, [`m45-s-point.md`](../research/m45-s-point.md) §3).
