@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""#2274's records, ledger and gate tables from its five jobs.
+"""#2274's records, ledger and gate tables from its six jobs.
 
     tables.py extract JOB_DIR... --out records.jsonl.gz
     tables.py ledger JOB_DIR...                  # child wall spent, in whole seconds
@@ -93,7 +93,7 @@ def claimed_table(by, job, on, summary):
     if not rows:
         return
     print(f'**`{job}`**\n')
-    print('| Row | Workers | Pairs | Z0 (s) | Off (s) | On (s) | On ÷ off [95%] | On ÷ Z0 [95%] | Peak on ÷ off | Gains 1.05× |')
+    print('| Row | Workers | Pairs | Z0 (s) | Off (s) | On (s) | On ÷ off [95%] | On ÷ Z0 [95%] | Peak on ÷ off (median / worst) | Gains 1.05× |')
     print('|---|--:|--:|--:|--:|--:|--:|--:|--:|---|')
     for (j, inst, w), cells in rows:
         a = cell(cells, on, 'off', f'{inst} {w} {on} off')
@@ -103,7 +103,7 @@ def claimed_table(by, job, on, summary):
             continue
         gains = 'yes' if a['ci'].median <= GAIN else 'slower' if a['ci'].median > TIME_BOUND else 'no'
         print(f'| `{inst}` | {w} | {a["n"]} | {z["den"] / 1e9:.3f} | {a["den"] / 1e9:.3f} | {a["num"] / 1e9:.3f} | '
-              f'{t2242.fmt(a["ci"])} | {t2242.fmt(z["ci"])} | {a["peak"]:.3f} | {gains} |')
+              f'{t2242.fmt(a["ci"])} | {t2242.fmt(z["ci"])} | {a["peak"]:.3f} / {a["peak_worst"]:.3f} | {gains} |')
         summary[on]['claimed'].append((job, inst, w, a, z))
     print()
 
@@ -140,6 +140,12 @@ def tables(a):
     guard_table(by, 'm40', 'all', summary)
     print('## 3. The shared all-on arm on Poseidon2 R_P = 3 (`poseidon`, the shipped conventional route)\n')
     guard_table(by, 'poseidon', 'all', summary)
+    print('### The bisection (`bisect`): the same row, one arm a switch, two repetitions\n')
+    print('`f2` has no arm: its rule refuses input with a generator of degree other than two.\n')
+    for on, title in SWITCHES.items():
+        if any(k[0] == 'bisect' and on in v for k, v in by.items()):
+            print(f'**{title}**\n')
+            guard_table(by, 'bisect', on, summary)
     print('## 4. Claimed rows\n')
     for on, title in SWITCHES.items():
         print(f'### {title}\n')
@@ -147,9 +153,9 @@ def tables(a):
             claimed_table(by, job, on, summary)
 
     print('## 5. Summary a switch\n')
-    print('| Switch | Guard cells failing (`named`) | Worst guard on ÷ off | Worst guard on ÷ Z0 | Worst guard peak | '
-          'Best claimed on ÷ off | Claimed cells gaining 1.05× | Claimed cells past 1.02 |')
-    print('|---|--:|--:|--:|--:|--:|--:|--:|')
+    print('| Switch | Guard cells failing (`named`, `bisect`) | Worst guard on ÷ off | Worst guard on ÷ Z0 | Worst guard peak | '
+          'Best claimed on ÷ off | Claimed cells gaining 1.05× | Claimed cells past 1.02 | Worst claimed peak attempt |')
+    print('|---|--:|--:|--:|--:|--:|--:|--:|--:|')
     for on, title in SWITCHES.items():
         s = summary[on]
         g = s['guards']
@@ -161,11 +167,13 @@ def tables(a):
         wp = max(g, key=lambda x: x[3]['peak_worst'] or 0)
         c = s['claimed'] + ([x[:5] for x in g if x[1] == 'm31/katsura-11' and x[2] == 1] if on in ('f3', 'f4', 'f5') else [])
         best = min(c, key=lambda x: x[3]['ci'].median) if c else None
+        cp = max(c, key=lambda x: x[3]['peak_worst'] or 0) if c else None
         print(f'| {title} | {len(s["fails"])} of {len(g)} | {wa[3]["ci"].median:.3f} (`{wa[1]}` at {wa[2]}) | '
               f'{wz[4]["ci"].median:.3f} (`{wz[1]}` at {wz[2]}) | {wp[3]["peak_worst"]:.3f} (`{wp[1]}` at {wp[2]}) | '
               + (f'{best[3]["ci"].median:.3f} (`{best[1]}` at {best[2]})' if best else '–')
               + f' | {sum(x[3]["ci"].median <= GAIN for x in c)} of {len(c)} | '
-              f'{sum(x[3]["ci"].median > TIME_BOUND for x in c)} of {len(c)} |')
+              f'{sum(x[3]["ci"].median > TIME_BOUND for x in c)} of {len(c)} | '
+              + (f'{cp[3]["peak_worst"]:.3f} (`{cp[1]}` at {cp[2]}) |' if c else '– |'))
     s = summary['all']
     print(f'\nThe shared `all` arm: {len(s["fails"])} of {len(s["guards"])} cells fail a gate'
           + (': ' + '; '.join(f'{j}: {f}' for j, f in s['fails']) if s['fails'] else '') + '.\n')
