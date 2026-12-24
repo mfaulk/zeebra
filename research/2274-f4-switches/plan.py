@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""M45 S, conventional F4 (#2274): the five publication jobs that read F1-F5, declared before any attempt.
+"""M45 S, conventional F4 (#2274): the publication jobs that read F1-F5, each declared before its first attempt.
 
     plan.py JOB --agent ID [--mode publication|dev] [--repetitions N] > jobs/JOB.json
     plan.py --list
@@ -29,7 +29,14 @@ Jobs, in read order (the plan's rule: on / off on one binary and on / Z0, arms r
               Noon-7, MQ10 and mq-random-10-s3 at 2^31 - 1, Katsura-11, Noon-9 and MQ-10 seed 0
               at Goldilocks: z0, off, f3, f4, f5, and f2 on the three MQ rows
 
-The budget is 14,400 s (4.0 h) of child wall over all five, retries included.
+    bisect    declared after `poseidon` read (job 44efe129a2be): its `all` arm failed the guard at
+              1.022 on / off and 1.033 on / Z0, so the same row and worker count with one arm a
+              switch: z0, off, f1, f3, f4, f5, two repetitions. F2 has no arm: its rule admits
+              only input whose generators all have degree two (`admits_dense_quadratic`)
+
+The budget is 14,400 s (4.0 h) of child wall over all six, retries included. `serial` was declared
+at four repetitions and 2,400 s; it was cut to three and 1,800 s, before it started, to pay for
+`bisect` (claimed rows before guards).
 """
 import argparse
 import json
@@ -118,10 +125,12 @@ JOBS = {
     'wide': (600, 64 << 30, [8, 32], 3, 2100,
              [(WIDE_ARGV, ['air-z0', 'air-off', 'air-f1'], list(AIR)),
               (F4_ARGV, ['mq-z0', 'mq-off', 'mq-f2'], list(MQ))]),
-    'serial': (300, 16 << 30, [1], 4, 2400,
+    'bisect': (1740, 64 << 30, [8], 2, 3800,
+               [(WIDE_ARGV, ['z0', 'off', 'f1', 'f3', 'f4', 'f5'], list(POSEIDON))]),
+    'serial': (300, 16 << 30, [1], 3, 1800,
                [(F4_ARGV, ['z0', 'off', 'f3', 'f4', 'f5'], list(SERIAL)), (F4_ARGV, ['f2'], MQ_SERIAL)]),
 }
-ORDER = ['named', 'm40', 'poseidon', 'wide', 'serial']
+ORDER = ['named', 'm40', 'poseidon', 'wide', 'bisect', 'serial']
 
 
 def store_path(digest):

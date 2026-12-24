@@ -399,7 +399,7 @@
   ],
   "cpus": "8-39",
   "placement": "whole-ccd",
-  "repetitions": 4,
+  "repetitions": 3,
   "interleave": "rotate",
   "seeds": [
    0
@@ -412,7 +412,7 @@
    "rss_bytes": 17179869184,
    "live_bytes": null,
    "output_bytes": 1073741824,
-   "aggregate_wall_seconds": 2760
+   "aggregate_wall_seconds": 2160
   }
  }
 }
