@@ -54,13 +54,32 @@ impl<const N: usize> Monomial<N> {
         self.exponents.iter().map(|e| *e as u64).sum()
     }
 
+    /// The nonzero exponents with their variables, in variable order.
+    ///
+    /// Zeros are skipped sixteen at a time, so a monomial in few of several hundred variables
+    /// costs a scan the compiler vectorizes and not a branch a variable (#2329). Up to sixteen
+    /// variables it is the plain loop.
+    pub(crate) fn support(&self) -> impl Iterator<Item = (usize, u32)> + '_ {
+        const RUN: usize = 16;
+        self.exponents
+            .chunks(RUN)
+            .enumerate()
+            .filter(|(_, run)| run.iter().fold(0, |any, &e| any | e) != 0)
+            .flat_map(|(r, run)| {
+                run.iter()
+                    .enumerate()
+                    .filter(|(_, &e)| e != 0)
+                    .map(move |(i, &e)| (RUN * r + i, e))
+            })
+    }
+
     /// Evaluate the monomial at the vector x.
     pub fn eval<F: FiniteField>(&self, x: &[F]) -> F {
         assert_eq!(x.len(), N);
-        self.exponents.iter().zip(x).fold(F::one(), |acc, (e, x)| {
+        self.support().fold(F::one(), |acc, (i, e)| {
+            let x = &x[i];
             // Fixed chains avoid pulling the general exponentiation walks into this loop.
             let power = match e {
-                0 => return acc,
                 1 => *x,
                 2 => *x * *x,
                 3 => (*x * *x) * *x,
@@ -72,7 +91,7 @@ impl<const N: usize> Monomial<N> {
                     let square = *x * *x;
                     (square * square) * *x
                 }
-                _ => x.pow(*e as u128),
+                _ => x.pow(e as u128),
             };
             acc * power
         })
@@ -168,6 +187,33 @@ mod tests {
 
         // xy^4z^2
         assert_eq!(Monomial::<3>::new(&[1, 4, 2]).degree(), 7)
+    }
+
+    /// #2329: across runs of zeros, at a run's edges and in a ragged last run, `support` lists every nonzero exponent in variable order and `eval` is the product of the powers.
+    #[test]
+    fn test_support_and_eval_skip_runs_of_zeros() {
+        type F = PrimeFieldElement64<2147483647>;
+        const N: usize = 37;
+        let point: Vec<F> = (0..N as u64).map(|i| F::new(3 * i + 2)).collect();
+        for nonzero in [
+            vec![],
+            vec![(0, 1)],
+            vec![(15, 2), (16, 3)],
+            vec![(31, 7), (32, 1), (36, 6)],
+            vec![(5, 4), (20, 5), (21, 1), (36, 2)],
+            (0..N).map(|i| (i, 1 + (i as u32 % 7))).collect(),
+        ] {
+            let mut exponents = [0u32; N];
+            for &(i, e) in &nonzero {
+                exponents[i] = e;
+            }
+            let monomial = Monomial::<N>::new(&exponents);
+            assert_eq!(monomial.support().collect::<Vec<_>>(), nonzero);
+            let expected = nonzero.iter().fold(F::one(), |product, &(i, e)| {
+                product * point[i].pow(e as u128)
+            });
+            assert_eq!(monomial.eval(&point), expected, "{nonzero:?}");
+        }
     }
 
     /// Evaluation multiplies each variable's declared power over prime and extension fields.

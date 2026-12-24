@@ -22,12 +22,7 @@ pub struct Propagation<const N: usize, F: FiniteField> {
 fn support<const N: usize, F: FiniteField>(
     row: &MultivariatePolynomial<N, F>,
 ) -> impl Iterator<Item = usize> + '_ {
-    row.terms().keys().flat_map(|m| {
-        m.exponents()
-            .iter()
-            .enumerate()
-            .filter_map(|(i, &e)| (e != 0).then_some(i))
-    })
+    row.terms().keys().flat_map(|m| m.support().map(|(i, _)| i))
 }
 
 /// A generator as (variable, exponent) lists. A dense monomial carries one exponent a variable,
@@ -44,11 +39,7 @@ impl<F: FiniteField> SparseRow<F> {
         let mut terms = Vec::with_capacity(row.terms().len());
         let mut powers = Vec::new();
         for (m, &coefficient) in row.terms() {
-            for (i, &e) in m.exponents().iter().enumerate() {
-                if e != 0 {
-                    powers.push((i, e));
-                }
-            }
+            powers.extend(m.support());
             terms.push((coefficient, powers.len()));
         }
         Self { terms, powers }
