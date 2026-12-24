@@ -13,6 +13,8 @@
 //! - the 64-bit lane (#1408), for primes below 2^64: `u64` pivot values, `u128` cells. Goldilocks
 //!   and 2^64 - 59 are in range.
 //!
+//! A fourth, for 4-limb Montgomery primes, is its own kernel in [`wide`] and not a [`Lane`].
+//!
 //! Invariant of the two narrow lanes: every cell is below `bound`, a multiple of `p` with
 //! `bound + (p - 1)^2` inside the cell and `bound >= (p - 1)^2`. One branchless conditional
 //! subtract per product restores it. When `p + columns * (p - 1)^2` fits the cell, which holds for
@@ -69,6 +71,7 @@ pub enum ByteCells {
 
 pub(crate) mod annihilator;
 mod band;
+pub mod wide;
 
 #[cfg(test)]
 pub(crate) use band::FORCE_PORTABLE as FORCE_PORTABLE_BAND;

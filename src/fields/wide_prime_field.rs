@@ -275,6 +275,12 @@ macro_rules! wide_prime_field {
                 }
             }
 
+            #[inline]
+            fn montgomery_representation(
+            ) -> Option<$crate::fields::MontgomeryRepresentation<Self>> {
+                Self::stored_limbs()
+            }
+
             fn transform_root_of_unity(log_n: u32) -> Option<Self> {
                 crate::fields::two_adic::deterministic_two_adic_root(log_n)
             }

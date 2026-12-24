@@ -13,6 +13,12 @@ impl<M: PrimeModulus384> PrimeFieldElement384<M> {
     fn inverse_value(&self) -> [u64; LIMBS] {
         montgomery_384::inverse(&self.value, &M::MODULUS, &Self::R_SQUARED)
     }
+
+    /// [`FiniteField::montgomery_representation`]: six limbs are not the four the lane reads.
+    #[inline]
+    fn stored_limbs() -> Option<super::MontgomeryRepresentation<Self>> {
+        None
+    }
 }
 
 // === the declared fields ===

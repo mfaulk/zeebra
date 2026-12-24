@@ -255,6 +255,9 @@ to large and unmeasured, measures at 2.7× on the kernel. Its "9-limb cells, car
 1. **The library lane** (#1817): the kernel beside the three lanes of `src/linalg/lane.rs`,
    reading stored Montgomery limbs, behind an off-by-default switch with the instrument's
    equality tests; first a count on the signature engine's batches, then its field reducer.
+   The kernel now exists, unwired: `src/linalg/lane/wide.rs` (`WideLane`, with §3's arithmetic,
+   admission and this section's tests, held to the shipped rows). No engine selects it, and the
+   switch is still to do. The instrument runs it as a fourth arm, `library_lane_ns`.
 2. **The pinned matrix-level read** on the bench host, which the complete-solve rule waits on,
    and the complete-solve read after it (#1817, item 4).
 3. **The accumulator kernel's bookkeeping** (#1818), which is independent of the lane.

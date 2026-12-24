@@ -178,7 +178,9 @@ Steps 2 to 4 of #1817, unchanged by this count:
 
 1. **The kernel** beside the three lanes of `src/linalg/lane.rs`: stored Montgomery limbs as
    pivot values, 9-limb cells, the arithmetic and bound of #1801 §3, offered for moduli with top
-   limb below `2⁶³ − 2³⁰`.
+   limb below `2⁶³ − 2³⁰`. Done since this count, unwired: `src/linalg/lane/wide.rs`, whose
+   `WideLane::reduce_rows_against_pivots` is the matrix pass and whose `WideWorkspace::reduce`
+   is the one-row reducer the signature engine's workspace would drive. Nothing selects it.
 2. **The switch**, off by default, on `SigF4Options` and its `signature_*` mirror, and on
    conventional F4's forward lane, with equality tests against the field route at one worker and
    at several. This count says the batch reducer is where the lane pays and that the final
