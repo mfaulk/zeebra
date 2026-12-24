@@ -1,0 +1,302 @@
+{
+ "schema": "bench-job-manifest-v1",
+ "mode": "publication",
+ "context": {
+  "issue": 2276,
+  "agent": "agent-a92d7948aea18732e@research/2276-point-switches",
+  "job": "m45-s-point-air"
+ },
+ "arms": [
+  {
+   "name": "z0",
+   "commit": "7c194615dbc4f5d875fb2a78a1a71ddc3fdb3922",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/15273c653ba9271fd4b7ece9b631dfbfdee45973d9f70e471308a4885489aa5a/m34_matrix",
+   "sha256": "15273c653ba9271fd4b7ece9b631dfbfdee45973d9f70e471308a4885489aa5a",
+   "library": "zeebra",
+   "configuration": "dispatcher",
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--task",
+    "point",
+    "--engine",
+    "adaptive",
+    "--wall-s",
+    "120",
+    "--live-budget-mb",
+    "68720",
+    "--matrix-side",
+    "100000000",
+    "--conversion-mb",
+    "68720",
+    "--conversion-dimension",
+    "40000"
+   ],
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 7c194615dbc4f5d875fb2a78a1a71ddc3fdb3922 | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix (empty target dir)"
+   }
+  },
+  {
+   "name": "complete",
+   "commit": "dc6cdf8892a8ada8ceb8f403dddd7a98cdca1bd0",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/e252f5efbadf732d6206c0e29b7c3227f347fec58f2b16eadb46883db9fe2b2c/m34_matrix",
+   "sha256": "e252f5efbadf732d6206c0e29b7c3227f347fec58f2b16eadb46883db9fe2b2c",
+   "library": "zeebra",
+   "configuration": "dispatcher",
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--task",
+    "point",
+    "--engine",
+    "adaptive",
+    "--wall-s",
+    "120",
+    "--live-budget-mb",
+    "68720",
+    "--matrix-side",
+    "100000000",
+    "--conversion-mb",
+    "68720",
+    "--conversion-dimension",
+    "40000",
+    "--point-route",
+    "complete"
+   ],
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive dc6cdf8892a8ada8ceb8f403dddd7a98cdca1bd0 | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix (empty target dir)"
+   }
+  },
+  {
+   "name": "orchestrated",
+   "commit": "dc6cdf8892a8ada8ceb8f403dddd7a98cdca1bd0",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/e252f5efbadf732d6206c0e29b7c3227f347fec58f2b16eadb46883db9fe2b2c/m34_matrix",
+   "sha256": "e252f5efbadf732d6206c0e29b7c3227f347fec58f2b16eadb46883db9fe2b2c",
+   "library": "zeebra",
+   "configuration": "dispatcher",
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--task",
+    "point",
+    "--engine",
+    "adaptive",
+    "--wall-s",
+    "120",
+    "--live-budget-mb",
+    "68720",
+    "--matrix-side",
+    "100000000",
+    "--conversion-mb",
+    "68720",
+    "--conversion-dimension",
+    "40000",
+    "--point-route",
+    "orchestrated"
+   ],
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive dc6cdf8892a8ada8ceb8f403dddd7a98cdca1bd0 | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix (empty target dir)"
+   }
+  },
+  {
+   "name": "orchestrated-unprojected",
+   "commit": "dc6cdf8892a8ada8ceb8f403dddd7a98cdca1bd0",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/e252f5efbadf732d6206c0e29b7c3227f347fec58f2b16eadb46883db9fe2b2c/m34_matrix",
+   "sha256": "e252f5efbadf732d6206c0e29b7c3227f347fec58f2b16eadb46883db9fe2b2c",
+   "library": "zeebra",
+   "configuration": "dispatcher",
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--task",
+    "point",
+    "--engine",
+    "adaptive",
+    "--wall-s",
+    "120",
+    "--live-budget-mb",
+    "68720",
+    "--matrix-side",
+    "100000000",
+    "--conversion-mb",
+    "68720",
+    "--conversion-dimension",
+    "40000",
+    "--point-route",
+    "orchestrated-unprojected"
+   ],
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive dc6cdf8892a8ada8ceb8f403dddd7a98cdca1bd0 | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix (empty target dir)"
+   }
+  },
+  {
+   "name": "projected",
+   "commit": "dc6cdf8892a8ada8ceb8f403dddd7a98cdca1bd0",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/e252f5efbadf732d6206c0e29b7c3227f347fec58f2b16eadb46883db9fe2b2c/m34_matrix",
+   "sha256": "e252f5efbadf732d6206c0e29b7c3227f347fec58f2b16eadb46883db9fe2b2c",
+   "library": "zeebra",
+   "configuration": "dispatcher",
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--task",
+    "point",
+    "--engine",
+    "adaptive",
+    "--wall-s",
+    "120",
+    "--live-budget-mb",
+    "68720",
+    "--matrix-side",
+    "100000000",
+    "--conversion-mb",
+    "68720",
+    "--conversion-dimension",
+    "40000",
+    "--point-route",
+    "projected"
+   ],
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive dc6cdf8892a8ada8ceb8f403dddd7a98cdca1bd0 | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix (empty target dir)"
+   }
+  },
+  {
+   "name": "grobx-lex-w8",
+   "commit": "0ac297af76c594162e0de80578be9a84e0d3d795",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/2258840b3910cc08f684cd8623183edee5c96f29ad29a76fc3d8b05f2e456caa/grobx-driver",
+   "sha256": "2258840b3910cc08f684cd8623183edee5c96f29ad29a76fc3d8b05f2e456caa",
+   "library": "grobx",
+   "library_version": "0.202.1",
+   "configuration": "lex-exact-reduction",
+   "workers": [
+    8
+   ],
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16, -C target-cpu=x86-64-v3",
+    "recipe": "grobx 0.202.1 (0ac297af): git archive bffdecae tools/external/grobx-driver (#2168); RUSTFLAGS='-C target-cpu=x86-64-v3' CARGO_INCREMENTAL=0 cargo build --release --locked",
+    "comparand": "grobx 0.202.1 (0ac297af): git archive bffdecae tools/external/grobx-driver (#2168); RUSTFLAGS='-C target-cpu=x86-64-v3' CARGO_INCREMENTAL=0 cargo build --release --locked"
+   },
+   "argv": [
+    "{inputs[grobx_lex_t8]}"
+   ]
+  },
+  {
+   "name": "grobx-lex-w32",
+   "commit": "0ac297af76c594162e0de80578be9a84e0d3d795",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/2258840b3910cc08f684cd8623183edee5c96f29ad29a76fc3d8b05f2e456caa/grobx-driver",
+   "sha256": "2258840b3910cc08f684cd8623183edee5c96f29ad29a76fc3d8b05f2e456caa",
+   "library": "grobx",
+   "library_version": "0.202.1",
+   "configuration": "lex-exact-reduction",
+   "workers": [
+    32
+   ],
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16, -C target-cpu=x86-64-v3",
+    "recipe": "grobx 0.202.1 (0ac297af): git archive bffdecae tools/external/grobx-driver (#2168); RUSTFLAGS='-C target-cpu=x86-64-v3' CARGO_INCREMENTAL=0 cargo build --release --locked",
+    "comparand": "grobx 0.202.1 (0ac297af): git archive bffdecae tools/external/grobx-driver (#2168); RUSTFLAGS='-C target-cpu=x86-64-v3' CARGO_INCREMENTAL=0 cargo build --release --locked"
+   },
+   "argv": [
+    "{inputs[grobx_lex_t32]}"
+   ]
+  }
+ ],
+ "instances": [
+  {
+   "name": "babybear/poseidon2-air-chain-1",
+   "params": {
+    "id": "poseidon2-air-chain-1@babybear"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/eb421da82beeb02b4dad399b06780084c0331201345abb2c8c3bfdbbca48426c/babybear__poseidon2-air-chain-1.record.json",
+     "sha256": "eb421da82beeb02b4dad399b06780084c0331201345abb2c8c3bfdbbca48426c"
+    },
+    "grobx_lex_t32": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/38b81e8de053f31ea4aaa605005bf15656fe833112715bdcf62ca73d887401bc/babybear__poseidon2-air-chain-1.grobx_lex_t32.json",
+     "sha256": "38b81e8de053f31ea4aaa605005bf15656fe833112715bdcf62ca73d887401bc"
+    },
+    "grobx_lex_t8": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/57e0cb7ca622923187c3fb12aad49b7401938fad4ffccb35ea879779adabdf8f/babybear__poseidon2-air-chain-1.grobx_lex_t8.json",
+     "sha256": "57e0cb7ca622923187c3fb12aad49b7401938fad4ffccb35ea879779adabdf8f"
+    }
+   }
+  },
+  {
+   "name": "babybear/poseidon2-air-chain-2",
+   "params": {
+    "id": "poseidon2-air-chain-2@babybear"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/33fcca7ff98087a8a369819591fc8ff3ba0c900242d1b5299cae6448e461972b/babybear__poseidon2-air-chain-2.record.json",
+     "sha256": "33fcca7ff98087a8a369819591fc8ff3ba0c900242d1b5299cae6448e461972b"
+    },
+    "grobx_lex_t32": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/2b1e2ded1932740b19f71c6ce1f9e86be2c066763c2443eac25c6e4467e19d1d/babybear__poseidon2-air-chain-2.grobx_lex_t32.json",
+     "sha256": "2b1e2ded1932740b19f71c6ce1f9e86be2c066763c2443eac25c6e4467e19d1d"
+    },
+    "grobx_lex_t8": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/8bc4be99513a397140fea605903b2cb4b2b264ea0a67e211ba85d880bce1701d/babybear__poseidon2-air-chain-2.grobx_lex_t8.json",
+     "sha256": "8bc4be99513a397140fea605903b2cb4b2b264ea0a67e211ba85d880bce1701d"
+    }
+   }
+  }
+ ],
+ "run": {
+  "workers": [
+   8,
+   32
+  ],
+  "cpus": "8-39",
+  "placement": "whole-ccd",
+  "repetitions": 9,
+  "interleave": "rotate",
+  "seeds": [
+   0
+  ],
+  "retries": 0,
+  "mode_wait_seconds": 600,
+  "limits": {
+   "wall_seconds": 180,
+   "kill_after_seconds": 60,
+   "live_bytes": null,
+   "rss_bytes": 68719476736,
+   "memory_max_bytes": 73014444032,
+   "output_bytes": 1073741824,
+   "aggregate_wall_seconds": 1740
+  }
+ }
+}
