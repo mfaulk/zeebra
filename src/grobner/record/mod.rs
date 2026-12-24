@@ -181,8 +181,11 @@ pub struct ExperimentRecord {
     /// Transformations applied before solving: a specialization, a reduction.
     pub transformations: Vec<String>,
 
-    /// Wall clock across every attempt, discarded work included.
+    /// Wall clock across the opening probe and every attempt, discarded work included.
     pub elapsed: Duration,
+
+    /// Of that, the opening probe's time, when the plan ran one (M45, #2329).
+    pub probe: Option<Duration>,
 
     /// Of that, time on attempts that established nothing.
     pub discarded: Duration,
@@ -228,6 +231,7 @@ impl ExperimentRecord {
             verification: String::new(),
             transformations: Vec::new(),
             elapsed: Duration::ZERO,
+            probe: None,
             discarded: Duration::ZERO,
             attempts: Vec::new(),
             batches: 0,
@@ -243,6 +247,7 @@ impl ExperimentRecord {
     /// sums and dropped the plan, which left a reader unable to say which route worked or why.
     pub fn with_plan(mut self, plan: &SolvePlan) -> Self {
         self.elapsed = plan.total_elapsed();
+        self.probe = plan.opening.map(|opening| opening.elapsed);
         self.discarded = plan.discarded_elapsed();
         self.attempts = plan.attempts.iter().map(AttemptRecord::of).collect();
         self.batches = plan.total_batches();
@@ -302,6 +307,7 @@ impl ExperimentRecord {
                 Json::Array(self.transformations.iter().map(Json::string).collect()),
             ),
             ("elapsed_nanos", Json::nanos(self.elapsed)),
+            ("probe_nanos", self.probe.map_or(Json::Null, Json::nanos)),
             ("discarded_nanos", Json::nanos(self.discarded)),
             ("attempt_count", Json::size(self.attempts.len())),
             (
@@ -488,8 +494,9 @@ mod tests {
         // And how the cost split, which the aggregate cannot say.
         assert!(record.attempts[0].f4.is_some());
         assert!(record.attempts[1].f4.is_some());
+        let probe = record.probe.expect("the plan opened with the probe");
         assert_eq!(
-            record.attempts.iter().map(|a| a.elapsed).sum::<Duration>(),
+            probe + record.attempts.iter().map(|a| a.elapsed).sum::<Duration>(),
             record.elapsed
         );
 

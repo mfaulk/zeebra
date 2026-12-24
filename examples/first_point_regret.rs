@@ -34,7 +34,7 @@ const WALL: Duration = Duration::from_secs(600);
 
 fn options(complete_only: bool, wall: Duration) -> Options {
     let mut options = Options::new(wall);
-    options.strategy = SolveStrategy::GrevlexF4ThenFglm;
+    options.solve.strategy = SolveStrategy::GrevlexF4ThenFglm;
     if complete_only {
         options.probe_limit = Duration::ZERO;
     }

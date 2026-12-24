@@ -105,7 +105,7 @@ pub use pairs::{
     PairUpdateCounts,
 };
 pub use planning::{
-    analyze, solve_one_planned, Attempt, Choice, OutcomeClass, PlanBudget, PlanObjective,
+    analyze, solve_one_planned, Attempt, Choice, Opening, OutcomeClass, PlanBudget, PlanObjective,
     PlannedSolveOptions, SolvePlan, SolvePolicy, SystemShape,
 };
 pub use probabilistic::{
@@ -132,10 +132,10 @@ pub use sigf4::{
 };
 pub use solve::solve;
 pub use solve_zero_dimensional::{
-    solve_from_lex_basis, solve_one, solve_one_reported, solve_one_with_options,
-    solve_one_with_outcome, solve_zero_dimensional, solve_zero_dimensional_with_options,
-    RootExtraction, SolveError, SolveOptions, SolveOutcome, SolveStages, SolveStatistics,
-    SolveStrategy,
+    solve_from_lex_basis, solve_one, solve_one_controlled, solve_one_reported,
+    solve_one_with_options, solve_one_with_outcome, solve_zero_dimensional,
+    solve_zero_dimensional_with_options, PointProbe, ProbeRecord, RootExtraction, SolveError,
+    SolveOptions, SolveOutcome, SolveStages, SolveStatistics, SolveStrategy,
 };
 pub use step_checkpoint::{
     StepCheckpointIdentity, StepCheckpointSchedule, STEP_CHECKPOINT_FORMAT_VERSION,

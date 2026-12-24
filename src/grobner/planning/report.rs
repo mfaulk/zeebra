@@ -2,7 +2,9 @@
 
 use std::{fmt::Display, time::Duration};
 
-use crate::grobner::{PlanObjective, SolveError, SolveStatistics, SolveStrategy, SystemShape};
+use crate::grobner::{
+    PlanObjective, ProbeRecord, SolveError, SolveStatistics, SolveStrategy, SystemShape,
+};
 
 /// Which mathematical fact an attempt established, without the point.
 ///
@@ -155,6 +157,24 @@ pub struct SolvePlan {
     /// so the plan has no attempts and [`Self::outcome`], which reads the last attempt, would
     /// otherwise report `None` for a mathematically decided result.
     pub preflight: Option<OutcomeClass>,
+
+    /// The probe the plan opened with (M45, #2329), or `None` when
+    /// [`SolveOptions::probe`](crate::grobner::SolveOptions::probe) was off or the structural
+    /// pass settled the question first. When it found the point the plan has no attempts and
+    /// [`Self::outcome`] is `Point`.
+    pub opening: Option<Opening>,
+}
+
+/// The propagation probe a plan ran before its first route.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Opening {
+    /// What the probe did, as [`SolveStatistics::probe`](crate::grobner::SolveStatistics::probe)
+    /// records it.
+    pub probe: ProbeRecord,
+
+    /// The probe's wall clock, which [`PlanBudget::max_elapsed`](super::PlanBudget::max_elapsed)
+    /// counts and [`SolvePlan::total_elapsed`] includes.
+    pub elapsed: Duration,
 }
 
 impl SolvePlan {
@@ -163,10 +183,17 @@ impl SolvePlan {
     /// The figure to quote as the policy's cost. On a system where the first route is refused
     /// expensively this is dominated by work that produced nothing, and saying so is the point.
     pub fn total_elapsed(&self) -> Duration {
-        self.attempts.iter().map(|a| a.elapsed).sum()
+        let opening = self.opening.map_or(Duration::ZERO, |o| o.elapsed);
+        opening + self.attempts.iter().map(|a| a.elapsed).sum::<Duration>()
     }
 
-    /// Wall clock spent on attempts that established nothing.
+    /// Whether the opening probe returned the plan's point.
+    pub fn found_by_probe(&self) -> bool {
+        self.opening.is_some_and(|o| o.probe.found())
+    }
+
+    /// Wall clock spent on attempts that established nothing. The opening probe is not an
+    /// attempt: its time is in [`total_elapsed`](Self::total_elapsed) and in `opening` only.
     pub fn discarded_elapsed(&self) -> Duration {
         self.attempts
             .iter()
@@ -207,11 +234,12 @@ impl SolvePlan {
 
     /// What the plan established, if anything.
     ///
-    /// The last attempt's result, or [`Self::preflight`] when the structural pass settled it and
-    /// no route ran.
+    /// The last attempt's result, or, when no route ran, `Point` from an opening probe that found
+    /// one or [`Self::preflight`] when the structural pass settled it.
     pub fn outcome(&self) -> Option<OutcomeClass> {
         match self.attempts.last() {
             Some(attempt) => attempt.result.ok(),
+            None if self.found_by_probe() => Some(OutcomeClass::Point),
             None => self.preflight,
         }
     }
@@ -253,8 +281,23 @@ impl Display for SolvePlan {
                 "No route attempted: the structure settled it — {:?}",
                 class
             )?;
+        } else if self.found_by_probe() {
+            writeln!(f, "No route attempted: the opening probe returned a point.")?;
         } else if self.attempts.is_empty() {
             writeln!(f, "No route attempted.")?;
+        }
+        if let Some(opening) = self.opening {
+            writeln!(
+                f,
+                "Opening probe: propagation, {} of {} term evaluations in {:?}: {}",
+                opening.probe.work,
+                opening.probe.work_limit,
+                opening.elapsed,
+                match opening.probe.stop {
+                    None => "a verified point".to_string(),
+                    Some(stop) => format!("no answer ({stop:?})"),
+                }
+            )?;
         }
 
         for (index, attempt) in self.attempts.iter().enumerate() {

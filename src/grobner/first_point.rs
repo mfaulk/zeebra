@@ -1,10 +1,13 @@
 //! Results and evidence for routes seeking one base-field point.
 
 mod orchestrate;
-pub use orchestrate::{solve, solve_batch, Options};
+pub use orchestrate::{solve, solve_batch, solve_with_control, Options};
 use std::{convert::Infallible, time::Duration};
 
-use super::transform::{satisfies, SliceOutcome};
+use super::{
+    transform::{satisfies, SliceOutcome},
+    SolveError, SolveStatistics,
+};
 use crate::{FiniteField, KnownOrder, MultivariatePolynomial};
 
 /// Why a route stopped without establishing an answer.
@@ -112,6 +115,12 @@ pub struct Attempt<const N: usize, F> {
 pub struct Report<const N: usize, F> {
     pub outcome: Complete<N, F>,
     pub attempts: Vec<Attempt<N, F>>,
+    /// The error the complete route stopped with, when the outcome is `Unknown` and that route
+    /// returned one: the [`SolveError`] `solve_one` would have returned.
+    pub error: Option<SolveError>,
+    /// What the pipeline did: the probe's record, and the complete route's statistics when it
+    /// ran.
+    pub statistics: SolveStatistics,
 }
 
 #[cfg(test)]
