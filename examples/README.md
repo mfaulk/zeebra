@@ -106,6 +106,7 @@ opening doc comment gives its arguments. `support/` holds modules that examples 
 | `lane_matrix_gate` | One serial forward pass over a captured matrix, per field, in the accumulator, the lane or #1792's byte lane. |
 | `pivot_dependency_map` | Which forward-pass work needs the batch's own new pivots, and exact panel and sweep replays of it. |
 | `wide_reduction_count` | Reads and products per cell of forward elimination over BN254 Fr and BLS12-381 Fr, and a 9-limb delayed-reduction lane against the shipped kernel and a shape control (#1801). |
+| `signature_cell_depth` | Products per cell of the signature engine's field reducer over BN254 Fr and BLS12-381 Fr: the reductions a delayed-reduction lane would keep (#1817). Needs `research-cell-depth`. |
 | `shoup_scatter_gate` | Full-solve gate for the Shoup scatter kernel over a 62-bit prime. |
 | `forward_kernel_study` | Serial and concurrent forward kernels on the same batch matrices. |
 | `parallel_forward_calibration` | Per-batch serial against concurrent forward elimination. |

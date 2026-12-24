@@ -228,6 +228,8 @@ read, which is not taken here.**
   accumulation depth, and so its reads per product, is not counted here: its matrices are much
   smaller on Katsura, and a cell that takes 5 products where these take 80 keeps about one
   reduction in 5, not one in 48. **A count on the signature engine's batches comes before any wiring.**
+  That count is [`1817-signature-cell-depth.md`](1817-signature-cell-depth.md): the cells are
+  deeper, not shallower, and a lane keeps one reduction in 43 to 408 there.
 - **A complete solve.** Forward elimination was 95% of Katsura-9 at one worker on the
   conventional route ([`gpu-kernel-classification.md`](gpu-kernel-classification.md)); nothing
   here measures a call.

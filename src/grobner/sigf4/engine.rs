@@ -71,7 +71,7 @@ mod pairs_team;
 
 #[path = "recorder.rs"]
 mod recorder;
-use recorder::{CarryRoute, DensityTrace, Knob, Knobs, PassRecorder, SymbolicRecorder};
+use recorder::{CarryRoute, CellDepth, DensityTrace, Knob, Knobs, PassRecorder, SymbolicRecorder};
 
 pub(super) const NONE: u32 = u32::MAX;
 
@@ -3341,6 +3341,7 @@ impl<F: FiniteField> Workspace<F> {
     where
         F: 'p,
     {
+        recorder::Depth::interreducing();
         self.reduce_field(entries, |c| pivot(c).map(PivotRow::Field))
     }
 
@@ -3361,6 +3362,9 @@ impl<F: FiniteField> Workspace<F> {
             self.lane.is_none(),
             "a lane workspace reduces through reduce_pivots"
         );
+        // #1817's count of products per cell, zero-sized unless `research-cell-depth`.
+        let mut depth = recorder::Depth::enter(entries, self.acc.len());
+        let mut pivot = |c: usize| depth.offered(pivot(c));
         let Some(&(first, _)) = entries.first() else {
             return (Vec::new(), 0);
         };

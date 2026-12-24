@@ -127,6 +127,12 @@ research-adjacent = ["research-sigf4"]
 # Owner: #1296, #1184
 research-run-test = ["research-sigf4"]
 
+# #1817's count (`sigf4::cell_depth`): the products each cell of the signature engine's field
+# reducer takes before it is read, which is what a delayed-reduction lane for a 4-limb field would
+# keep of the reductions. Allocates a row of counters per reduced row; off in every timed binary.
+# Owner: #1817
+research-cell-depth = ["research-sigf4"]
+
 # #1168's bounded ZDD normal-form prototype (`boolean`): Boolean polynomials in GF(2)[x]/<x_i^2+x_i>
 # under verified triangular rules. Research only; nothing else in the crate reads it.
 # Owner: #1168
@@ -590,6 +596,12 @@ test = true
 # Owner: #1801, #1817
 [[example]]
 name = "wide_reduction_count"
+test = true
+
+# #1817's count of products per cell in the signature engine's field reducer. Counts only.
+[[example]]
+name = "signature_cell_depth"
+required-features = ["research-cell-depth"]
 test = true
 
 # #1818's attribution of #1801's shape ratio to the accumulator kernel's four per-product costs,

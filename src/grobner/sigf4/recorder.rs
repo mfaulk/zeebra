@@ -52,6 +52,11 @@ pub(super) type Density = density::Trace;
 #[cfg(not(feature = "research-work"))]
 pub(super) type Density = Off;
 
+#[cfg(feature = "research-cell-depth")]
+pub(super) type Depth = crate::grobner::sigf4::cell_depth::Row;
+#[cfg(not(feature = "research-cell-depth"))]
+pub(super) type Depth = Off;
+
 /// The serial pass's research knobs, read from `SigF4Options::research` (tests and
 /// `research-sigf4`).
 pub(super) trait Knob {
@@ -299,6 +304,60 @@ impl DensityTrace for Off {
     #[inline]
     fn intake(_entries: usize, _first: usize, _ncols: usize) -> Self {
         Self::default()
+    }
+}
+
+/// #1817's count of the products each cell of the field reducer's row takes before its read.
+pub(super) trait CellDepth: Sized {
+    /// A row of `entries` enters a field workspace of `ncols` columns.
+    fn enter<F>(entries: &[(u32, F)], ncols: usize) -> Self;
+
+    /// What the pass offers the row at a nonzero column: applied when it is a pivot.
+    #[inline]
+    fn offered<'p, F>(&mut self, pivot: Option<PivotRow<'p, F>>) -> Option<PivotRow<'p, F>> {
+        pivot
+    }
+
+    /// The next row this thread reduces is the final interreduction's.
+    #[inline]
+    fn interreducing() {}
+}
+
+impl CellDepth for Off {
+    #[inline]
+    fn enter<F>(_entries: &[(u32, F)], _ncols: usize) -> Self {
+        Self::default()
+    }
+}
+
+#[cfg(feature = "research-cell-depth")]
+mod depth {
+    use super::{CellDepth, PivotRow};
+    use crate::grobner::sigf4::cell_depth::{mark_interreduction, section, Row};
+
+    impl CellDepth for Row {
+        fn enter<F>(entries: &[(u32, F)], ncols: usize) -> Self {
+            Row::load(entries.iter().map(|e| e.0 as usize), ncols, section())
+        }
+
+        fn offered<'p, F>(&mut self, pivot: Option<PivotRow<'p, F>>) -> Option<PivotRow<'p, F>> {
+            match &pivot {
+                None => {}
+                Some(PivotRow::Field(row)) => self.apply(row[1..].iter().map(|e| e.0 as usize)),
+                Some(PivotRow::Shared(columns, _)) => {
+                    self.apply(columns[1..].iter().map(|&c| c as usize))
+                }
+                Some(PivotRow::Narrow(columns, _)) => {
+                    self.apply(columns[1..].iter().map(|&c| usize::from(c)))
+                }
+                Some(PivotRow::Lane(_)) => unreachable!("a lane pivot in a field workspace"),
+            }
+            pivot
+        }
+
+        fn interreducing() {
+            mark_interreduction();
+        }
     }
 }
 
