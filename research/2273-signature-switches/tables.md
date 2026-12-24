@@ -1,6 +1,6 @@
 # M45 S, signature F4: tables (#2273)
 
-1860 attempts, 1809 complete and unflagged, 51 flagged, 13222 s (3.67 h) of child wall against a budget of 18000 s.
+1862 attempts, 1811 complete and unflagged, 51 flagged, 14859 s (4.13 h) of child wall against a budget of 18000 s.
 
 ## 0. Ledger
 
@@ -8,7 +8,8 @@
 |---|---|---|--:|--:|--:|--:|
 | m45-s-signature-guards | `e353a3412a7f` | publication | 1152 | 1149 | 9372 | 2.60 |
 | m45-s-signature-claims | `19be45828cf3` | publication | 708 | 660 | 3850 | 1.07 |
-| **total** | | | 1860 | 1809 | 13222 | 3.67 |
+| m45-s-signature-s4-8x8 | `e426a66f3fe0` | publication | 2 | 2 | 1637 | 0.45 |
+| **total** | | | 1862 | 1811 | 14859 | 4.13 |
 
 ## 1. Guards: M40's 24 rows at 1 and 8 workers
 
@@ -267,7 +268,9 @@ A row gains when the call ratio (or, for S5 and S6, the peak ratio) is at most 0
 
 ### S4: bilinear 8×8 at BabyBear, one pair
 
-Not read.
+| Row | Workers | Ratio | Pairs | Denominator (s) | Numerator (s) | Call ratio [95%] | Worst pair | Peak ratio (median / worst) | Denominator peak (MiB) |
+|---|--:|---|--:|--:|--:|--:|--:|--:|--:|
+| `babybear/bilinear-8x8-s1` | 32 | `ranked-band8` ÷ `ranked` | 1 | 815.357 | 773.712 | 0.949 [0.949, 0.949] | 0.949 | 0.990 / 0.990 | 28744.8 |
 
 ### S2: MinRank, Noon at small primes, dense MQ at 2³¹ − 1
 
@@ -529,6 +532,7 @@ Not read.
 | Row | Basis digests across arms and clean attempts |
 |---|---|
 | `babybear/bilinear-4x12-s8014` | one digest (4 arms) |
+| `babybear/bilinear-8x8-s1` | one digest (2 arms) |
 | `babybear/eco-12` | one digest (8 arms) |
 | `babybear/eco-13` | one digest (8 arms) |
 | `babybear/eco-14` | one digest (8 arms) |
