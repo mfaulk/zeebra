@@ -307,6 +307,12 @@ the harness having grown, not a flaky runner. Measure the compile before retryin
 set size`), and a build of several targets needs the summed RSS of its concurrent `rustc`
 processes, for example sampled from a `systemd-run --user --scope` cgroup.
 
+What the harness's memory is made of is in
+[`2167-harness-memory.md`](../research/2167-harness-memory.md): three quarters of it is the tests,
+and it follows the number of (field, variable count) pairs they run an engine on, about 9,000
+compiled functions a pair. A test whose field or variable count is incidental should use a pair
+another test already compiles.
+
 Both test jobs select `--tests`: the library, binary, integration tests and the examples marked
 `test = true`. A bare `cargo test` also compiles every `test = false` example, which runs nothing
 and was 60% of the optimized job's compile time (#921). Clippy checks all targets with all features
