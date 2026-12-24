@@ -23,6 +23,21 @@ directory declares the read before any attempt: the rows, the arms, the repetiti
 | `sparse_rows.rs`, `build.sh` | the exporter of #1858's seeded sparse bilinear rows, built on the S tree's library |
 | `routes.py`, `routes.tsv` | `--route-only` on every row under each switch at 1, 8 and 32 workers |
 | `jobs/` | the manifests as submitted |
+| `records.jsonl.gz` | one record an attempt, all eight jobs (`tables.py extract`) |
+| `tables.py`, `tables.md` | the ledger, the guard tables, each rule beside every forced route, the verdicts |
+
+## Jobs (2026-12-24, 3.71 h of child wall of the 4.3 h budget)
+
+| Job | Id | Outcome |
+|---|---|---|
+| `guards` | `1b4d78f903ea` | done, 432 attempts |
+| `r1` | `94a947edacad` | cancelled at attempt 83 of 393: its `r2` arm ran on a row R2 does not fire on and stopped at the wall, which the job's estimate did not hold |
+| `r1-rest` | `8dfdec8c9004` | done, 381 attempts: `r1` declared again without `r2` on the two rows R2 leaves; pools with `r1`'s 82 completed attempts |
+| `r1-small` | `ca7201738645` | done, 135 attempts |
+| `r1-slow` | `f61dc1c154a5` | done, 36 attempts, 7 stopped at 120 s |
+| `r2` | `440abc3c590b` | done, 270 attempts, 15 stopped at 120 s |
+| `r2-heldout` | `cacefb73bc76` | done, 48 attempts, 5 stopped at 120 s |
+| `guard-reread` | `0bda976b9fe4` | stopped at its aggregate wall after 29 of 36 attempts |
 
 ## Inputs
 
@@ -42,7 +57,9 @@ directory declares the read before any attempt: the rows, the arms, the repetiti
 
 - **Neither rule fires on a guard row.** All 24 read `Signature` under `off`, `r1`, `r2` and
   `both` at 1, 8 and 32 workers.
-- `off` reads `Signature` on every rule row at every count, so it is the signature route.
+- `off` reads `Signature` on every rule row at every count, so it starts on the signature route.
+  Timed, it fell back to conventional F4 on nine rows where that route passed a budget
+  (`tables.md`).
 - R1 moves the 13 Kipnis–Shamir rows at every count and nothing else: not the phosphorylation
   row, not a seeded row.
 - R2 moves 11 of the 13 Kipnis–Shamir rows, the 14 fitted seeded rows and one held-out row
@@ -60,4 +77,6 @@ python3 $D/plan.py guards --agent "$(scripts/agent/zb-claim.sh id)" > $D/jobs/gu
 tools/bench-reserve.sh reserve 1,2,3,4
 tools/bench-job submit $D/jobs/guards.json && tools/bench-job run <job id>
 tools/bench-reserve.sh release
+python3 $D/tables.py extract /buildcache/bench-jobs/<job id>... --out $D/records.jsonl.gz
+python3 $D/tables.py tables $D/records.jsonl.gz > $D/tables.md
 ```

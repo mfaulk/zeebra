@@ -129,7 +129,7 @@ def rule_tables(every, by):
     verdicts, census = {}, routes_census()
     for tag, arm, option in RULES:
         print(f'## {tag} {option}: the rule beside every forced route\n')
-        print('| Row | Workers | Fires | `f4` (s) | `off`, the signature route (s) | Rule (s) | Faster forced | '
+        print('| Row | Workers | Fires | `f4` (s) | `off`, no rule (s) | Rule (s) | Faster forced | '
               'Regret [95%] | Pairs | `off ÷ rule` |')
         print('|---|--:|---|--:|--:|--:|---|--:|--:|--:|')
         fired = within = 0
@@ -152,8 +152,9 @@ def rule_tables(every, by):
                 gain_text = '-'
             if regret:
                 regret_text, pairs = t2242.fmt(regret['ci']), regret['n']
-            elif best and rule[0] is None:
-                regret_text, pairs = 'unbounded: the rule stopped', 0
+            elif best and rule[0] is None and rule[2]:
+                regret_text, pairs = ('unbounded: the rule stopped' if fires else
+                                      'unbounded: the signature route stopped'), 0
             else:
                 regret_text, pairs = 'unread', 0
             print(f'| `{inst}` | {w} | {"yes" if fires else "no"} | {shown(*f4)} | {shown(*off)} | {shown(*rule)} | '
@@ -239,6 +240,14 @@ def tables(a):
     print('| Arm | Route | Clean attempts |\n|---|---|--:|')
     for (arm, route), n in sorted(collections.Counter((r['arm'], str(r.get('route'))) for r in clean).items()):
         print(f'| `{arm}` | {route} | {n} |')
+    fell = collections.Counter(
+        (r['instance'], r['arm'], r['workers'], str(r.get('route')).split('(')[2].split(' ')[0].rstrip(')'))
+        for r in records if 'Fallback' in str(r.get('route')))
+    if fell:
+        print('\n## Cells where the signature route gave up and the call fell back to conventional F4\n')
+        print('The time of such an attempt is the signature attempt up to its budget plus the fallback.\n')
+        for (inst, arm, w, why), n in sorted(fell.items()):
+            print(f'- `{inst}` `{arm}` at {w}: {why}' + (f' ({n} attempts)' if n > 1 else ''))
     print('\n## Verification\n')
     divergent = [i for i, arms in digests.items() if len(set().union(*arms.values())) != 1]
     print(f'{len(digests)} rows completed an attempt; {len(digests) - len(divergent)} returned one basis digest '
