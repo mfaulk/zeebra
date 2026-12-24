@@ -850,6 +850,28 @@ def _alive(pid):
     return True
 
 
+def _write_started(started, exclusive):
+    """Record this runner as the job's, whole or not at all: a reader never sees the file empty
+    (#2228). `exclusive` raises FileExistsError where another runner has the job."""
+    scratch = started.with_name(f'started.{os.getpid()}')
+    scratch.write_text(f'{os.getpid()} {now()}\n')
+    try:
+        if exclusive:
+            os.link(scratch, started)
+        else:
+            os.replace(scratch, started)
+    finally:
+        scratch.unlink(missing_ok=True)
+
+
+def _started_pid(started):
+    """The runner `started` names, or None where it names none (empty or not a pid)."""
+    try:
+        return int(started.read_text().split()[0])
+    except (OSError, ValueError, IndexError):
+        return None
+
+
 def job_status(directory):
     """State, outcome counts and the attempt in flight, from the chain-checked journal."""
     m = load_manifest(directory)
@@ -878,8 +900,8 @@ def job_status(directory):
     elif not started.exists():
         out['state'] = 'queued'
     else:
-        pid = int(started.read_text().split()[0] or 0)
-        out['state'] = 'waiting-for-lock' if _alive(pid) else 'interrupted'
+        pid = _started_pid(started)
+        out['state'] = 'waiting-for-lock' if pid is not None and _alive(pid) else 'interrupted'
     if (directory / 'cancel').exists() and out['state'] != 'cancelled':
         out['cancel_requested'] = True
     if (directory / 'unattended').exists():
@@ -1929,14 +1951,12 @@ def start(directory, resume, force_uncancel):
             raise JobError(f'job {directory.name} is {s["state"]}', EXIT_BUSY)
         if s['state'] == 'cancelled' and not force_uncancel:
             raise JobError(f'job {directory.name} was cancelled; resume --force-uncancel to continue', EXIT_CANCELLED)
-        started.write_text(f'{os.getpid()} {now()}\n')
+        _write_started(started, exclusive=False)
     else:
         try:
-            fd = os.open(started, os.O_WRONLY | os.O_CREAT | os.O_EXCL)
+            _write_started(started, exclusive=True)
         except FileExistsError:
             raise JobError(f'job {directory.name} has already started; use resume') from None
-        os.write(fd, f'{os.getpid()} {now()}\n'.encode())
-        os.close(fd)
     launch(directory, force_uncancel, resume)
 
 
@@ -1954,11 +1974,9 @@ def next_queued():
             print(f'bench-job: {job_id} stays queued: {"; ".join(refusals)}', file=sys.stderr)
             continue
         try:
-            fd = os.open(jobs_root() / job_id / 'started', os.O_WRONLY | os.O_CREAT | os.O_EXCL)
+            _write_started(jobs_root() / job_id / 'started', exclusive=True)
         except FileExistsError:
             continue  # another `run --next` took it first
-        os.write(fd, f'{os.getpid()} {now()}\n'.encode())
-        os.close(fd)
         return jobs_root() / job_id
     return None
 
