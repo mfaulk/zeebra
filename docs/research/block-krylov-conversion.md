@@ -22,6 +22,10 @@ with free block reconstruction on eight cores, bounds the whole conversion at 1.
 quadratic block Berlekamp–Massey grows the 71% term by roughly the block width. The follow-up that
 the evidence does justify is filed as #806: subquadratic scalar reconstruction.
 
+**Later (#1964):** the matrix generator this note modelled is measured, and the gate re-applied
+on the D = 16,807 row where the sequence is 65% of the conversion, in
+[`1964-block-wiedemann.md`](1964-block-wiedemann.md).
+
 ## 1. Method
 
 The instrument is `examples/block_krylov_study.rs`. It is a research entry point that the library
