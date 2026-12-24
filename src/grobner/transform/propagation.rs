@@ -30,6 +30,40 @@ fn support<const N: usize, F: FiniteField>(
     })
 }
 
+/// A generator as (variable, exponent) lists. A dense monomial carries one exponent a variable,
+/// so reading a row of the input costs its terms times `N`; a reduction of this copy costs the
+/// nonzero exponents only (#2329).
+struct SparseRow<F> {
+    /// Each term's coefficient and where its factors end in `powers`.
+    terms: Vec<(F, usize)>,
+    powers: Vec<(usize, u32)>,
+}
+
+impl<F: FiniteField> SparseRow<F> {
+    fn new<const N: usize>(row: &MultivariatePolynomial<N, F>) -> Self {
+        let mut terms = Vec::with_capacity(row.terms().len());
+        let mut powers = Vec::new();
+        for (m, &coefficient) in row.terms() {
+            for (i, &e) in m.exponents().iter().enumerate() {
+                if e != 0 {
+                    powers.push((i, e));
+                }
+            }
+            terms.push((coefficient, powers.len()));
+        }
+        Self { terms, powers }
+    }
+
+    fn iter(&self) -> impl Iterator<Item = (F, &[(usize, u32)])> + '_ {
+        let mut start = 0;
+        self.terms.iter().map(move |&(coefficient, end)| {
+            let factors = &self.powers[start..end];
+            start = end;
+            (coefficient, factors)
+        })
+    }
+}
+
 #[derive(Clone)]
 struct Branch<F> {
     values: Vec<Option<F>>,
@@ -75,21 +109,18 @@ enum Step<F> {
     Choices(usize, Vec<F>),
 }
 
-fn reduce<const N: usize, F: KnownOrder, R: RngCore + CryptoRng>(
-    row: &MultivariatePolynomial<N, F>,
+fn reduce<F: KnownOrder, R: RngCore + CryptoRng>(
+    row: &SparseRow<F>,
     values: &[Option<F>],
     rng: &mut R,
     work_left: u64,
     work: &mut u64,
 ) -> Step<F> {
     let mut terms = HashMap::new();
-    for (m, &coefficient) in row.terms() {
+    for (coefficient, factors) in row.iter() {
         let mut c = coefficient;
         let mut powers = Vec::new();
-        for (i, &e) in m.exponents().iter().enumerate() {
-            if e == 0 {
-                continue;
-            }
+        for &(i, e) in factors {
             if let Some(x) = values[i] {
                 c *= x.pow(u128::from(e));
                 if c.is_zero() {
@@ -240,6 +271,8 @@ fn metered<const N: usize, F: KnownOrder, R: RngCore + CryptoRng>(
         };
     }
     let mut incident = vec![Vec::new(); N];
+    // The one pass over the dense input; the final check of a full assignment is the other.
+    let mut rows = Vec::with_capacity(system.len());
     let mut initial = Branch {
         values: vec![None; N],
         remaining: vec![0; system.len()],
@@ -256,7 +289,8 @@ fn metered<const N: usize, F: KnownOrder, R: RngCore + CryptoRng>(
             return over_limit(0);
         }
         *work += cost;
-        for i in support(row) {
+        let sparse = SparseRow::new(row);
+        for &(i, _) in &sparse.powers {
             if incident[i].last() != Some(&r) {
                 incident[i].push(r);
                 initial.remaining[r] += 1;
@@ -265,6 +299,7 @@ fn metered<const N: usize, F: KnownOrder, R: RngCore + CryptoRng>(
         if initial.remaining[r] <= 1 {
             initial.ready.push(r);
         }
+        rows.push(sparse);
     }
     let mut stack = vec![initial];
     let mut forks = 0;
@@ -279,13 +314,13 @@ fn metered<const N: usize, F: KnownOrder, R: RngCore + CryptoRng>(
                 if expired() {
                     return stopped(forks);
                 }
-                let cost = system[r].terms().len() as u64;
+                let cost = rows[r].terms.len() as u64;
                 if work.saturating_add(cost) > work_limit {
                     return over_limit(forks);
                 }
                 *work += cost;
                 let left = work_limit - *work;
-                match reduce(&system[r], &branch.values, rng, left, work) {
+                match reduce(&rows[r], &branch.values, rng, left, work) {
                     Step::OverLimit => return over_limit(forks),
                     Step::Dead => continue 'branch,
                     Step::Wait => {}
@@ -377,6 +412,28 @@ mod tests {
             .map(|p| MultivariatePolynomial::parse(p, ["x", "y"]).unwrap())
             .collect();
         propagate(&system, forks, &mut StdRng::seed_from_u64(5))
+    }
+
+    /// #2329: the sparse copy a reduction reads is the generator: it has the generator's value at every point of the plane, zero and repeated factors included.
+    #[test]
+    fn the_sparse_copy_of_a_row_evaluates_as_the_row() {
+        for text in ["x^3*y^2 - 4*x*y + 5*y^4 - 7", "x^2 - 2", "3"] {
+            let row = MultivariatePolynomial::<2, F>::parse(text, ["x", "y"]).unwrap();
+            let sparse = SparseRow::new(&row);
+            assert_eq!(sparse.terms.len(), row.terms().len(), "{text}");
+            for x in 0..13 {
+                for y in 0..13 {
+                    let point = [F::new(x), F::new(y)];
+                    let value = sparse.iter().fold(F::zero(), |sum, (c, factors)| {
+                        let term = factors
+                            .iter()
+                            .fold(c, |t, &(i, e)| t * point[i].pow(u128::from(e)));
+                        sum + term
+                    });
+                    assert_eq!(value, row.eval(&point), "{text} at ({x}, {y})");
+                }
+            }
+        }
     }
 
     #[test]
