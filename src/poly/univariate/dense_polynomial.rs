@@ -195,6 +195,9 @@ impl<F: FiniteField> Polynomial<F> for DensePolynomial<F> {
 }
 
 /// TryFrom<&str>
+// Clippy 1.101 prefers `FromStr` here; replacing a public impl is an API change, not a lint fix.
+// `unknown_lints` covers toolchains older than the lint.
+#[allow(unknown_lints, clippy::try_from_instead_of_from_str)]
 impl<F: FiniteField> TryFrom<&str> for DensePolynomial<F> {
     type Error = ();
 

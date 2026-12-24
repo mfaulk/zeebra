@@ -169,7 +169,7 @@ impl CensusSummary {
     /// `largest_matrix / largest_block`: the reduction #1034's hypothesis states, which needs at
     /// least 2. `None` when no block was recorded.
     pub fn largest_reduction(&self) -> Option<f64> {
-        (self.largest_block > 0).then(|| self.largest_matrix as f64 / self.largest_block as f64)
+        (self.largest_block > 0).then_some(self.largest_matrix as f64 / self.largest_block as f64)
     }
 }
 
