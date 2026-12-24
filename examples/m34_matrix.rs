@@ -24,6 +24,7 @@
 //!     [--dense-quadratic-fewest-fl|--no-dense-quadratic-fewest-fl]
 //!     [--promote-first|--no-promote-first] [--uncounted-forward|--no-uncounted-forward]
 //!     [--f4-lane64|--no-f4-lane64]
+//!     [--wide-lane|--no-wide-lane] [--wide-lane-min-reuse N] [--f4-wide-lane|--no-f4-wide-lane]
 //!     [--point-route complete|orchestrated|orchestrated-unprojected|projected]
 //!
 //! M45's adoption reads (#2292). `--coprime-stop` (#1538) and `--shared-lane-reducers` (#1595)
@@ -33,6 +34,15 @@
 //! `F4Lanes::prime64_lane`, conventional F4's 64-bit lane, which `--lane64` does not. Each has a
 //! `--no-` form; with neither the library default (off) stands. The reply records each as true,
 //! false or null (neither form given), and none changes the basis.
+//!
+//! The 9-limb lane (#1817), over a 4-limb Montgomery prime field such as BN254 Fr or BLS12-381 Fr.
+//! `--wide-lane` sets `crate::grobner::sigf4::SignatureTuning::wide_lane` on `adaptive`'s signature
+//! engine and the `sig` arm, and `--wide-lane-min-reuse N` its reuse rule, `wide_lane_min_reuse`
+//! (library default 4; `0` forces the lane on every batch). `--f4-wide-lane` sets
+//! `F4Lanes::wide_lane`, conventional F4's serial forward pass, which `--wide-lane` does not. Both
+//! switches have a `--no-` form and are recorded as the switches above are, `wide_lane_min_reuse`
+//! as its number or null. `sig` reports `lane_batches`; over a field with no wide lane the flags
+//! do nothing.
 //!
 //! `--point-route` (#2292) picks the point task's entry point on the `f4`, `cap16` and `adaptive`
 //! arms, recorded as `point_route`. `complete`, the default, is the task as described below.
@@ -500,6 +510,13 @@ struct Args {
     /// `--[no-]f4-lane64` (#1409): conventional F4's `F4Lanes::prime64_lane`, which `--lane64`
     /// does not set; `None` keeps the library default.
     f4_lane64: Option<bool>,
+    /// `--[no-]wide-lane` and `--wide-lane-min-reuse` (#1817): `SignatureTuning::wide_lane` and
+    /// its threshold on both arms; `None` keeps the library default.
+    wide_lane: Option<bool>,
+    wide_lane_min_reuse: Option<u32>,
+    /// `--[no-]f4-wide-lane` (#1817): conventional F4's `F4Lanes::wide_lane`, which `--wide-lane`
+    /// does not set; `None` keeps the library default.
+    f4_wide_lane: Option<bool>,
     /// `--point-route` (#2292): the entry point the point task calls.
     point_route: PointRoute,
 }
@@ -683,6 +700,9 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         promote_first: None,
         uncounted_forward: None,
         f4_lane64: None,
+        wide_lane: None,
+        wide_lane_min_reuse: None,
+        f4_wide_lane: None,
         point_route: PointRoute::Complete,
     };
     let mut it = raw.iter();
@@ -874,6 +894,13 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             "--no-uncounted-forward" => a.uncounted_forward = Some(false),
             "--f4-lane64" => a.f4_lane64 = Some(true),
             "--no-f4-lane64" => a.f4_lane64 = Some(false),
+            "--wide-lane" => a.wide_lane = Some(true),
+            "--no-wide-lane" => a.wide_lane = Some(false),
+            "--wide-lane-min-reuse" => {
+                a.wide_lane_min_reuse = Some(value()?.parse().map_err(|_| "--wide-lane-min-reuse")?)
+            }
+            "--f4-wide-lane" => a.f4_wide_lane = Some(true),
+            "--no-f4-wide-lane" => a.f4_wide_lane = Some(false),
             "--point-route" => {
                 let name = value()?;
                 a.point_route = PointRoute::ALL
@@ -1372,6 +1399,10 @@ fn options(args: &Args) -> F4Options {
             small_prime_lane_min_reuse: args
                 .lane16_min_reuse
                 .unwrap_or(default.signature.small_prime_lane_min_reuse),
+            wide_lane: args.wide_lane.unwrap_or(default.signature.wide_lane),
+            wide_lane_min_reuse: args
+                .wide_lane_min_reuse
+                .unwrap_or(default.signature.wide_lane_min_reuse),
             ..(F4Options::conventional()).signature
         };
         options.limits = F4Limits {
@@ -1395,6 +1426,7 @@ fn options(args: &Args) -> F4Options {
             prime31_lane: args.lane31 == Some(true),
             prime64_lane: args.f4_lane64.unwrap_or(F4Lanes::default().prime64_lane),
             small_prime_lane: args.lane16.unwrap_or(F4Lanes::default().small_prime_lane),
+            wide_lane: args.f4_wide_lane.unwrap_or(F4Lanes::default().wide_lane),
             min_entries: args.lane_min_entries,
             ..F4Lanes::default()
         };
@@ -1576,6 +1608,10 @@ fn sig_options(args: &Args, wall: Duration) -> zeebra::grobner::sigf4::SigF4Opti
             small_prime_lane_min_reuse: args
                 .lane16_min_reuse
                 .unwrap_or(default.small_prime_lane_min_reuse),
+            wide_lane: args.wide_lane.unwrap_or(default.wide_lane),
+            wide_lane_min_reuse: args
+                .wide_lane_min_reuse
+                .unwrap_or(default.wide_lane_min_reuse),
             column_scan: !args.no_column_scan,
             lead_index: !args.no_lead_index,
             syzygy_levels: args.syzygy_levels,
@@ -3120,6 +3156,13 @@ fn switch_fields(args: &Args) -> Vec<(&'static str, Json)> {
         ("promote_first", switch(args.promote_first)),
         ("uncounted_forward", switch(args.uncounted_forward)),
         ("f4_lane64", switch(args.f4_lane64)),
+        ("wide_lane", switch(args.wide_lane)),
+        (
+            "wide_lane_min_reuse",
+            args.wide_lane_min_reuse
+                .map_or(Json::Null, |n| Json::size(n as usize)),
+        ),
+        ("f4_wide_lane", switch(args.f4_wide_lane)),
         ("point_route", Json::string(args.point_route.name())),
     ]
 }
@@ -5182,6 +5225,9 @@ mod tests {
                     promote_first: None,
                     uncounted_forward: None,
                     f4_lane64: None,
+                    wide_lane: None,
+                    wide_lane_min_reuse: None,
+                    f4_wide_lane: None,
                     point_route: PointRoute::Complete,
                     team_by_work: None,
                     narrow_by_terms: false,
@@ -5683,6 +5729,126 @@ mod tests {
         assert!(!on.signature.prime64_lane);
         let signature = options(&args(&["--lane64"]).unwrap());
         assert!(signature.signature.prime64_lane && !signature.lanes.prime64_lane);
+    }
+
+    /// #1817: `--wide-lane` sets `SignatureTuning::wide_lane` on `adaptive` and on `sig`, and
+    /// `--wide-lane-min-reuse` its threshold; neither sets conventional F4's lane, and the reply
+    /// records both.
+    #[test]
+    fn wide_lane_flag_reaches_the_signature_tuning() {
+        let bn254 = zeebra::fields::BN254_FR_MODULUS_DECIMAL;
+        m45_switch("adaptive", bn254, "wide-lane", "wide_lane", |o| {
+            o.signature.wide_lane
+        });
+        let library = F4Options::conventional().signature.wide_lane_min_reuse;
+        let default = args(&[]).unwrap();
+        assert_eq!(options(&default).signature.wide_lane_min_reuse, library);
+        let forced = args(&["--wide-lane", "--wide-lane-min-reuse", "0"]).unwrap();
+        assert_eq!(options(&forced).signature.wide_lane_min_reuse, 0);
+        assert!(!options(&forced).lanes.wide_lane);
+        assert!(args(&["--wide-lane-min-reuse", "many"]).is_err());
+        let recorded = |a: &Args| {
+            let fields = switch_fields(a);
+            field_of(&fields, "wide_lane_min_reuse").unwrap().to_json()
+        };
+        assert_eq!([recorded(&default), recorded(&forced)], ["null", "0"]);
+        #[cfg(feature = "research-sigf4")]
+        {
+            let wall = Duration::from_secs(9);
+            let off = args(&["--engine", "sig", "--no-wide-lane"]).unwrap();
+            assert!(!sig_options(&default, wall).wide_lane && !sig_options(&off, wall).wide_lane);
+            assert_eq!(sig_options(&default, wall).wide_lane_min_reuse, library);
+            let forced = sig_options(&forced, wall);
+            assert!(forced.wide_lane);
+            assert_eq!(forced.wide_lane_min_reuse, 0);
+        }
+    }
+
+    /// #1817: `--f4-wide-lane` sets conventional F4's `F4Lanes::wide_lane` and leaves the
+    /// signature engine's lane, which `--wide-lane` sets, alone.
+    #[test]
+    fn f4_wide_lane_flag_reaches_the_conventional_lane_only() {
+        for p in [
+            zeebra::fields::BN254_FR_MODULUS_DECIMAL,
+            zeebra::fields::BLS12_381_FR_MODULUS_DECIMAL,
+        ] {
+            m45_switch("f4", p, "f4-wide-lane", "f4_wide_lane", |o| {
+                o.lanes.wide_lane
+            });
+        }
+        let on = options(&args(&["--f4-wide-lane"]).unwrap());
+        assert!(!on.signature.wide_lane);
+        let signature = options(&args(&["--wide-lane"]).unwrap());
+        assert!(signature.signature.wide_lane && !signature.lanes.wide_lane);
+    }
+
+    /// Three dense quadratics in three variables at characteristic `p`.
+    #[cfg(feature = "research-sigf4")]
+    fn dense_cubic_record(p: &str) -> Record {
+        record_of(
+            p,
+            3,
+            &[
+                &[
+                    (&[2, 0, 0], "1"),
+                    (&[1, 1, 0], "2"),
+                    (&[0, 1, 1], "3"),
+                    (&[0, 0, 2], "5"),
+                    (&[1, 0, 0], "7"),
+                    (&[0, 0, 0], "11"),
+                ],
+                &[
+                    (&[0, 2, 0], "1"),
+                    (&[1, 0, 1], "13"),
+                    (&[0, 0, 2], "17"),
+                    (&[0, 1, 0], "19"),
+                    (&[0, 0, 0], "23"),
+                ],
+                &[
+                    (&[1, 1, 0], "29"),
+                    (&[0, 0, 2], "1"),
+                    (&[2, 0, 0], "31"),
+                    (&[0, 0, 1], "37"),
+                    (&[0, 0, 0], "41"),
+                ],
+            ],
+        )
+    }
+
+    /// #1817: on the `sig` arm at BN254 Fr and BLS12-381 Fr, `--wide-lane` under its rule and
+    /// forced gives the digest `--no-wide-lane` and no flag give; forced, every batch takes the
+    /// lane and `lane_batches` says so, and without the flag none does. Over a field with no
+    /// wide lane the flag changes neither the digest nor `lane_batches`.
+    #[cfg(feature = "research-sigf4")]
+    #[test]
+    fn wide_lane_keeps_the_digest_and_reports_its_batches() {
+        let reply = |record: &Record, extra: &[&str]| {
+            let all: Vec<&str> = ["--engine", "sig"].iter().chain(extra).copied().collect();
+            let out = solve(record, &args(&all).unwrap()).unwrap();
+            assert_eq!(field_of(&out, "status").unwrap().to_json(), "\"complete\"");
+            let read = |key: &str| field_of(&out, key).unwrap().to_json();
+            (read("basis_sha256"), read("lane_batches"), read("batches"))
+        };
+        const FORCED: [&str; 3] = ["--wide-lane", "--wide-lane-min-reuse", "0"];
+        for p in [
+            zeebra::fields::BN254_FR_MODULUS_DECIMAL,
+            zeebra::fields::BLS12_381_FR_MODULUS_DECIMAL,
+        ] {
+            let record = dense_cubic_record(p);
+            let off = reply(&record, &["--no-wide-lane"]);
+            assert_ne!(off.2, "0", "p = {p}: the record has batches");
+            assert_eq!(off.1, "0", "p = {p}");
+            assert_eq!(reply(&record, &[]), off, "p = {p}");
+            assert_eq!(reply(&record, &["--wide-lane"]).0, off.0, "p = {p}");
+            let forced = reply(&record, &FORCED);
+            assert_eq!(forced.0, off.0, "p = {p}");
+            assert_eq!(forced.1, forced.2, "p = {p}: every batch took the lane");
+            let team: Vec<&str> = FORCED.iter().copied().chain(["--workers", "2"]).collect();
+            let team = reply(&record, &team);
+            assert_eq!((team.0, team.1 != "0"), (off.0, true), "p = {p}, team");
+        }
+        let word = dense_cubic_record("2147483647");
+        assert_eq!(reply(&word, &FORCED), reply(&word, &[]));
     }
 
     /// A one-record catalog at characteristic `p`: each equation a list of (exponents, decimal

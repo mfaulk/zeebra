@@ -1206,6 +1206,33 @@ tools/campaign_manifest.py arms --row chandrasekhar-h-6@wide64 --row pt-feistel-
   writes it. A whole-box session (above) still needs its window as well. `arms --park LIST`
   writes `run.session` and `run.park` for the 56-worker arm (*The 56-worker arm*, above).
 
+### The 9-limb lane's switches (#1817)
+
+`m34_matrix` sets the wide lane's two switches ([F4 guide](f4.md)), which are off at every preset
+and do something only over a field the lane is offered, such as BN254 Fr or BLS12-381 Fr. They
+follow the adoption-read switches below: a `--no-` form, and `true`, `false` or `null` in every
+reply.
+
+| Flag | Option | Arms it reaches | Reply field |
+|---|---|---|---|
+| `--wide-lane`, `--no-wide-lane` | `SignatureTuning::wide_lane` | `adaptive`'s signature route, `sig` | `wide_lane` |
+| `--wide-lane-min-reuse N` | `SignatureTuning::wide_lane_min_reuse` (library default 4) | the same | `wide_lane_min_reuse`: `N`, or `null` without the flag |
+| `--f4-wide-lane`, `--no-f4-wide-lane` | `F4Lanes::wide_lane` | conventional F4, serial pass | `f4_wide_lane` |
+
+- **A read has three arms:** `--no-wide-lane`, `--wide-lane` (the reuse rule at 4) and
+  `--wide-lane --wide-lane-min-reuse 0`, which forces the lane on every batch.
+- **`sig` says whether the lane ran:** `lane_batches` beside `batches`. Forced, the two are
+  equal; with `--no-wide-lane` over such a field `lane_batches` is 0. The `adaptive` arm and
+  conventional F4 report no such count.
+- **`--wide-lane-min-reuse` is its own flag.** `--lane-min-reuse` sets the 31- and 64-bit lanes'
+  thresholds and not this one, as `--lane16-min-reuse` is the small lane's.
+- **`--f4-wide-lane` runs under `F4Lanes::forward_lane_min_reuse`** at its preset value (40),
+  which no flag sets, as `--f4-lane64` does.
+- **Over a field with no wide lane the flags do nothing,** and none changes a basis: tests in
+  `examples/m34_matrix.rs` hold the digest equal across the three arms at both pairing fields.
+- **Peak memory** is `call_peak_rss_bytes` in the reply. The lane's working row is 72 bytes a
+  column per worker against the field's 32.
+
 ### Adoption-read switches and the point routes (#2292, M45)
 
 M45's adoption reads hold a switch to one binary: `on ÷ off` from two launches of the same
