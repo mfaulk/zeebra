@@ -16,10 +16,10 @@ use crate::{
         },
         planning::{
             analyze,
-            report::{Attempt, Choice, OutcomeClass, SolvePlan},
+            report::{Attempt, Choice, Opening, OutcomeClass, SolvePlan},
         },
         solve_from_lex_basis,
-        solve_zero_dimensional::explain_lex_failure,
+        solve_zero_dimensional::{explain_lex_failure, probe_point},
         F4Error, SolveError, SolveOptions, SolveOutcome, SolveStrategy,
     },
     KnownOrder, MonomialOrder, MultivariatePolynomial,
@@ -270,6 +270,7 @@ pub fn solve_one_planned<const N: usize, F: KnownOrder, R: RngCore + CryptoRng>(
         attempts: Vec::new(),
         declined: None,
         preflight: None,
+        opening: None,
         objective: options.objective,
     };
 
@@ -283,6 +284,22 @@ pub fn solve_one_planned<const N: usize, F: KnownOrder, R: RngCore + CryptoRng>(
     }
 
     let started = Instant::now();
+
+    // The opening step (M45, #2329): the propagation probe every one-point entry runs, under
+    // `attempt.probe`'s work limit. Its clock starts the shared time budget, and a point it
+    // returns, already substituted into every generator, ends the plan before any route.
+    if !options.attempt.probe.is_off() {
+        let mut probed = crate::grobner::SolveStatistics::default();
+        let point = probe_point(system, &options.attempt, &|| false, &mut probed);
+        plan.opening = probed.probe.map(|probe| Opening {
+            probe,
+            elapsed: started.elapsed(),
+        });
+        if let Some(point) = point {
+            return (Ok(SolveOutcome::Point(*point.point())), plan);
+        }
+    }
+
     let (first, second) = match options.policy {
         SolvePolicy::Explicit(strategy) => (strategy, None),
         SolvePolicy::ClassifyThenDirectLex => (SolveStrategy::DirectLexF4, None),
@@ -652,6 +669,58 @@ mod tests {
 
     fn point(n: usize) -> Vec<F> {
         (0..n).map(|i| F::new(2 * i as u64 + 3)).collect()
+    }
+
+    /// M45 P1 (#2329): a plan opens with the propagation probe. On a chain the probe's verified point ends the plan with no route attempted, its record and clock are in the plan, and with the probe off the same policy reaches the same point by a route.
+    #[test]
+    fn test_a_plan_opens_with_the_probe_and_records_it() {
+        let chain = parse(&["y - x^3", "x - 2", "z - x*y"], ["x", "y", "z"]);
+        for policy in [
+            SolvePolicy::ConservativeAuto,
+            SolvePolicy::AutoWithFallback,
+            SolvePolicy::ClassifyThenDirectLex,
+            SolvePolicy::Explicit(SolveStrategy::DirectLexF4),
+        ] {
+            let options = PlannedSolveOptions::with_policy(policy);
+            let (outcome, plan) =
+                solve_one_planned(&chain, &mut StdRng::seed_from_u64(1), &options);
+            let expected = SolveOutcome::Point([F::new(2), F::new(8), F::new(16)]);
+            assert_eq!(outcome, Ok(expected), "{policy:?}");
+            assert!(plan.attempts.is_empty() && plan.found_by_probe());
+            assert_eq!(plan.outcome(), Some(OutcomeClass::Point));
+            assert!(!plan.is_inconclusive());
+            let opening = plan.opening.expect("the probe ran");
+            assert!(opening.probe.found() && opening.probe.work > 0);
+            assert_eq!(plan.total_elapsed(), opening.elapsed);
+            assert_eq!(plan.discarded_elapsed(), Duration::ZERO);
+            assert_eq!(plan.total_batches(), 0);
+            assert!(plan
+                .to_string()
+                .contains("the opening probe returned a point"));
+
+            let mut complete = options.clone();
+            complete.attempt = complete.attempt.complete_only();
+            let (outcome, plan) =
+                solve_one_planned(&chain, &mut StdRng::seed_from_u64(1), &complete);
+            assert_eq!(outcome, Ok(expected), "{policy:?}");
+            assert!(plan.opening.is_none() && !plan.attempts.is_empty());
+        }
+    }
+
+    /// M45 P1 (#2329): where the probe does not apply it costs the plan one scan and no work, is charged to the plan's elapsed time as discarded, and the routes run as they did.
+    #[test]
+    fn test_an_inapplicable_probe_is_recorded_and_the_routes_run() {
+        let options = PlannedSolveOptions::with_policy(SolvePolicy::ConservativeAuto);
+        let (outcome, plan) =
+            solve_one_planned(&katsura::<4, F>(), &mut StdRng::seed_from_u64(1), &options);
+        assert!(outcome.is_ok());
+        let opening = plan.opening.expect("the probe ran");
+        assert!(!opening.probe.found());
+        assert_eq!(opening.probe.work, 0);
+        assert_eq!(plan.attempts.len(), 1);
+        assert!(plan.total_elapsed() >= opening.elapsed + plan.attempts[0].elapsed);
+        assert!(plan.discarded_elapsed() >= opening.elapsed);
+        assert!(plan.to_string().contains("Opening probe: propagation"));
     }
 
     // Preclassification proves positive dimension without starting a lex computation.

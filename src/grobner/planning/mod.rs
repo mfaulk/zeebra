@@ -25,7 +25,7 @@ pub use multigrading::{
     multigrading, BlockSplit, BlockSplitError, GeneratorMultidegree, MultigradedStructure,
 };
 pub use policy::{solve_one_planned, PlanBudget, PlanObjective, PlannedSolveOptions, SolvePolicy};
-pub use report::{Attempt, Choice, OutcomeClass, SolvePlan};
+pub use report::{Attempt, Choice, Opening, OutcomeClass, SolvePlan};
 pub use structure::{
     incidence, linear_subsystem, scalar_substitutions, IncidenceComponent, IncidenceStructure,
     LinearSubsystem, ScalarSubstitution, DEFAULT_WIDTH_WORK,

@@ -5,36 +5,32 @@ use rand::{CryptoRng, RngCore};
 use super::{Attempt, Certificate, Complete, Report, Stop};
 use crate::{
     grobner::{
-        classify_ideal, f4::f4_cancellable_reported, fglm_to_lex_with_control,
-        solve_zero_dimensional::first_until, transform::propagation::propagate_until, F4Options,
-        FglmControl, FglmOptions, SolveOptions, SolveOutcome, SolveStatistics, SolveStrategy,
+        solve_zero_dimensional::{complete_point, probe_point},
+        FglmControl, SolveError, SolveOptions, SolveOutcome, SolveStatistics,
     },
-    KnownOrder, MonomialOrder, MultivariatePolynomial,
+    KnownOrder, MultivariatePolynomial,
 };
 
-/// Cooperative wall limits for one system, including verification.
+/// A cooperative wall for one system, verification included, around the one-point pipeline
+/// [`solve_one`](crate::grobner::solve_one) runs.
 #[derive(Clone, Debug)]
 pub struct Options {
     pub wall: Duration,
-    /// Maximum time for the propagation probe. Zero skips it.
+    /// A wall limit on the propagation probe, beside the work limit of
+    /// [`SolveOptions::probe`]. Zero skips the probe.
     pub probe_limit: Duration,
-    pub max_forks: usize,
-    /// The complete route's strategy.
-    pub strategy: SolveStrategy,
-    pub f4: F4Options,
-    pub fglm: FglmOptions,
+    /// The pipeline's options: the probe's work limit, the complete route's strategy, its F4
+    /// and conversion limits and its search budgets.
+    pub solve: SolveOptions,
 }
 
 impl Options {
-    /// Allow the probe up to two percent of the total.
+    /// Allow the probe up to two percent of the total, under the default [`SolveOptions`].
     pub fn new(wall: Duration) -> Self {
         Self {
             wall,
             probe_limit: wall / 50,
-            max_forks: 0,
-            strategy: SolveStrategy::default(),
-            f4: F4Options::default(),
-            fglm: FglmOptions::default(),
+            solve: SolveOptions::default(),
         }
     }
 }
@@ -52,6 +48,10 @@ impl Clock {
 
     fn expired(self) -> bool {
         self.remaining().is_zero()
+    }
+
+    fn deadline(self) -> Option<Instant> {
+        self.start.checked_add(self.limit)
     }
 }
 
@@ -86,14 +86,7 @@ fn attempt<const N: usize, F: Copy>(
     outcome
 }
 
-fn witness_only<const N: usize, F>(result: Complete<N, F>) -> Complete<N, F> {
-    match result {
-        Complete::NoneCertified(_) => Complete::Unknown(Stop::BoundReached),
-        other => other,
-    }
-}
-
-/// Seek one verified point. Only the final exact solve can certify absence.
+/// Seek one verified point. Only the complete route can certify absence.
 /// Deadlines are checked between units of work. An individual operation can
 /// overrun, in which case its result is discarded and its full time charged.
 pub fn solve<const N: usize, F: KnownOrder, R: RngCore + CryptoRng>(
@@ -101,26 +94,70 @@ pub fn solve<const N: usize, F: KnownOrder, R: RngCore + CryptoRng>(
     options: &Options,
     rng: &mut R,
 ) -> Report<N, F> {
+    solve_with_control(system, options, &FglmControl::unlimited(), rng)
+}
+
+/// As [`solve`], under the caller's conversion control as well: its certificate and
+/// product-team settings, its cancellation, and the earlier of its deadline and the wall.
+pub fn solve_with_control<const N: usize, F: KnownOrder, R: RngCore + CryptoRng>(
+    system: &[MultivariatePolynomial<N, F>],
+    options: &Options,
+    control: &FglmControl<'_>,
+    rng: &mut R,
+) -> Report<N, F> {
     let total = Clock {
         start: Instant::now(),
         limit: options.wall,
     };
     let mut attempts = Vec::new();
+    let mut statistics = SolveStatistics::default();
     let limit = options.probe_limit;
-    if !limit.is_zero() && !total.expired() {
+    if !limit.is_zero() && !options.solve.probe.is_off() && !total.expired() {
         let outcome = attempt(&mut attempts, "propagation", total, limit, |clock| {
-            witness_only(
-                propagate_until(system, options.max_forks, rng, || clock.expired()).outcome,
-            )
+            let expired = || clock.expired() || control.expired();
+            match probe_point(system, &options.solve, &expired, &mut statistics) {
+                Some(point) => Complete::Found(point),
+                None => Complete::Unknown(
+                    statistics
+                        .probe
+                        .and_then(|probe| probe.stop)
+                        .unwrap_or(Stop::Budget),
+                ),
+            }
         });
         if matches!(outcome, Complete::Found(_)) {
-            return Report { outcome, attempts };
+            return Report {
+                outcome,
+                attempts,
+                error: None,
+                statistics,
+            };
         }
     }
+    let mut error = None;
     let outcome = attempt(&mut attempts, "complete", total, options.wall, |clock| {
-        exact(system, options, clock, rng)
+        let bounded = control.bounded_by(clock.deadline());
+        match complete_point(system, rng, &options.solve, &bounded, &mut statistics) {
+            Ok(SolveOutcome::Point(point)) => Complete::verify(system, point),
+            Ok(SolveOutcome::NoBaseFieldPoint) => {
+                Complete::NoneCertified(Certificate::NoBaseFieldPoint)
+            }
+            Ok(SolveOutcome::Inconsistent) => Complete::NoneCertified(Certificate::Inconsistent),
+            Err(stopped) => {
+                error = Some(stopped);
+                Complete::Unknown(match stopped {
+                    SolveError::PositiveDimensional => Stop::Inapplicable,
+                    _ => Stop::Budget,
+                })
+            }
+        }
     });
-    Report { outcome, attempts }
+    Report {
+        outcome,
+        attempts,
+        error,
+        statistics,
+    }
 }
 
 /// Solve in input order with a fresh wall allowance per system and a shared RNG.
@@ -135,74 +172,21 @@ pub fn solve_batch<const N: usize, F: KnownOrder, R: RngCore + CryptoRng>(
         .collect()
 }
 
-fn exact<const N: usize, F: KnownOrder, R: RngCore + CryptoRng>(
-    system: &[MultivariatePolynomial<N, F>],
-    options: &Options,
-    clock: Clock,
-    rng: &mut R,
-) -> Complete<N, F> {
-    let budget = Complete::Unknown(Stop::Budget);
-    let mut f4 = options.f4.clone();
-    let left = clock.remaining();
-    if left.is_zero() {
-        return budget;
-    }
-    f4.limits.max_wall_time = Some(f4.limits.max_wall_time.map_or(left, |cap| cap.min(left)));
-    let order = match options.strategy {
-        SolveStrategy::DirectLexF4 => MonomialOrder::Lexicographic,
-        SolveStrategy::GrevlexF4ThenFglm => MonomialOrder::GradedReverseLexicographic,
-    };
-    let stop = || clock.expired();
-    let Ok(basis) = f4_cancellable_reported(system, order, &f4, Some(&stop)).0 else {
-        return budget;
-    };
-    if clock.expired() {
-        return budget;
-    }
-    let lex = match options.strategy {
-        SolveStrategy::DirectLexF4 => basis,
-        SolveStrategy::GrevlexF4ThenFglm => {
-            if !classify_ideal(&basis, order).is_finite_dimensional() {
-                return Complete::Unknown(Stop::Inapplicable);
-            }
-            let control = FglmControl::unlimited().with_time_limit(clock.remaining());
-            let (lex, _) = fglm_to_lex_with_control(&basis, order, &options.fglm, &control);
-            let Ok(lex) = lex else { return budget };
-            lex
-        }
-    };
-    if clock.expired() {
-        return budget;
-    }
-    match first_until(
-        &lex,
-        system,
-        &SolveOptions::default(),
-        &mut SolveStatistics::default(),
-        rng,
-        clock.start.checked_add(clock.limit),
-    ) {
-        Ok(Some(SolveOutcome::Point(point))) => Complete::verify(system, point),
-        Ok(Some(SolveOutcome::NoBaseFieldPoint)) => {
-            Complete::NoneCertified(Certificate::NoBaseFieldPoint)
-        }
-        Ok(Some(SolveOutcome::Inconsistent)) => Complete::NoneCertified(Certificate::Inconsistent),
-        Err(crate::grobner::SolveError::PositiveDimensional) => {
-            Complete::Unknown(Stop::Inapplicable)
-        }
-        _ => budget,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::{
         fields::{Zp13 as F, Zp2147483647},
-        grobner::transform::satisfies,
+        grobner::{
+            solve_one_with_outcome,
+            solve_zero_dimensional::first_until,
+            transform::{propagation::propagate_until, satisfies},
+            PointProbe, SolveStrategy,
+        },
         FiniteField, Monomial, One,
     };
     use rand::{rngs::StdRng, SeedableRng};
+    use std::sync::atomic::AtomicBool;
 
     type Poly = MultivariatePolynomial<2, F>;
 
@@ -235,6 +219,122 @@ mod tests {
             };
             assert_eq!(attempt.route, "propagation");
             assert_eq!(attempt.outcome, report.outcome);
+            // The probe's answer has a record, and no basis behind it.
+            let probe = report.statistics.probe.expect("the probe ran");
+            assert!(probe.found() && probe.work > 0 && probe.work <= probe.work_limit);
+            assert!(report.statistics.f4.is_none() && report.error.is_none());
+        }
+    }
+
+    /// The outcome rule on its three sides: a point is returned only after it satisfies every
+    /// generator, whichever step found it; absence is the complete route's alone, even when the
+    /// probe itself ran into the contradiction; and a refusal carries the complete route's own
+    /// error and is never read as absence.
+    #[test]
+    fn an_answer_is_a_verified_point_a_proof_of_none_or_a_refusal() {
+        let options = Options::new(Duration::from_secs(300));
+        let solve = |system: &[Poly]| solve(system, &options, &mut StdRng::seed_from_u64(11));
+        // Found, by the probe and by the complete route.
+        for (system, by) in [
+            (rows(&["x - 2", "x*y - 6"]), "propagation"),
+            (rows(&["x + y - 5", "x*y - 6"]), "complete"),
+        ] {
+            let report = solve(&system);
+            let Complete::Found(point) = report.outcome else {
+                panic!("{report:?}")
+            };
+            assert!(satisfies(&system, point.point()), "{by}");
+            assert_eq!(report.attempts.last().unwrap().route, by);
+            assert_eq!(report.error, None);
+        }
+        // Proven none. In the second system propagation assigns x and then meets `x - 1`.
+        for (system, expected) in [
+            (rows(&["x^2 - 2", "y"]), Certificate::NoBaseFieldPoint),
+            (rows(&["x", "x - 1", "y"]), Certificate::Inconsistent),
+            (
+                rows(&["x - 2", "x*y - 6", "y - 4"]),
+                Certificate::Inconsistent,
+            ),
+        ] {
+            let report = solve(&system);
+            assert_eq!(report.outcome, Complete::NoneCertified(expected));
+            let [probe, complete] = report.attempts.as_slice() else {
+                panic!("{report:?}")
+            };
+            assert!(matches!(probe.outcome, Complete::Unknown(_)), "{probe:?}");
+            assert_eq!(complete.route, "complete");
+            assert_eq!(report.error, None);
+        }
+        // Refused: a curve, and a search the caller's own branch budget stops.
+        let curve = solve(&rows(&["x*y - 1"]));
+        assert_eq!(curve.outcome, Complete::Unknown(Stop::Inapplicable));
+        assert_eq!(curve.error, Some(SolveError::PositiveDimensional));
+        let mut capped = Options::new(Duration::from_secs(300));
+        capped.solve.max_branches = Some(0);
+        let system = rows(&["x + y - 5", "x*y - 6"]);
+        let report = super::solve(&system, &capped, &mut StdRng::seed_from_u64(11));
+        assert_eq!(report.outcome, Complete::Unknown(Stop::Budget));
+        assert_eq!(report.error, Some(SolveError::TooManyBranches { limit: 0 }));
+    }
+
+    /// The orchestrator's complete route is `solve_one`'s: with the probe off it returns the
+    /// point, the statistics and the error `solve_one_with_outcome` returns under the same
+    /// options and seed.
+    #[test]
+    fn the_complete_route_is_the_one_solve_one_runs() {
+        for strategy in [SolveStrategy::DirectLexF4, SolveStrategy::GrevlexF4ThenFglm] {
+            let mut options = Options::new(Duration::from_secs(300));
+            options.solve.strategy = strategy;
+            options.solve.probe = PointProbe::off();
+            for system in [
+                rows(&["x^2 + y^2 - 5", "x*y - 2"]),
+                rows(&["x^2 - 2", "y"]),
+                rows(&["x*y - 1"]),
+            ] {
+                let report = solve(&system, &options, &mut StdRng::seed_from_u64(21));
+                let direct =
+                    solve_one_with_outcome(&system, &mut StdRng::seed_from_u64(21), &options.solve);
+                match direct {
+                    Ok((SolveOutcome::Point(point), statistics)) => {
+                        let Complete::Found(found) = report.outcome else {
+                            panic!("{report:?}")
+                        };
+                        assert_eq!(found.point(), &point);
+                        assert_eq!(report.statistics, statistics);
+                    }
+                    Ok((_, statistics)) => {
+                        assert!(matches!(report.outcome, Complete::NoneCertified(_)));
+                        assert_eq!(report.statistics, statistics);
+                    }
+                    Err(error) => {
+                        assert!(matches!(report.outcome, Complete::Unknown(_)));
+                        assert_eq!(report.error, Some(error));
+                    }
+                }
+                assert_eq!(report.attempts.len(), 1);
+            }
+        }
+    }
+
+    /// A caller's control reaches the pipeline: a cancellation set before the call stops the
+    /// probe and the complete route, and the report is a refusal, never an answer.
+    #[test]
+    fn a_cancelled_control_is_a_refusal() {
+        let cancel = AtomicBool::new(true);
+        let control = FglmControl::unlimited().with_cancellation(&cancel);
+        for system in [rows(&["x - 2", "x*y - 6"]), rows(&["x + y - 5", "x*y - 6"])] {
+            let report = solve_with_control(
+                &system,
+                &Options::new(Duration::from_secs(300)),
+                &control,
+                &mut StdRng::seed_from_u64(31),
+            );
+            assert_eq!(
+                report.outcome,
+                Complete::Unknown(Stop::Budget),
+                "{report:?}"
+            );
+            assert!(report.error.is_some_and(|e| e.is_resource_failure()));
         }
     }
 
@@ -242,7 +342,7 @@ mod tests {
     fn only_complete_route_certifies_absence() {
         for strategy in [SolveStrategy::DirectLexF4, SolveStrategy::GrevlexF4ThenFglm] {
             let mut options = Options::new(Duration::from_secs(300));
-            options.strategy = strategy;
+            options.solve.strategy = strategy;
             for (system, expected) in [
                 (rows(&["x^2 - 2", "y"]), Certificate::NoBaseFieldPoint),
                 (rows(&["x", "x - 1", "y"]), Certificate::Inconsistent),

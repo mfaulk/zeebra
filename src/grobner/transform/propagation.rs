@@ -69,6 +69,8 @@ impl<F: FiniteField> Branch<F> {
 enum Step<F> {
     Wait,
     TooLarge,
+    /// Extracting the roots would pass the work limit.
+    OverLimit,
     Dead,
     Choices(usize, Vec<F>),
 }
@@ -77,6 +79,8 @@ fn reduce<const N: usize, F: KnownOrder, R: RngCore + CryptoRng>(
     row: &MultivariatePolynomial<N, F>,
     values: &[Option<F>],
     rng: &mut R,
+    work_left: u64,
+    work: &mut u64,
 ) -> Step<F> {
     let mut terms = HashMap::new();
     for (m, &coefficient) in row.terms() {
@@ -131,6 +135,13 @@ fn reduce<const N: usize, F: KnownOrder, R: RngCore + CryptoRng>(
     if degree == 1 {
         return Step::Choices(i, vec![-coefficients[0] * coefficients[1].inverse()]);
     }
+    // Root extraction is charged at the square of the degree, the size of one multiplication
+    // modulo the polynomial, so that a high-degree generator cannot hide from the limit.
+    let cost = u64::from(degree) * u64::from(degree);
+    if cost > work_left {
+        return Step::OverLimit;
+    }
+    *work += cost;
     let choices = roots(&UnivariatePolynomial::new(&coefficients), rng);
     if choices.is_empty() {
         Step::Dead
@@ -158,8 +169,54 @@ pub(crate) fn propagate_until<const N: usize, F: KnownOrder, R: RngCore + Crypto
     rng: &mut R,
     expired: impl Fn() -> bool,
 ) -> Propagation<N, F> {
+    propagate_metered(system, max_forks, rng, u64::MAX, expired).0
+}
+
+/// The input's term count, the unit [`propagate_metered`]'s work is counted in.
+pub(crate) fn term_count<const N: usize, F: FiniteField>(
+    system: &[MultivariatePolynomial<N, F>],
+) -> u64 {
+    system.iter().map(|row| row.terms().len() as u64).sum()
+}
+
+/// [`propagate_until`] under a work limit, returning the work spent beside the result.
+///
+/// Work is counted in term evaluations: building the incidence lists costs each row's terms
+/// once, each reduction of a row costs its terms again, and extracting the roots of a
+/// generator of degree `d > 1` in its one variable costs `d^2`. The count depends on the system,
+/// `max_forks` and the order roots are returned in, and on no clock, so with `max_forks = 0`,
+/// where no root is ever chosen between, a system stops at the same place on every machine. A
+/// reduction that would pass `work_limit` is not started and the result is
+/// `Unknown(Stop::BoundReached)`. The scan that finds no generator in one variable, and the
+/// final substitution of a candidate into every generator, are not counted: each is at most one
+/// pass over the input.
+pub(crate) fn propagate_metered<const N: usize, F: KnownOrder, R: RngCore + CryptoRng>(
+    system: &[MultivariatePolynomial<N, F>],
+    max_forks: usize,
+    rng: &mut R,
+    work_limit: u64,
+    expired: impl Fn() -> bool,
+) -> (Propagation<N, F>, u64) {
+    let mut work = 0u64;
+    let result = metered(system, max_forks, rng, work_limit, &mut work, expired);
+    (result, work)
+}
+
+fn metered<const N: usize, F: KnownOrder, R: RngCore + CryptoRng>(
+    system: &[MultivariatePolynomial<N, F>],
+    max_forks: usize,
+    rng: &mut R,
+    work_limit: u64,
+    work: &mut u64,
+    expired: impl Fn() -> bool,
+) -> Propagation<N, F> {
     let stopped = |forks| Propagation {
         outcome: Complete::Unknown(Stop::Budget),
+        slice: None,
+        forks,
+    };
+    let over_limit = |forks| Propagation {
+        outcome: Complete::Unknown(Stop::BoundReached),
         slice: None,
         forks,
     };
@@ -194,6 +251,11 @@ pub(crate) fn propagate_until<const N: usize, F: KnownOrder, R: RngCore + Crypto
         if expired() {
             return stopped(0);
         }
+        let cost = row.terms().len() as u64;
+        if work.saturating_add(cost) > work_limit {
+            return over_limit(0);
+        }
+        *work += cost;
         for i in support(row) {
             if incident[i].last() != Some(&r) {
                 incident[i].push(r);
@@ -217,7 +279,14 @@ pub(crate) fn propagate_until<const N: usize, F: KnownOrder, R: RngCore + Crypto
                 if expired() {
                     return stopped(forks);
                 }
-                match reduce(&system[r], &branch.values, rng) {
+                let cost = system[r].terms().len() as u64;
+                if work.saturating_add(cost) > work_limit {
+                    return over_limit(forks);
+                }
+                *work += cost;
+                let left = work_limit - *work;
+                match reduce(&system[r], &branch.values, rng, left, work) {
+                    Step::OverLimit => return over_limit(forks),
                     Step::Dead => continue 'branch,
                     Step::Wait => {}
                     Step::TooLarge => bounded = true,

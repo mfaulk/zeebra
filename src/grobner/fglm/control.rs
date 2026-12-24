@@ -204,6 +204,36 @@ impl<'a> FglmControl<'a> {
         self.deadline
     }
 
+    /// Whether this control has a deadline or a cancellation, so that it can stop a stage.
+    pub(crate) fn can_stop(&self) -> bool {
+        self.deadline.is_some() || self.cancel.is_some()
+    }
+
+    /// Whether the deadline has passed or the cancellation is set, without latching a stop. For
+    /// the stages of a solve that are not the conversion's.
+    pub(crate) fn expired(&self) -> bool {
+        self.cancel.is_some_and(|c| c.load(Ordering::Relaxed))
+            || self.deadline.is_some_and(|d| Instant::now() >= d)
+    }
+
+    /// A fresh control with this one's settings and cancellation, and the earlier of its
+    /// deadline and `deadline`.
+    pub(crate) fn bounded_by(&self, deadline: Option<Instant>) -> FglmControl<'a> {
+        FglmControl {
+            moment_certificate: self.moment_certificate,
+            parked_cells: self.parked_cells,
+            deadline: match (self.deadline, deadline) {
+                (Some(a), Some(b)) => Some(a.min(b)),
+                (a, b) => a.or(b),
+            },
+            cancel: self.cancel,
+            stopped: OnceLock::new(),
+            resident: ResidentWatch::default(),
+            #[cfg(test)]
+            hook: self.hook,
+        }
+    }
+
     /// The stage and outcome of the stop this control has latched, if it has stopped.
     pub fn stopped(&self) -> Option<FglmError> {
         self.stopped

@@ -1275,8 +1275,12 @@ arms. Every reply records it as `point_route`.
 
 | `--point-route` | Calls | Returns a basis |
 |---|---|---|
-| `complete`, the default | the arm's grevlex basis, FGLM, `solve_from_lex_basis` | yes: `basis_sha256` is the lex basis' |
-| `orchestrated` | `first_point::solve` (#1981): propagation, then the complete route | no |
+| `orchestrated`, the default on these arms since #2329 | `first_point::solve_with_control` (#1981): the propagation probe, then the complete route `solve_one` runs | no |
+| `complete`, the default on every other arm | the arm's grevlex basis, FGLM, `solve_from_lex_basis` | yes: `basis_sha256` is the lex basis' |
+
+The default follows the library's: `solve_one` opens with the probe since M45
+([solving-systems.md](solving-systems.md#the-probe-before-the-complete-route)). A point row that
+needs the lex basis' digest, or the harness's own stage clocks, asks for `--point-route complete`.
 
 The `projected` and `orchestrated-unprojected` routes left with the fill-gated projection
 (#2329, [`m45-s-point.md`](../research/m45-s-point.md) §3).
@@ -1299,19 +1303,20 @@ The `orchestrated` route replies with:
   generators after lifting it, and the harness substitutes it again. A point that failed would be
   a `stopped` reply with a `PointRejected` error.
 - **The clocks.** `call_ns`, `call_cpu_ns` and `call_peak_rss_bytes` cover the whole call.
-  `orchestrated` adds `probe_limit_ns` (a fiftieth of `--wall-s` for the probe) and
-  `point_attempts`, one object a route tried, in order: `route`, `outcome`, `reason`, `wall_ns`.
-  There is no `grevlex_ns`, `fglm_ns`, `search_ns` or `point_stages`: the entry point returns
-  no statistics, so `--stages` adds nothing here.
+  `orchestrated` adds `probe_limit_ns` (a fiftieth of `--wall-s`, the probe's wall limit),
+  `point_attempts`, one object a route tried, in order: `route`, `outcome`, `reason`, `wall_ns`,
+  and `point_probe`, the probe's `stop` (null when it returned the point), `work` and
+  `work_limit` in term evaluations. Under `--stages` it adds `point_stages` from the library's
+  own clocks: `probe_ns` and the complete route's six. There is no `grevlex_ns`, `fglm_ns` or
+  `search_ns`.
 - **`status`** is `complete` for `found` and `none`. An `unknown` is `stopped`, with a
   `TimeBudgetExceeded` error (`stop_class` `timeout`) when the budget stop came at the wall,
-  and `Unknown(REASON)` otherwise.
+  the complete route's own error when it returned one, and `Unknown(REASON)` otherwise.
 - **Options.** The arm's F4 options and the conversion flags (`--conversion`,
   `--wiedemann-workers`, `--memory-ceiling` and the rest) reach every route.
-  `--no-moment-certificate` and the parked-products flags are `FglmControl` settings, which
-  only the complete route takes, and are refused on `orchestrated`, which runs the library's
-  defaults. `--wall-s` is the orchestrator's wall; the harness's own stop (`--wall-grace-s`)
-  bounds the rest.
+  `--no-moment-certificate` and the parked-products flags are `FglmControl` settings and
+  reach both routes. `--wall-s` is the orchestrator's wall; the harness's own stop
+  (`--wall-grace-s`) bounds the rest.
 
 ### Comparand arms under a tier (#1907, M43)
 

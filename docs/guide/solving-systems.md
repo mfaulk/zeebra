@@ -126,8 +126,10 @@ attempt preserves its stop reason. The existing `solve_one_with_outcome` API is 
 ### Propagating assignments before computing a basis
 
 Use `grobner::transform::propagate` when one equation can determine a variable
-and substituting that value can expose the next equation. It is opt-in. No
-existing solver runs it automatically.
+and substituting that value can expose the next equation. The one-point entry
+points run it without forks before they compute a basis, under a work limit (see
+[*The probe before the complete route*](#the-probe-before-the-complete-route));
+call it directly for forks, or for the partial assignment of a stalled branch.
 
 ```rust
 use rand::{rngs::StdRng, SeedableRng};
@@ -153,6 +155,72 @@ pinning equations. A solution of that slice can establish a witness after
 verification. A negative answer on one branch cannot rule out other branches.
 Propagation reports certified absence only when every branch ends in a
 contradiction. It verifies a full assignment against the original generators.
+
+### The probe before the complete route
+
+Since M45 every one-point entry point (`solve_one`, its `_with_options`, `_with_outcome`,
+`_reported` and `_controlled` forms, `solve_one_planned` and `first_point::solve`) opens with
+the propagation above, without forks, and runs the complete route (a basis, a conversion if the
+strategy asks for one, the search) only when the probe returns no point. A point the probe
+finds is substituted into every generator before it is returned. Anything else it finds proves
+nothing: absence is reported by the complete route alone, even where propagation itself ran
+into the contradiction. `solve_zero_dimensional`, which needs every point, never probes.
+
+```rust
+use rand::{rngs::StdRng, SeedableRng};
+use zeebra::{fields::Zp13, grobner::{solve_one_reported, SolveOptions, SolveOutcome},
+    FiniteField, MultivariatePolynomial};
+
+// Each generator has one unknown once the ones before it are solved.
+let chain = ["y - x^3", "x - 2", "z - x*y"].map(|row|
+    MultivariatePolynomial::<3, Zp13>::parse(row, ["x", "y", "z"]).unwrap());
+let (outcome, statistics) =
+    solve_one_reported(&chain, &mut StdRng::seed_from_u64(1), &SolveOptions::default());
+assert_eq!(outcome, Ok(SolveOutcome::Point([2, 8, 3].map(Zp13::new))));
+let probe = statistics.probe.expect("the probe ran");
+assert!(probe.found() && probe.work <= probe.work_limit);
+assert!(statistics.f4.is_none()); // no basis was computed
+
+// The complete route alone, as before M45.
+let (complete, statistics) = solve_one_reported(
+    &chain, &mut StdRng::seed_from_u64(1), &SolveOptions::default().complete_only());
+assert_eq!(complete, outcome);
+assert!(statistics.probe.is_none() && statistics.f4.is_some());
+```
+
+- **The limit is work, not time.** `SolveOptions::probe` is a `PointProbe`: the probe may spend
+  `max_passes` (64) times the input's term count in term evaluations, where building the
+  incidence lists costs each generator's terms once, each reduction of a generator costs them
+  again, and extracting the roots of a generator of degree `d > 1` costs `d²`. No clock is
+  read, so a system stops at the same place on every machine. An input with no generator in a
+  single variable costs one scan and no work. `max_passes = 0` (`PointProbe::off()`,
+  `SolveOptions::complete_only()`) skips the probe.
+- **Which point.** With `max_forks = 0`, the default, every value the probe assigns is forced,
+  so a point it returns is the system's only point over the base field. The probe draws from a
+  generator of its own, never the caller's, so after a probe that found nothing the complete
+  route returns the point it returns with the probe off.
+- **What it records.** `SolveStatistics::probe` is a `ProbeRecord` (`stop`, `work`,
+  `work_limit`); when `found()` is true no basis was computed, so `f4` and `fglm` are `None`.
+  `SolveStages::probe` is its time under `measure_stages`. `solve_one_planned` records it as
+  `SolvePlan::opening`, charges its time to `PlanBudget::max_elapsed` and `total_elapsed()`,
+  and a plan whose probe found the point has no attempts. `first_point::Report` carries it as
+  the `propagation` attempt and in `Report::statistics`.
+- **Two answers change.** A system that is *not* zero-dimensional and has exactly one base-field
+  point the probe reaches returns that point, where the complete route returns
+  `Err(SolveError::PositiveDimensional)`: `x³ − 2x` and `(x² − 2)(y − 3)` over GF(13) have the
+  one point (0, 3) and a line over the closure. And a system the complete route's budgets would
+  refuse returns its point instead of their error. A caller that relies on either error asks
+  for the complete route with `complete_only()`.
+
+The read behind the default, and the work the AIR chain's point takes, are in
+[`m45-s-point.md`](../research/m45-s-point.md) and
+[`2329-orchestrator-default.md`](../research/2329-orchestrator-default.md).
+
+`solve_one_controlled` is `solve_one_reported` under a caller's `FglmControl`
+(see [*Bounding one conversion*](#bounding-one-conversion-fglmcontrol)): the deadline and the
+cancellation stop the probe, the basis computation and the conversion, the deadline stops the
+search, and the control's certificate and product-team settings are the conversion's. A stop is
+an error (the stage's own, or `SolveError::StoppedByControl` for the search) and never an answer.
 
 ### A Monte Carlo basis for one point
 
@@ -702,8 +770,10 @@ field polynomials. The design and the measurements are in
 
 ## Seeking one point under a wall budget
 
-Use `grobner::first_point` when an inconclusive answer is acceptable. This opt-in
-search checks a witness against every original generator.
+Use `grobner::first_point` when an inconclusive answer is acceptable. It runs the
+pipeline `solve_one` runs, the probe and then the complete route, under a wall,
+and reports each as an attempt. A witness is checked against every original
+generator.
 
 ```rust
 use std::time::Duration;
@@ -725,14 +795,18 @@ match report.outcome {
 }
 ```
 
-By default propagation runs first, without forks, with at most 2% of the requested
-time as its target. Set `probe_limit` to zero to go straight to the exact solve.
+By default propagation runs first, without forks, under the work limit of
+`options.solve.probe` and with at most 2% of the requested time as its target.
+Set `probe_limit` to zero to go straight to the exact solve.
 The fill-gated affine projection that ran second until M45 was removed: on the
 pinned read it was slower than the exact solve on the rows it was written for
 ([`m45-s-point.md`](../research/m45-s-point.md) §3).
-Only the exact solve on the original system can certify absence. It uses direct
-lex F4 by default. Set `strategy` to `SolveStrategy::GrevlexF4ThenFglm` for
-conversion. A positive-dimensional system can still return `Unknown`.
+Only the exact solve on the original system can certify absence. `options.solve`
+is its `SolveOptions`: direct lex F4 by default, `SolveStrategy::GrevlexF4ThenFglm`
+for conversion, and the caller's F4, conversion and search limits. When it stops,
+`Report::error` is the `SolveError` it stopped with, and `Report::statistics` is
+what the pipeline did. `solve_with_control` takes a caller's `FglmControl` as well.
+A positive-dimensional system can still return `Unknown`.
 
 The clock is cooperative, and each route's share binds inside the route:
 propagation polls it per step, F4 receives it as a

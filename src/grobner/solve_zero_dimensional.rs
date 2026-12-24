@@ -12,12 +12,15 @@ use rand::{CryptoRng, RngCore};
 
 use crate::{
     grobner::{
+        f4::f4_cancellable_reported,
         f4_monte_carlo, f4_reported,
         fglm::{
-            classify_ideal, fglm_to_lex_with_options, FglmError, FglmOptions, FglmStageTimings,
-            FglmStatistics,
+            classify_ideal, fglm_to_lex_with_control, FglmControl, FglmError, FglmOptions,
+            FglmStageTimings, FglmStatistics,
         },
+        first_point::{Complete, Stop as ProbeStop, VerifiedPoint},
         solve::{is_nonzero_constant, univariate_constraints},
+        transform::propagation::{propagate_metered, term_count},
         F4Error, F4Options, F4Statistics, F4Verification, MonteCarloZeros, StopKind,
     },
     poly::{roots, Polynomial, RootStream, RootStreamCounters, RootStreamError},
@@ -98,6 +101,91 @@ pub struct SolveOptions {
     /// split is [`F4Diagnostics::measure_stages`](crate::grobner::F4Diagnostics::measure_stages),
     /// which this does not set.
     pub measure_stages: bool,
+
+    /// The propagation probe the one-point entry points run before the complete route (M45,
+    /// #2329). On by default; [`PointProbe::off`], or [`Self::complete_only`], is the complete
+    /// route alone, as before M45. Ignored by [`solve_zero_dimensional`], which needs every
+    /// point.
+    pub probe: PointProbe,
+}
+
+/// The probe a one-point solve opens with: solve each generator that is left with one unknown
+/// variable, substitute, and repeat (`transform::propagate`). A point it finds is substituted
+/// into every generator before it is returned; anything else it finds proves nothing, and the
+/// complete route runs.
+///
+/// The probe is bounded by work and not by a clock, so one system stops at the same place on
+/// every machine: it may evaluate [`Self::max_passes`] times the input's term count. On an input
+/// with no generator in a single variable it does one scan and no work. With
+/// [`Self::max_forks`] at zero every value it assigns is forced, so a point it returns is the
+/// system's only point over the base field, and the complete route would return the same one
+/// where it returns a point at all.
+///
+/// Two answers differ from the complete route's (`docs/guide/solving-systems.md`,
+/// *The probe before the complete route*): a system that is not zero-dimensional and has
+/// exactly one base-field point the probe reaches returns that point where the complete route
+/// returns [`SolveError::PositiveDimensional`], and a system the complete route's budgets
+/// refuse returns its point where they return their error.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct PointProbe {
+    /// Term evaluations the probe may spend, as a multiple of the input's term count. Zero
+    /// skips the probe.
+    pub max_passes: u32,
+
+    /// Extra branches the probe may open at a generator with several roots. Zero, the default,
+    /// takes forced values only.
+    pub max_forks: usize,
+}
+
+impl PointProbe {
+    /// The default work limit, in passes over the input. The AIR chain's point takes PASSES_USED
+    /// passes at heights 1 and 2 (`docs/research/2329-orchestrator-default.md`).
+    pub const DEFAULT_MAX_PASSES: u32 = 64;
+
+    /// No probe: the complete route alone.
+    pub const fn off() -> Self {
+        Self {
+            max_passes: 0,
+            max_forks: 0,
+        }
+    }
+
+    /// Whether the probe is skipped.
+    pub const fn is_off(&self) -> bool {
+        self.max_passes == 0
+    }
+}
+
+impl Default for PointProbe {
+    fn default() -> Self {
+        Self {
+            max_passes: Self::DEFAULT_MAX_PASSES,
+            max_forks: 0,
+        }
+    }
+}
+
+/// What a one-point solve's probe did, in [`SolveStatistics::probe`].
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct ProbeRecord {
+    /// `None` when the probe returned the point; otherwise why it did not. `Inapplicable` is an
+    /// input with no generator in one variable, or a propagation that ran out of them;
+    /// `BoundReached` is the work or fork limit, or a propagation that ended in a contradiction,
+    /// which the probe leaves to the complete route to report; `Budget` is a caller's deadline.
+    pub stop: Option<ProbeStop>,
+
+    /// Term evaluations spent.
+    pub work: u64,
+
+    /// Term evaluations allowed: [`PointProbe::max_passes`] times the input's term count.
+    pub work_limit: u64,
+}
+
+impl ProbeRecord {
+    /// Whether the probe returned the solve's point.
+    pub fn found(&self) -> bool {
+        self.stop.is_none()
+    }
 }
 
 /// How a search level turns the constraints univariate in its variable into candidate values.
@@ -128,6 +216,13 @@ impl SolveOptions {
             strategy,
             ..Self::default()
         }
+    }
+
+    /// These options without the probe: the one-point entry points run the complete route
+    /// alone, as they did before M45.
+    pub fn complete_only(mut self) -> Self {
+        self.probe = PointProbe::off();
+        self
     }
 
     /// The basis computation's and the conversion's limits derived from one memory ceiling, in
@@ -205,6 +300,11 @@ pub struct SolveStatistics {
     ///
     /// Filled as each stage completes, so a solve that stops reports the stages it ran.
     pub stages: Option<SolveStages>,
+
+    /// What the one-point entry points' probe did, or `None` when it was off or the solve was
+    /// not a one-point solve. When [`ProbeRecord::found`] is true the point is the probe's and
+    /// no basis was computed: `f4` and `fglm` are `None` and `solutions` is one.
+    pub probe: Option<ProbeRecord>,
 }
 
 /// Where a solve's time went, stage by stage (#1803).
@@ -216,6 +316,10 @@ pub struct SolveStatistics {
 /// field of [`SolveStatistics`].
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct SolveStages {
+    /// The one-point entry points' propagation probe, its final substitution included. Zero
+    /// when the probe is off.
+    pub probe: Duration,
+
     /// The Gröbner basis computation: grevlex under [`SolveStrategy::GrevlexF4ThenFglm`], lex
     /// under [`SolveStrategy::DirectLexF4`]. A direct-lex attempt's grevlex diagnosis is not in
     /// it.
@@ -245,7 +349,13 @@ pub struct SolveStages {
 impl SolveStages {
     /// Every stage added together.
     pub fn sum(&self) -> Duration {
-        self.basis + self.operators + self.sequence + self.dependence + self.extraction + self.check
+        self.probe
+            + self.basis
+            + self.operators
+            + self.sequence
+            + self.dependence
+            + self.extraction
+            + self.check
     }
 
     /// These stages with the conversion's three taken from `timings`, which a conversion fills
@@ -418,6 +528,12 @@ pub enum SolveError {
     ///
     /// Never evidence of no solution: the roots it had not reached are still candidates.
     RootExtraction(RootStreamError),
+
+    /// A caller's [`FglmControl`] stopped the solve outside the basis computation and the
+    /// conversion, which report a stop as their own errors: its deadline passed during the
+    /// search over the lexicographic basis, or it had expired or been cancelled when the search
+    /// was due to start ([`solve_one_controlled`]).
+    StoppedByControl,
 }
 
 impl Display for SolveError {
@@ -450,6 +566,10 @@ impl Display for SolveError {
                 write!(f, "there are more than the {} solutions allowed", limit)
             }
             Self::RootExtraction(e) => write!(f, "root extraction stopped: {}", e),
+            Self::StoppedByControl => write!(
+                f,
+                "the caller's deadline or cancellation stopped the search for a point"
+            ),
         }
     }
 }
@@ -574,6 +694,40 @@ pub fn solve_one_reported<const N: usize, F: KnownOrder, R: RngCore + CryptoRng>
     (outcome, statistics)
 }
 
+/// As [`solve_one_reported`], under a caller's [`FglmControl`] (M45, #2329): its deadline and
+/// cancellation stop the probe, the basis computation and the conversion, its deadline the
+/// search, and its certificate and product-team settings are the conversion's.
+///
+/// A stop is the error of the stage it stopped: an [`F4Error`] time stop,
+/// [`FglmError::DeadlineExceeded`] or [`FglmError::Cancelled`], or
+/// [`SolveError::StoppedByControl`]. It is never an answer. The clock is cooperative, as
+/// [`FglmControl`] describes, and the basis computation reads it between its own units of work.
+///
+/// ```
+/// use std::time::Duration;
+/// use rand::{rngs::StdRng, SeedableRng};
+/// use zeebra::{fields::Zp13, grobner::{solve_one_controlled, FglmControl, SolveOptions,
+///     SolveOutcome}, MultivariatePolynomial};
+///
+/// let system = ["x + y - 3", "x*y - 2"].map(|row|
+///     MultivariatePolynomial::<2, Zp13>::parse(row, ["x", "y"]).unwrap());
+/// let control = FglmControl::unlimited().with_time_limit(Duration::from_secs(60));
+/// let (outcome, _) = solve_one_controlled(
+///     &system, &mut StdRng::seed_from_u64(1), &SolveOptions::default(), &control);
+/// assert!(matches!(outcome, Ok(SolveOutcome::Point(_))));
+/// ```
+#[allow(clippy::type_complexity)]
+pub fn solve_one_controlled<const N: usize, F: KnownOrder, R: RngCore + CryptoRng>(
+    system: &[MultivariatePolynomial<N, F>],
+    rng: &mut R,
+    options: &SolveOptions,
+    control: &FglmControl<'_>,
+) -> (Result<SolveOutcome<N, F>, SolveError>, SolveStatistics) {
+    let mut statistics = SolveStatistics::default();
+    let outcome = one_point(system, rng, options, control, &mut statistics);
+    (outcome, statistics)
+}
+
 /// One solve, accumulating into a caller-owned `statistics`.
 fn solve_one_into<const N: usize, F: KnownOrder, R: RngCore + CryptoRng>(
     system: &[MultivariatePolynomial<N, F>],
@@ -581,20 +735,109 @@ fn solve_one_into<const N: usize, F: KnownOrder, R: RngCore + CryptoRng>(
     options: &SolveOptions,
     statistics: &mut SolveStatistics,
 ) -> Result<SolveOutcome<N, F>, SolveError> {
+    one_point(system, rng, options, &FglmControl::unlimited(), statistics)
+}
+
+/// The one-point pipeline every entry point runs: the probe, then the complete route, under
+/// `control`. [`first_point::solve`](crate::grobner::first_point::solve) calls the two halves
+/// itself, to clock them as separate attempts.
+fn one_point<const N: usize, F: KnownOrder, R: RngCore + CryptoRng>(
+    system: &[MultivariatePolynomial<N, F>],
+    rng: &mut R,
+    options: &SolveOptions,
+    control: &FglmControl<'_>,
+    statistics: &mut SolveStatistics,
+) -> Result<SolveOutcome<N, F>, SolveError> {
+    if let Some(point) = probe_point(system, options, &|| control.expired(), statistics) {
+        return Ok(SolveOutcome::Point(*point.point()));
+    }
+    complete_point(system, rng, options, control, statistics)
+}
+
+/// Seed of the probe's own generator. The probe draws from it and never from the caller's, so
+/// the complete route after a probe that found nothing is handed the generator it would have
+/// been handed with the probe off, and returns the same point.
+const PROBE_SEED: u64 = 0x2329_0001;
+
+/// The probe of a one-point solve (M45, #2329): propagation under `options.probe`'s work limit,
+/// stopped early by `expired`. Returns a point only after substituting it into every generator
+/// of `system`, and records what it did in `statistics.probe`. `None` proves nothing.
+pub(crate) fn probe_point<const N: usize, F: KnownOrder>(
+    system: &[MultivariatePolynomial<N, F>],
+    options: &SolveOptions,
+    expired: &dyn Fn() -> bool,
+    statistics: &mut SolveStatistics,
+) -> Option<VerifiedPoint<N, F>> {
+    use rand::SeedableRng;
+    let probe = options.probe;
+    if probe.is_off() {
+        return None;
+    }
+    let clock = StageClock::start(options);
+    let work_limit = u64::from(probe.max_passes).saturating_mul(term_count(system).max(1));
+    let mut rng = rand::rngs::StdRng::seed_from_u64(PROBE_SEED);
+    let (propagation, work) =
+        propagate_metered(system, probe.max_forks, &mut rng, work_limit, expired);
+    clock.charge(statistics, |s| &mut s.probe);
+    let (point, stop) = match propagation.outcome {
+        Complete::Found(point) => (Some(point), None),
+        // Sound, since every branch died on a generator, but the rule is that only the complete
+        // route reports absence: it also tells an inconsistent system from one with no point.
+        Complete::NoneCertified(_) => (None, Some(ProbeStop::BoundReached)),
+        Complete::Unknown(stop) => (None, Some(stop)),
+    };
+    statistics.probe = Some(ProbeRecord {
+        stop,
+        work,
+        work_limit,
+    });
+    if point.is_some() {
+        statistics.solutions = 1;
+    }
+    point
+}
+
+/// The complete route of a one-point solve: an optional Monte Carlo screen, the lexicographic
+/// basis, the search. `control` bounds all of it: its deadline and cancellation stop the basis
+/// computation and the conversion, and its deadline the search.
+pub(crate) fn complete_point<const N: usize, F: KnownOrder, R: RngCore + CryptoRng>(
+    system: &[MultivariatePolynomial<N, F>],
+    rng: &mut R,
+    options: &SolveOptions,
+    control: &FglmControl<'_>,
+    statistics: &mut SolveStatistics,
+) -> Result<SolveOutcome<N, F>, SolveError> {
+    // The probe's record and clock outlive the screen's reset of the statistics below.
+    let probe = statistics.probe;
+    let probe_time = statistics.stages.map(|s| s.probe);
+    let keep_probe = |statistics: &mut SolveStatistics| {
+        statistics.probe = probe;
+        if let Some(time) = probe_time {
+            statistics
+                .stages
+                .get_or_insert_with(SolveStages::default)
+                .probe = time;
+        }
+    };
     if let Some(monte_carlo) = options.monte_carlo {
         let seed = monte_carlo.resolved::<F>().seed;
         let mut attempt = SolveStatistics::default();
-        let found = randomized_point(system, rng, options, monte_carlo, &mut attempt);
+        let found = randomized_point(system, rng, options, monte_carlo, control, &mut attempt);
         if let Some(point) = found {
             *statistics = attempt;
+            keep_probe(statistics);
             statistics.randomized_seed = Some(seed);
             statistics.randomized_point = true;
             return Ok(point);
         }
         statistics.randomized_seed = Some(seed);
     }
-    let basis = lex_basis(system, options, statistics)?;
-    solve_from_lex_basis_into(&basis, system, options, statistics, rng)
+    let basis = lex_basis(system, options, control, statistics)?;
+    if control.expired() {
+        return Err(SolveError::StoppedByControl);
+    }
+    first_until(&basis, system, options, statistics, rng, control.deadline())?
+        .ok_or(SolveError::StoppedByControl)
 }
 
 /// A verified point from a Monte Carlo basis, or `None` when that attempt yields anything else.
@@ -607,6 +850,7 @@ fn randomized_point<const N: usize, F: KnownOrder, R: RngCore + CryptoRng>(
     rng: &mut R,
     options: &SolveOptions,
     monte_carlo: MonteCarloZeros,
+    control: &FglmControl<'_>,
     statistics: &mut SolveStatistics,
 ) -> Option<SolveOutcome<N, F>> {
     let order = match options.strategy {
@@ -630,16 +874,16 @@ fn randomized_point<const N: usize, F: KnownOrder, R: RngCore + CryptoRng>(
     let lex = match options.strategy {
         SolveStrategy::DirectLexF4 => run.basis,
         SolveStrategy::GrevlexF4ThenFglm => {
-            let converted =
-                fglm_to_lex_with_options(&run.basis, order, &conversion_options(options));
-            let (lex, fglm) = converted.ok()?;
+            let (lex, fglm) =
+                fglm_to_lex_with_control(&run.basis, order, &conversion_options(options), control);
+            let lex = lex.ok()?;
             statistics.fglm = Some(fglm);
             charge_conversion(options, statistics);
             lex
         }
     };
-    match solve_from_lex_basis_into(&lex, system, options, statistics, rng) {
-        Ok(point @ SolveOutcome::Point(_)) => Some(point),
+    match first_until(&lex, system, options, statistics, rng, control.deadline()) {
+        Ok(Some(point @ SolveOutcome::Point(_))) => Some(point),
         _ => None,
     }
 }
@@ -738,7 +982,7 @@ pub fn solve_zero_dimensional_with_options<
     options: &SolveOptions,
 ) -> Result<(Vec<[F; N]>, SolveStatistics), SolveError> {
     let mut statistics = SolveStatistics::default();
-    let basis = lex_basis(system, options, &mut statistics)?;
+    let basis = lex_basis(system, options, &FglmControl::unlimited(), &mut statistics)?;
     let found = search(&basis, system, Stop::AtEvery, options, &mut statistics, rng)?;
     Ok((found, statistics))
 }
@@ -755,6 +999,7 @@ pub fn solve_zero_dimensional_with_options<
 fn lex_basis<const N: usize, F: FiniteField>(
     system: &[MultivariatePolynomial<N, F>],
     options: &SolveOptions,
+    control: &FglmControl<'_>,
     statistics: &mut SolveStatistics,
 ) -> Result<Vec<MultivariatePolynomial<N, F>>, SolveError> {
     let order = match options.strategy {
@@ -765,7 +1010,7 @@ fn lex_basis<const N: usize, F: FiniteField>(
     // `f4_reported` rather than `f4_with_options`, so that a crossed F4 budget still says how many
     // batches it managed and how large the matrices became.
     let clock = StageClock::start(options);
-    let (basis, f4) = f4_reported(system, order, &options.f4);
+    let (basis, f4) = basis_under(system, order, &options.f4, control);
     clock.charge(statistics, |s| &mut s.basis);
     statistics.f4 = Some(f4);
     let basis = match basis {
@@ -795,12 +1040,38 @@ fn lex_basis<const N: usize, F: FiniteField>(
         SolveStrategy::DirectLexF4 => Ok(basis),
         SolveStrategy::GrevlexF4ThenFglm => {
             let (lex, fglm) =
-                fglm_to_lex_with_options(&basis, order, &conversion_options(options))?;
+                fglm_to_lex_with_control(&basis, order, &conversion_options(options), control);
+            let lex = lex?;
             statistics.fglm = Some(fglm);
             charge_conversion(options, statistics);
             Ok(lex)
         }
     }
+}
+
+/// The basis computation of the complete route under `control`. A control that can stop
+/// nothing is the plain call; otherwise F4 reads the control as a cancellation and takes what
+/// is left of its deadline as a wall limit, beside the caller's own.
+fn basis_under<const N: usize, F: FiniteField>(
+    system: &[MultivariatePolynomial<N, F>],
+    order: MonomialOrder,
+    options: &F4Options,
+    control: &FglmControl<'_>,
+) -> (
+    Result<Vec<MultivariatePolynomial<N, F>>, F4Error>,
+    F4Statistics,
+) {
+    if !control.can_stop() {
+        return f4_reported(system, order, options);
+    }
+    let mut bounded = options.clone();
+    if let Some(deadline) = control.deadline() {
+        let left = deadline.saturating_duration_since(Instant::now());
+        let limits = &mut bounded.limits;
+        limits.max_wall_time = Some(limits.max_wall_time.map_or(left, |cap| cap.min(left)));
+    }
+    let stop = || control.expired();
+    f4_cancellable_reported(system, order, &bounded, Some(&stop))
 }
 
 /// What a crossed F4 budget under lex really means, and what finding out cost.
@@ -1161,3 +1432,6 @@ mod root_extraction_tests;
 
 #[cfg(test)]
 mod stage_tests;
+
+#[cfg(test)]
+mod probe_tests;

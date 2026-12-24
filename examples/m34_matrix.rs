@@ -46,13 +46,17 @@
 //! do nothing.
 //!
 //! `--point-route` (#2292) picks the point task's entry point on the `f4`, `cap16` and `adaptive`
-//! arms, recorded as `point_route`. `complete`, the default, is the task as described below.
-//! `orchestrated` calls `first_point::solve` (#1981) under the arm's options: propagation, then
-//! the complete route. It returns no basis. It reports `point_outcome` (found / none / unknown),
-//! `point_reason` (the certificate or the stop), `point_returned_by` (propagation / complete),
-//! `coordinates`, `point_verified` (the harness's own substitution into the equations), and
-//! `point_attempts` with `probe_limit_ns`. `point` is null for an unknown, which is a `stopped`
-//! reply. The fill-gated projection and its two routes left with M45's read (#2329).
+//! arms, recorded as `point_route`. `orchestrated`, the default on those arms since #2329 as it
+//! is the library's, calls `first_point::solve_with_control` (#1981) under the arm's options and
+//! the conversion's control: the propagation probe, then the complete route `solve_one` runs. It
+//! returns no basis. It reports `point_outcome` (found / none / unknown), `point_reason` (the
+//! certificate or the stop), `point_returned_by` (propagation / complete), `coordinates`,
+//! `point_verified` (the harness's own substitution into the equations), `point_attempts` with
+//! `probe_limit_ns`, `point_probe` (the probe's stop, work and work limit) and, under
+//! `--stages`, `point_stages`. `point` is null for an unknown, which is a `stopped` reply.
+//! `complete` is the task as described below, the harness's own pipeline with its basis digest,
+//! and the default on the other arms. The fill-gated projection and its two routes left with
+//! M45's read (#2329).
 //!
 //! `--frozen-basis` (#1963, the `lex` and `point` tasks) takes the record's generators as the
 //! reduced grevlex basis: no engine runs, `route` is null, `grevlex_ns` is the copy of the
@@ -546,7 +550,8 @@ struct Args {
 enum PointRoute {
     /// The arm's grevlex basis, FGLM, then the search: the task as it was before the flag.
     Complete,
-    /// `first_point::solve` (#1981): propagation, then the complete route.
+    /// `first_point::solve_with_control` (#1981): propagation, then the complete route. The
+    /// default for the point task on the arms that can run it (#2329).
     Orchestrated,
 }
 
@@ -622,6 +627,7 @@ fn team_idle_json(report: &zeebra::grobner::team_idle::Report) -> Json {
 }
 
 fn parse_args(raw: &[String]) -> Result<Args, String> {
+    let mut point_route_given = false;
     let mut a = Args {
         catalog: String::new(),
         id: String::new(),
@@ -919,6 +925,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             "--no-f4-wide-lane" => a.f4_wide_lane = Some(false),
             "--point-route" => {
                 let name = value()?;
+                point_route_given = true;
                 a.point_route = PointRoute::ALL
                     .into_iter()
                     .find(|route| route.name() == name)
@@ -975,22 +982,18 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
     {
         return Err("--team-idle requires the research-team-idle feature and the gb task on f4, cap16, sig or adaptive".into());
     }
-    if a.point_route != PointRoute::Complete {
-        if a.task != Task::OnePoint || !["f4", "cap16", "adaptive"].contains(&a.engine.as_str()) {
-            return Err(format!(
-                "--point-route {} is for the point task on f4, cap16 and adaptive",
-                a.point_route.name()
-            ));
-        }
-        if !a.moment_certificate
-            || a.parked_products != Some(zeebra::grobner::PARKED_CELLS_PER_WORKER)
-        {
-            return Err(
-                "--no-moment-certificate and the parked-products flags reach the complete point \
-                 route only"
-                    .into(),
-            );
-        }
+    // #2329: the point task's default entry is the library's, the orchestrator, on the arms
+    // whose engine is an `F4Options` the library can be handed.
+    let orchestrable =
+        a.task == Task::OnePoint && ["f4", "cap16", "adaptive"].contains(&a.engine.as_str());
+    if !point_route_given && orchestrable && !a.route_only {
+        a.point_route = PointRoute::Orchestrated;
+    }
+    if a.point_route != PointRoute::Complete && !orchestrable {
+        return Err(format!(
+            "--point-route {} is for the point task on f4, cap16 and adaptive",
+            a.point_route.name()
+        ));
     }
     Ok(a)
 }
@@ -2371,6 +2374,20 @@ fn fglm_options(args: &Args) -> FglmOptions {
     options
 }
 
+/// The conversion's control under `--parked-products`, `--no-parked-products` and
+/// `--no-moment-certificate`, with no deadline.
+fn conversion_control(args: &Args) -> FglmControl<'static> {
+    let control = match args.parked_products {
+        Some(cells) => FglmControl::unlimited().with_parked_products(cells),
+        None => FglmControl::unlimited().without_parked_products(),
+    };
+    if args.moment_certificate {
+        control
+    } else {
+        control.without_moment_certificate()
+    }
+}
+
 /// The lex and point tasks after the engine's grevlex `basis` (#1189), inside what remains of the
 /// wall budget: FGLM to the reduced lex basis, then for `point` the library's search over it. The
 /// result is the lex basis; the point, its outcome and the stage clocks go to `staged`.
@@ -2383,16 +2400,7 @@ fn finish_task<const N: usize, F: KnownOrder>(
     staged: &mut Vec<(&'static str, Json)>,
 ) -> Result<Vec<MultivariatePolynomial<N, F>>, String> {
     let clock = Instant::now();
-    let control = FglmControl::unlimited().with_time_limit(args.wall.saturating_sub(spent));
-    let control = match args.parked_products {
-        Some(cells) => control.with_parked_products(cells),
-        None => control.without_parked_products(),
-    };
-    let control = if args.moment_certificate {
-        control
-    } else {
-        control.without_moment_certificate()
-    };
+    let control = conversion_control(args).with_time_limit(args.wall.saturating_sub(spent));
     let (lex, stats) = fglm_to_lex_with_control(basis, ORDER, &fglm_options(args), &control);
     staged.push(("fglm_ns", Json::nanos(clock.elapsed())));
     if args.stages {
@@ -2496,9 +2504,10 @@ fn finish_task<const N: usize, F: KnownOrder>(
     Ok(lex)
 }
 
-/// The point task on the `orchestrated` route (#2292): the first-point orchestrator
-/// (`first_point::solve`, #1981) under the arm's F4 options and the conversion's. It returns no
-/// basis, so the reply has no digest; its clocks are the call's and each attempt's.
+/// The point task on the `orchestrated` route (#2292, the default since #2329): the first-point
+/// orchestrator (`first_point::solve_with_control`, #1981) under the arm's F4 options, the
+/// conversion's and its control. It returns no basis, so the reply has no digest; its clocks are
+/// the call's, each attempt's and, under `--stages`, the pipeline's stages.
 fn routed_point<const N: usize, F: KnownOrder>(
     system: &[MultivariatePolynomial<N, F>],
     args: &Args,
@@ -2524,11 +2533,45 @@ fn routed_point<const N: usize, F: KnownOrder>(
     let mut rng = StdRng::seed_from_u64(1189);
     let mut staged: Vec<(&'static str, Json)> = Vec::new();
     let mut orchestrator = first_point::Options::new(args.wall);
-    orchestrator.strategy = SolveStrategy::GrevlexF4ThenFglm;
-    orchestrator.f4 = options(args);
-    orchestrator.fglm = fglm_options(args);
-    let report = first_point::solve(system, &orchestrator, &mut rng);
+    orchestrator.solve = SolveOptions {
+        strategy: SolveStrategy::GrevlexF4ThenFglm,
+        f4: options(args),
+        fglm: fglm_options(args),
+        measure_stages: args.stages,
+        ..SolveOptions::default()
+    };
+    let control = conversion_control(args);
+    let report = first_point::solve_with_control(system, &orchestrator, &control, &mut rng);
     staged.push(("probe_limit_ns", Json::nanos(orchestrator.probe_limit)));
+    staged.push((
+        "point_probe",
+        report.statistics.probe.map_or(Json::Null, |probe| {
+            Json::object([
+                (
+                    "stop",
+                    probe
+                        .stop
+                        .map_or(Json::Null, |stop| Json::string(format!("{stop:?}"))),
+                ),
+                ("work", Json::int(probe.work)),
+                ("work_limit", Json::int(probe.work_limit)),
+            ])
+        }),
+    ));
+    if let Some(s) = report.statistics.stages {
+        staged.push((
+            "point_stages",
+            Json::object([
+                ("probe_ns", Json::nanos(s.probe)),
+                ("basis_ns", Json::nanos(s.basis)),
+                ("operators_ns", Json::nanos(s.operators)),
+                ("sequence_ns", Json::nanos(s.sequence)),
+                ("dependence_ns", Json::nanos(s.dependence)),
+                ("extraction_ns", Json::nanos(s.extraction)),
+                ("check_ns", Json::nanos(s.check)),
+            ]),
+        ));
+    }
     staged.push((
         "point_attempts",
         Json::Array(
@@ -2548,6 +2591,12 @@ fn routed_point<const N: usize, F: KnownOrder>(
     ));
     let returned_by = report.attempts.last().map(|attempt| attempt.route);
     let outcome = report.outcome;
+    // The complete route's own error, in the words the `complete` route's reply uses.
+    let solve_error = report.error.map(|e| match e {
+        zeebra::grobner::SolveError::Grobner(e) => format!("{e:?}"),
+        zeebra::grobner::SolveError::Fglm(e) => format!("{e:?}"),
+        other => format!("{other:?}"),
+    });
     let call = clock.elapsed();
     *CALL_RETURNED.lock().unwrap() = Some(Instant::now());
     let call_cpu = process_cpu()
@@ -2571,7 +2620,7 @@ fn routed_point<const N: usize, F: KnownOrder>(
                 args.wall.as_millis()
             )
         } else {
-            format!("Unknown({stop:?})")
+            solve_error.unwrap_or_else(|| format!("Unknown({stop:?})"))
         }),
     };
     // `point` keeps the complete route's words, and is null where nothing was established.
@@ -5602,6 +5651,12 @@ mod tests {
         }
         let unstaged = solve(&record, &args(&["--task", "point"]).unwrap()).unwrap();
         assert!(field_of(&unstaged, "point_stages").is_none());
+        // #2329: the default route adds the probe's stage; the complete route keeps its six.
+        assert!(stages.get("probe_ns").is_some());
+        let complete = ["--task", "point", "--stages", "--point-route", "complete"];
+        let out = solve(&record, &args(&complete).unwrap()).unwrap();
+        let stages = field_of(&out, "point_stages").unwrap();
+        assert!(stages.get("basis_ns").is_some() && stages.get("probe_ns").is_none());
     }
 
     const PRIMES: [&str; 12] = [
@@ -6107,13 +6162,24 @@ mod tests {
         field.to_json().split_whitespace().collect()
     }
 
-    /// #2292: `--point-route` parses its two routes, defaults to `complete`, is recorded, and is
-    /// refused off the point task, on an arm the orchestrator cannot run, and with a conversion
-    /// control only the complete route reads.
+    /// #2292, #2329: `--point-route` parses its two routes, is recorded, and is refused off the
+    /// point task and on an arm the orchestrator cannot run. Without the flag the point task
+    /// takes the library's default entry, the orchestrator, on the arms that can run it and the
+    /// harness's complete pipeline on the others; every other task is `complete`.
     #[test]
     fn point_route_parses_and_is_refused_where_it_cannot_run() {
         let route = |extra: &[&str]| args(extra).map(|a| a.point_route);
-        assert_eq!(route(&["--task", "point"]), Ok(PointRoute::Complete));
+        assert_eq!(route(&["--task", "point"]), Ok(PointRoute::Orchestrated));
+        for engine in ["f4", "cap16", "adaptive"] {
+            assert_eq!(
+                route(&["--task", "point", "--engine", engine]),
+                Ok(PointRoute::Orchestrated),
+                "{engine}"
+            );
+        }
+        for task in ["gb", "lex"] {
+            assert_eq!(route(&["--task", task]), Ok(PointRoute::Complete), "{task}");
+        }
         for (name, parsed) in [
             ("complete", PointRoute::Complete),
             ("orchestrated", PointRoute::Orchestrated),
@@ -6137,15 +6203,18 @@ mod tests {
             Ok(PointRoute::Complete)
         );
         let orchestrated = ["--task", "point", "--point-route", "orchestrated"];
-        for refused in [
-            &["--engine", "sig"][..],
-            &["--engine", "mc"][..],
+        for refused in [&["--engine", "sig"][..], &["--engine", "mc"][..]] {
+            let all = [&orchestrated[..], refused].concat();
+            assert!(args(&all).is_err(), "{refused:?}");
+        }
+        // #2329: the conversion's control reaches the orchestrated route.
+        for taken in [
             &["--no-moment-certificate"][..],
             &["--no-parked-products"][..],
             &["--parked-products", "50000"][..],
         ] {
-            let all = [&orchestrated[..], refused].concat();
-            assert!(args(&all).is_err(), "{refused:?}");
+            let all = [&orchestrated[..], taken].concat();
+            assert!(args(&all).is_ok(), "{taken:?}");
         }
         for engine in ["f4", "cap16", "adaptive"] {
             let all = [&orchestrated[..], &["--engine", engine]].concat();
@@ -6180,9 +6249,18 @@ mod tests {
         assert!(attempt.get("wall_ns").and_then(Json::as_int).is_some());
         assert!(field_of(&out, "call_ns").and_then(Json::as_int).unwrap() > 0);
         assert!(field_of(&out, "probe_limit_ns").is_some());
-        let complete = point_reply(&record, &[]);
+        let probe = field_of(&out, "point_probe").expect("point_probe");
+        assert_eq!(probe.get("stop"), Some(&Json::Null));
+        let work = |k: &str| probe.get(k).and_then(Json::as_int).expect(k);
+        assert!(work("work") > 0 && work("work") <= work("work_limit"));
+        // #2329: with no flag the point task takes the same route and returns the same reply.
+        let default = point_reply(&record, &[]);
+        assert_eq!(text(&default, "point_returned_by"), "\"propagation\"");
+        assert_eq!(text(&default, "coordinates"), text(&out, "coordinates"));
+        let complete = point_reply(&record, &["--point-route", "complete"]);
         assert_eq!(text(&complete, "coordinates"), text(&out, "coordinates"));
         assert!(field_of(&complete, "point_returned_by").is_none());
+        assert!(text(&complete, "basis_sha256").starts_with('"'));
     }
 
     /// #2292: on a dense control the probe does not apply, so the orchestrated route returns
@@ -6190,7 +6268,7 @@ mod tests {
     #[test]
     fn a_dense_control_gets_the_complete_routes_point_on_every_route() {
         let record = dense_record();
-        let complete = point_reply(&record, &[]);
+        let complete = point_reply(&record, &["--point-route", "complete"]);
         assert_eq!(text(&complete, "point"), "\"found\"");
         assert_eq!(text(&complete, "coordinates"), r#"["2","3"]"#);
         for route in ["orchestrated"] {
