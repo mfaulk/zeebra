@@ -1,0 +1,69 @@
+{
+ "schema": "frozen-grevlex-bases-v1",
+ "issue": 1963,
+ "bases": [
+  {
+   "row": "pt-poseidon2-rf2-rp3-s0@koalabear",
+   "d": 2187,
+   "normalized_input_digest": "ec6604ed31b7912beb0efb47c16b481f70b7145c2b6acb04f0bec0761a432669",
+   "basis_sha256": "419d0fb27d671f16070c008221fcbf00a974bfd818a846ce77a6449f24adaa26",
+   "basis_elements": 695,
+   "basis_terms": 1163837,
+   "frozen_normalized_input_digest": "3959fa6966894aae1d5d36026978325bbdb0165a7964d903e3eadd2f175246ea"
+  },
+  {
+   "row": "pt-poseidon2-rf2-rp3-s2@koalabear",
+   "d": 2187,
+   "normalized_input_digest": "edc8151887d220318c77a7a95603fe717acd5274cde8025c06dd9415945c25f7",
+   "basis_sha256": "ef52e262bb7b7d018422fd345225a5ad4330a53e2831ac835d5273d14591b944",
+   "basis_elements": 695,
+   "basis_terms": 1163837,
+   "frozen_normalized_input_digest": "eeeb8737fa0aa432a3e65129de2e6688cf45466de145b804e24da64487191208"
+  },
+  {
+   "row": "pt-poseidon2-rf2-rp3-s3@koalabear",
+   "d": 2187,
+   "normalized_input_digest": "674358486794ed9ae9d9b3a722b36487bed0de4a51f9cb9be898297f9562aeed",
+   "basis_sha256": "16e3252b467c1ec115779c3115f89ffa88530901b147e504383e18eb535f7260",
+   "basis_elements": 695,
+   "basis_terms": 1163837,
+   "frozen_normalized_input_digest": "f48b3f76c0120804a7016bf4e09de6432d85e6390ab0c50f4b041e2aa6612abc"
+  },
+  {
+   "row": "pt-feistel-mimc-r7@w59",
+   "d": 2187,
+   "normalized_input_digest": "4b96b245bd40aa5fdfdeae808529da05ae7659cb0f6ca15b8f910b5ad00a9e71",
+   "basis_sha256": "ba3947851739f416e1e296d08aaaa7fbb31d62bad6718174417c4b0bbb41329d",
+   "basis_elements": 7,
+   "basis_terms": 40,
+   "frozen_normalized_input_digest": "9c502f6ed2b08d4a774770f30aa937329bc565d193b37dfcd81aebefb8f543f2"
+  },
+  {
+   "row": "pt-poseidon2-rf2-rp2-s0@goldilocks",
+   "d": 2401,
+   "normalized_input_digest": "e69fc24209ad4c4dfa5a126265dce5cc2a52eb485e323610e0b5e7d34e811fbf",
+   "basis_sha256": "7999b57a5f53b3387d859870965f5170641fb9b02e296cc73e6171c84c67590e",
+   "basis_elements": 335,
+   "basis_terms": 627469,
+   "frozen_normalized_input_digest": "2def48b798aae926adff6f59f3350ea03c88d5e1a8ed34eccdd5c1c6374ca0e6"
+  },
+  {
+   "row": "pt-poseidon2-rf2-rp2-s1@goldilocks",
+   "d": 2401,
+   "normalized_input_digest": "b4304d634a6d009903c51e5598be8ec39009e385cf9b40b0eba1393ef058a50e",
+   "basis_sha256": "beda48ac5fd8547703dc0218b508104e24a6dc9b1632d62ff37da0e20a3a6948",
+   "basis_elements": 335,
+   "basis_terms": 627469,
+   "frozen_normalized_input_digest": "0912bdbb96dd5e93e32e4abb4feed37867bc490fa870bb19d5b323868308ea66"
+  },
+  {
+   "row": "pt-poseidon2-rf2-rp2-s2@goldilocks",
+   "d": 2401,
+   "normalized_input_digest": "b50213d25f490240a3e9a5b2bb9cd898a25a291d268ac795412047a10de5a2b7",
+   "basis_sha256": "f4daef962f302fb0d5681187262ed6c4a7d734da772819760bc26ac8fd921d6f",
+   "basis_elements": 335,
+   "basis_terms": 627469,
+   "frozen_normalized_input_digest": "34ac54c52da69eed3111d10637f0e6a982e80f2484d641bf83716bfe082d4994"
+  }
+ ]
+}
