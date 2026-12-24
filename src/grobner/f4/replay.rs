@@ -559,18 +559,13 @@ fn interreduced<const N: usize, F: FiniteField>(
     should_stop: impl Fn() -> bool,
 ) -> Result<Vec<MultivariatePolynomial<N, F>>, ReplayFallback> {
     let basis = if options.reduction.interreduction.builds_a_matrix(order) {
-        let method = if options.reduction.tail_only_interreduction {
-            MatrixInterreductionMethod::TailsOnly
-        } else {
-            MatrixInterreductionMethod::FullEchelon
-        };
         match interreduce_by_matrix_with(
             minimal_basis_for_interreduction(basis, order),
             order,
             options.limits.max_matrix_rows,
             options.limits.max_matrix_columns,
             options.live_entry_allowance::<F>(),
-            method,
+            MatrixInterreductionMethod::FullEchelon,
             &should_stop,
         ) {
             Ok((reduced, _)) => return Ok(reduced),

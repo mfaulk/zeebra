@@ -3,7 +3,7 @@
 //!
 //! A 4-limb field stores the Montgomery limbs the lane multiplies, so the lane applies a field
 //! row where it lies. A wide batch therefore keeps the field route's reducer block, shared
-//! coefficients and narrow columns included, and its elements' field rows: only the
+//! coefficients included, and its elements' field rows: only the
 //! [`Workspace`] differs, 72-byte cells that take unreduced products and are reduced once when
 //! read. Everything that reads the block (the promotion test and its redo, the claim cascades,
 //! the zero test's rows, a capture, the research recorders) reads what it reads without the lane,
@@ -63,7 +63,6 @@ pub(super) fn reduce<'p, F: FiniteField + 'p>(
         pivot(c).map(|p| match p {
             PivotRow::Field(row) => FieldPivot::Entries(row),
             PivotRow::Shared(columns, values) => FieldPivot::Columns(columns, values),
-            PivotRow::Narrow(columns, values) => FieldPivot::Narrow(columns, values),
             PivotRow::Lane(_) => unreachable!("a word-lane pivot in a wide workspace"),
         })
     })
@@ -276,15 +275,14 @@ mod tests {
 
     // The lane changes only the working row, so it meets every form the field route holds a
     // pivot in and every way a cascade handles a promotion: full terms, copied and shared
-    // reducer rows, two-byte columns, the ranked cascade, the cascade that gives a promotion up,
-    // row reuse, and the touched-word field route as the control.
+    // reducer rows, the ranked cascade, the cascade that gives a promotion up, and the
+    // touched-word field route as the control.
     #[test]
     fn test_wide_lane_keeps_every_row_in_every_pivot_form_and_cascade() {
         type Configure = fn(&mut SigF4Options);
-        let arms: [(&str, Configure); 8] = [
+        let arms: [(&str, Configure); 6] = [
             ("full terms", |o| o.id_terms = false),
             ("copied reducers", |o| o.shared_coefficients = false),
-            ("narrow columns", |o| o.narrow_columns = true),
             ("no column scan", |o| o.column_scan = false),
             ("ranked cascade", |o| {
                 o.parallel_cascade = true;
@@ -296,7 +294,6 @@ mod tests {
                 o.workers = 4;
                 o.keep_cascade = false;
             }),
-            ("row reuse", |o| o.row_reuse = Some(1 << 20)),
             ("no pairs team", |o| {
                 o.workers = 4;
                 o.pairs_team = false;

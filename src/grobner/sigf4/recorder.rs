@@ -359,9 +359,6 @@ mod depth {
                 Some(PivotRow::Shared(columns, _)) => {
                     self.apply(columns[1..].iter().map(|&c| c as usize))
                 }
-                Some(PivotRow::Narrow(columns, _)) => {
-                    self.apply(columns[1..].iter().map(|&c| usize::from(c)))
-                }
                 Some(PivotRow::Lane(_)) => unreachable!("a lane pivot in a field workspace"),
             }
             pivot
@@ -848,7 +845,11 @@ mod knobs {
             } else {
                 reducer_entries
             };
-            let shared_indices: usize = block.shared.iter().map(|r| r.columns.bytes()).sum();
+            let shared_indices: usize = block
+                .shared
+                .iter()
+                .map(|r| std::mem::size_of_val(r.columns.as_slice()))
+                .sum();
             let lane_indices: usize = lane_rows.iter().map(LaneRow::index_bytes).sum();
             let finals_bytes: usize = finals.iter().map(|f| vec_bytes(&f.2)).sum::<usize>()
                 + final_lanes.iter().flatten().map(lane_bytes).sum::<usize>();
@@ -886,16 +887,6 @@ mod knobs {
     /// A `Vec`'s heap bytes and its header (#1542's count).
     fn vec_bytes<T>(v: &[T]) -> usize {
         std::mem::size_of_val(v) + size_of::<Vec<T>>()
-    }
-
-    impl super::super::RowColumns {
-        /// Heap bytes holding the columns.
-        fn bytes(&self) -> usize {
-            match self {
-                Self::Wide(c) => std::mem::size_of_val(c.as_slice()),
-                Self::Narrow(c) => std::mem::size_of_val(c.as_slice()),
-            }
-        }
     }
 
     impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
@@ -1140,8 +1131,7 @@ mod adjacent {
             View::len(self)
         }
 
-        /// [`View::intern_times`] with the prefetch off: the same lookup a term, hashed or packed
-        /// (#1608). The table's prefetch modes are not honoured here.
+        /// [`View::intern_times`]'s lookup a term, keeping each product's run-wide id.
         #[inline]
         fn intern_range(
             self,
@@ -1161,22 +1151,13 @@ mod adjacent {
                         out.push(table.local(id, work));
                     }
                 }
-                View::Ids(ids, _) => match table.pack(mult) {
-                    None => {
-                        for &id in &ids[from..to] {
-                            let (id, local) = table.intern_times_id(id, mult, hm, work);
-                            kept.push(id);
-                            out.push(local);
-                        }
+                View::Ids(ids, _) => {
+                    for &id in &ids[from..to] {
+                        let (id, local) = table.intern_times_id(id, mult, hm, work);
+                        kept.push(id);
+                        out.push(local);
                     }
-                    Some(key) => {
-                        for &id in &ids[from..to] {
-                            let (id, local) = table.intern_times_packed_id(id, mult, key, hm, work);
-                            kept.push(id);
-                            out.push(local);
-                        }
-                    }
-                },
+                }
             }
         }
     }

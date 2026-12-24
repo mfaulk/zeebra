@@ -107,7 +107,6 @@ carried!(
     claim_promotion_ranked,
     claim_discarded_products,
     matrix_entries,
-    small_team_batches,
     reducer_rows,
     reductions_to_zero,
     zero_rows,
@@ -860,11 +859,7 @@ impl<const N: usize, F: FiniteField> Session<'_, N, F> {
             let _ = engine.enroll(*sig, lead, mask(&lead), terms);
         }
         let inputs = engine.inputs.len();
-        engine.syzygies = if engine.options.syzygy_levels {
-            SyzygyStore::with_levels(inputs)
-        } else {
-            SyzygyStore::new(inputs)
-        };
+        engine.syzygies = SyzygyStore::new(inputs);
         let mut work = InsertWork::default();
         for &(sig, source) in &checkpoint.syzygies {
             engine.syzygies.insert_counted(sig, source, &mut work);

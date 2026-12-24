@@ -1,6 +1,6 @@
 # Inside final interreduction: which half, and what the reductions actually cost
 
-**Verdict:** adopted in parts. The later cohort moved both defaults in §3h.4, with the other route decisions scoped in their sections.
+**Verdict:** adopted in parts. The later cohort moved both defaults in §3h.4, with the other route decisions scoped in their sections. §3k's option, `F4Reduction::tail_only_interreduction`, was removed in M45 (#2277, [`m45-a-baseline.md`](m45-a-baseline.md) §3); `507cd063` is a commit on `main` that still carries it.
 
 **Measured at:** publication bound `530816cb`…`d412374c` for §0–§3b — the commits that published
 those figures, recovered from git rather than recorded at the time

@@ -3,7 +3,7 @@
 //!
 //! cargo run --release --features research-sigf4 --example sigf4_held_bytes -- \
 //!     --field m31|w59 --row eco-12|eco-13|katsura-11|katsura-12|noon-9|cyclic-8
-//!     [--no-shared-coefficients] [--narrow-columns] [--no-lane31]
+//!     [--no-shared-coefficients] [--no-lane31]
 //!     [--shared-lane-reducers] [--workers N]
 //!
 //! One worker, the engine's default options, the basis returned as a column basis as
@@ -56,7 +56,6 @@ fn args() -> Result<Args, String> {
                     .ok_or("--workers needs a positive integer")?;
                 a.options.parallel_cascade = a.options.workers > 1;
             }
-            "--narrow-columns" => a.options.narrow_columns = true,
             "--no-lane31" => a.options.prime31_lane = false,
             other => return Err(format!("unknown flag {other}")),
         }
@@ -112,7 +111,6 @@ fn run<const N: usize, F: FiniteField>(
             "shared_lane_reducers",
             Json::Bool(a.options.shared_lane_reducers),
         ),
-        ("narrow_columns", Json::Bool(a.options.narrow_columns)),
         ("prime31_lane", Json::Bool(a.options.prime31_lane)),
         ("heap_peak_bytes", Json::size(peak)),
         ("call_ns", Json::int(call.as_nanos() as i128)),

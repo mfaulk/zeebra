@@ -20,8 +20,6 @@
 //!   that already looked fine.
 //! - `default` is the shipped allowance, where the pass refuses and falls back.
 //! - `division` is the comparand the memory ratio is against.
-//! - `tails` is `unbounded` with `F4Reduction::tail_only_interreduction` (#808): each element's tail
-//!   reduced against the fixed reducer rows, with no reduced row echelon form.
 //!
 //! `--echelon-batches` turns `reduce_batch_rows` off, the regime #536's fill-in was measured in.
 //! Every row prints a digest of the reduced basis, so arms run in separate processes can be checked
@@ -64,8 +62,6 @@ enum Arm {
     Default,
     /// The division route, which is what the memory ratio is against.
     Division,
-    /// `Unbounded` with tail-only reduction against fixed reducer rows (#808).
-    Tails,
 }
 
 fn options(arm: Arm, wall: Option<Duration>, echelon_batches: bool) -> F4Options {
@@ -80,7 +76,6 @@ fn options(arm: Arm, wall: Option<Duration>, echelon_batches: bool) -> F4Options
             } else {
                 InterreductionRoute::Matrix
             },
-            tail_only_interreduction: arm == Arm::Tails,
             ..F4Reduction::conventional()
         };
         options.limits = F4Limits {
@@ -91,7 +86,7 @@ fn options(arm: Arm, wall: Option<Duration>, echelon_batches: bool) -> F4Options
     if echelon_batches {
         options.reduction.reduce_batch_rows = false;
     }
-    if matches!(arm, Arm::Unbounded | Arm::Tails) {
+    if arm == Arm::Unbounded {
         // Both halves of the coupled pair, because `live_entry_allowance` is their `min` and
         // lifting one alone moves nothing (#322).
         options.limits.max_live_nonzeros = usize::MAX;
@@ -255,10 +250,9 @@ fn main() {
     let arm = match value("--arm").as_deref() {
         Some("unbounded") => Arm::Unbounded,
         Some("division") => Arm::Division,
-        Some("tails") => Arm::Tails,
         None | Some("default") => Arm::Default,
         Some(other) => {
-            eprintln!("--arm is unbounded, default, division or tails, not {other}");
+            eprintln!("--arm is unbounded, default or division, not {other}");
             return;
         }
     };
@@ -281,7 +275,7 @@ fn main() {
             !a.starts_with("--")
                 && !matches!(
                     a.as_str(),
-                    "unbounded" | "default" | "division" | "tails" | "grevlex" | "grlex" | "lex"
+                    "unbounded" | "default" | "division" | "grevlex" | "grlex" | "lex"
                 )
         })
         .cloned()

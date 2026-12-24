@@ -1,6 +1,6 @@
 # M38 N, laptop stage: pair and syzygy bookkeeping at 31 bits (#1570)
 
-**Verdict:** rejected. The bitset bookkeeping switch stays off after the M38 stage-share go rule failed.
+**Verdict:** rejected. The bitset bookkeeping switch stays off after the M38 stage-share go rule failed. `SignatureTuning::syzygy_levels` was removed in M45 (#2277, [`m45-a-baseline.md`](m45-a-baseline.md) §3); `507cd063` is a commit on `main` that still carries it.
 
 **Status:** laptop stage done, 2026-12-03. The go-rule check and any pinned read are the bench
 host's (§6).

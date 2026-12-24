@@ -1,6 +1,6 @@
 # M39 U: the flat row-reuse buffer at 2³¹ − 1, with and without packed keys (#1608)
 
-**Verdict:** rejected. The flat-row reuse switch cleared the off-arm check but missed the speed gate.
+**Verdict:** rejected. The flat-row reuse switch cleared the off-arm check but missed the speed gate. `SignatureTuning::row_reuse` was removed in M45 (#2277, [`m45-a-baseline.md`](m45-a-baseline.md) §3); `507cd063` is a commit on `main` that still carries it.
 
 **Status:** closed, 2026-12-05. The buffer is `SigF4Options::row_reuse`, off by default (§9). Its
 off-arm read passes (§10). **The pinned read rejects both configurations for adoption** (§11):
