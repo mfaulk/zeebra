@@ -1,6 +1,6 @@
 # First-point orchestration under a shared wall budget (#1981)
 
-**Verdict:** pending the bench-host adoption read; laptop read 12.5–19x on the AIR chain, 0.98–1.02x elsewhere.
+**Verdict:** adopted as the default point entry by #2329, on the bench-host read of [`m45-s-point.md`](m45-s-point.md) (0.14–0.18 of the complete route's call on the AIR chain, at worst 1.02× on six controls), with the probe under a work limit and the projection probe removed; laptop read 12.5–19x on the AIR chain, 0.98–1.02x elsewhere.
 
 The orchestrator matched its complete route on every row where neither cheap route applies, and a
 stop now binds inside F4's setup, cutting the worst overrun of a 1 ms wall from 1.5 s to 0.13 s.
