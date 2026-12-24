@@ -119,6 +119,7 @@ case "$1" in
         python3 research/1637-eco-abandoned/census.py table research/1637-eco-abandoned/records.jsonl.gz | diff - research/1637-eco-abandoned/tables.md
         python3 research/1638-serial-stage-census/census.py table research/1638-serial-stage-census/records.jsonl.gz | diff - research/1638-serial-stage-census/tables.md
         python3 research/1654-cascade-band-census/census.py table research/1654-cascade-band-census/records.jsonl.gz | diff - research/1654-cascade-band-census/tables.md
+        python3 research/1817-signature-cell-depth/table.py research/1817-signature-cell-depth/records.jsonl.gz | diff - research/1817-signature-cell-depth/tables.md
         python3 tools/test/public-corpus-test.py
         ;;
     delayed-reduction)
