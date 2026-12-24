@@ -403,7 +403,7 @@ fn metered<const N: usize, F: KnownOrder, R: RngCore + CryptoRng>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{fields::Zp13 as F, FiniteField};
+    use crate::{fields::Zp13 as F, FiniteField, Zero};
     use rand::{rngs::StdRng, SeedableRng};
 
     fn run(rows: &[&str], forks: usize) -> Propagation<2, F> {
