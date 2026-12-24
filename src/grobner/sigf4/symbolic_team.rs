@@ -5,7 +5,6 @@
 //! one thread, in the serial order (`docs/research/1653-round-table.md` §3). Nothing generic over
 //! the field crosses a thread: a piece's terms are copied out of the basis as table ids.
 
-#[cfg(feature = "research-team-idle")]
 use crate::grobner::team_idle;
 use std::{
     mem,
@@ -343,7 +342,6 @@ impl Signal {
     }
 
     fn wait(&self) {
-        #[cfg(feature = "research-team-idle")]
         let _waiting = team_idle::wait(team_idle::Wait::Helpers);
         let mut spins = 0u32;
         while self.left.load(Acquire) != 0 {
@@ -357,7 +355,6 @@ impl Signal {
 
     /// Blocks until a phase later than `seen` starts; `false` when the stage is over.
     fn next(&self, seen: &mut u64) -> bool {
-        #[cfg(feature = "research-team-idle")]
         let _waiting = team_idle::wait(team_idle::Wait::Work);
         let moved = || self.generation.load(Acquire) != *seen || self.stop.load(Acquire);
         for _ in 0..SPINS {
@@ -541,12 +538,10 @@ impl<const N: usize> Team<N> {
         *self.table.write().expect("the table") =
             Some(mem::replace(table, MonomialTable::vacant()));
         let helpers = self.seats.len() - 1;
-        #[cfg(feature = "research-team-idle")]
         let stage = team_idle::stage(team_idle::Stage::SymbolicScan);
         self.signal.start(helpers);
         self.scan(0);
         self.signal.wait();
-        #[cfg(feature = "research-team-idle")]
         drop(stage);
         *table = self
             .table
@@ -557,7 +552,6 @@ impl<const N: usize> Team<N> {
 
         // Every listed monomial, chunk by chunk in row order, on the shipped lookups.
         let mut deferred = 0;
-        #[cfg(feature = "research-team-idle")]
         let stage = team_idle::stage(team_idle::Stage::SymbolicMerge);
         {
             let job = self.job.read().expect("the job");
@@ -577,7 +571,6 @@ impl<const N: usize> Team<N> {
                 deferred += chunk.fixes.len();
             }
         }
-        #[cfg(feature = "research-team-idle")]
         team_idle::enter(team_idle::Stage::SymbolicFix);
         if deferred < FIX_ALONE || helpers == 0 {
             for worker in 0..self.seats.len() {
@@ -589,7 +582,6 @@ impl<const N: usize> Team<N> {
             self.fix(0);
             self.signal.wait();
         }
-        #[cfg(feature = "research-team-idle")]
         drop(stage);
         let mut job = self.job.write().expect("the job");
         for chunk in &job.chunks {

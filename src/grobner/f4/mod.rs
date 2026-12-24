@@ -95,7 +95,6 @@ pub use symbolic::{
     Preprocessed, PreprocessedRow, ReducerCache, RowBudgetExceeded, RowKind, SymbolicCounts,
 };
 
-#[cfg(feature = "research-team-idle")]
 use crate::grobner::team_idle::{self, Stage};
 use std::time::Instant;
 
@@ -526,7 +525,6 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
             reason: "monomial order arity differs from the polynomial ring",
         });
     }
-    #[cfg(feature = "research-team-idle")]
     let idle_stage = team_idle::stage(Stage::F4Setup);
     let total_clock = StageClock::new(options.diagnostics.measure_stages);
 
@@ -712,7 +710,6 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
     // measured, and neither does any clock below that is made from the same switch.
     let measuring = options.diagnostics.measure_stages;
     statistics.signature_stages.setup += total_clock.elapsed();
-    #[cfg(feature = "research-team-idle")]
     drop(idle_stage);
 
     while pending.has_work() {
@@ -767,11 +764,9 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
             _ => 0,
         };
         let mut clock = StageClock::new(measuring);
-        #[cfg(feature = "research-team-idle")]
         let idle_stage = team_idle::stage(Stage::F4Select);
         let selected = pending.select_batch(cap);
         statistics.signature_stages.selection += clock.lap();
-        #[cfg(feature = "research-team-idle")]
         drop(idle_stage);
         if predicted_cap.is_some_and(|cap| cap < available) {
             statistics.hilbert.degrees_limited += 1;
@@ -814,7 +809,6 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
         // whose S-polynomial is guaranteed to reduce to zero modulo relations the computation
         // already has, so there is no reason to put its rows in a matrix.
         clock.lap();
-        #[cfg(feature = "research-team-idle")]
         let idle_stage = team_idle::stage(Stage::F4Criteria);
         let batch = pending.filter_batch(
             selected,
@@ -823,7 +817,6 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
             &mut criteria_counts,
         );
         statistics.signature_stages.criteria += clock.lap();
-        #[cfg(feature = "research-team-idle")]
         drop(idle_stage);
         if options.diagnostics.profile_degrees {
             statistics
@@ -1051,7 +1044,6 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
         for candidate in candidates {
             let added = monic.len();
             let mut clock = StageClock::new(measuring);
-            #[cfg(feature = "research-team-idle")]
             let idle_stage = team_idle::stage(Stage::F4Update);
             // Already monic: elimination normalized every pivot to one.
             match candidate {
@@ -1073,7 +1065,6 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
             statistics.inserted_terms += terms;
             statistics.elements_added += 1;
             statistics.signature_stages.update += clock.lap();
-            #[cfg(feature = "research-team-idle")]
             team_idle::enter(Stage::F4Pairs);
 
             // Only the pairs involving the new element are new.
@@ -1084,7 +1075,6 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
                 &mut criteria_counts,
             );
             statistics.signature_stages.pairs += clock.lap();
-            #[cfg(feature = "research-team-idle")]
             drop(idle_stage);
 
             // After the element's pairs are in, so a checkpoint taken here is consistent: see
@@ -1168,7 +1158,6 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
     drop(term_counts);
 
     heartbeat(statistics, "interreduction");
-    #[cfg(feature = "research-team-idle")]
     let idle_stage = team_idle::stage(Stage::F4Interreduction);
     let mut interreduction_clock = StageClock::new(options.diagnostics.measure_stages);
     // #1744: the resident size too, at most once per interval and only under a ceiling.
@@ -1264,7 +1253,6 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
         reduce_grobner_basis_until(basis, order, should_stop)
     };
     statistics.stages.interreduction = interreduction_clock.lap();
-    #[cfg(feature = "research-team-idle")]
     drop(idle_stage);
     // The stage clock is the authority on the total; the report refines it. They are measured by
     // different instruments over the same code, so they agree to clock granularity rather than

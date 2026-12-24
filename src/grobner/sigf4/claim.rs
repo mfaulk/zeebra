@@ -18,7 +18,6 @@
 //! at least one sees the other's flag and the counter never stalls below a set flag. A reader that
 //! loads (acquire) a counter past `j` therefore sees `j`'s slot.
 
-#[cfg(feature = "research-team-idle")]
 use crate::grobner::team_idle;
 use std::{
     cmp::Ordering,
@@ -291,11 +290,9 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
             shared.halt(WALL);
         }
         let barrier = Barrier::new(workers);
-        #[cfg(feature = "research-team-idle")]
         let stage = team_idle::stage(team_idle::Stage::PhaseA);
         let started = Instant::now();
         spawn(&shared, &barrier);
-        #[cfg(feature = "research-team-idle")]
         drop(stage);
         let ended = Instant::now();
         let passed = shared.barrier_passed.get().copied().unwrap_or(ended);
@@ -378,12 +375,10 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
                 .fetch_add(Self::entry_bytes(&done.0), Relaxed);
             *shared.pre[k].lock().expect("never poisoned") = Some(done);
         }
-        #[cfg(feature = "research-team-idle")]
         let waiting = team_idle::wait(team_idle::Wait::Barrier);
         if barrier.wait().is_leader() {
             let _ = shared.barrier_passed.set(Instant::now());
         }
-        #[cfg(feature = "research-team-idle")]
         {
             drop(waiting);
             team_idle::enter(team_idle::Stage::Cascade);
@@ -461,7 +456,6 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
                 // later target cannot fill the slot first: it announces only after `k` does.
                 let mut round = 0;
                 let mut waited = false;
-                #[cfg(feature = "research-team-idle")]
                 let mut waiting = None;
                 loop {
                     if shared.counter.load(Acquire) >= k {
@@ -476,7 +470,6 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
                     if !waited {
                         waited = true;
                         shared.announcement_waits.fetch_add(1, Relaxed);
-                        #[cfg(feature = "research-team-idle")]
                         {
                             waiting = Some(team_idle::wait(team_idle::Wait::Announcement));
                         }
@@ -485,7 +478,6 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
                         return None;
                     }
                 }
-                #[cfg(feature = "research-team-idle")]
                 drop(waiting);
             }
             if j != NONE && (j as usize) < k {
@@ -494,7 +486,6 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
                 if shared.finals[j].0.get().is_none() {
                     shared.final_waits.fetch_add(1, Relaxed);
                 }
-                #[cfg(feature = "research-team-idle")]
                 let _waiting = (shared.finals[j].0.get().is_none())
                     .then(|| team_idle::wait(team_idle::Wait::Final));
                 let pivot = loop {

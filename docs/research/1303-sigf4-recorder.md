@@ -92,3 +92,4 @@ recorders.
 
 - The pinned A/B on a quiet bench host, MQ-12 at one worker first.
 - `research-team-idle`'s 22 sites in `engine.rs`, which need a no-op `team_idle` across the crate.
+  Done in #2218: [`2218-team-idle-noop.md`](2218-team-idle-noop.md).
