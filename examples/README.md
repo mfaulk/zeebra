@@ -208,6 +208,7 @@ opening doc comment gives its arguments. `support/` holds modules that examples 
 | `fglm_control_probe` | What `FglmControl` costs when idle, and how far a deadline overruns. |
 | `wiedemann_conversion` | Wiedemann (sparse) FGLM conversion. |
 | `block_krylov_study` | Where scalar Wiedemann spends its time, and what block Krylov would remove. |
+| `matrix_generator` | What a matrix generator costs for a planted `w x w` sequence: quadratic matrix Berlekamp–Massey against a divide-and-conquer approximant basis (#1964). |
 | `quotient_spectra` | Eigenvalues of multiplication operators on the quotient algebra. |
 | `lex_pipeline` | One fresh-process complete lex-basis computation, for cross-engine tables. |
 | `classify_before_lex` | Classifying a system before attempting a direct lex basis. |
