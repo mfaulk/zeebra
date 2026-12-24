@@ -1,0 +1,332 @@
+{
+ "babybear/eco-12": {
+  "id": "eco-12@babybear",
+  "sha256": "84c86dd6004cdf6f74d4cfca0eabdb9efe02dac1459018414d950dd05191f06c",
+  "path": "/buildcache/bench-jobs/pinned/sha256/84c86dd6004cdf6f74d4cfca0eabdb9efe02dac1459018414d950dd05191f06c/babybear__eco-12.record.record.json",
+  "role": "guard",
+  "source": "M44 I guard job 95a5a066c982"
+ },
+ "babybear/eco-13": {
+  "id": "eco-13@babybear",
+  "sha256": "87054ff23a6163dd8e4e5a84e060cee35b9c7b264223f1e083a6c3bf9fdaaac7",
+  "path": "/buildcache/bench-jobs/pinned/sha256/87054ff23a6163dd8e4e5a84e060cee35b9c7b264223f1e083a6c3bf9fdaaac7/babybear__eco-13.record.record.json",
+  "role": "guard",
+  "source": "M44 I guard job 95a5a066c982"
+ },
+ "babybear/eco-14": {
+  "id": "eco-14@babybear",
+  "sha256": "d2a7b8eee4a0e45ea747ef60978d7be539cc2106a3506e2aea66f38727948fd0",
+  "path": "/buildcache/bench-jobs/pinned/sha256/d2a7b8eee4a0e45ea747ef60978d7be539cc2106a3506e2aea66f38727948fd0/babybear__eco-14.record.record.json",
+  "role": "guard",
+  "source": "M44 I guard job 95a5a066c982"
+ },
+ "babybear/gen-chandrasekhar-h-11": {
+  "id": "gen-chandrasekhar-h-11@babybear",
+  "sha256": "5ca4c64873b385b20d8a18f41e1f994a7c5fe52c3d872d063e4bf7e1bc194b02",
+  "path": "/buildcache/bench-jobs/pinned/sha256/5ca4c64873b385b20d8a18f41e1f994a7c5fe52c3d872d063e4bf7e1bc194b02/babybear__gen-chandrasekhar-h-11.record.record.json",
+  "role": "guard",
+  "source": "M44 I guard job 95a5a066c982"
+ },
+ "babybear/gen-chandrasekhar-h-12": {
+  "id": "gen-chandrasekhar-h-12@babybear",
+  "sha256": "377569225d47ea542732ac7cfd2b22267f127cfd9750f65ffa3f49f1827421d5",
+  "path": "/buildcache/bench-jobs/pinned/sha256/377569225d47ea542732ac7cfd2b22267f127cfd9750f65ffa3f49f1827421d5/babybear__gen-chandrasekhar-h-12.record.record.json",
+  "role": "guard",
+  "source": "M44 I guard job 95a5a066c982"
+ },
+ "babybear/gen-chandrasekhar-h-13": {
+  "id": "gen-chandrasekhar-h-13@babybear",
+  "sha256": "c28fdb7fb90046d901f3ed66b17405996699b86608119abe51988d73fc37c89a",
+  "path": "/buildcache/bench-jobs/pinned/sha256/c28fdb7fb90046d901f3ed66b17405996699b86608119abe51988d73fc37c89a/babybear__gen-chandrasekhar-h-13.record.record.json",
+  "role": "guard",
+  "source": "M44 I guard job 95a5a066c982"
+ },
+ "babybear/gen-chandrasekhar-h-14": {
+  "id": "gen-chandrasekhar-h-14@babybear",
+  "sha256": "8db99a36456a50ef6e702e44264bf7fbf01f61bf70b516a60db7a501ce206134",
+  "path": "/buildcache/bench-jobs/pinned/sha256/8db99a36456a50ef6e702e44264bf7fbf01f61bf70b516a60db7a501ce206134/babybear__gen-chandrasekhar-h-14.record.record.json",
+  "role": "guard",
+  "source": "M44 I guard job 95a5a066c982"
+ },
+ "babybear/katsura-12": {
+  "id": "katsura-12@babybear",
+  "sha256": "570c82259c45783e81f8f6166bbaf49f3ca95be9b8dca0b294416eb8c3f9bed3",
+  "path": "/buildcache/bench-jobs/pinned/sha256/570c82259c45783e81f8f6166bbaf49f3ca95be9b8dca0b294416eb8c3f9bed3/babybear__katsura-12.record.record.json",
+  "role": "guard",
+  "source": "M44 I guard job 95a5a066c982"
+ },
+ "babybear/katsura-13": {
+  "id": "katsura-13@babybear",
+  "sha256": "ed701510efe593c6eac1a06023d0e19972b7a78810dbe619ce4d3179835af2f4",
+  "path": "/buildcache/bench-jobs/pinned/sha256/ed701510efe593c6eac1a06023d0e19972b7a78810dbe619ce4d3179835af2f4/babybear__katsura-13.record.record.json",
+  "role": "guard",
+  "source": "M44 I guard job 95a5a066c982"
+ },
+ "babybear/mq-full-11-s0": {
+  "id": "mq-full-11-s0@babybear",
+  "sha256": "f83ce82a0da9e85181562f7324d1d82f85a89118d7a848361005db330a0f4c14",
+  "path": "/buildcache/bench-jobs/pinned/sha256/f83ce82a0da9e85181562f7324d1d82f85a89118d7a848361005db330a0f4c14/babybear__mq-full-11-s0.record.record.json",
+  "role": "guard",
+  "source": "M44 I guard job 95a5a066c982"
+ },
+ "babybear/mq-full-12-s0": {
+  "id": "mq-full-12-s0@babybear",
+  "sha256": "8a7b4a93ef46fefa597880f7d78e3965611a68bcf50ad95f667210b3bfb1b943",
+  "path": "/buildcache/bench-jobs/pinned/sha256/8a7b4a93ef46fefa597880f7d78e3965611a68bcf50ad95f667210b3bfb1b943/babybear__mq-full-12-s0.record.record.json",
+  "role": "guard",
+  "source": "M44 I guard job 95a5a066c982"
+ },
+ "babybear/noon-9": {
+  "id": "noon-9@babybear",
+  "sha256": "8dc1234a4aa3cfd6b605420ae7117f30219ece328e3ebbcdb153c2a4a40e5bc1",
+  "path": "/buildcache/bench-jobs/pinned/sha256/8dc1234a4aa3cfd6b605420ae7117f30219ece328e3ebbcdb153c2a4a40e5bc1/babybear__noon-9.record.record.json",
+  "role": "guard",
+  "source": "M44 I guard job 95a5a066c982"
+ },
+ "babybear/noon-10": {
+  "id": "noon-10@babybear",
+  "sha256": "11f7a2b5f1cd08382f4de109f5def77551715b3fd685b4ef54e297466056de30",
+  "path": "/buildcache/bench-jobs/pinned/sha256/11f7a2b5f1cd08382f4de109f5def77551715b3fd685b4ef54e297466056de30/babybear__noon-10.record.record.json",
+  "role": "guard",
+  "source": "M44 I guard job 95a5a066c982"
+ },
+ "w59/eco-12": {
+  "id": "eco-12@w59",
+  "sha256": "2d543343679a8f60513a9ca3c50975ecfb739cc1710984bb4eaab8485773f71f",
+  "path": "/buildcache/bench-jobs/pinned/sha256/2d543343679a8f60513a9ca3c50975ecfb739cc1710984bb4eaab8485773f71f/w59__eco-12.record.record.json",
+  "role": "guard",
+  "source": "M44 I guard job 95a5a066c982"
+ },
+ "w59/eco-13": {
+  "id": "eco-13@w59",
+  "sha256": "f8d7c502da90ceb6967635a3c2cd79ab75a095dffb652ad97bf1e15b886dc0b1",
+  "path": "/buildcache/bench-jobs/pinned/sha256/f8d7c502da90ceb6967635a3c2cd79ab75a095dffb652ad97bf1e15b886dc0b1/w59__eco-13.record.record.json",
+  "role": "guard",
+  "source": "M44 I guard job 95a5a066c982"
+ },
+ "w59/gen-chandrasekhar-h-11": {
+  "id": "gen-chandrasekhar-h-11@w59",
+  "sha256": "b6ba7cc21f2917e3b4da815fbdcac47999c5c3866b35e58ef5783728e46a1bab",
+  "path": "/buildcache/bench-jobs/pinned/sha256/b6ba7cc21f2917e3b4da815fbdcac47999c5c3866b35e58ef5783728e46a1bab/w59__gen-chandrasekhar-h-11.record.record.json",
+  "role": "guard",
+  "source": "M44 I guard job 95a5a066c982"
+ },
+ "w59/gen-chandrasekhar-h-12": {
+  "id": "gen-chandrasekhar-h-12@w59",
+  "sha256": "0871530079ed038bfc2b48d1ca94e95091033a0ce53b6663b594dbaffad1b7cd",
+  "path": "/buildcache/bench-jobs/pinned/sha256/0871530079ed038bfc2b48d1ca94e95091033a0ce53b6663b594dbaffad1b7cd/w59__gen-chandrasekhar-h-12.record.record.json",
+  "role": "guard",
+  "source": "M44 I guard job 95a5a066c982"
+ },
+ "w59/gen-chandrasekhar-h-13": {
+  "id": "gen-chandrasekhar-h-13@w59",
+  "sha256": "48fd73011cfd53990e2391ba53534a793570f78ee56db036441cbb6ee266540b",
+  "path": "/buildcache/bench-jobs/pinned/sha256/48fd73011cfd53990e2391ba53534a793570f78ee56db036441cbb6ee266540b/w59__gen-chandrasekhar-h-13.record.record.json",
+  "role": "guard",
+  "source": "M44 I guard job 95a5a066c982"
+ },
+ "w59/katsura-12": {
+  "id": "katsura-12@w59",
+  "sha256": "59fd4199c7f3b7df600e425dd113a531f3df8e4b8542a02550d8d2df42792f6f",
+  "path": "/buildcache/bench-jobs/pinned/sha256/59fd4199c7f3b7df600e425dd113a531f3df8e4b8542a02550d8d2df42792f6f/w59__katsura-12.record.record.json",
+  "role": "guard",
+  "source": "M44 I guard job 95a5a066c982"
+ },
+ "w59/katsura-13": {
+  "id": "katsura-13@w59",
+  "sha256": "5b652514803a97dea4aa8198bdf723a9fb58940850d8721105cf922bedb2d857",
+  "path": "/buildcache/bench-jobs/pinned/sha256/5b652514803a97dea4aa8198bdf723a9fb58940850d8721105cf922bedb2d857/w59__katsura-13.record.record.json",
+  "role": "guard",
+  "source": "M44 I guard job 95a5a066c982"
+ },
+ "w59/mq-full-11-s0": {
+  "id": "mq-full-11-s0@w59",
+  "sha256": "889727b5e946ccaf6443a6d854500b510635879ca4a62b6549583574b0b64c90",
+  "path": "/buildcache/bench-jobs/pinned/sha256/889727b5e946ccaf6443a6d854500b510635879ca4a62b6549583574b0b64c90/w59__mq-full-11-s0.record.record.json",
+  "role": "guard",
+  "source": "M44 I guard job 95a5a066c982"
+ },
+ "w59/mq-full-12-s0": {
+  "id": "mq-full-12-s0@w59",
+  "sha256": "ca5b39b40c2762899d3d6ee60be645823a0c061802f1f2fa12d5540eca9e9e54",
+  "path": "/buildcache/bench-jobs/pinned/sha256/ca5b39b40c2762899d3d6ee60be645823a0c061802f1f2fa12d5540eca9e9e54/w59__mq-full-12-s0.record.record.json",
+  "role": "guard",
+  "source": "M44 I guard job 95a5a066c982"
+ },
+ "w59/noon-9": {
+  "id": "noon-9@w59",
+  "sha256": "1faf4428580bfd999d681231ce3a0ba4c7c9e2f708835754514df9f65969fd64",
+  "path": "/buildcache/bench-jobs/pinned/sha256/1faf4428580bfd999d681231ce3a0ba4c7c9e2f708835754514df9f65969fd64/w59__noon-9.record.record.json",
+  "role": "guard",
+  "source": "M44 I guard job 95a5a066c982"
+ },
+ "w59/noon-10": {
+  "id": "noon-10@w59",
+  "sha256": "073d4e5134f85de4328616e0fa9bb4a16c89ae4a85762d3f733673c1118f9e0b",
+  "path": "/buildcache/bench-jobs/pinned/sha256/073d4e5134f85de4328616e0fa9bb4a16c89ae4a85762d3f733673c1118f9e0b/w59__noon-10.record.record.json",
+  "role": "guard",
+  "source": "M44 I guard job 95a5a066c982"
+ },
+ "babybear/bilinear-4x12-s8014": {
+  "id": "bilinear-4x12-s8014@babybear",
+  "sha256": "032c3ec83bc1c521c7a01798d4b29d03beec155fe20a509c09058fcb004be157",
+  "role": "claimed",
+  "source": "job fcdf5c2e0b8d's input copy",
+  "path": "/buildcache/bench-jobs/pinned/sha256/032c3ec83bc1c521c7a01798d4b29d03beec155fe20a509c09058fcb004be157/babybear__bilinear-4x12-s8014.record.json"
+ },
+ "goldilocks/bilinear-4x12-s1": {
+  "id": "bilinear-4x12-s1@goldilocks",
+  "sha256": "2392a6025d04a166e821f424cb28a4d80ac27ea833f445684b2932acd0d7b093",
+  "role": "claimed",
+  "source": "job da08934d1936's input copy",
+  "path": "/buildcache/bench-jobs/pinned/sha256/2392a6025d04a166e821f424cb28a4d80ac27ea833f445684b2932acd0d7b093/goldilocks__bilinear-4x12-s1.record.json"
+ },
+ "babybear/bilinear-8x8-s1": {
+  "id": "bilinear-8x8-s1@babybear",
+  "sha256": "ee00d7f2cfbffbf70d7007301ba088dc48902c341a748db96f9ab5761412bc91",
+  "role": "claimed",
+  "source": "job 0484d60c164e's input copy",
+  "path": "/buildcache/bench-jobs/pinned/sha256/ee00d7f2cfbffbf70d7007301ba088dc48902c341a748db96f9ab5761412bc91/babybear__bilinear-8x8-s1.record.json"
+ },
+ "gamba/gamba-minrank_d_3_p_2_q_8_r_2-15": {
+  "id": "gamba-minrank_d_3_p_2_q_8_r_2-15",
+  "sha256": "6d86a9bba132cebf1211aee3bd0df1fc00fed399a4cbd3efdda2b39bc76a5383",
+  "role": "claimed",
+  "source": "job 59b488d47aac's input copy",
+  "path": "/buildcache/bench-jobs/pinned/sha256/6d86a9bba132cebf1211aee3bd0df1fc00fed399a4cbd3efdda2b39bc76a5383/gamba__gamba-minrank_d_3_p_2_q_8_r_2-15.record.json"
+ },
+ "gamba/gamba-minrank_d_3_p_2_q_7_r_2-15": {
+  "id": "gamba-minrank_d_3_p_2_q_7_r_2-15",
+  "sha256": "8e84782becc534e68a472c4cb04c70981a9dba3cdf6654bed7230a8078137b49",
+  "role": "claimed",
+  "source": "job 59b488d47aac's input copy",
+  "path": "/buildcache/bench-jobs/pinned/sha256/8e84782becc534e68a472c4cb04c70981a9dba3cdf6654bed7230a8078137b49/gamba__gamba-minrank_d_3_p_2_q_7_r_2-15.record.json"
+ },
+ "gf32003/noon-6": {
+  "id": "noon-6@gf32003",
+  "sha256": "61f1b9d78135d76986ab2e7b34c2b07289b586735edb8b99c67022c8e13dc895",
+  "role": "claimed",
+  "source": "job e030fec60a60's input copy",
+  "path": "/buildcache/bench-jobs/pinned/sha256/61f1b9d78135d76986ab2e7b34c2b07289b586735edb8b99c67022c8e13dc895/gf32003__noon-6.record.json"
+ },
+ "gf32003/noon-7": {
+  "id": "noon-7@gf32003",
+  "sha256": "cff4032f440e7b90c2cac9746bb2fb88140fce2eddaa970067d546e80f0a3e1d",
+  "role": "claimed",
+  "source": "job e030fec60a60's input copy",
+  "path": "/buildcache/bench-jobs/pinned/sha256/cff4032f440e7b90c2cac9746bb2fb88140fce2eddaa970067d546e80f0a3e1d/gf32003__noon-7.record.json"
+ },
+ "gf32003/noon-8": {
+  "id": "noon-8@gf32003",
+  "sha256": "5825442dfec5050e5711bbb3f6b38523c1db6b364077b73306b3a9ac54cca057",
+  "role": "claimed",
+  "source": "job e030fec60a60's input copy",
+  "path": "/buildcache/bench-jobs/pinned/sha256/5825442dfec5050e5711bbb3f6b38523c1db6b364077b73306b3a9ac54cca057/gf32003__noon-8.record.json"
+ },
+ "gf32003/noon-9": {
+  "id": "noon-9@gf32003",
+  "sha256": "705d1471c9a779c86d956dd7a7ca4e70e980f1c1095e6a4b6e56f67a95d82581",
+  "role": "claimed",
+  "source": "job e030fec60a60's input copy",
+  "path": "/buildcache/bench-jobs/pinned/sha256/705d1471c9a779c86d956dd7a7ca4e70e980f1c1095e6a4b6e56f67a95d82581/gf32003__noon-9.record.json"
+ },
+ "gf7681/noon-7": {
+  "id": "noon-7@gf7681",
+  "sha256": "ec3c9403ef9c5c6289804ee8ae990022ac6eb8a0c3a7c539fe5eead5e75335ba",
+  "role": "claimed",
+  "source": "job e030fec60a60's input copy",
+  "path": "/buildcache/bench-jobs/pinned/sha256/ec3c9403ef9c5c6289804ee8ae990022ac6eb8a0c3a7c539fe5eead5e75335ba/gf7681__noon-7.record.json"
+ },
+ "gf7681/noon-8": {
+  "id": "noon-8@gf7681",
+  "sha256": "eab50e09408cb5ecbbf2896c69f8fd1481c4e5609ce197fff0b03455779832b4",
+  "role": "claimed",
+  "source": "job e030fec60a60's input copy",
+  "path": "/buildcache/bench-jobs/pinned/sha256/eab50e09408cb5ecbbf2896c69f8fd1481c4e5609ce197fff0b03455779832b4/gf7681__noon-8.record.json"
+ },
+ "m31/eco-13": {
+  "id": "eco-13@m31",
+  "sha256": "247b6f2544654c39471127bebb03285ce4d7ab5ae54984bffed27c7828d9522a",
+  "role": "claimed",
+  "source": "job 1876a1938934's input copy",
+  "path": "/buildcache/bench-jobs/pinned/sha256/247b6f2544654c39471127bebb03285ce4d7ab5ae54984bffed27c7828d9522a/m31__eco-13.record.json"
+ },
+ "m31/mq-full-12-s0": {
+  "id": "mq-full-12-s0@m31",
+  "sha256": "7103ea5c496051c263a6531f17793522a3450bc0f30518444f150b51e8d5ef0d",
+  "role": "claimed",
+  "source": "job 1876a1938934's input copy",
+  "path": "/buildcache/bench-jobs/pinned/sha256/7103ea5c496051c263a6531f17793522a3450bc0f30518444f150b51e8d5ef0d/m31__mq-full-12-s0.record.json"
+ },
+ "m31/mq-full-11-s0": {
+  "id": "mq-full-11-s0@m31",
+  "sha256": "85414be6cd992eb52c5650332ba7b0dd58c84a5a42c114fc8440d128b8636ac8",
+  "role": "claimed",
+  "source": "job 139ab6faca28's input copy",
+  "path": "/buildcache/bench-jobs/pinned/sha256/85414be6cd992eb52c5650332ba7b0dd58c84a5a42c114fc8440d128b8636ac8/m31__mq-full-11-s0.record.json"
+ },
+ "gf32003/planted-10x20-s1": {
+  "id": "mq-dense-10-s1@gf32003",
+  "sha256": "4737a9a26bc04bb1e7ef45efdd2a71c59dace476ddc182ed8d354d40708303db",
+  "role": "claimed",
+  "source": "sig_f4_study eef1148f at 7c194615: --generate --field gf32003 --name mq-dense-10-s1 --m 20",
+  "normalized_input_digest": "ab8f48203eed86525e08fbb7e34ac24684b1de07646a1e8e21fc579bbd3de15d",
+  "path": "/buildcache/bench-jobs/pinned/sha256/4737a9a26bc04bb1e7ef45efdd2a71c59dace476ddc182ed8d354d40708303db/gf32003__planted-10x20-s1.record.json"
+ },
+ "gf32003/planted-11x22-s1": {
+  "id": "mq-dense-11-s1@gf32003",
+  "sha256": "3cf6a41750c9ed7c8a1a90785c800f9878da32ad0e99a6e57431718d49237f36",
+  "role": "claimed",
+  "source": "sig_f4_study eef1148f at 7c194615: --generate --field gf32003 --name mq-dense-11-s1 --m 22",
+  "normalized_input_digest": "37e605ec0c3edbbf1d9eb64edd619ba646e57c2a71a1b8db8cf595048ca8a151",
+  "path": "/buildcache/bench-jobs/pinned/sha256/3cf6a41750c9ed7c8a1a90785c800f9878da32ad0e99a6e57431718d49237f36/gf32003__planted-11x22-s1.record.json"
+ },
+ "gf32003/planted-12x24-s1": {
+  "id": "mq-dense-12-s1@gf32003",
+  "sha256": "ef0500e21caa3fba189b80abfa1b4143f86631ad16516a7552362e01fb954d27",
+  "role": "claimed",
+  "source": "sig_f4_study eef1148f at 7c194615: --generate --field gf32003 --name mq-dense-12-s1 --m 24",
+  "normalized_input_digest": "143dae54db85c69c349ef0069f29eeb80e71e7d510ff8c4ce64a701b9d20814e",
+  "path": "/buildcache/bench-jobs/pinned/sha256/ef0500e21caa3fba189b80abfa1b4143f86631ad16516a7552362e01fb954d27/gf32003__planted-12x24-s1.record.json"
+ },
+ "gf31/planted-12x24-s1": {
+  "id": "mq-dense-12-s1@gf31",
+  "sha256": "fbed3a7973c417fa077f4bcbe9fc2611646759e9901fbd8389f5e2a7d9154dc9",
+  "role": "claimed",
+  "source": "sig_f4_study eef1148f at 7c194615: --generate --field gf31 --name mq-dense-12-s1 --m 24",
+  "normalized_input_digest": "5e6f929bb82bb76f5bc94559a6e99899ca2f6ca9736604907e8c7a7495e864b9",
+  "path": "/buildcache/bench-jobs/pinned/sha256/fbed3a7973c417fa077f4bcbe9fc2611646759e9901fbd8389f5e2a7d9154dc9/gf31__planted-12x24-s1.record.json"
+ },
+ "gf32003/planted-13x26-s1": {
+  "id": "mq-dense-13-s1@gf32003",
+  "sha256": "8303ada6b332ab8d55f90c4168acd6206d260ae2a75a47e60ed6cc825e0c3ee6",
+  "role": "claimed",
+  "source": "sig_f4_study eef1148f at 7c194615: --generate --field gf32003 --name mq-dense-13-s1 --m 26",
+  "normalized_input_digest": "38c4e5b1f98e62e1a78c3c94da266d33ef3dc5fe80d7bc448d4da455c954e56c",
+  "path": "/buildcache/bench-jobs/pinned/sha256/8303ada6b332ab8d55f90c4168acd6206d260ae2a75a47e60ed6cc825e0c3ee6/gf32003__planted-13x26-s1.record.json"
+ },
+ "gf32003/planted-14x28-s1": {
+  "id": "mq-dense-14-s1@gf32003",
+  "sha256": "939cce3f99e10063f447c0c13503b84e9b4a7b0e591fe2532e1e65425b0a934a",
+  "role": "claimed",
+  "source": "sig_f4_study eef1148f at 7c194615: --generate --field gf32003 --name mq-dense-14-s1 --m 28",
+  "normalized_input_digest": "92ceff21a3ae78a99fb1abf92df2c9f9e8cc43793391eb3187db7856e542a2b3",
+  "path": "/buildcache/bench-jobs/pinned/sha256/939cce3f99e10063f447c0c13503b84e9b4a7b0e591fe2532e1e65425b0a934a/gf32003__planted-14x28-s1.record.json"
+ },
+ "gf32003/planted-15x30-s1": {
+  "id": "mq-dense-15-s1@gf32003",
+  "sha256": "b8206e917e147a313d1fa4532fa1f48e0cfe72a8242f993d092e4e0e8e9c0f1e",
+  "role": "claimed",
+  "source": "sig_f4_study eef1148f at 7c194615: --generate --field gf32003 --name mq-dense-15-s1 --m 30",
+  "normalized_input_digest": "8f28f1356fe375964af0d6409630f09072ae0d82b4f713fcdd499877dea7beb9",
+  "path": "/buildcache/bench-jobs/pinned/sha256/b8206e917e147a313d1fa4532fa1f48e0cfe72a8242f993d092e4e0e8e9c0f1e/gf32003__planted-15x30-s1.record.json"
+ },
+ "gf31/planted-16x29-s1": {
+  "id": "mq-dense-16-s1@gf31",
+  "sha256": "e4592d12d1988fa760b3bf303c1eb1c123598710288f567dcfd3085868cd388a",
+  "role": "claimed",
+  "source": "sig_f4_study eef1148f at 7c194615: --generate --field gf31 --name mq-dense-16-s1 --m 29",
+  "normalized_input_digest": "a9c640577695cc97d273e3d9867616ee790f861d972d1a07aa7c0041adabb735",
+  "path": "/buildcache/bench-jobs/pinned/sha256/e4592d12d1988fa760b3bf303c1eb1c123598710288f567dcfd3085868cd388a/gf31__planted-16x29-s1.record.json"
+ }
+}
