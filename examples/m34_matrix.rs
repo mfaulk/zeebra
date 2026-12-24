@@ -16,6 +16,7 @@
 //!     [--dependence-workers N]
 //!     [--border-ceiling SIZE] [--conversion adaptive|classical|wiedemann]
 //!     [--column-basis] [--digest resident|streamed] [--id-terms|--no-id-terms]
+//!     [--frozen-basis] [--write-basis FILE]
 //!     [--shared-coefficients|--no-shared-coefficients] [--packed-keys]
 //!     [--table-prefetch off|rolling:D|batched] [--row-reuse] [--adjacent-flat]
 //!     [--band-cascade|--no-band-cascade] [--keep-cascade|--no-keep-cascade]
@@ -53,6 +54,17 @@
 //! `point_returned_by` (propagation / projection / complete), `coordinates`, `point_verified`
 //! (the harness's own substitution into the equations), and `point_attempts` with `probe_limit_ns`
 //! or a `projection` object. `point` is null for an unknown, which is a `stopped` reply.
+//!
+//! `--frozen-basis` (#1963, the `lex` and `point` tasks) takes the record's generators as the
+//! reduced grevlex basis: no engine runs, `route` is null, `grevlex_ns` is the copy of the
+//! generators, and `call_ns` is the conversion (and the search). FGLM trusts its input, so the
+//! reply carries `frozen_basis_sha256`, the generators' `reduced-basis-v1` digest, computed after
+//! every clock and peak, for a reader to hold against the digest the basis was frozen under, and
+//! `pre_call_peak_rss_bytes`, the resident high-water mark before the call: reading a large basis
+//! can set the process's peak, and `call_peak_rss_bytes` above this figure is the conversion's.
+//! `--write-basis FILE` (the `gb` task) writes the basis to FILE as
+//! `{"format":"frozen-basis-v1","basis_sha256":...,"equations":[...]}`, the elements monic and in
+//! the digest's order, so the bytes depend on the basis alone; `equations` is a record's.
 //!
 //! `--column-basis` (#1342) takes the basis as a `ColumnBasis` through `f4_columns_reported`
 //! (`f4`, `cap16`, `adaptive`) or `sig_f4_columns_reported` (`sig`), and digests it from its rows:
@@ -483,6 +495,10 @@ struct Args {
     sketch_min_reuse: Option<u32>,
     sketch_sample: Option<u32>,
     column_basis: bool,
+    /// `--frozen-basis` (#1963): the record's generators are taken as the reduced grevlex basis.
+    frozen_basis: bool,
+    /// `--write-basis` (#1963): the file the gb task writes its basis to.
+    write_basis: Option<String>,
     /// `--digest streamed` (#2152, the default since #2133): the digest hashed in byte order from
     /// windows, holding no rendering of the whole basis; `false` is `--digest resident`.
     streamed_digest: bool,
@@ -687,6 +703,8 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         sketch_min_reuse: None,
         sketch_sample: None,
         column_basis: false,
+        frozen_basis: false,
+        write_basis: None,
         streamed_digest: true,
         id_terms: None,
         shared_coefficients: None,
@@ -862,6 +880,8 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             }
             "--carry" => a.carry = Some(carry(&value()?)?),
             "--column-basis" => a.column_basis = true,
+            "--frozen-basis" => a.frozen_basis = true,
+            "--write-basis" => a.write_basis = Some(value()?),
             "--digest" => {
                 a.streamed_digest = match value()?.as_str() {
                     "resident" => false,
@@ -944,6 +964,12 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
     let columns = ["f4", "cap16", "adaptive", "sig"].contains(&a.engine.as_str());
     if a.column_basis && !(columns && a.task == Task::GrevlexBasis) {
         return Err("--column-basis is for f4, cap16, adaptive and sig on the gb task".into());
+    }
+    if a.frozen_basis && a.task == Task::GrevlexBasis {
+        return Err("--frozen-basis is for the lex and point tasks".into());
+    }
+    if a.write_basis.is_some() && (a.task != Task::GrevlexBasis || a.column_basis) {
+        return Err("--write-basis is for the gb task's polynomial basis".into());
     }
     if a.team_idle
         && (a.route_only
@@ -1325,6 +1351,64 @@ fn basis_digest<const N: usize, F: FiniteField + Sync>(
         }
     };
     (digest, Some(stats))
+}
+
+/// The engine name `--frozen-basis` runs under (#1963): none.
+const FROZEN_BASIS: &str = "frozen-basis";
+
+/// `--write-basis` (#1963): the basis as a record's `equations`, each element monic at its grevlex
+/// leading term with its terms sorted by exponent tuple and the elements sorted by their text, as
+/// `reduced-basis-v1` orders them, so the file's bytes depend on the basis alone. `digest` is the
+/// reply's `basis_sha256`.
+fn write_basis<const N: usize, F: FiniteField>(
+    path: &str,
+    basis: &[MultivariatePolynomial<N, F>],
+    digest: &str,
+) -> std::io::Result<()> {
+    use std::{fmt::Write as _, io::Write as _};
+    let mut elements: Vec<String> = basis
+        .iter()
+        .filter(|p| !p.is_zero())
+        .map(|p| {
+            let terms: Vec<(&Monomial<N>, &F)> = p.terms().iter().collect();
+            let lead = terms.iter().max_by(|a, b| ORDER.cmp(a.0, b.0)).unwrap();
+            let scale = lead.1.inverse();
+            let mut sorted: Vec<(&Monomial<N>, usize)> =
+                terms.iter().enumerate().map(|(i, t)| (t.0, i)).collect();
+            sort_by_exponents(&mut sorted);
+            let mut out = String::from("[");
+            for (i, &(m, term)) in sorted.iter().enumerate() {
+                let sep = if i == 0 { "" } else { "," };
+                write!(
+                    out,
+                    "{sep}{{\"coefficient\":[\"{}\"],\"exponents\":[",
+                    *terms[term].1 * scale
+                )
+                .unwrap();
+                for (j, e) in m.exponents().iter().enumerate() {
+                    let sep = if j == 0 { "" } else { "," };
+                    write!(out, "{sep}{e}").unwrap();
+                }
+                out.push_str("]}");
+            }
+            out.push(']');
+            out
+        })
+        .collect();
+    elements.sort_unstable();
+    let mut file = std::io::BufWriter::new(std::fs::File::create(path)?);
+    write!(
+        file,
+        "{{\"format\":\"frozen-basis-v1\",\"basis_sha256\":\"{digest}\",\"equations\":["
+    )?;
+    for (i, element) in elements.iter().enumerate() {
+        if i > 0 {
+            file.write_all(b",")?;
+        }
+        file.write_all(element.as_bytes())?;
+    }
+    file.write_all(b"]}\n")?;
+    file.flush()
 }
 
 /// The options #1011's `m33_qualify` gives every engine: the wall budget and `workers` as both
@@ -1710,6 +1794,8 @@ fn run<const N: usize, F: KnownOrder + Sync>(
     if args.point_route != PointRoute::Complete {
         return routed_point(&system, args);
     }
+    // #1963: the high-water mark before the call, which a frozen basis' parse can set.
+    let pre_call_peak = peak_resident_bytes();
     let cpu_before = process_cpu();
     let clock = Instant::now();
     #[cfg_attr(not(feature = "research-sigf4"), allow(unused_mut))]
@@ -1719,7 +1805,14 @@ fn run<const N: usize, F: KnownOrder + Sync>(
     if args.team_idle {
         zeebra::grobner::team_idle::start(args.workers);
     }
-    let (result, route) = match args.engine.as_str() {
+    let engine = if args.frozen_basis {
+        FROZEN_BASIS
+    } else {
+        args.engine.as_str()
+    };
+    let (result, route) = match engine {
+        // #1963: no engine runs, and `grevlex_ns` is this copy.
+        FROZEN_BASIS => (Ok(Basis::Polynomials(system.clone())), None),
         #[cfg(feature = "research-sigf4")]
         "sig" => {
             let options = sig_options(args, args.wall);
@@ -2102,9 +2195,28 @@ fn run<const N: usize, F: KnownOrder + Sync>(
         Basis::Columns(b) => b.len(),
     });
     let error = result.as_ref().err().cloned();
+    if let (Some(path), Ok(Basis::Polynomials(basis)), Some((digest, _))) =
+        (&args.write_basis, &result, &digest)
+    {
+        write_basis(path, basis, digest).unwrap_or_else(|e| panic!("--write-basis {path}: {e}"));
+    }
     let teardown_clock = Instant::now();
     drop(result);
     let teardown_ns = teardown_clock.elapsed();
+    staged.push(("frozen_basis", Json::Bool(args.frozen_basis)));
+    if args.frozen_basis {
+        // After every clock and peak of the reply: the digest a reader holds the input to.
+        let texts = PolynomialTexts(system.iter().filter(|p| !p.is_zero()).collect());
+        let trailer = digest_trailer(record, "grevlex");
+        let plan = streamed_digest::Streaming::with_threads(args.workers);
+        let (digest, _) =
+            streamed_digest::streamed_digest(&texts, DIGEST_HEAD, trailer.as_bytes(), plan);
+        staged.push(("frozen_basis_sha256", Json::string(digest)));
+        staged.push((
+            "pre_call_peak_rss_bytes",
+            pre_call_peak.map_or(Json::Null, Json::int),
+        ));
+    }
     let mut fields = vec![
         ("status", Json::string(status)),
         (
@@ -5212,6 +5324,8 @@ mod tests {
                     sketch_min_reuse: None,
                     sketch_sample: None,
                     column_basis: false,
+                    frozen_basis: false,
+                    write_basis: None,
                     streamed_digest: false,
                     id_terms: None,
                     shared_coefficients: None,
@@ -5324,6 +5438,103 @@ mod tests {
         assert_eq!(report.get("quotient_dimension").unwrap().to_json(), "4");
         assert_eq!(report.get("route").unwrap().to_json(), "\"Classical\"");
         assert_eq!(report.get("stopped_at").unwrap().to_json(), "null");
+    }
+
+    /// #1963: `--frozen-basis` is for the converting tasks and `--write-basis` for the gb task's
+    /// polynomial basis.
+    #[test]
+    fn the_frozen_basis_flags_are_parsed() {
+        assert!(!args(&["--task", "lex"]).unwrap().frozen_basis);
+        assert!(
+            args(&["--task", "lex", "--frozen-basis"])
+                .unwrap()
+                .frozen_basis
+        );
+        assert!(
+            args(&["--task", "point", "--frozen-basis"])
+                .unwrap()
+                .frozen_basis
+        );
+        assert!(args(&["--frozen-basis"]).is_err());
+        assert_eq!(args(&[]).unwrap().write_basis, None);
+        let written = args(&["--write-basis", "basis.json"]).unwrap();
+        assert_eq!(written.write_basis.as_deref(), Some("basis.json"));
+        assert!(args(&["--write-basis"]).is_err());
+        assert!(args(&["--task", "lex", "--write-basis", "b.json"]).is_err());
+        assert!(args(&["--column-basis", "--write-basis", "b.json"]).is_err());
+    }
+
+    /// #1963: with `--frozen-basis` the record's generators are the grevlex basis, so no engine
+    /// runs and the lex basis is the full task's. This record's generators are a grevlex basis.
+    #[test]
+    fn a_frozen_basis_converts_without_an_engine() {
+        let record = find_record(CATALOG, "x@p31").unwrap();
+        let text = |out: &[(&'static str, Json)], key: &str| field_of(out, key).unwrap().to_json();
+        let grevlex = solve(&record, &args(&[]).unwrap()).unwrap();
+        let full = solve(&record, &args(&["--task", "lex", "--stages"]).unwrap()).unwrap();
+        let frozen = args(&["--task", "lex", "--stages", "--frozen-basis"]).unwrap();
+        let out = solve(&record, &frozen).unwrap();
+        assert_eq!(text(&out, "status"), "\"complete\"");
+        assert_eq!(text(&out, "basis_sha256"), text(&full, "basis_sha256"));
+        assert_eq!(text(&out, "route"), "null");
+        assert_eq!(text(&out, "frozen_basis"), "true");
+        assert_eq!(
+            text(&out, "frozen_basis_sha256"),
+            text(&grevlex, "basis_sha256")
+        );
+        assert!(field_of(&out, "grevlex_ns").is_some());
+        assert!(field_of(&out, "pre_call_peak_rss_bytes").is_some());
+        let report = field_of(&out, "fglm").unwrap();
+        assert_eq!(report.get("quotient_dimension").unwrap().to_json(), "4");
+        assert_eq!(text(&full, "frozen_basis"), "false");
+        assert!(field_of(&full, "frozen_basis_sha256").is_none());
+        let point = args(&["--task", "point", "--frozen-basis"]).unwrap();
+        let found = solve(&record, &point).unwrap();
+        let whole = solve(&record, &args(&["--task", "point"]).unwrap()).unwrap();
+        assert_eq!(text(&found, "coordinates"), text(&whole, "coordinates"));
+    }
+
+    /// #1963: `--write-basis` writes the reduced grevlex basis as a record's `equations`, monic and
+    /// in the digest's order, so the file is the same bytes whichever engine made the basis; a
+    /// record holding them has the same basis.
+    #[test]
+    fn a_written_basis_is_the_basis_and_reads_back() {
+        let record = find_record(CATALOG, "x@p31").unwrap();
+        let digest =
+            |out: &[(&'static str, Json)]| field_of(out, "basis_sha256").unwrap().to_json();
+        let mut files = Vec::new();
+        for engine in ["f4", "adaptive"] {
+            let path = std::env::temp_dir().join(format!(
+                "m34-matrix-basis-{}-{engine}.json",
+                std::process::id()
+            ));
+            let path = path.to_str().unwrap().to_string();
+            let a = args(&["--engine", engine, "--write-basis", &path]).unwrap();
+            let out = solve(&record, &a).unwrap();
+            let file = std::fs::read_to_string(&path).unwrap();
+            std::fs::remove_file(&path).unwrap();
+            let written = Json::parse(&file).unwrap();
+            assert_eq!(
+                written.get("format").unwrap().to_json(),
+                "\"frozen-basis-v1\""
+            );
+            assert_eq!(written.get("basis_sha256").unwrap().to_json(), digest(&out));
+            // 3 x1^2 + x2 is written monic: x1^2 + (1/3) x2.
+            let equations = written.get("equations").unwrap();
+            assert_eq!(equations.items().len(), 2);
+            assert!(file.contains(r#"{"coefficient":["1"],"exponents":[2,0]}"#));
+            let catalog = format!(
+                r#"[{{"schema":"corpus-instance-v1","id":"x@p31","order":"grevlex",
+                "field":{{"characteristic":"2147483647","extension_degree":1,"defining_polynomial":[]}},
+                "variables":["x1","x2"],"normalized_input_digest":"d","equations":{}}}]"#,
+                equations.to_json()
+            );
+            let back = find_record(&catalog, "x@p31").unwrap();
+            let again = solve(&back, &args(&["--engine", engine]).unwrap()).unwrap();
+            assert_eq!(digest(&again), digest(&out));
+            files.push(file);
+        }
+        assert_eq!(files[0], files[1]);
     }
 
     /// #1803: `--conversion` forces FGLM's conversion route, so the dispatcher's choice can be read
