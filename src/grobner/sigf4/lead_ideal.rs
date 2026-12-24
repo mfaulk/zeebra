@@ -147,4 +147,25 @@ mod tests {
             .max_wall_time
             .is_some_and(|w| w <= Duration::from_secs(60)));
     }
+
+    /// #2308: the leg is conventional F4 by name, so the dispatcher cannot send its seed back to
+    /// the signature engine. Everything else is the shipping default.
+    #[test]
+    fn handoff_is_conventional_f4() {
+        use crate::grobner::{F4Options, GradedEngine};
+
+        for workers in [1, 4] {
+            let leg = handoff_options(
+                &SigF4Options {
+                    workers,
+                    ..SigF4Options::default()
+                },
+                None,
+            );
+            assert_eq!(leg.reduction.graded_engine, GradedEngine::Conventional);
+            assert_eq!(leg.reduction, F4Options::conventional().reduction);
+            assert_eq!(leg.pairs, F4Options::default().pairs);
+            assert_eq!(leg.lanes, F4Options::default().lanes);
+        }
+    }
 }

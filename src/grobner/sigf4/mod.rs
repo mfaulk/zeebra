@@ -1099,7 +1099,8 @@ pub fn sig_f4_monte_carlo<const N: usize, F: KnownOrder>(
 
 /// Conventional F4's options for a leg that finishes a signature run (#1076's carry, #1140's
 /// handoff): shipping defaults on the engine's workers, under
-/// `wall`.
+/// `wall`. They name the conventional engine, so the dispatcher does not route the leg's seed
+/// back to the signature engine (#2308).
 fn conventional_options(options: &SigF4Options, wall: Option<Duration>) -> F4Options {
     let workers = options.workers.max(1);
     let limits = F4Limits {
@@ -1129,7 +1130,7 @@ fn conventional_options(options: &SigF4Options, wall: Option<Duration>) -> F4Opt
                 }
             },
         },
-        ..F4Options::default()
+        ..F4Options::conventional()
     }
 }
 
