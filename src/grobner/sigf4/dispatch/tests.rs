@@ -1,8 +1,8 @@
 use std::time::Duration;
 
 use super::{
-    f4_signature, f4_signature_reported, signature_options, signature_route, Cascade,
-    ShippingReason, SignatureDispatch, SignatureRoute, SIGNATURE_CROSSOVER_TERMS,
+    f4_signature, f4_signature_reported, routed_options, signature_options, signature_route,
+    Cascade, ShippingReason, SignatureDispatch, SignatureRoute, SIGNATURE_CROSSOVER_TERMS,
     SIGNATURE_CROSSOVER_VARIABLES, SIGNATURE_CROSSOVER_WIDE_WORKERS, SIGNATURE_CROSSOVER_WORKERS,
     SIGNATURE_MIN_VARIABLES, SIGNATURE_SMALL_TEAM, SIGNATURE_SMALL_TEAM_TERMS,
     SIGNATURE_SMALL_TEAM_VARIABLES, SIGNATURE_SPARSE_CUBIC_LINEAR_WORKERS,
@@ -2380,6 +2380,128 @@ fn test_the_frontier_route_switches_move_no_guard_or_panel_shape() {
     unmoved(&seeded_bilinear::<16, BabyBear>(8, 0));
     unmoved(&dense::<7, Zp32003>(28, 6, 1784));
     unmoved(&sparse_powers::<12, Goldilocks>(7));
+}
+
+/// The dispatch decision at `count` workers with #2277's `ranked_on_bilinear` set.
+fn decide_ranked<const N: usize, F: FiniteField>(
+    system: &[MultivariatePolynomial<N, F>],
+    count: usize,
+) -> (F4Options, SignatureDispatch) {
+    let mut options = workers(count);
+    options.signature.ranked_on_bilinear = true;
+    let decided = signature_route(system, GREVLEX, &options).expect("graded");
+    (options, decided)
+}
+
+/// #2277: the rule is off at every preset, and without it no input has the ranked cascade set.
+#[test]
+fn test_ranked_on_bilinear_is_off_by_default() {
+    use crate::fields::BabyBear;
+    for options in [
+        F4Options::default(),
+        F4Options::baseline(),
+        F4Options::conventional(),
+    ] {
+        assert!(!options.signature.ranked_on_bilinear);
+    }
+    let system = seeded_bilinear::<16, BabyBear>(4, 0);
+    let options = workers(8);
+    let decided = decide(&system, 8);
+    assert_eq!(decided.route, SignatureRoute::Signature);
+    assert!(decided.features.bilinear && !decided.ranked_on_bilinear);
+    assert!(!routed_options::<BabyBear>(&options, &decided).ranked_cascade);
+}
+
+/// #2277: with the rule set, the bilinear inputs the dispatcher keeps on the signature route get
+/// the ranked cascade at every count: the seeded 4x12 and 8x8 rows of M45's read, at both guard
+/// fields, and the square phosphorylation shape #1850's rule leaves there.
+#[test]
+fn test_ranked_on_bilinear_fires_on_the_bilinear_signature_rows() {
+    use crate::fields::BabyBear;
+    fn fires<const N: usize, F: FiniteField>(system: &[MultivariatePolynomial<N, F>]) {
+        for count in [1, 8, 32] {
+            let (options, on) = decide_ranked(system, count);
+            let off = decide(system, count);
+            assert_eq!(on.route, SignatureRoute::Signature, "{count}");
+            assert_eq!(
+                (&on.route, on.workers),
+                (&off.route, off.workers),
+                "{count}"
+            );
+            assert!(on.features.bilinear && on.ranked_on_bilinear, "{count}");
+            assert!(routed_options::<F>(&options, &on).ranked_cascade);
+        }
+    }
+    fires(&seeded_bilinear::<16, BabyBear>(4, 0));
+    fires(&seeded_bilinear::<16, Goldilocks>(4, 0));
+    fires(&seeded_bilinear::<16, BabyBear>(8, 0));
+    fires(&phosphorylation::<24, crate::fields::Mersenne31>(7));
+}
+
+/// #2277: the rule fires on no input the dispatcher ships and on none that is not bilinear. An
+/// overdetermined Kipnis-Shamir row goes to conventional F4 under #1850's default; M40's 24
+/// guard shapes (13 at a 31-bit field, 11 at a 64-bit one), dense MQ-14 and a perturbed bilinear
+/// system keep the kept cascade.
+#[test]
+fn test_ranked_on_bilinear_fires_on_no_guard_and_no_shipped_input() {
+    use crate::{fields::BabyBear, grobner::sigf4::tests::chandrasekhar_h};
+    fn quiet<const N: usize, F: FiniteField>(system: &[MultivariatePolynomial<N, F>]) {
+        for count in [1, 8, 32] {
+            let (options, on) = decide_ranked(system, count);
+            let off = decide(system, count);
+            assert_eq!(
+                (&on.route, on.workers),
+                (&off.route, off.workers),
+                "{count}"
+            );
+            assert!(!on.ranked_on_bilinear, "{count}: {:?}", on.features);
+            if on.route == SignatureRoute::Signature {
+                assert!(!on.features.bilinear, "{count}");
+                assert!(!routed_options::<F>(&options, &on).ranked_cascade);
+            }
+        }
+    }
+    fn guards<F: FiniteField>() {
+        quiet(&eco::<12, F>());
+        quiet(&eco::<13, F>());
+        quiet(&chandrasekhar_h::<11, F>());
+        quiet(&chandrasekhar_h::<12, F>());
+        quiet(&chandrasekhar_h::<13, F>());
+        quiet(&katsura::<12, F>());
+        quiet(&katsura::<13, F>());
+        quiet(&noon::<9, F>());
+        quiet(&noon::<10, F>());
+        quiet(&dense_quadratic::<11, F>(11));
+        quiet(&dense_quadratic::<12, F>(12));
+    }
+    guards::<BabyBear>();
+    guards::<Goldilocks>();
+    quiet(&eco::<14, BabyBear>());
+    quiet(&chandrasekhar_h::<14, BabyBear>());
+    quiet(&dense_quadratic::<14, BabyBear>(14));
+    quiet(&seeded_bilinear::<12, BabyBear>(6, 1));
+    let shipped = kipnis_shamir::<14, Zp32003>(6, 6, 5, 3, 1);
+    let (_, on) = decide_ranked(&shipped, 8);
+    assert_eq!(on.route, SignatureRoute::Shipping(ShippingReason::Bilinear));
+    assert!(on.features.bilinear && !on.ranked_on_bilinear);
+}
+
+/// #2277: the rule changes no basis. At four workers a seeded bilinear system returns the basis
+/// conventional F4 returns with the rule set and without it.
+#[test]
+fn test_ranked_on_bilinear_keeps_the_basis() {
+    let system = seeded_bilinear::<8, Zp32003>(4, 0);
+    let expected = f4_with_options(&system, GREVLEX, &F4Options::conventional())
+        .expect("completes")
+        .0;
+    let mut options = workers(4);
+    for on in [false, true] {
+        options.signature.ranked_on_bilinear = on;
+        let (basis, report) = f4_signature_reported(&system, GREVLEX, &options);
+        assert_eq!(report.route, SignatureRoute::Signature);
+        assert_eq!(report.ranked_on_bilinear, on);
+        assert_eq!(basis.as_ref(), Ok(&expected), "{on}");
+    }
 }
 
 #[test]

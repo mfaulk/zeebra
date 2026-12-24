@@ -157,6 +157,10 @@
 //! (on) stands. `sig --stages` reports `claim_promotion_kept`, `claim_discarded_products` and
 //! `claim_promoted_ns`.
 //!
+//! `--ranked-on-bilinear` and `--no-ranked-on-bilinear` (#2277) set and clear
+//! `SignatureTuning::ranked_on_bilinear`, off by default: on `adaptive` the dispatcher sets the
+//! ranked cascade for a bilinear input it keeps on the signature route, and `--route-only`
+//! reports whether it fired as `ranked_on_bilinear`. No effect on the `sig` arm.
 //! `--ranked-cascade` (#2156) sets `SigF4Options::ranked_cascade` on the `sig` arm and
 //! `crate::grobner::sigf4::SignatureTuning::ranked_cascade` on `adaptive`'s signature engine: a
 //! promoted reducer row joins the parallel cascade at its signature and no batch is redone on one
@@ -427,6 +431,9 @@ struct Args {
     /// `--ranked-cascade` or `--no-ranked-cascade`: `SigF4Options::ranked_cascade` and
     /// `crate::grobner::sigf4::SignatureTuning::ranked_cascade`; `None` keeps the library default.
     ranked_cascade: Option<bool>,
+    /// `--ranked-on-bilinear` or `--no-ranked-on-bilinear` (#2277):
+    /// `SignatureTuning::ranked_on_bilinear`; `None` keeps the library default, off.
+    ranked_on_bilinear: Option<bool>,
     /// `--band-width 4|8`: `crate::grobner::sigf4::SignatureTuning::band_width` on both arms;
     /// `None` keeps the library default.
     band_width: Option<usize>,
@@ -647,6 +654,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         band_cascade: None,
         keep_cascade: None,
         ranked_cascade: None,
+        ranked_on_bilinear: None,
         band_width: None,
         band_min_sparse: None,
         parallel_symbolic: None,
@@ -773,6 +781,8 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             "--no-keep-cascade" => a.keep_cascade = Some(false),
             "--ranked-cascade" => a.ranked_cascade = Some(true),
             "--no-ranked-cascade" => a.ranked_cascade = Some(false),
+            "--ranked-on-bilinear" => a.ranked_on_bilinear = Some(true),
+            "--no-ranked-on-bilinear" => a.ranked_on_bilinear = Some(false),
             "--band-width" => {
                 a.band_width = match value()?.as_str() {
                     "4" => Some(4),
@@ -1418,6 +1428,9 @@ fn options(args: &Args) -> F4Options {
             ranked_cascade: args
                 .ranked_cascade
                 .unwrap_or(default.signature.ranked_cascade),
+            ranked_on_bilinear: args
+                .ranked_on_bilinear
+                .unwrap_or(default.signature.ranked_on_bilinear),
             band_width: args.band_width.unwrap_or(default.signature.band_width),
             coprime_stop: args.coprime_stop.unwrap_or(default.signature.coprime_stop),
             shared_lane_reducers: args
@@ -2762,6 +2775,7 @@ fn route_only<const N: usize, F: KnownOrder>(
         ("status", Json::string("route")),
         ("route", Json::string(format!("{:?}", decided.route))),
         ("team", Json::size(decided.workers)),
+        ("ranked_on_bilinear", Json::Bool(decided.ranked_on_bilinear)),
         (
             "features",
             Json::object([
@@ -4122,6 +4136,10 @@ mod tests {
         let get = |k| field_of(&out, k).map(Json::to_json);
         assert_eq!(get("status").as_deref(), Some("\"route\""));
         assert_eq!(get("route").as_deref(), Some("\"Shipping(Small)\""));
+        assert_eq!(get("ranked_on_bilinear").as_deref(), Some("false"));
+        let ranked = args(&["--engine", "adaptive", "--ranked-on-bilinear"]).unwrap();
+        assert!(options(&ranked).signature.ranked_on_bilinear);
+        assert!(!options(&a).signature.ranked_on_bilinear);
         let features: String = get("features").unwrap().split_whitespace().collect();
         assert!(features.contains("\"linear_generators\":0"), "{features}");
         assert_eq!(get("basis_sha256"), None);
@@ -5208,6 +5226,7 @@ mod tests {
                     band_cascade: None,
                     keep_cascade: None,
                     ranked_cascade: None,
+                    ranked_on_bilinear: None,
                     band_width: None,
                     band_min_sparse: None,
                     parallel_symbolic: None,
