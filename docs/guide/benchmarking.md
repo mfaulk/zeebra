@@ -1300,7 +1300,8 @@ The `orchestrated` route replies with:
 - **`point_returned_by`**: the route whose answer the reply carries: `propagation` or
   `complete`.
 - **`coordinates`** and **`point_verified`**: the library checks a point against the original
-  generators after lifting it, and the harness substitutes it again. A point that failed would be
+  generators after lifting it, and the harness substitutes it again, outside the call's clock;
+  `point_check_ns` is that substitution's time. A point that failed would be
   a `stopped` reply with a `PointRejected` error.
 - **The clocks.** `call_ns`, `call_cpu_ns` and `call_peak_rss_bytes` cover the whole call.
   `orchestrated` adds `probe_limit_ns` (a fiftieth of `--wall-s`, the probe's wall limit),

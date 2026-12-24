@@ -2603,11 +2603,17 @@ fn routed_point<const N: usize, F: KnownOrder>(
         .zip(cpu_before)
         .map(|(after, before)| after - before);
     let call_peak = peak_resident_bytes();
-    // The library checked the point after lifting it; this is the harness's own substitution.
+    // The library checked the point after lifting it; this is the harness's own substitution,
+    // clocked outside the call: one evaluation of every generator, which is what the probe's
+    // own final check costs.
+    let check = Instant::now();
     let verified = match &outcome {
         Complete::Found(point) => Some(satisfies(system, point.point())),
         _ => None,
     };
+    if verified.is_some() {
+        staged.push(("point_check_ns", Json::nanos(check.elapsed())));
+    }
     let error = match &outcome {
         Complete::Found(_) if verified == Some(false) => {
             Some("PointRejected: the returned point fails the original equations".to_string())
