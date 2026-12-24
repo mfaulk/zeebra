@@ -1043,7 +1043,7 @@ m34_matrix --catalog catalog.json --id mq-dense-26-s26@gf31 --engine f4
 
 `m34_matrix --engine adaptive --route-only` prints the route the dispatcher would take under the
 arm's flags, with the features it read, and solves nothing: the way to ask which rows a dispatch
-switch moves (`--sparse-cubic-linear`, `--bilinear-conventional`,
+switch moves (`--sparse-cubic-linear`, `--no-bilinear-conventional`,
 `--sparse-bilinear-conventional`, `--variable-count-rules`) before any is timed.
 `research/1878-frontier-routes/census.py` runs it over a directory of cached records.
 
@@ -2309,7 +2309,8 @@ prints all three, and `--no-reducer-support-mask` turns off the shipped folded m
 `--no-ordered-row-insert`, `--no-indexed-term-sort` and `--no-sparse-symbolic` turn off
 `F4Reduction::ordered_row_insert` (#2177), `F4Reduction::indexed_term_sort` (#1941) and
 `F4Reduction::sparse_symbolic` (#1939) for theirs; all four are on by default since #2244.
-`--support-term-sort` turns on `F4Reduction::support_term_sort` (#2262), which is off by default.
+`--no-support-term-sort` turns off `F4Reduction::support_term_sort` (#2262), on by default since
+#2277.
 
 `f4_profile -- symbolic-split` is the other half of that question, and the half that settled it.
 `divmask` counts the tests a mask would answer; `symbolic-split` prices them, by multiplying

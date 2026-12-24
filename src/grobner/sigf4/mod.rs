@@ -98,7 +98,8 @@ pub struct SignatureTuning {
     /// the shipping F4 ([`ShippingReason::Bilinear`](dispatch::ShippingReason::Bilinear)). On
     /// overdetermined Kipnis-Shamir MinRank the signature engine ran 5-370 times slower than
     /// conventional F4; on the seeded bilinear family, which the rule leaves alone, it ran up to
-    /// 11 times faster. The basis is unchanged. Off by default (M42 freezes the defaults).
+    /// 11 times faster. The basis is unchanged. On by default since M45's pinned read
+    /// (`docs/research/m45-s-dispatch.md`).
     pub bilinear_conventional: bool,
     /// #1858: send a bilinear input of at least 14 variables with sparse degree-two parts and at
     /// least 6/5 generators a variable
@@ -348,7 +349,7 @@ impl Default for SignatureTuning {
             band_cascade: true,
             band_width: 4,
             band_min_sparse_percent: 50,
-            bilinear_conventional: false,
+            bilinear_conventional: true,
             sparse_bilinear_conventional: false,
             check_signatures: false,
             column_scan: true,

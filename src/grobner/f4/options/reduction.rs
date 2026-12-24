@@ -615,8 +615,9 @@ pub struct F4Reduction {
     /// `(variable, exponent)` words, and writes the full-width terms once, in that order. The
     /// same order, so the same basis. Takes the place of the sort
     /// [`indexed_term_sort`](Self::indexed_term_sort) selects where it serves; no effect under
-    /// any other order or in a narrower ring. Off at every preset: the pinned read is
-    /// outstanding (`docs/research/2262-support-term-sort.md`).
+    /// any other order or in a narrower ring. On at [`recommended`](Self::recommended) since
+    /// M45's pinned read (`docs/research/m45-s-conventional.md`); off at
+    /// [`baseline`](Self::baseline).
     pub support_term_sort: bool,
 
     /// #1939: above 32 variables, conventional F4's serial symbolic closure holds row terms,
@@ -689,6 +690,7 @@ impl F4Reduction {
             reducer_support_mask: true,
             ordered_row_insert: true,
             indexed_term_sort: true,
+            support_term_sort: true,
             sparse_symbolic: true,
             ..Self::baseline()
         }

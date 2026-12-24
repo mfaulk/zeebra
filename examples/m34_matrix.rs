@@ -184,8 +184,10 @@
 //! degree 3 or more to conventional F4. `--variable-count-rules` clears it with the other three.
 //! `--sparse-cubic-linear` and `--no-sparse-cubic-linear` (#1895) set and clear
 //! `SignatureTuning::sparse_cubic_linear`; without either, the library default (on since #1878).
-//! `--bilinear-conventional` (#1850) and `--sparse-bilinear-conventional` (#1858) set the
-//! `SignatureTuning` switches of the same names, each off by default. `--route-only` prints the dispatcher's decision under the arm's options
+//! `--bilinear-conventional` and `--no-bilinear-conventional` (#1850) set and clear
+//! `SignatureTuning::bilinear_conventional`; with neither the library default (on since #2277)
+//! stands. `--sparse-bilinear-conventional` (#1858) sets the switch of that name, off by default.
+//! `--route-only` prints the dispatcher's decision under the arm's options
 //! (`route`, `team`, a `features` object) with `status` "route" and solves nothing.
 //! `sig` reports `symbolic_pieces`, the pieces the team read.
 //! `--interreduction-lane` (#1571, #1840) sets `SigF4Options::interreduction_lane` on the `sig`
@@ -232,7 +234,9 @@
 //! `F4Pairs::sparse_leads` (#1939), `F4Reduction::ordered_row_insert` (#2177),
 //! `F4Reduction::indexed_term_sort` (#1941) and `F4Reduction::sparse_symbolic` (#1939) on, and
 //! their `--no-` forms set them off; with neither the library default (on since #2244) stands.
-//! `--support-term-sort` sets `F4Reduction::support_term_sort` (#2262) on.
+//! `--support-term-sort` and `--no-support-term-sort` set and clear
+//! `F4Reduction::support_term_sort` (#2262); with neither the library default (on since #2277)
+//! stands.
 //!
 //! `--fit-parallel-workers` (#2155) sets `F4Reduction::fit_parallel_workers` on the conventional
 //! arms: a batch too wide for the whole team's workspace runs on the workers that fit instead of
@@ -389,8 +393,9 @@ struct Args {
     ordered_row_insert: Option<bool>,
     indexed_term_sort: Option<bool>,
     sparse_symbolic: Option<bool>,
-    /// `--support-term-sort` (#2262): `F4Reduction::support_term_sort`, off by default.
-    support_term_sort: bool,
+    /// `--[no-]support-term-sort` (#2262): `F4Reduction::support_term_sort`; `None` keeps the
+    /// default.
+    support_term_sort: Option<bool>,
     /// `--heartbeat` and `--heartbeat-s` (#1907): the stage heartbeat's file and interval.
     heartbeat: Option<String>,
     heartbeat_interval: Duration,
@@ -441,7 +446,7 @@ struct Args {
     sparse_cubic_linear: Option<bool>,
     /// `--bilinear-conventional`, `--sparse-bilinear-conventional`: #1850's and #1858's
     /// `SignatureTuning` switches, off by default.
-    bilinear_conventional: bool,
+    bilinear_conventional: Option<bool>,
     sparse_bilinear_conventional: bool,
     /// `--route-only`: report `signature_route`'s decision and features, and solve nothing.
     route_only: bool,
@@ -625,7 +630,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         ordered_row_insert: None,
         indexed_term_sort: None,
         sparse_symbolic: None,
-        support_term_sort: false,
+        support_term_sort: None,
         heartbeat: None,
         heartbeat_interval: Duration::from_secs(10),
         lane31: None,
@@ -649,7 +654,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         sparse_high_degree: false,
         sparse_cubic: false,
         sparse_cubic_linear: None,
-        bilinear_conventional: false,
+        bilinear_conventional: None,
         sparse_bilinear_conventional: false,
         route_only: false,
         resident_live_share: false,
@@ -720,7 +725,8 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             "--no-ordered-row-insert" => a.ordered_row_insert = Some(false),
             "--indexed-term-sort" => a.indexed_term_sort = Some(true),
             "--no-indexed-term-sort" => a.indexed_term_sort = Some(false),
-            "--support-term-sort" => a.support_term_sort = true,
+            "--support-term-sort" => a.support_term_sort = Some(true),
+            "--no-support-term-sort" => a.support_term_sort = Some(false),
             "--sparse-symbolic" => a.sparse_symbolic = Some(true),
             "--no-sparse-symbolic" => a.sparse_symbolic = Some(false),
             "--heartbeat" => a.heartbeat = Some(value()?),
@@ -782,7 +788,8 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             "--sparse-cubic" => a.sparse_cubic = true,
             "--sparse-cubic-linear" => a.sparse_cubic_linear = Some(true),
             "--no-sparse-cubic-linear" => a.sparse_cubic_linear = Some(false),
-            "--bilinear-conventional" => a.bilinear_conventional = true,
+            "--bilinear-conventional" => a.bilinear_conventional = Some(true),
+            "--no-bilinear-conventional" => a.bilinear_conventional = Some(false),
             "--sparse-bilinear-conventional" => a.sparse_bilinear_conventional = true,
             "--route-only" => a.route_only = true,
             "--resident-live-share" => a.resident_live_share = true,
@@ -1438,7 +1445,9 @@ fn options(args: &Args) -> F4Options {
             sparse_cubic_linear: args
                 .sparse_cubic_linear
                 .unwrap_or(default.signature.sparse_cubic_linear),
-            bilinear_conventional: args.bilinear_conventional,
+            bilinear_conventional: args
+                .bilinear_conventional
+                .unwrap_or(default.signature.bilinear_conventional),
             sparse_bilinear_conventional: args.sparse_bilinear_conventional,
             small_prime_lane_min_reuse: args
                 .lane16_min_reuse
@@ -1488,7 +1497,9 @@ fn options(args: &Args) -> F4Options {
             indexed_term_sort: args
                 .indexed_term_sort
                 .unwrap_or(F4Reduction::conventional().indexed_term_sort),
-            support_term_sort: args.support_term_sort,
+            support_term_sort: args
+                .support_term_sort
+                .unwrap_or(F4Reduction::conventional().support_term_sort),
             dense_quadratic_fewest_fl: args
                 .dense_quadratic_fewest_fl
                 .unwrap_or(F4Reduction::conventional().dense_quadratic_fewest_fl),
@@ -4469,8 +4480,12 @@ mod tests {
         let unnarrowed =
             options(&args(&["--engine", "adaptive", "--no-sparse-cubic-linear"]).unwrap());
         assert!(!unnarrowed.signature.sparse_cubic_linear && unnarrowed.signature.sparse_cubic);
-        // #1850's and #1858's switches: off without their flags, on with them.
-        assert!(!(default.bilinear_conventional || default.sparse_bilinear_conventional));
+        // #1850's switch is on in the library since #2277 and `--no-bilinear-conventional`
+        // clears it; #1858's is off without its flag.
+        assert!(default.bilinear_conventional && !default.sparse_bilinear_conventional);
+        let unruled =
+            options(&args(&["--engine", "adaptive", "--no-bilinear-conventional"]).unwrap());
+        assert!(!unruled.signature.bilinear_conventional);
         let routes = options(
             &args(&[
                 "--engine",
@@ -5176,7 +5191,7 @@ mod tests {
                     ordered_row_insert: None,
                     indexed_term_sort: None,
                     sparse_symbolic: None,
-                    support_term_sort: false,
+                    support_term_sort: None,
                     heartbeat: None,
                     heartbeat_interval: Duration::from_secs(10),
                     lane31: None,
@@ -5242,7 +5257,7 @@ mod tests {
                     resident_live_share: false,
                     sparse_cubic: false,
                     sparse_cubic_linear: None,
-                    bilinear_conventional: false,
+                    bilinear_conventional: None,
                     sparse_bilinear_conventional: false,
                     route_only: false,
                     variable_count_rules: false,

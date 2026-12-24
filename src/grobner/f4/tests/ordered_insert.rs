@@ -194,17 +194,22 @@ fn test_the_support_term_sort_keeps_the_basis() {
     check(&system, &orders[..2]);
 }
 
-/// #2262: the option is off at every preset.
+/// #2262, #2277: the option is on at every preset but the baseline, and clearing the field is
+/// the way back.
 #[test]
-fn test_the_support_term_sort_is_off_at_every_preset() {
+fn test_the_support_term_sort_is_on_at_every_preset_but_the_baseline() {
     for options in [
-        F4Options::baseline(),
         F4Options::recommended(),
         F4Options::conventional(),
         F4Options::default(),
     ] {
-        assert!(!options.reduction.support_term_sort);
+        assert!(options.reduction.support_term_sort);
     }
+    assert!(!F4Options::baseline().reduction.support_term_sort);
+    let cleared = F4Options::default().configured(|options| {
+        options.reduction.support_term_sort = false;
+    });
+    assert!(!cleared.reduction.support_term_sort);
 }
 
 /// #2177: over GF(2), where packed batches hand back polynomials and generic batches ordered
