@@ -27,6 +27,8 @@ mod cascade_tests;
 #[cfg(feature = "research-cell-depth")]
 pub mod cell_depth;
 mod claim;
+#[cfg(feature = "research-promotion-reach")]
+pub mod promotion_reach;
 #[cfg(test)]
 mod ranked_tests;
 // Keep the harness's public path and its test-only configuration (#1886).

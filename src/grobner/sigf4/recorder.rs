@@ -10,8 +10,10 @@ use super::{Engine, LaneRow, PivotRow, ReducerBlock, RowSource, View};
 use crate::{
     grobner::column_basis::Output,
     grobner::sigf4::{
-        claim::Kind, signature::Signature, table::MonomialTable, SigF4Error, SigF4Options,
-        SigF4Statistics,
+        claim::{Kind, Outcome},
+        signature::Signature,
+        table::MonomialTable,
+        SigF4Error, SigF4Options, SigF4Statistics,
     },
     FiniteField, Monomial, MultivariatePolynomial,
 };
@@ -56,6 +58,11 @@ pub(super) type Density = Off;
 pub(super) type Depth = crate::grobner::sigf4::cell_depth::Row;
 #[cfg(not(feature = "research-cell-depth"))]
 pub(super) type Depth = Off;
+
+#[cfg(feature = "research-promotion-reach")]
+pub(super) type Reach<const N: usize, F> = reach::Batch<N, F>;
+#[cfg(not(feature = "research-promotion-reach"))]
+pub(super) type Reach<const N: usize, F> = Off<N, F>;
 
 /// The serial pass's research knobs, read from `SigF4Options::research` (tests and
 /// `research-sigf4`).
@@ -357,6 +364,279 @@ mod depth {
 
         fn interreducing() {
             mark_interreduction();
+        }
+    }
+}
+
+/// #1918's count of a batch the parallel cascade gave up at a promotion: what the cascade left,
+/// then each row of the serial pass that redoes the batch.
+pub(super) trait PromotionReach<const N: usize, F: FiniteField>: Sized + Default {
+    /// `Engine::claim` gives the batch up; `outcomes` are the cascade's rows, about to be dropped.
+    #[inline]
+    fn abandoned(
+        _engine: &Engine<'_, N, F>,
+        _block: &ReducerBlock<'_, N, F>,
+        _targets: &[(Signature<N>, Vec<(u32, F)>)],
+        _outcomes: &[Outcome<F>],
+    ) -> Self {
+        Self::default()
+    }
+
+    /// The serial pass takes its next row: target `index`, or the promoted row of signature `t`.
+    #[inline]
+    fn redoing(&mut self, _index: Option<usize>, _t: &Signature<N>) {}
+
+    /// The row under reduction applies the final row of the pass's row `j`.
+    #[inline]
+    fn applied(&mut self, _j: u32) {}
+
+    /// The row ended as `kind` with `row`, monic if an element, on `products` products of the pass.
+    #[inline]
+    fn ended(&mut self, _kind: Kind, _row: &[(u32, F)], _products: u64) {}
+
+    /// The row's element promoted reducer row `r`, of signature `s`.
+    #[inline]
+    fn promoted(&mut self, _s: Signature<N>, _r: u32) {}
+
+    /// The pass has reduced its last row.
+    #[inline]
+    fn redone(self, _batch: usize, _team: usize) {}
+}
+
+impl<const N: usize, F: FiniteField> PromotionReach<N, F> for Off<N, F> {}
+
+#[cfg(feature = "research-promotion-reach")]
+mod reach {
+    use std::collections::{HashMap, HashSet};
+
+    use super::{
+        Engine, Kind, LaneRow, Outcome, PivotRow, PromotionReach, ReducerBlock, Signature,
+    };
+    use crate::{
+        grobner::sigf4::{
+            engine::NONE,
+            promotion_reach::{count, record, Cascade, CascadeRow, Foreseen, RedoRow, Source},
+        },
+        FiniteField,
+    };
+
+    type FieldRow<F> = Vec<(u32, F)>;
+
+    /// An abandoned batch between `Engine::claim` and the end of its redo; nothing otherwise.
+    pub(in super::super) struct Batch<const N: usize, F>(Option<Box<State<N, F>>>);
+
+    impl<const N: usize, F> Default for Batch<N, F> {
+        fn default() -> Self {
+            Self(None)
+        }
+    }
+
+    struct State<const N: usize, F> {
+        cascade: Cascade,
+        /// Each target's cascade row, held until the redo ends that target.
+        left: Vec<Option<(Kind, FieldRow<F>)>>,
+        redo: Vec<RedoRow>,
+        /// A promoted row's reducer and trigger, by its signature.
+        promotions: HashMap<Signature<N>, (u32, u32)>,
+        degree: u64,
+        reducers: usize,
+        replay_mismatches: usize,
+    }
+
+    fn pivot<'p, F>(row: &'p [(u32, F)], lane: &'p Option<LaneRow<F>>) -> PivotRow<'p, F> {
+        match lane {
+            Some(row) => PivotRow::Lane(row),
+            None => PivotRow::Field(row),
+        }
+    }
+
+    impl<const N: usize, F: FiniteField> PromotionReach<N, F> for Batch<N, F> {
+        fn abandoned(
+            engine: &Engine<'_, N, F>,
+            block: &ReducerBlock<'_, N, F>,
+            targets: &[(Signature<N>, Vec<(u32, F)>)],
+            outcomes: &[Outcome<F>],
+        ) -> Self {
+            let order = block.order;
+            let left: Vec<(Kind, FieldRow<F>)> = outcomes
+                .iter()
+                .map(|o| {
+                    let row = match (&block.lane, &o.lane) {
+                        (Some((lane, _)), Some(row)) if o.row.is_empty() => row.to_field(lane),
+                        _ => o.row.clone(),
+                    };
+                    (o.kind, row)
+                })
+                .collect();
+            let mut workspace = block.workspace();
+
+            // The cascade again, one target at a time, to learn which earlier targets each
+            // applied: its rows are the serial order's without promotions (`claim`, Theorem 1).
+            let mut owner = vec![NONE; block.ncols];
+            let mut rows = Vec::with_capacity(targets.len());
+            let mut replay_mismatches = 0;
+            for (k, (t, entries)) in targets.iter().enumerate() {
+                let mut applied = Vec::new();
+                let (mut row, _) = workspace.reduce_pivots(entries, |c| {
+                    block.admissible_pivot(c, t).or_else(|| {
+                        let j = owner[c];
+                        (j != NONE).then(|| {
+                            applied.push(j);
+                            let o = &outcomes[j as usize];
+                            pivot(&o.row, &o.lane)
+                        })
+                    })
+                });
+                let kind = block.classify(t, &row);
+                if kind == Kind::Element {
+                    let inverse = row[0].1.inverse();
+                    for (_, v) in &mut row {
+                        *v *= inverse;
+                    }
+                }
+                replay_mismatches += usize::from((kind, &row) != (left[k].0, &left[k].1));
+                if left[k].0 == Kind::Element {
+                    owner[left[k].1[0].0 as usize] = k as u32;
+                }
+                rows.push(CascadeRow {
+                    element: left[k].0 == Kind::Element,
+                    columns: left[k].1.iter().map(|e| e.0).collect(),
+                    applied,
+                });
+            }
+
+            // `Engine::reduce_promoted`'s walk over the cascade's outcomes, carried on past the
+            // first promoted row that ends as an element: each later promoted row is reduced by
+            // the cascade's elements and the promoted elements before it, and may promote too.
+            let mut taken: HashSet<Signature<N>> = targets.iter().map(|(t, _)| *t).collect();
+            let mut promoted: Vec<(Signature<N>, u32)> = Vec::new();
+            let mut target_at = vec![NONE; block.ncols];
+            let mut promoted_at = vec![NONE; block.ncols];
+            let mut elements: Vec<(FieldRow<F>, Option<LaneRow<F>>)> = Vec::new();
+            let mut foreseen = Vec::new();
+            let mut promote = |t: &Signature<N>, lead: u32, promoted: &mut Vec<_>| {
+                if let Some((s, r)) = engine.promotion(block, t, lead, &taken) {
+                    taken.insert(s);
+                    let at = promoted.partition_point(|(p, _): &(Signature<N>, u32)| {
+                        p.cmp_in(&s, order) == std::cmp::Ordering::Greater
+                    });
+                    promoted.insert(at, (s, r));
+                }
+            };
+            let mut next = 0;
+            loop {
+                let from_targets = match (targets.get(next), promoted.last()) {
+                    (None, None) => break,
+                    (Some((t, _)), Some((p, _))) => t.cmp_in(p, order) == std::cmp::Ordering::Less,
+                    (target, _) => target.is_some(),
+                };
+                if from_targets {
+                    if left[next].0 == Kind::Element {
+                        let lead = left[next].1[0].0;
+                        target_at[lead as usize] = next as u32;
+                        promote(&targets[next].0, lead, &mut promoted);
+                    }
+                    next += 1;
+                    continue;
+                }
+                let (sig, r) = promoted.pop().expect("matched above");
+                let entries = block.reducer_entries(r as usize);
+                let (mut row, _) = workspace.reduce_pivots(&entries, |c| {
+                    block.admissible_pivot(c, &sig).or_else(|| {
+                        if let Some((row, lane)) = elements.get(promoted_at[c] as usize) {
+                            return Some(pivot(row, lane));
+                        }
+                        let o = outcomes.get(target_at[c] as usize)?;
+                        Some(pivot(&o.row, &o.lane))
+                    })
+                });
+                let mut lead = None;
+                if block.classify(&sig, &row) == Kind::Element {
+                    let inverse = row[0].1.inverse();
+                    for (_, v) in &mut row {
+                        *v *= inverse;
+                    }
+                    let c = row[0].0;
+                    lead = Some(c);
+                    promoted_at[c as usize] = elements.len() as u32;
+                    let lane = block.lane_row(&row);
+                    elements.push((row, lane));
+                    promote(&sig, c, &mut promoted);
+                }
+                foreseen.push(Foreseen {
+                    reducer: r,
+                    before: next as u32,
+                    lead,
+                });
+            }
+
+            Self(Some(Box::new(State {
+                cascade: Cascade {
+                    columns: block.ncols,
+                    rows,
+                    foreseen,
+                },
+                left: left.into_iter().map(Some).collect(),
+                redo: Vec::new(),
+                promotions: HashMap::new(),
+                degree: targets[0].0.degree(),
+                reducers: block.sigs.len(),
+                replay_mismatches,
+            })))
+        }
+
+        fn redoing(&mut self, index: Option<usize>, t: &Signature<N>) {
+            let Some(state) = self.0.as_mut() else { return };
+            let source = match index {
+                Some(k) => Source::Target(k as u32),
+                None => {
+                    let (reducer, trigger) = state.promotions[t];
+                    Source::Promoted { reducer, trigger }
+                }
+            };
+            state.redo.push(RedoRow {
+                source,
+                lead: None,
+                same: false,
+                products: 0,
+                applied: Vec::new(),
+            });
+        }
+
+        fn applied(&mut self, j: u32) {
+            if let Some(state) = self.0.as_mut() {
+                let row = state.redo.last_mut().expect("a row is under reduction");
+                row.applied.push(j);
+            }
+        }
+
+        fn ended(&mut self, kind: Kind, row: &[(u32, F)], products: u64) {
+            let Some(state) = self.0.as_mut() else { return };
+            let last = state.redo.last_mut().expect("a row is under reduction");
+            last.lead = row.first().map(|e| e.0).filter(|_| kind == Kind::Element);
+            last.products = products;
+            if let Source::Target(k) = last.source {
+                let (left_kind, left_row) = state.left[k as usize].take().expect("reduced once");
+                last.same = kind == left_kind && row == left_row.as_slice();
+            }
+        }
+
+        fn promoted(&mut self, s: Signature<N>, r: u32) {
+            if let Some(state) = self.0.as_mut() {
+                let trigger = state.redo.len() as u32 - 1;
+                state.promotions.insert(s, (r, trigger));
+            }
+        }
+
+        fn redone(self, batch: usize, team: usize) {
+            let Some(state) = self.0 else { return };
+            let mut count = count(&state.cascade, &state.redo);
+            count.batch = batch;
+            count.degree = state.degree;
+            count.team = team;
+            count.reducers = state.reducers;
+            count.replay_mismatches = state.replay_mismatches;
+            record(count);
         }
     }
 }

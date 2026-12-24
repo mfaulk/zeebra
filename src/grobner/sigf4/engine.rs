@@ -71,7 +71,10 @@ mod pairs_team;
 
 #[path = "recorder.rs"]
 mod recorder;
-use recorder::{CarryRoute, CellDepth, DensityTrace, Knob, Knobs, PassRecorder, SymbolicRecorder};
+use recorder::{
+    CarryRoute, CellDepth, DensityTrace, Knob, Knobs, PassRecorder, PromotionReach,
+    SymbolicRecorder,
+};
 
 pub(super) const NONE: u32 = u32::MAX;
 
@@ -497,6 +500,8 @@ struct Engine<'a, const N: usize, F: FiniteField> {
     stats: &'a mut SigF4Statistics,
     /// #1075's census, zero-sized unless `research-adjacent`.
     adjacent: recorder::Adjacent<N>,
+    /// #1918's count of a batch `claim` gave up, zero-sized unless `research-promotion-reach`.
+    reach: recorder::Reach<N, F>,
     row_reuse: Option<RowReuse>,
     live_watch: Option<Arc<ResidentWatch>>,
     /// The workers this batch runs on: [`team_for`] of the work before it.
@@ -645,6 +650,7 @@ fn run_session<const N: usize, F: FiniteField>(
         sketch: options.sketch_zeros.map(super::sketch::SketchRun::new),
         stats,
         adjacent: SymbolicRecorder::new(options),
+        reach: Default::default(),
         row_reuse: RowReuse::new(options.row_reuse, options.max_live_bytes),
         live_watch: live_watch(options),
         team: team_for(options, 0),
@@ -2032,6 +2038,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         // The census replays the rows this pass reduced, promoted ones included, in its order.
         let mut census =
             recorder::Census::begin(self.options, self.stats.batches, &targets, &block, phase_a);
+        let mut reach = std::mem::take(&mut self.reach);
         let mut zero_test = match self.sketch.as_mut() {
             Some(run) if run.admits(target_count, entries) => {
                 run.begin::<N, F>(block.sigs, block.at, order)
@@ -2166,6 +2173,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                     })
                 },
             );
+            reach.redoing(index, &t);
             // #1184: a row the zero test rules is settled as zero without being reduced.
             let verdict = zero_test.as_mut().map(|z| {
                 let rows = SketchRows {
@@ -2193,6 +2201,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                         None => PivotRow::Field(entries.as_slice()),
                     };
                     census.cascaded();
+                    reach.applied(target_at[c]);
                     Some(pivot)
                 } else {
                     None
@@ -2229,6 +2238,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                 }
             }
             census.element(kind, &out);
+            reach.ended(kind, &out, later);
             if let Some(z) = zero_test.as_mut() {
                 if verdict == Some(Verdict::Sample) {
                     z.sampled(earlier + later);
@@ -2247,6 +2257,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                     promoted.insert(at, (s, r));
                     self.stats.targets += 1;
                     self.stats.promoted_reducers += 1;
+                    reach.promoted(s, r);
                 }
             }
             let out_lane = if kind == Kind::Element {
@@ -2269,6 +2280,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             }
         }
         census.finish(self.stats);
+        reach.redone(self.stats.batches, self.team);
         if let (Some(run), Some(z)) = (self.sketch.as_mut(), zero_test.as_ref()) {
             run.end(z, &mut self.stats.sketch);
         }
@@ -2518,6 +2530,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             }
         }
         if promotes {
+            self.reach = PromotionReach::abandoned(self, block, targets, &report.outcomes);
             self.stats.claim_promotion_fallbacks += 1;
             self.stats.claim_discarded_products +=
                 report.outcomes.iter().map(|o| o.products).sum::<u64>();
