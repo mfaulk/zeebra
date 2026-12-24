@@ -154,7 +154,8 @@ def peak(cells, arm, base):
 
 
 def short(instance):
-    return instance.split('/')[-1]
+    field, _, base = instance.partition('/')
+    return f'{base}@{field}'
 
 
 def outcome(rs):
@@ -181,8 +182,9 @@ def route_block(out, cells, label, pairs):
         for arm, base in pairs:
             arm_, base_ = (next((a for a in arms if a.startswith(x)), x) for x in (arm, base))
             if arm_ in arms and base_ in arms:
-                lines.append(f'| {short(inst)} | {w} | `{arm_}` ÷ `{base_}` | {ratio(arms, arm_, base_)} | '
-                             f'{peak(arms, arm_, base_)} |')
+                # A Zeebra process holds the parsed catalog record; the grobx driver does not.
+                rss = '-' if base_.startswith('grobx') else peak(arms, arm_, base_)
+                lines.append(f'| {short(inst)} | {w} | `{arm_}` ÷ `{base_}` | {ratio(arms, arm_, base_)} | {rss} |')
     out.append('\nPaired ratios (call; peak RSS as median / largest pair):\n')
     out.append('| Row | Workers | Ratio | Call | Peak RSS |')
     out.append('|---|--:|---|---|---|')

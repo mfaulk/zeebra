@@ -1,9 +1,14 @@
 # #2276: M45 S, the conversion and point-task switches (P1–P5), with #1981 and #1895
 
-The finding will be `docs/research/m45-s-point.md`. This directory is the declaration, staged
-before any attempt: `plan.py`, the manifests it wrote (`jobs/*.json`) and `inputs.json`.
+The finding is [`docs/research/m45-s-point.md`](../../docs/research/m45-s-point.md). The
+declaration was staged before any attempt: `plan.py`, the manifests it wrote (`jobs/*.json`) and
+`inputs.json`. The read added `records.jsonl.gz` (897 attempts, one line each, extracted from the
+five jobs' journals by `tables.py extract`), `tables.md` (`tables.py tables`) and `tables.py`
+itself; `tables.py check` asserts the outcome rule over the records.
 
-**Measured at:** nothing is measured yet. The arms are two pinned binaries, neither built here:
+**Measured at:** S tree `dc6cdf88` beside Z0 `7c194615`, read 2026-12-24; 2.737 h of child wall,
+895 attempts clean and two flagged (left out of the pairs). The arms are pinned binaries, none
+built here:
 
 | Arm binary | Commit | SHA-256 |
 |---|---|---|
@@ -101,4 +106,13 @@ python3 research/2276-point-switches/plan.py inputs \
     --bin /buildcache/cargo-target/zeebra-2161/final/bin --work /buildcache/cargo-target/zeebra-2276
 python3 research/2276-point-switches/plan.py air --agent ID > research/2276-point-switches/jobs/air.json
 tools/bench-job submit research/2276-point-switches/jobs/air.json   # then, under `bench-reserve.sh reserve 1,2,3,4`: bench-job run <id>
+```
+
+Then, over the finished jobs:
+
+```sh
+D=research/2276-point-switches
+python3 $D/tables.py extract 585dfc905a3f ed8c29982a9d e043d40a527f 1faacfb62313 d401827fe7a8 --out $D/records.jsonl.gz
+python3 $D/tables.py check $D/records.jsonl.gz      # rc 1 on an outcome-rule violation
+python3 $D/tables.py tables $D/records.jsonl.gz > $D/tables.md
 ```
