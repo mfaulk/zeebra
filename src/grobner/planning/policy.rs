@@ -707,7 +707,7 @@ mod tests {
         }
     }
 
-    /// M45 P1 (#2329): where the probe does not apply it costs the plan one scan and no work, is charged to the plan's elapsed time as discarded, and the routes run as they did.
+    /// M45 P1 (#2329): where the probe does not apply it costs the plan one scan and no work, is charged to the plan's elapsed time and not as a discarded attempt, and the routes run as they did.
     #[test]
     fn test_an_inapplicable_probe_is_recorded_and_the_routes_run() {
         let options = PlannedSolveOptions::with_policy(SolvePolicy::ConservativeAuto);
@@ -719,7 +719,7 @@ mod tests {
         assert_eq!(opening.probe.work, 0);
         assert_eq!(plan.attempts.len(), 1);
         assert!(plan.total_elapsed() >= opening.elapsed + plan.attempts[0].elapsed);
-        assert!(plan.discarded_elapsed() >= opening.elapsed);
+        assert_eq!(plan.discarded_elapsed(), Duration::ZERO);
         assert!(plan.to_string().contains("Opening probe: propagation"));
     }
 

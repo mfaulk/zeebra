@@ -14,9 +14,9 @@
 ### Added
 
 - `SolveOptions::probe`, `PointProbe`, `ProbeRecord`, `SolveStatistics::probe`,
-  `SolveStages::probe`, `SolvePlan::opening` and `Opening` (#2329): the probe's limit and what it
-  did. Breaking: a struct literal of `SolveOptions`, `SolveStatistics`, `SolveStages` or
-  `SolvePlan` that names every field.
+  `SolveStages::probe`, `SolvePlan::opening`, `Opening` and `ExperimentRecord::probe` (#2329): the
+  probe's limit and what it did. Breaking: a struct literal of `SolveOptions`, `SolveStatistics`,
+  `SolveStages`, `SolvePlan` or `ExperimentRecord` that names every field.
 - `solve_one_controlled` and `first_point::solve_with_control` (#2329): the one-point pipeline
   under a caller's `FglmControl`, with `SolveError::StoppedByControl` for a stop in the search.
   Breaking: an exhaustive match on `SolveError`.

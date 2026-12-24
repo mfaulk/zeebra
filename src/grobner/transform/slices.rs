@@ -385,6 +385,8 @@ mod tests {
         // but the slice's generator has lost a term, so the shapes differ.
         assert_eq!(plan.shape.variables, 2);
         assert_eq!(plan.shape.max_degree, 1, "x*y - 6 became 2*y - 6");
-        assert!(!plan.attempts.is_empty());
+        // The slice is a pin and a generator in the one variable left, so since M45 the plan's
+        // opening probe may return its point before any route is attempted.
+        assert!(plan.found_by_probe() || !plan.attempts.is_empty());
     }
 }

@@ -192,19 +192,14 @@ impl SolvePlan {
         self.opening.is_some_and(|o| o.probe.found())
     }
 
-    /// Wall clock spent on attempts that established nothing.
+    /// Wall clock spent on attempts that established nothing. The opening probe is not an
+    /// attempt: its time is in [`total_elapsed`](Self::total_elapsed) and in `opening` only.
     pub fn discarded_elapsed(&self) -> Duration {
-        let opening = self
-            .opening
-            .filter(|o| !o.probe.found())
-            .map_or(Duration::ZERO, |o| o.elapsed);
-        opening
-            + self
-                .attempts
-                .iter()
-                .filter(|a| !a.succeeded())
-                .map(|a| a.elapsed)
-                .sum::<Duration>()
+        self.attempts
+            .iter()
+            .filter(|a| !a.succeeded())
+            .map(|a| a.elapsed)
+            .sum()
     }
 
     /// F4 batches summed over every attempt, discarded work included.
