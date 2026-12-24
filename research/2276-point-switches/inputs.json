@@ -1,0 +1,92 @@
+{
+ "conv-katsura-13@wide64": {
+  "name": "wide64/conv-katsura-13",
+  "normalized_input_digest": "e25b9f34f47480530d1721ae60d1c81f86d6608f77edcebf21b240009a22b28b",
+  "origin": "job 4d1502c809bf's copy",
+  "path": "/buildcache/bench-jobs/pinned/sha256/4d8bbdd6ab5fea987e9ef87ec8ede8a3472ea03a2b744ea129f7a115fd108993/wide64__conv-katsura-13.record.json",
+  "sha256": "4d8bbdd6ab5fea987e9ef87ec8ede8a3472ea03a2b744ea129f7a115fd108993"
+ },
+ "mq-dense-14-s14@m31": {
+  "name": "m31/mq-dense-14-s14",
+  "normalized_input_digest": "3221e62fcc3b70755b2f2dc6180f2db9fd57738258e33322d8adfa72d5a43eb1",
+  "origin": "regenerated at dc6cdf88 from research/1442-campaign/manifest.json",
+  "path": "/buildcache/bench-jobs/pinned/sha256/aa665a483ff847ac5cebbe81328505865dc31512920f82d8993a90850b1c1409/m31__mq-dense-14-s14.record.json",
+  "sha256": "aa665a483ff847ac5cebbe81328505865dc31512920f82d8993a90850b1c1409"
+ },
+ "mq-dense-18-s18@gf31": {
+  "name": "gf31/mq-dense-18-s18",
+  "normalized_input_digest": "d7e3f099f0129a9ffaeec518c04df6e8e9ab407cfdcadee7a5cfae8c6602c3e0",
+  "origin": "regenerated at dc6cdf88 from research/1442-campaign/manifest.json",
+  "path": "/buildcache/bench-jobs/pinned/sha256/5de2d068baca421d8e3859446881f3fc5410c868c414a0715181b499f76ccbb4/gf31__mq-dense-18-s18.record.json",
+  "sha256": "5de2d068baca421d8e3859446881f3fc5410c868c414a0715181b499f76ccbb4"
+ },
+ "mq-full-11-s0@babybear": {
+  "name": "babybear/mq-full-11-s0",
+  "normalized_input_digest": null,
+  "origin": "job 95a5a066c982's copy",
+  "path": "/buildcache/bench-jobs/pinned/sha256/f83ce82a0da9e85181562f7324d1d82f85a89118d7a848361005db330a0f4c14/babybear__mq-full-11-s0.record.record.json",
+  "sha256": "f83ce82a0da9e85181562f7324d1d82f85a89118d7a848361005db330a0f4c14"
+ },
+ "poseidon2-air-chain-1@babybear": {
+  "grobx_lex": {
+   "32": {
+    "path": "/buildcache/bench-jobs/pinned/sha256/38b81e8de053f31ea4aaa605005bf15656fe833112715bdcf62ca73d887401bc/babybear__poseidon2-air-chain-1.grobx_lex_t32.json",
+    "sha256": "38b81e8de053f31ea4aaa605005bf15656fe833112715bdcf62ca73d887401bc"
+   },
+   "8": {
+    "path": "/buildcache/bench-jobs/pinned/sha256/57e0cb7ca622923187c3fb12aad49b7401938fad4ffccb35ea879779adabdf8f/babybear__poseidon2-air-chain-1.grobx_lex_t8.json",
+    "sha256": "57e0cb7ca622923187c3fb12aad49b7401938fad4ffccb35ea879779adabdf8f"
+   }
+  },
+  "name": "babybear/poseidon2-air-chain-1",
+  "normalized_input_digest": "043779138cbda3692d18846e17464ebe875fbe3e7e1250b73d5b82dd97523dd1",
+  "origin": "job c5e70279d407's copy",
+  "path": "/buildcache/bench-jobs/pinned/sha256/eb421da82beeb02b4dad399b06780084c0331201345abb2c8c3bfdbbca48426c/babybear__poseidon2-air-chain-1.record.json",
+  "sha256": "eb421da82beeb02b4dad399b06780084c0331201345abb2c8c3bfdbbca48426c"
+ },
+ "poseidon2-air-chain-2@babybear": {
+  "grobx_lex": {
+   "32": {
+    "path": "/buildcache/bench-jobs/pinned/sha256/2b1e2ded1932740b19f71c6ce1f9e86be2c066763c2443eac25c6e4467e19d1d/babybear__poseidon2-air-chain-2.grobx_lex_t32.json",
+    "sha256": "2b1e2ded1932740b19f71c6ce1f9e86be2c066763c2443eac25c6e4467e19d1d"
+   },
+   "8": {
+    "path": "/buildcache/bench-jobs/pinned/sha256/8bc4be99513a397140fea605903b2cb4b2b264ea0a67e211ba85d880bce1701d/babybear__poseidon2-air-chain-2.grobx_lex_t8.json",
+    "sha256": "8bc4be99513a397140fea605903b2cb4b2b264ea0a67e211ba85d880bce1701d"
+   }
+  },
+  "name": "babybear/poseidon2-air-chain-2",
+  "normalized_input_digest": "8db9b1d76c03e032118d65906a4139dfee82a65d190b2487832cc0c373bb9413",
+  "origin": "job c5e70279d407's copy",
+  "path": "/buildcache/bench-jobs/pinned/sha256/33fcca7ff98087a8a369819591fc8ff3ba0c900242d1b5299cae6448e461972b/babybear__poseidon2-air-chain-2.record.json",
+  "sha256": "33fcca7ff98087a8a369819591fc8ff3ba0c900242d1b5299cae6448e461972b"
+ },
+ "pt-poseidon2-rf2-rp2-s0@goldilocks": {
+  "name": "goldilocks/pt-poseidon2-rf2-rp2-s0",
+  "normalized_input_digest": "e69fc24209ad4c4dfa5a126265dce5cc2a52eb485e323610e0b5e7d34e811fbf",
+  "origin": "regenerated at dc6cdf88 from research/1442-campaign/manifest.json",
+  "path": "/buildcache/bench-jobs/pinned/sha256/2b9ff230194939b3b0ec378203e0e4d813cdd63cc430528a3c39a081e70f5bcd/goldilocks__pt-poseidon2-rf2-rp2-s0.record.json",
+  "sha256": "2b9ff230194939b3b0ec378203e0e4d813cdd63cc430528a3c39a081e70f5bcd"
+ },
+ "pt-poseidon2-rf2-rp2-s0@koalabear": {
+  "name": "koalabear/pt-poseidon2-rf2-rp2-s0",
+  "normalized_input_digest": "55fe03a0f48c0f78bad392ad64b1906bb5bb49bb87306653f5570a12196ca3ab",
+  "origin": "regenerated at dc6cdf88 from research/1442-campaign/manifest.json",
+  "path": "/buildcache/bench-jobs/pinned/sha256/d77fec5e28c46390f405d424c50bfa5c3e1e7f18b338477eb050c6759363ea1f/koalabear__pt-poseidon2-rf2-rp2-s0.record.json",
+  "sha256": "d77fec5e28c46390f405d424c50bfa5c3e1e7f18b338477eb050c6759363ea1f"
+ },
+ "pt-poseidon2-rf2-rp2-s1@koalabear": {
+  "name": "koalabear/pt-poseidon2-rf2-rp2-s1",
+  "normalized_input_digest": "29777cbaa0d73ea629e3e8384848fe9c025f55c868ee4753e4fb41031bfb7fab",
+  "origin": "regenerated at dc6cdf88 from research/1442-campaign/manifest.json",
+  "path": "/buildcache/bench-jobs/pinned/sha256/36cc5416b1a809133dcc5663fee5aa5088736f29479cb3df2a9d40412fe33253/koalabear__pt-poseidon2-rf2-rp2-s1.record.json",
+  "sha256": "36cc5416b1a809133dcc5663fee5aa5088736f29479cb3df2a9d40412fe33253"
+ },
+ "pt-poseidon2-rf2-rp3-s8014@goldilocks": {
+  "name": "goldilocks/pt-poseidon2-rf2-rp3-s8014",
+  "normalized_input_digest": "86af0b1df1f0bcf8676b875ab3c3d9d7c4cbb595b5124f374084ac773af5b071",
+  "origin": "job 24eec3326b00's copy",
+  "path": "/buildcache/bench-jobs/pinned/sha256/81865d9ccc49045f1b2329ee30d980bcfd1274b5158346858b77bd09be2cd0e9/goldilocks__pt-poseidon2-rf2-rp3-s8014.record.json",
+  "sha256": "81865d9ccc49045f1b2329ee30d980bcfd1274b5158346858b77bd09be2cd0e9"
+ }
+}
