@@ -133,6 +133,13 @@ research-run-test = ["research-sigf4"]
 # Owner: #1817
 research-cell-depth = ["research-sigf4"]
 
+# #1918's count (`sigf4::promotion_reach`): for each batch the parallel cascade gives up at a
+# promotion, the promotion depth, the rows a promotion reaches as the cascade's outcomes foresee
+# them against the rows the redo shows, and whether an unreached row ends as the cascade left it.
+# Replays each such batch's cascade on one thread and holds its rows; off in every timed binary.
+# Owner: #1918
+research-promotion-reach = ["research-sigf4"]
+
 # #1168's bounded ZDD normal-form prototype (`boolean`): Boolean polynomials in GF(2)[x]/<x_i^2+x_i>
 # under verified triangular rules. Research only; nothing else in the crate reads it.
 # Owner: #1168
@@ -602,6 +609,12 @@ test = true
 [[example]]
 name = "signature_cell_depth"
 required-features = ["research-cell-depth"]
+test = true
+
+# #1918's count of promotion depth and the reached set per abandoned batch. Counts only.
+[[example]]
+name = "signature_promotion_reach"
+required-features = ["research-promotion-reach"]
 test = true
 
 # #1818's attribution of #1801's shape ratio to the accumulator kernel's four per-product costs,
