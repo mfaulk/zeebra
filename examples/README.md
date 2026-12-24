@@ -153,6 +153,7 @@ opening doc comment gives its arguments. `support/` holds modules that examples 
 | `column_sort_routes` | Stable against unstable column sort in matrix construction. |
 | `worker_pool_study` | The research worker pool's executors. |
 | `f4_trace_study` | How often an F4 trace transfers across instances of one shape. |
+| `cold_warm_batch` | Cold solves to a verified point against one learned trace and its applies, over seeds of one shape (#1991). |
 | `f4_checkpoint_sizes` | Checkpoint size and cost at quarter points of an F4 run. |
 | `weight_detector_study` | The weight-vector detector's hit rate, weighted against grevlex. |
 
