@@ -19,8 +19,9 @@
 //! prefix at every finished degree with work left (`boundaries`). Each boundary carries the
 //! prefix's time, the probe (F4's pair update over the seed's leads alone: pairs above the
 //! finished degree, pairs at or below it, and its time) and the conventional leg from the seed,
-//! with the leg's batches as `[degree, pairs, basis elements before]`. `lead_fall` is the carry
-//! route as built, at `Boundary::LeadFall`. Every flag but `--field`, `--name`, `--generate`,
+//! with the leg's batches as `[degree, pairs, basis elements before]`, and `seed_route`, where the
+//! dispatcher would send the seed. `lead_fall` is the carry route as built, at
+//! `Boundary::LeadFall`. Every flag but `--field`, `--name`, `--generate`,
 //! `--catalog`, `--m`, `--wall-s` (per solve) and `--repeat` is ignored.
 //!
 //! `--generate` builds the row from its generator at any of the four fields instead of a catalog:
@@ -138,9 +139,9 @@ use zeebra::{
             signature::{InsertWork, ScanWork},
             PairWork, SigF4Options, SigF4Statistics,
         },
-        BatchOrder, CriterionCounts, CriticalPair, F4Diagnostics, F4Lanes, F4Limits, F4Options,
-        F4Parallel, F4Reduction, F4Statistics, GradedEngine, PairQueue, PairSchedule,
-        ParallelForward, ParallelSymbolic, ReducerSelection,
+        signature_route, BatchOrder, CriterionCounts, CriticalPair, F4Diagnostics, F4Lanes,
+        F4Limits, F4Options, F4Parallel, F4Reduction, F4Statistics, GradedEngine, PairQueue,
+        PairSchedule, ParallelForward, ParallelSymbolic, ReducerSelection,
     },
     util::{peak_resident_bytes, sha256_hex, Json},
     FiniteField, MonomialOrder, MultivariatePolynomial,
@@ -252,6 +253,17 @@ fn handover_trace<const N: usize, F: FiniteField>(
             symbolic: ParallelSymbolic::Serial,
         };
     });
+    // The options the carry route's own leg runs under: the dispatcher's, serial.
+    let shipped = F4Options::default().configured(|options| {
+        options.limits = conventional.limits;
+        options.parallel = conventional.parallel;
+    });
+    let route = |seed: &[MultivariatePolynomial<N, F>]| {
+        signature_route(seed, args.order, &shipped).map_or_else(
+            |error| Json::string(error.to_string()),
+            |dispatch| Json::string(format!("{:?}", dispatch.route)),
+        )
+    };
     // A conventional run from `seed`, timed, with its batches.
     let leg = |seed: &[MultivariatePolynomial<N, F>]| {
         let mut batches = LegBatches::default();
@@ -307,7 +319,7 @@ fn handover_trace<const N: usize, F: FiniteField>(
         conventional_walls.push(wall);
     }
     let clock = Instant::now();
-    let (entry_result, entry) = f4_signature_reported(system, args.order, &conventional);
+    let (entry_result, entry) = f4_signature_reported(system, args.order, &shipped);
     let entry_wall = clock.elapsed();
     let pure = Json::object([
         ("signature_ns", nanos(&signature_walls)),
@@ -433,6 +445,7 @@ fn handover_trace<const N: usize, F: FiniteField>(
             ("prefix_batches", Json::size(stats.batches)),
             ("prefix_products", Json::int(stats.coefficient_products)),
             ("probe", probe),
+            ("seed_route", route(&seed)),
             ("leg", leg(&seed).0),
         ]));
         ask = degree + 1;
