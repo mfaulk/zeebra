@@ -9,6 +9,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 
@@ -99,7 +100,7 @@ class BenchJobTest(unittest.TestCase):
         context.write_text('echo \'{"fake":true}\'\n')
         # Cycle counting is off unless a test turns it on: it attaches a perf process to every attempt.
         self.env = dict(os.environ, ZEEBRA_BENCH_JOBS=str(self.jobs), ZEEBRA_BENCH_JOB_RESERVE=str(reserve),
-                        ZEEBRA_CPU_CONTEXT=str(context), ZEEBRA_BENCH_PERF='')
+                        ZEEBRA_CPU_CONTEXT=str(context), ZEEBRA_BENCH_PERF='', ZEEBRA_BENCH_JOB_BUILD_TURN='0')
         self.saved = dict(os.environ)
         os.environ.update(self.env)
 
@@ -659,8 +660,28 @@ class BenchJobTest(unittest.TestCase):
         self.assertEqual(r.returncode == 0, bool(r.stdout.strip()))
         return [line.split()[0] for line in r.stdout.splitlines()]
 
-    # `quiet-needed` names a publication job a live drain will start next, so an agent holds its build (#1623).
-    def test_quiet_needed_names_a_publication_job_the_drain_holds(self):
+    # A queued publication job holds no build, drain or no drain; the drain's ask for the build lock does (#1696).
+    def test_quiet_needed_names_the_drains_ask_and_not_the_queue(self):
+        self.drain_env()
+        self.fake_context(compilers=1)
+        self.marked(self.manifest(mode='publication', reps=1))
+        self.marked(self.manifest(mode='publication', reps=2))
+        with open(self.jobs / 'drain.lock', 'a') as lock:
+            bj.fcntl.flock(lock, bj.fcntl.LOCK_EX)
+            lock.write('build-lock\n')
+            lock.flush()
+            self.assertEqual(self.needing_quiet(), [])
+            r = self.cli('build-lock', '--', 'sh', '-c', 'exit 7')
+            self.assertEqual((r.returncode, r.stderr), (7, ''))
+        drain = bj.BuildLock(self.jobs)
+        self.assertTrue(drain.exclusive())
+        self.assertEqual(self.needing_quiet(), ['build-lock'])
+        drain.release()
+        self.assertEqual(self.needing_quiet(), [])
+        self.assertEqual(self.cli('build-lock').returncode, bj.EXIT_USAGE)
+
+    # Beside a drain started before the build lock, which never asks, the queue is listed as it was (#1623).
+    def test_quiet_needed_keeps_the_queue_beside_a_drain_that_does_not_ask(self):
         self.drain_env()
         self.fake_context(compilers=1)
         self.marked(self.manifest(reps=1))
@@ -669,13 +690,74 @@ class BenchJobTest(unittest.TestCase):
         refused = self.job(self.manifest(mode='publication', reps=3))
         self.cli('run', refused, check=bj.EXIT_REFUSED)
         self.cli('unattended', refused, check=0)
-        # Nothing will start them until a drain runs, so nothing asks for quiet yet.
         self.assertEqual(self.needing_quiet(), [])
         with open(self.jobs / 'drain.lock', 'a') as lock:
             bj.fcntl.flock(lock, bj.fcntl.LOCK_EX)
             self.assertEqual(sorted(self.needing_quiet()), sorted([waiting, refused]))
             self.cli('unattended', waiting, '--off', check=0)
             self.assertEqual(self.needing_quiet(), [refused])
+
+    # Writer preference (#1696): once the drain asks, a later build waits, and the drain goes before it.
+    def test_a_build_that_arrives_after_the_drain_asks_waits_for_it(self):
+        events, stop = [], threading.Event()
+        first, drain, later = (bj.BuildLock(self.jobs, poll=0.01) for _ in range(3))
+        self.assertTrue(first.shared())
+
+        def enter(lock, name, take):
+            if take(stop.is_set):
+                events.append(name)
+
+        asking = threading.Thread(target=enter, args=(drain, 'drain', drain.exclusive))
+        asking.start()
+        self.until(drain.asked, 'the drain never closed the gate')
+        arriving = threading.Thread(target=enter, args=(later, 'later build', later.shared))
+        arriving.start()
+        self.addCleanup(lambda: (stop.set(), asking.join(), arriving.join()))
+        time.sleep(0.2)
+        self.assertEqual(events, [])  # the drain waits out the first build, and the later build waits at the gate
+        first.release()
+        asking.join(timeout=10)
+        time.sleep(0.2)
+        self.assertEqual(events, ['drain'])
+        drain.release()
+        arriving.join(timeout=10)
+        self.assertEqual(events, ['drain', 'later build'])
+        later.release()
+        self.assertFalse(drain.asked())
+
+    # Two builds share the lock, and a stopped wait leaves nothing held.
+    def test_builds_share_the_lock_and_a_stopped_ask_holds_nothing(self):
+        one, two, drain = (bj.BuildLock(self.jobs, poll=0.01) for _ in range(3))
+        self.assertTrue(one.shared() and two.shared())
+        self.assertFalse(drain.exclusive(lambda: True))
+        self.assertEqual((drain.held, drain.asked()), ([], False))
+        one.release()
+        two.release()
+        self.assertTrue(drain.exclusive())
+        self.assertFalse(one.shared(lambda: True))
+        self.assertEqual(one.held, [])
+
+    # The drain holds the build lock from a held publication job's first look to its end: a build
+    # that arrives meanwhile starts only after the job, and the lock is free when the drain sleeps (#1696).
+    def test_drain_takes_the_build_lock_for_a_held_publication_job(self):
+        self.drain_env()
+        self.busy_context(snapshots=3)
+        job = self.marked(self.manifest(mode='publication', reps=1))
+        out = open(self.tmp / 'drain.out', 'w')
+        drain = subprocess.Popen([sys.executable, str(BENCH_JOB), 'drain', '--poll', '300', '--held-poll', '0.5'],
+                                 env=self.env, stdout=out, stderr=subprocess.STDOUT)
+        self.addCleanup(lambda: (drain.kill(), drain.wait(), out.close()))
+        self.until(lambda: 'held: 1 compiler' in (self.tmp / 'drain.out').read_text(), 'the job was never held')
+        self.assertEqual(self.needing_quiet(), ['build-lock'])
+        stamp = self.tmp / 'built'
+        build = subprocess.Popen([sys.executable, str(BENCH_JOB), 'build-lock', '--', 'sh', '-c',
+                                  f'cat "{self.jobs / job / "started"}" > "{stamp}"'], env=self.env,
+                                 stderr=subprocess.PIPE, text=True)
+        self.assertEqual(build.wait(timeout=30), 0)
+        self.assertIn('waiting for the drain', build.stderr.read())
+        self.assertTrue(stamp.read_text().strip())  # the job had started before the build ran
+        self.until(lambda: bj.job_status(self.jobs / job)['state'] == 'done', 'the held job never ran')
+        self.until(lambda: not bj.BuildLock(self.jobs).asked(), 'the drain kept the build lock')
 
     # `quiet-needed` names a publication job that is running, with or without a drain (#1623).
     def test_quiet_needed_names_a_running_publication_job(self):

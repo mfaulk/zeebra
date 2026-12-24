@@ -10,6 +10,7 @@
     tools/bench-job drain [--once] [--poll SECONDS] [--held-poll SECONDS]
                                                   run the unattended jobs, oldest first (#1563)
     tools/bench-job quiet-needed                  exit 0 and list the publication jobs a build would hold
+    tools/bench-job build-lock -- COMMAND...      run a build under the shared build lock (#1696)
     tools/bench-job window declare --start T --end T --tracker N [--note TEXT]   a whole-box window (#1729)
     tools/bench-job window show                   rc 0 inside a window, 1 outside or none, 2 unreadable
     tools/bench-job window clear | sweep          withdraw it | release a whole box no session holds
@@ -2069,25 +2070,121 @@ def keep_off_reservation():
         pass
 
 
+# How long the drain stands aside after a publication job, for the builds that waited on it.
+BUILD_TURN_SECONDS = float(os.environ.get('ZEEBRA_BENCH_JOB_BUILD_TURN', '2'))
+
+
 def drain_alive():
-    """Whether a `drain` holds `drain.lock` now."""
+    """Whether a `drain` holds `drain.lock` now, and whether it is one that takes the build lock: such
+    a drain writes `build-lock` into the file, and one started from older code leaves it empty."""
     try:
         lock = open(jobs_root() / 'drain.lock')
     except FileNotFoundError:
-        return False
+        return False, False
     with lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
         except BlockingIOError:
+            return True, lock.read().startswith('build-lock')
+    return False, False
+
+
+class BuildLock:
+    """The build lock (#1696): builds hold it shared, and the drain takes it exclusive before a
+    publication job, so a build never waits for more than the job the drain is starting.
+
+    `flock` alone lets shared holders keep arriving past a waiting exclusive one, which is #1623's
+    starvation. So there are two files. A build passes `build.gate` (shared, held only while it
+    takes `build.lock` shared) and keeps `build.lock` for its duration. The drain takes the gate
+    exclusive first: from then no new build enters, and the builds already running are what it
+    waits out on `build.lock`. Every wait polls, so `stop()` ends it."""
+
+    def __init__(self, root, poll=0.2):
+        self.root, self.poll, self.held = Path(root), poll, []
+
+    def _take(self, name, mode, stop):
+        self.root.mkdir(parents=True, exist_ok=True)
+        f = open(self.root / name, 'a')
+        while True:
+            try:
+                fcntl.flock(f, mode | fcntl.LOCK_NB)
+                return f
+            except BlockingIOError:
+                if stop():
+                    f.close()
+                    return None
+                time.sleep(self.poll)
+
+    def release(self):
+        for f in self.held:
+            f.close()
+        self.held = []
+
+    def shared(self, stop=lambda: False):
+        """Enter as a build. False when `stop()` ended the wait."""
+        gate = self._take('build.gate', fcntl.LOCK_SH, stop)
+        if gate is None:
+            return False
+        lock = self._take('build.lock', fcntl.LOCK_SH, stop)
+        gate.close()
+        self.held = [lock] if lock else []
+        return lock is not None
+
+    def exclusive(self, stop=lambda: False):
+        """Enter as the drain: close the gate, then wait out the running builds. False when
+        `stop()` ended the wait, with nothing held."""
+        if self.held:
             return True
-    return False
+        gate = self._take('build.gate', fcntl.LOCK_EX, stop)
+        if gate is None:
+            return False
+        lock = self._take('build.lock', fcntl.LOCK_EX, stop)
+        if lock is None:
+            gate.close()
+            return False
+        self.held = [gate, lock]
+        return True
+
+    def asked(self):
+        """Whether a drain has closed the gate: it holds the lock or is waiting for it."""
+        try:
+            gate = open(self.root / 'build.gate')
+        except FileNotFoundError:
+            return False
+        with gate:
+            try:
+                fcntl.flock(gate, fcntl.LOCK_SH | fcntl.LOCK_NB)
+            except BlockingIOError:
+                return True
+        return False
+
+
+def build_locked(command):
+    """`build-lock -- COMMAND...`: wait for the shared build lock, run the command, return its status."""
+    if not command:
+        raise JobError('build-lock: no command; write `build-lock -- COMMAND...`', EXIT_USAGE)
+    lock = BuildLock(jobs_root())
+    if lock.asked():
+        print('bench-job: build-lock: waiting for the drain to start and finish a publication job',
+              file=sys.stderr, flush=True)
+    lock.shared()
+    try:
+        return subprocess.run(command).returncode
+    except FileNotFoundError:
+        raise JobError(f'build-lock: {command[0]}: not found', EXIT_USAGE) from None
+    finally:
+        lock.release()
 
 
 def quiet_needed():
-    """(job id, why) for each publication job a compiler would hold or contaminate now (#1623): one
-    that is running, and one a live drain starts as soon as its start conditions hold. The second
-    kind is not `running`, so "no compiling beside a publication job" did not cover it, and the
-    compilers it was waiting out kept arriving."""
+    """(job id, why) for what a compiler would hold or contaminate now: a publication job that is
+    running, and the drain once it has asked for the build lock to start one (#1696). A job that is
+    only queued is not listed: with several submitters the queue is rarely empty, and listing it
+    held every build for the whole queue. The drain's ask is what keeps compilers from arriving
+    past a job waiting to start (#1623).
+
+    A drain still running the code from before the build lock never asks, so beside one of those the
+    queued and `mode-refused` unattended jobs are listed as they were, until it is restarted."""
     root, out = jobs_root(), []
     try:
         if window_problem() is None:
@@ -2095,15 +2192,17 @@ def quiet_needed():
             out.append(('whole-box', f"a window is open until {w['end']} (#{w['tracker']}); a session may take every CCD"))
     except JobError:
         out.append(('whole-box', 'the declared window is unreadable'))
-    draining = drain_alive()
+    draining, locks = drain_alive()
     for d in sorted(root.glob('*')) if root.exists() else []:
         if not (d / 'manifest.json').is_file() or load_manifest(d)['mode'] != 'publication':
             continue
         status = job_status(d)
         if status['state'] in ('running', 'waiting-for-lock'):
             out.append((d.name, status['state']))
-        elif draining and status.get('unattended') and status['state'] in DRAINABLE:
+        elif draining and not locks and status.get('unattended') and status['state'] in DRAINABLE:
             out.append((d.name, f"{status['state']}, the drain starts it when the machine is quiet"))
+    if BuildLock(root).asked() and not any(why == 'running' for _, why in out):
+        out.append(('build-lock', 'the drain is starting a publication job and has asked for the build lock'))
     return out
 
 
@@ -2164,10 +2263,15 @@ def drain(once, poll, held_poll=30):
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
         raise JobError('another drain is running', EXIT_BUSY) from None
+    lock.truncate(0)
+    lock.write('build-lock\n')  # what `quiet-needed` reads to know this drain asks (`drain_alive`)
+    lock.flush()
     stopping = []
     for sig in (signal.SIGINT, signal.SIGTERM):
         signal.signal(sig, lambda *_: stopping.append(True))
     reserved, lines, slept_at = False, 0, None
+    # Exclusive from the first look at a publication job to its end, or while it stays held (#1696).
+    build = BuildLock(root)
     # `waiting`: held on start conditions this pass. `last_held`: the reason last said for each job.
     waiting, last_held = set(), {}
 
@@ -2182,6 +2286,12 @@ def drain(once, poll, held_poll=30):
 
     def why_not(directory):
         nonlocal reserved
+        m = load_manifest(directory)
+        if m['mode'] == 'publication' and not build.held and not whole_box_refusals(m):
+            say(directory.name, 'asked for the build lock')
+            if not build.exclusive(lambda: bool(stopping)):
+                return ['stopping']
+            say(directory.name, 'has the build lock')
         refusals = drain_refusals(directory)
         if refusals:
             waiting.add(directory.name)
@@ -2205,6 +2315,10 @@ def drain(once, poll, held_poll=30):
                                 start_new_session=True).returncode
         state = job_status(directory)['state']
         say(directory.name, verb, f'rc={rc}', f'state={state}')
+        if build.held and load_manifest(directory)['mode'] == 'publication':
+            # The builds that waited go before the next job asks: `flock` promises them no turn.
+            build.release()
+            time.sleep(BUILD_TURN_SECONDS)
         return state
 
     try:
@@ -2215,6 +2329,8 @@ def drain(once, poll, held_poll=30):
             stamp = wake_stamp()
             waiting.clear()
             drain_pass(drain_candidates, why_not, start, say, stopping)
+            if build.held and not waiting & {d.name for d, _ in drain_candidates()}:
+                build.release()  # no held job is left to keep the builds out for
             if reserved and _reserve('release').returncode == 0:
                 reserved = False
                 say('released')
@@ -2229,6 +2345,7 @@ def drain(once, poll, held_poll=30):
             while not stopping and time.monotonic() < deadline and wake_stamp() == stamp:
                 time.sleep(min(1, wait))
     finally:
+        build.release()
         if reserved:
             _reserve('release')
 
@@ -2248,6 +2365,8 @@ def main(args=None):
     dr.add_argument('--held-poll', type=float, default=30,
                     help='seconds between passes while a job waits on its start conditions (default 30)')
     sub.add_parser('quiet-needed', help='exit 0 and list the publication jobs a build would hold, else exit 1')
+    bl = sub.add_parser('build-lock', help='run a build under the shared build lock; its status is the command\'s')
+    bl.add_argument('build', nargs=argparse.REMAINDER, metavar='-- COMMAND...')
     wn = sub.add_parser('window', help='the declared whole-box window (#1729)')
     wsub = wn.add_subparsers(dest='window_command', required=True)
     wd = wsub.add_parser('declare')
@@ -2295,6 +2414,8 @@ def main(args=None):
             print(set_unattended(job_dir(a.job), not a.off))
         elif a.command == 'drain':
             return drain(a.once, a.poll, a.held_poll)
+        elif a.command == 'build-lock':
+            return build_locked(a.build[1:] if a.build[:1] == ['--'] else a.build)
         elif a.command == 'quiet-needed':
             jobs = quiet_needed()
             for job_id, why in jobs:
