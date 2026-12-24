@@ -178,15 +178,17 @@ Steps 2 to 4 of #1817, unchanged by this count:
 
 1. **The kernel** beside the three lanes of `src/linalg/lane.rs`: stored Montgomery limbs as
    pivot values, 9-limb cells, the arithmetic and bound of #1801 §3, offered for moduli with top
-   limb below `2⁶³ − 2³⁰`. Done since this count, unwired: `src/linalg/lane/wide.rs`, whose
-   `WideLane::reduce_rows_against_pivots` is the matrix pass and whose `WideWorkspace::reduce`
-   is the one-row reducer the signature engine's workspace would drive. Nothing selects it.
+   limb below `2⁶³ − 2³⁰`. Done since this count: `src/linalg/lane/wide.rs`, whose
+   `WideLane::reduce_rows_against_pivots` is the matrix pass and whose `WideWorkspace` is the
+   one-row reducer. Only item 2's switch selects it.
 2. **The switch**, off by default, on `SigF4Options` and its `signature_*` mirror, and on
    conventional F4's forward lane, with equality tests against the field route at one worker and
    at several. This count says the batch reducer is where the lane pays and that the final
    interreduction can stay on the field route.
+   Done since this count, off by default: `SignatureTuning::wide_lane` and
+   `F4Lanes::wide_lane` (`docs/guide/f4.md`). The interreduction stays on the field route.
 3. **The reads**, on the bench host: #1801's pinned matrix-level read, then complete solves with
-   peak RSS.
+   peak RSS. Not done; nothing here or in the switch's pull request is a timing.
 
 The instrument stays until #1817 closes: feature `research-cell-depth` (`# Owner: #1817` in
 `Cargo.toml`), `src/grobner/sigf4/cell_depth.rs`, the `CellDepth` hook in `sigf4/recorder.rs`,

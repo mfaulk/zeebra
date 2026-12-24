@@ -10,7 +10,7 @@ use crate::{
             observer::{BatchObserver, Ignore},
             options::{BatchOrder, F4Error, F4Options, ReductionStrategy},
             statistics::{BatchStatistics, StageClock, StageTimings},
-            structured::{eliminate_to_in, BlockPlan, RowForm},
+            structured::{eliminate_to_in, BlockPlan, ForwardLane, RowForm},
             symbolic::{
                 symbolic_preprocessing_seeded, MonicBasis, Preprocessed, ReducerCache, RowKind,
             },
@@ -451,22 +451,26 @@ pub fn reduce_batch_observed_in<const N: usize, F: FiniteField, O: BatchObserver
             Some(block) => block.map_err(|late| late.error(pairs))?,
             None => {
                 let backend = options.reduction.elimination;
-                let (backend, lane) = match select::<F>(
+                let (backend, lane, wide) = match select::<F>(
                     backend,
                     Request {
                         lanes: options.forward_lanes(cache.lane_reuse),
+                        wide: options.lanes.forward_wide(cache.lane_reuse),
                         ..Request::default()
                     },
                 ) {
-                    Kernel::Lane(lane) => (backend, Some(lane)),
-                    Kernel::Field(backend) => (backend, None),
+                    Kernel::Lane(lane) => (backend, Some(lane), None),
+                    Kernel::Wide(wide) => (backend, None, Some(wide)),
+                    Kernel::Field(backend) => (backend, None, None),
                     _ => unreachable!("only serial forward kernels were requested"),
                 };
+                let lane =
+                    (lane.as_ref().map(ForwardLane::Word)).or(wide.as_ref().map(ForwardLane::Wide));
                 eliminate_to_in(
                     plan,
                     RowForm::Echelon,
                     backend,
-                    lane.as_ref(),
+                    lane,
                     options.reduction.uncounted_forward,
                     matrix,
                     allowance,

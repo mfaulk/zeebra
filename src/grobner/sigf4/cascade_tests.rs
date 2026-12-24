@@ -396,6 +396,7 @@ impl<F: FiniteField> Synthetic<F> {
             lane: None,
             field_copies: true,
             charged_cell: 0,
+            wide: None,
         }
     }
 

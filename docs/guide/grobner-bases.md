@@ -55,7 +55,8 @@ saving and nothing else; `DegreeSpread` and `WorkerCrossover` are known to be co
 | p ≤ 46,337 | a `u32` delayed-reduction lane on the batches that repay it (`F4Lanes::small_prime_lane`, on since #1843) |
 | 46,337 < p < 2³¹ | a 31-bit delayed-reduction lane on the batches that repay it (`signature_prime31_lane`), four targets to a sweep at one worker (`signature_band`) |
 | 2³¹ < p < 2⁶⁴ | field arithmetic (`signature_prime64_lane` was read and rejected, #1408) |
-| wider, and extension fields | field arithmetic |
+| 4-limb Montgomery primes from 2¹⁹² with a top limb below 2⁶³ − 2³⁰ (BN254 Fr, BLS12-381 Fr) | field arithmetic; a 9-limb delayed-reduction lane behind `signature.wide_lane`, off by default and unread (#1817) |
+| other wide fields, and extension fields | field arithmetic |
 
 On conventional F4 a GF(2) batch is eliminated bit-packed where it is dense enough
 (`Gf2Elimination::Auto`), and every other field reduces sparse rows through a dense accumulator.

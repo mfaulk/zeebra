@@ -2,7 +2,7 @@
 
 use super::{
     concurrent,
-    lane::{Lane, MAX_LANE31_PRIME, MAX_LANE_PRIME, MIN_LANE64_PRIME},
+    lane::{wide::WideLane, Lane, MAX_LANE31_PRIME, MAX_LANE_PRIME, MIN_LANE64_PRIME},
     Backend,
 };
 use crate::{fields::WordRepresentation, FiniteField};
@@ -83,6 +83,8 @@ impl LaneOptions {
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Request {
     pub lanes: LaneOptions,
+    /// #1817: permit the 9-limb lane where the field is offered one ([`WideLane::offered`]).
+    pub wide: bool,
     pub packed: bool,
     pub concurrent: bool,
 }
@@ -92,6 +94,8 @@ pub enum Kernel<F: FiniteField> {
     Packed,
     Concurrent(concurrent::Dispatch<F>),
     Lane(Lane<F>),
+    /// #1817: the 9-limb lane, which no field with a word lane has.
+    Wide(WideLane<F>),
     Field(Backend),
 }
 
@@ -111,6 +115,9 @@ pub fn select<F: FiniteField>(backend: Backend, request: Request) -> Kernel<F> {
         if let Some(lane) = request.lanes.for_field() {
             return Kernel::Lane(lane);
         }
+        if let Some(lane) = request.wide.then(WideLane::offered).flatten() {
+            return Kernel::Wide(lane);
+        }
     }
     Kernel::Field(backend)
 }
@@ -122,12 +129,53 @@ pub(crate) fn characteristic_two<F: FiniteField>() -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::fields::{Gf13Pow4, Mersenne31, Zp2};
+    use crate::fields::{Bn254Fr, Gf13Pow4, Mersenne31, Proth68Fr, Secp256k1Fq, Zp2};
+
+    // #1817: the 9-limb lane is selected only on request, under the adaptive backend, for a field
+    // it is offered to; a word lane's field never takes it.
+    #[test]
+    fn selects_the_wide_lane_on_request_where_it_is_offered() {
+        let wide = Request {
+            lanes: LaneOptions::ALL,
+            wide: true,
+            ..Request::default()
+        };
+        assert!(matches!(
+            select::<Bn254Fr>(Backend::Adaptive, wide),
+            Kernel::Wide(_)
+        ));
+        let unasked = Request {
+            wide: false,
+            ..wide
+        };
+        assert!(matches!(
+            select::<Bn254Fr>(Backend::Adaptive, unasked),
+            Kernel::Field(Backend::Adaptive)
+        ));
+        assert!(matches!(
+            select::<Bn254Fr>(Backend::Sparse, wide),
+            Kernel::Field(Backend::Sparse)
+        ));
+        assert!(matches!(
+            select::<Proth68Fr>(Backend::Adaptive, wide),
+            Kernel::Field(Backend::Adaptive)
+        ));
+        assert!(matches!(
+            select::<Secp256k1Fq>(Backend::Adaptive, wide),
+            Kernel::Field(Backend::Adaptive)
+        ));
+        assert!(matches!(
+            select::<Mersenne31>(Backend::Adaptive, wide),
+            Kernel::Lane(_)
+        ));
+        assert!(LaneOptions::ALL.select::<Bn254Fr>().is_none());
+    }
 
     #[test]
     fn selects_in_precedence_order_and_preserves_the_field_backend() {
         let request = Request {
             lanes: LaneOptions::ALL,
+            wide: false,
             packed: true,
             concurrent: true,
         };
