@@ -40,7 +40,7 @@ CLAIMED = {'f1': ['wide'], 'f2': ['serial', 'wide'], 'f3': ['serial'], 'f4': ['s
 def load(path):
     records = [json.loads(line) for line in gzip.open(path, 'rt')]
     for r in records:
-        r['job'] = (r.get('job') or '').replace(PREFIX, '')
+        r['job'] = (r.get('label') or '').replace(PREFIX, '')
         r['rep'] = f"{r['job']}:{r['rep']}"
         r['arm'] = r['arm'].split('-')[-1]  # `wide`'s air-off, mq-off: the row sets are disjoint
     return records
@@ -129,7 +129,7 @@ def tables(a):
     for r in clean:
         by[(r['job'], r['instance'], r['workers'])][r['arm']].append(r)
         digests[r['instance']][r['arm']].add(r.get('digest'))
-        routes[(r['job'], r['instance'])].add(str(r.get('route')))
+        routes[(r['job'], r['instance'])].add(str(r.get('route') or 'forced conventional F4'))
     summary = collections.defaultdict(lambda: dict(guards=[], fails=[], claimed=[]))
 
     print('## 1. Guards on conventional F4 (`named`, #2018\'s rows), one arm a switch\n')
@@ -187,6 +187,30 @@ def tables(a):
                   f'{r["status"]}{", flagged " + str(r["reasons"]) if r["flagged"] else ""}')
 
 
+def extract(a):
+    """#2018's extract, then each reply's `route` (the dispatcher's choice) from the journal's blob."""
+    t2242.t2018.extract(a)
+    routes = {}
+    for job_dir in a.job_dirs:
+        tries = collections.Counter()
+        for text in (job_dir / 'journal' / 'journal.jsonl').read_text().splitlines():
+            line = json.loads(text)
+            if line.get('kind') != 'exit':
+                continue
+            attempt = f"{job_dir.name}:{line['index']}:{tries[line['index']]}"
+            tries[line['index']] += 1
+            blob = job_dir / 'journal' / 'blobs' / f"{line['stdout']}.gz"
+            try:
+                reply = gzip.open(blob, 'rt').read()
+                routes[attempt] = json.loads(reply[reply.index('{'):reply.rindex('}') + 1]).get('route')
+            except (OSError, ValueError):
+                routes[attempt] = None
+    records = [json.loads(line) for line in gzip.open(a.out, 'rt')]
+    with gzip.open(a.out, 'wt') as f:
+        for r in records:
+            f.write(json.dumps(dict(r, route=routes.get(r['attempt'])), sort_keys=True) + '\n')
+
+
 def ledger(a):
     total = 0
     for job_dir in a.job_dirs:
@@ -208,7 +232,7 @@ def main():
     t = sub.add_parser('tables')
     t.add_argument('records')
     a = p.parse_args()
-    {'extract': t2242.t2018.extract, 'ledger': ledger, 'tables': tables}[a.cmd](a)
+    {'extract': extract, 'ledger': ledger, 'tables': tables}[a.cmd](a)
 
 
 if __name__ == '__main__':
