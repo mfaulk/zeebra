@@ -1,0 +1,48 @@
+functions 2543881
+f4 shapes 198 fields 45
+sigf4 shapes 195 fields 45
+20 PrimeFieldElement64<2147483647> 1 2 3 4 5 6 7 8 9 10 11 12 13 14 26 40 48 64 130 140
+13 PrimeFieldElement32<32003> 2 3 4 5 6 7 8 9 10 11 12 13 14
+10 PrimeFieldElement64<18446744073709551557> 2 3 4 5 6 7 8 9 10 11
+9 PrimeFieldElement32<2> 2 3 4 5 6 7 8 9 10
+9 PrimeFieldElement32<31> 2 3 4 5 6 7 8 12 26
+9 PrimeFieldElement64<1073741827> 4 5 6 7 8 9 10 11 14
+9 PrimeFieldElement64<18446744073709551263> 2 4 5 6 7 8 9 10 14
+8 PrimeFieldElement64<18446744069414584321> 2 3 4 5 6 7 8 10
+8 PrimeFieldElement64<541> 3 4 5 6 8 34 36 40
+7 PrimeFieldElement256<Bn254FrModulus> 1 2 3 4 5 6 7
+7 PrimeFieldElement32<2147483647> 2 3 4 5 6 7 8
+6 BinaryFieldElement<285> 2 3 4 5 6 8
+6 PrimeFieldElement32<2013265921> 4 5 6 7 8 10
+6 PrimeFieldElement32<2130706433> 2 4 5 6 7 8
+6 PrimeFieldElement64<13> 0 2 3 4 5 7
+5 BinaryFieldElement<283> 2 3 4 5 6
+5 PrimeFieldElement32<65521> 4 6 7 8 10
+5 PrimeFieldElement64<3> 1 2 3 4 5
+5 PrimeFieldElement64<65537> 2 3 4 5 10
+4 PrimeFieldElement64<2> 2 3 4 5
+4 PrimeFieldElement64<7> 2 3 4 5
+3 ExtensionFieldElement<13, 4, Modulus13Pow4> 2 3 4
+3 PrimeFieldElement64<2130706433> 5 7 9
+2 BinaryFieldElement<19> 6 8
+2 PrimeFieldElement256<Bls12_381FrModulus> 2 3
+2 PrimeFieldElement256<PallasFrModulus> 2 3
+2 PrimeFieldElement256<Secp256k1FqModulus> 2 3
+2 PrimeFieldElement32<46337> 6 7
+2 PrimeFieldElement32<7681> 4 6
+2 PrimeFieldElement384<Bls12_377FqModulus> 2 3
+2 PrimeFieldElement384<Bls12_381FqModulus> 2 3
+2 PrimeFieldElement64<4294967311> 5 6
+1 BinaryTower<u128> 2
+1 PrimeFieldElement256<Bls12_377FrModulus> 2
+1 PrimeFieldElement256<Bn254FqModulus> 2
+1 PrimeFieldElement256<Curve25519FqModulus> 2
+1 PrimeFieldElement256<Curve25519FrModulus> 2
+1 PrimeFieldElement256<Proth68FrModulus> 2
+1 PrimeFieldElement256<Secp256k1FrModulus> 2
+1 PrimeFieldElement256<VestaFrModulus> 2
+1 PrimeFieldElement32<7> 5
+1 PrimeFieldElement64<2147483659> 5
+1 PrimeFieldElement64<32003> 2
+1 PrimeFieldElement64<4611686018427387847> 5
+1 PrimeFieldElement64<5> 2

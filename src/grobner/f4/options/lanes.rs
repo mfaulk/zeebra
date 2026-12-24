@@ -27,8 +27,19 @@ pub struct F4Lanes {
     /// [`Backend::Adaptive`]: crate::linalg::echelon::Backend::Adaptive
     pub prime64_lane: bool,
 
-    /// #1308: with [`prime31_lane`](Self::prime31_lane) or [`prime64_lane`](Self::prime64_lane)
-    /// set, a batch's serial forward pass takes the lane only when the batch before it did at
+    /// #1817: run a structured batch's serial forward pass in the 9-limb lane (72-byte cells, one
+    /// reduction per cell read; see [`crate::linalg::lane::wide`]) when the field is offered one
+    /// ([`WideLane::offered`](crate::linalg::lane::wide::WideLane::offered)), a 4-limb Montgomery
+    /// prime field with a modulus from 2^192 such as BN254's and BLS12-381's scalar fields, and
+    /// the backend is [`Backend::Adaptive`]. The echelon form is the same entry for entry. Worker
+    /// passes and the Faugère–Lachartre order are unchanged. The signature engine's switch is
+    /// [`wide_lane`](crate::grobner::sigf4::SignatureTuning::wide_lane). Off at every preset.
+    ///
+    /// [`Backend::Adaptive`]: crate::linalg::echelon::Backend::Adaptive
+    pub wide_lane: bool,
+
+    /// #1308: with [`prime31_lane`](Self::prime31_lane), [`prime64_lane`](Self::prime64_lane) or
+    /// [`wide_lane`](Self::wide_lane) set, a batch's serial forward pass takes the lane only when the batch before it did at
     /// least this many row operations per matrix row. A run's first batch then never does.
     /// Putting pivots in lane form is a pass over them, which only rows that are reduced many
     /// times repay: Noon does a few operations per row, Katsura and dense MQ hundreds. `0` admits
@@ -66,6 +77,7 @@ impl F4Lanes {
         Self {
             prime31_lane: false,
             prime64_lane: false,
+            wide_lane: false,
             forward_lane_min_reuse: Self::FORWARD_LANE_MIN_REUSE,
             small_prime_lane: SignatureTuning::small_prime_lane_defaults(
                 SignatureTuning::SMALL_PRIME_LANE_BY_DEFAULT,
@@ -73,6 +85,19 @@ impl F4Lanes {
             .0,
             min_entries: 0,
         }
+    }
+
+    /// #1817: whether a batch's serial forward pass may take the 9-limb lane:
+    /// [`wide_lane`](Self::wide_lane) under [`forward_lane_min_reuse`](Self::forward_lane_min_reuse)'s
+    /// rule, given the batch before's row operations and rows.
+    pub(crate) fn forward_wide(&self, previous: Option<(usize, usize)>) -> bool {
+        self.wide_lane
+            && match previous {
+                None => self.forward_lane_min_reuse == 0,
+                Some((operations, rows)) => {
+                    operations >= self.forward_lane_min_reuse.saturating_mul(rows)
+                }
+            }
     }
 
     /// This group at [`F4Options::recommended`].

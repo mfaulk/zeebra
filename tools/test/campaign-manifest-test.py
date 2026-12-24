@@ -354,6 +354,10 @@ class ForcedRouteArms(unittest.TestCase):
         self.assertEqual(run['limits']['wall_seconds'], tier['wall_seconds'])
         self.assertEqual(run['limits']['rss_bytes'], tier['rss_bytes'])
         self.assertEqual(run['limits']['memory_max_bytes'], cm.job_limits(self.m, 'selected')['memory_max_bytes'])
+        # #2256: msolve's F4-only arm is its own arm, run through the same binary.
+        f4 = self.comparands(comparands={'msolve-f4': 8}, binaries={'msolve-f4': str(self.matrix)})['arms']
+        self.assertEqual([(a['name'], a['library']) for a in f4], [('msolve-f4-gb-selected', 'msolve-f4')])
+        self.assertEqual(f4[0]['argv'][f4[0]['argv'].index('--arm') + 1], 'msolve-f4')
         discovery = self.comparands(tier='discovery', comparands=dict(grobx=1))
         argv = discovery['arms'][0]['argv']
         self.assertEqual((argv[argv.index('--wall-s') + 1], argv[argv.index('--rss-bytes') + 1]),

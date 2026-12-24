@@ -36,6 +36,8 @@ pub mod stage_heartbeat;
 mod step_checkpoint;
 #[cfg(feature = "research-team-idle")]
 pub mod team_idle;
+#[cfg(not(feature = "research-team-idle"))]
+pub(crate) mod team_idle;
 pub mod transform;
 pub mod weight_detector;
 // Singular's weighted bases, committed as literals. Test data only: nothing on a shipping path

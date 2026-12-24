@@ -1,0 +1,32 @@
+{"row": "feistel-mimc-r3@w59", "statement": "feistel-mimc-w59-r3", "degree": 27, "base_field_points": 2, "points": ["1193016076841983358", "4596686861028778022"]}
+{"row": "feistel-mimc-r6-s1@w59", "statement": "feistel-mimc-w59-r6-s1", "degree": 729, "base_field_points": 1, "points": ["4186563834236418028"]}
+{"row": "feistel-mimc-r6-s2@w59", "statement": "feistel-mimc-w59-r6-s2", "degree": 729, "base_field_points": 1, "points": ["18034777021751271555"]}
+{"row": "feistel-mimc-r6-s3@w59", "statement": "feistel-mimc-w59-r6-s3", "degree": 729, "base_field_points": 1, "points": ["17857659678852222805"]}
+{"row": "feistel-mimc-r6-s4@w59", "statement": "feistel-mimc-w59-r6-s4", "degree": 729, "base_field_points": 2, "points": ["4521493092658115390", "13085594963376311856"]}
+{"row": "feistel-mimc-r6-s5@w59", "statement": "feistel-mimc-w59-r6-s5", "degree": 729, "base_field_points": 1, "points": ["6626439813815580675"]}
+{"row": "feistel-mimc-r6-s6@w59", "statement": "feistel-mimc-w59-r6-s6", "degree": 729, "base_field_points": 0, "points": []}
+{"row": "feistel-mimc-r6-s7@w59", "statement": "feistel-mimc-w59-r6-s7", "degree": 729, "base_field_points": 0, "points": []}
+{"row": "feistel-mimc-r6-s8@w59", "statement": "feistel-mimc-w59-r6-s8", "degree": 729, "base_field_points": 1, "points": ["2556469644874494293"]}
+{"row": "feistel-mimc-r7@w59", "statement": "feistel-mimc-w59-r7", "degree": 2187, "base_field_points": 0, "points": []}
+{"row": "feistel-mimc-r7-s1@w59", "statement": "feistel-mimc-w59-r7-s1", "degree": 2187, "base_field_points": 1, "points": ["13276509977677261901"]}
+{"row": "feistel-mimc-r7-s2@w59", "statement": "feistel-mimc-w59-r7-s2", "degree": 2187, "base_field_points": 0, "points": []}
+{"row": "feistel-mimc-r7-s3@w59", "statement": "feistel-mimc-w59-r7-s3", "degree": 2187, "base_field_points": 1, "points": ["13123551829986856346"]}
+{"row": "feistel-mimc-r7-s4@w59", "statement": "feistel-mimc-w59-r7-s4", "degree": 2187, "base_field_points": 3, "points": ["5019430084732436417", "10156851833728721684", "10553800775360794925"]}
+{"row": "feistel-mimc-r7-s5@w59", "statement": "feistel-mimc-w59-r7-s5", "degree": 2187, "base_field_points": 2, "points": ["6495920370929651869", "18405051654477794473"]}
+{"row": "feistel-mimc-r7-s6@w59", "statement": "feistel-mimc-w59-r7-s6", "degree": 2187, "base_field_points": 0, "points": []}
+{"row": "feistel-mimc-r7-s7@w59", "statement": "feistel-mimc-w59-r7-s7", "degree": 2187, "base_field_points": 1, "points": ["1003753857502772261"]}
+{"row": "feistel-mimc-r7-s8@w59", "statement": "feistel-mimc-w59-r7-s8", "degree": 2187, "base_field_points": 1, "points": ["9852503893271498504"]}
+{"row": "feistel-mimc-r8@w59", "statement": "feistel-mimc-w59-r8", "degree": 6561, "base_field_points": 0, "points": []}
+{"row": "feistel-mimc-r8-s1@w59", "statement": "feistel-mimc-w59-r8-s1", "degree": 6561, "base_field_points": 2, "points": ["2330923324259592478", "7141394947844336255"]}
+{"row": "feistel-mimc-r8-s2@w59", "statement": "feistel-mimc-w59-r8-s2", "degree": 6561, "base_field_points": 1, "points": ["7966472641134427660"]}
+{"row": "feistel-mimc-r8-s3@w59", "statement": "feistel-mimc-w59-r8-s3", "degree": 6561, "base_field_points": 1, "points": ["511401131148966382"]}
+{"row": "feistel-mimc-r8-s4@w59", "statement": "feistel-mimc-w59-r8-s4", "degree": 6561, "base_field_points": 3, "points": ["3274415164472057288", "9996891452933771025", "16725071575503219026"]}
+{"row": "feistel-mimc-r8-s5@w59", "statement": "feistel-mimc-w59-r8-s5", "degree": 6561, "base_field_points": 0, "points": []}
+{"row": "feistel-mimc-r8-s6@w59", "statement": "feistel-mimc-w59-r8-s6", "degree": 6561, "base_field_points": 1, "points": ["18313649705858102599"]}
+{"row": "feistel-mimc-r8-s7@w59", "statement": "feistel-mimc-w59-r8-s7", "degree": 6561, "base_field_points": 1, "points": ["1373800236379354951"]}
+{"row": "feistel-mimc-r8-s8@w59", "statement": "feistel-mimc-w59-r8-s8", "degree": 6561, "base_field_points": 2, "points": ["430994939467001228", "17056209705909049823"]}
+{"row": "feistel-mimc-r9@w59", "statement": "feistel-mimc-w59-r9", "degree": 19683, "base_field_points": 0, "points": []}
+{"row": "feistel-mimc-r9-s1@w59", "statement": "feistel-mimc-w59-r9-s1", "degree": 19683, "base_field_points": 1, "points": ["190877930667304459"]}
+{"row": "feistel-mimc-r9-s2@w59", "statement": "feistel-mimc-w59-r9-s2", "degree": 19683, "base_field_points": 1, "points": ["1063567609585961532"]}
+{"row": "feistel-mimc-r9-s3@w59", "statement": "feistel-mimc-w59-r9-s3", "degree": 19683, "base_field_points": 0, "points": []}
+{"row": "feistel-mimc-r9-s4@w59", "statement": "feistel-mimc-w59-r9-s4", "degree": 19683, "base_field_points": 0, "points": []}

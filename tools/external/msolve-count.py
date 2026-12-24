@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Build a work-counting copy of msolve 0.11.0 (#737) or 0.12.0 (#2257).
 
+`provision.sh` keeps both source trees, the 0.12.0 pin and 0.11.0 beside it (#2256).
+
 Copies the source tree, inserts pivot-application and coefficient-product counters into
 the exact sparse linear algebra (`laopt 2`), and runs `make`. The copy is a modified GPL
 program: it is a private measurement instrument, never installed, linked or distributed.

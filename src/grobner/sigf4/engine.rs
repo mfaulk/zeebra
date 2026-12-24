@@ -1,6 +1,5 @@
 //! The batched F4-RB main loop (RFC §9 design 1; Lairez Algorithm 8, EF Algorithm 4).
 
-#[cfg(feature = "research-team-idle")]
 use crate::grobner::team_idle;
 use std::{
     borrow::Cow,
@@ -72,7 +71,15 @@ mod pairs_team;
 
 #[path = "recorder.rs"]
 mod recorder;
-use recorder::{CarryRoute, DensityTrace, Knob, Knobs, PassRecorder, SymbolicRecorder};
+pub use recorder::RoundPart;
+pub(super) use recorder::{RoundClock, Rounds};
+
+#[path = "wide.rs"]
+mod wide;
+use recorder::{
+    CarryRoute, CellDepth, DensityTrace, Knob, Knobs, PassRecorder, PromotionReach,
+    SymbolicRecorder,
+};
 
 pub(super) const NONE: u32 = u32::MAX;
 
@@ -498,6 +505,8 @@ struct Engine<'a, const N: usize, F: FiniteField> {
     stats: &'a mut SigF4Statistics,
     /// #1075's census, zero-sized unless `research-adjacent`.
     adjacent: recorder::Adjacent<N>,
+    /// #1918's count of a batch `claim` gave up, zero-sized unless `research-promotion-reach`.
+    reach: recorder::Reach<N, F>,
     row_reuse: Option<RowReuse>,
     live_watch: Option<Arc<ResidentWatch>>,
     /// The workers this batch runs on: [`team_for`] of the work before it.
@@ -646,6 +655,7 @@ fn run_session<const N: usize, F: FiniteField>(
         sketch: options.sketch_zeros.map(super::sketch::SketchRun::new),
         stats,
         adjacent: SymbolicRecorder::new(options),
+        reach: Default::default(),
         row_reuse: RowReuse::new(options.row_reuse, options.max_live_bytes),
         live_watch: live_watch(options),
         team: team_for(options, 0),
@@ -789,7 +799,6 @@ fn run_session<const N: usize, F: FiniteField>(
     engine.stats.signature_basis_term_bytes = engine.basis.iter().map(|e| e.terms.bytes()).sum();
     engine.beat("interreduction", 0);
     let interreduction = Instant::now();
-    #[cfg(feature = "research-team-idle")]
     let stage = team_idle::stage(team_idle::Stage::Interreduction);
     engine.team = team_for(options, engine.work);
     // #1744: the resident size at the stage's stop points, only under a ceiling.
@@ -826,7 +835,6 @@ fn run_session<const N: usize, F: FiniteField>(
         }
     };
     let mut interreduction_time = interreduction.elapsed();
-    #[cfg(feature = "research-team-idle")]
     drop(stage);
     let materialized = direct.is_none() && early.is_none();
     let basis: Vec<MultivariatePolynomial<N, F>> = if inconsistent {
@@ -869,7 +877,6 @@ fn run_session<const N: usize, F: FiniteField>(
         (None, Some(done)) => done,
         (None, None) => {
             let clock = Instant::now();
-            #[cfg(feature = "research-team-idle")]
             let _stage = team_idle::stage(team_idle::Stage::Interreduction);
             let (reduced, matrix) = interreduce(basis, order, wall, &resident)?;
             interreduction_time += clock.elapsed();
@@ -1284,7 +1291,6 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         let degree = entries.first().map_or(0, |entry| entry.sig.degree());
         self.beat("selection", degree);
         let clock = Instant::now();
-        #[cfg(feature = "research-team-idle")]
         let stage = team_idle::stage(team_idle::Stage::Select);
         let mut criteria = QueryClock::new(self.options.measure_stages);
         let order = self.order;
@@ -1355,7 +1361,6 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             }
         }
         let select = clock.elapsed();
-        #[cfg(feature = "research-team-idle")]
         drop(stage);
         self.stats.bookkeeping += select;
         self.stats.bookkeeping_select += select;
@@ -1406,7 +1411,6 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
 
         self.beat("pairs", degree);
         let clock = Instant::now();
-        #[cfg(feature = "research-team-idle")]
         let stage = team_idle::stage(team_idle::Stage::Insert);
         if self.options.check_signatures {
             for (sig, terms) in &new {
@@ -1431,7 +1435,6 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             self.insert(sig, terms)?;
         }
         self.stats.bookkeeping += clock.elapsed();
-        #[cfg(feature = "research-team-idle")]
         drop(stage);
         Ok(false)
     }
@@ -1451,7 +1454,6 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             return self.symbolic_rounds(targets);
         }
         let clock = Instant::now();
-        #[cfg(feature = "research-team-idle")]
         let stage = team_idle::stage(team_idle::Stage::Symbolic);
         self.table.begin_batch();
         // Table ids in first-occurrence order: a term's handle indexes this until the sort.
@@ -1579,7 +1581,6 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         self.stats.max_matrix_rows = self.stats.max_matrix_rows.max(rows.len());
         self.stats.max_matrix_columns = self.stats.max_matrix_columns.max(columns.len());
         self.stats.symbolic += clock.elapsed();
-        #[cfg(feature = "research-team-idle")]
         drop(stage);
         if rows.len() > self.options.max_matrix_rows {
             return Err(SigF4Error::Budget(F4Error::TooManyRows {
@@ -1596,11 +1597,12 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
 
     /// Whether this batch's symbolic stage runs its rounds on the team (#1652): the switch, more
     /// than one worker, and none of the routes the readers do not serve. The research
-    /// instruments that hook the serial stage keep it.
+    /// instruments that hook the serial stage keep it; #1960's clock, armed, takes the rounds at
+    /// one worker too, each built here.
     fn symbolic_on_team(&self) -> bool {
         let instrumented = self.adjacent.on();
         self.options.parallel_symbolic
-            && self.team > 1
+            && (self.team > 1 || Rounds::by_round())
             && self.row_reuse.is_none()
             && self.table.readable()
             && !instrumented
@@ -1620,8 +1622,8 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         targets: &[Row<N>],
     ) -> Result<(Vec<Monomial<N>>, Vec<Row<N>>, Vec<Vec<u32>>, usize), SigF4Error> {
         let clock = Instant::now();
-        #[cfg(feature = "research-team-idle")]
         let stage = team_idle::stage(team_idle::Stage::Symbolic);
+        Rounds::open(self.team);
         self.table.begin_batch();
         let shape = symbolic_team::shape();
         let team = symbolic_team::Team::<N>::new(self.team);
@@ -1655,13 +1657,16 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                     readable &= matches!(view, View::Ids(..));
                     terms.push(view.len() - usize::from(lead != NONE));
                 }
-                if readable && terms.iter().sum::<usize>() >= shape.min_terms.max(1) {
+                let wide = terms.iter().sum::<usize>() >= shape.min_terms.max(1);
+                Rounds::lap(RoundPart::Size);
+                if readable && wide && self.team > 1 {
                     if helpers.is_empty() {
                         for worker in 1..team.workers() {
                             let team = &team;
                             helpers
                                 .push(crate::util::team::spawn(scope, move || team.help(worker)));
                         }
+                        Rounds::lap(RoundPart::Spawn);
                     }
                     for range in symbolic_team::pieces(&terms, shape) {
                         for &(source, mult, hm, lead) in &round[range] {
@@ -1695,9 +1700,9 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                         handles.push(row);
                     }
                 }
+                Rounds::lap(RoundPart::Serial);
                 round.clear();
                 let end = work.len();
-                #[cfg(feature = "research-team-idle")]
                 let _stage = team_idle::stage(team_idle::Stage::SymbolicSearch);
                 for next in searched..end {
                     let column = work[next];
@@ -1725,6 +1730,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                     reducers += 1;
                 }
                 searched = end;
+                Rounds::round(&terms, readable, pieces, end);
                 if round.is_empty() {
                     break;
                 }
@@ -1732,7 +1738,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             drop(finish);
             crate::util::team::join_all(helpers);
         });
-        #[cfg(feature = "research-team-idle")]
+        Rounds::lap(RoundPart::Join);
         team_idle::enter(team_idle::Stage::SymbolicOrder);
         let ids = work;
         let monos: Vec<Monomial<N>> = ids.iter().map(|&id| *self.table.mono(id)).collect();
@@ -1741,7 +1747,9 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         for (k, &id) in by_position.iter().enumerate() {
             position[id as usize] = k as u32;
         }
+        Rounds::lap(RoundPart::Order);
         symbolic_team::renumber(&mut handles, &position, self.team);
+        Rounds::lap(RoundPart::Renumber);
         let columns: Vec<Monomial<N>> = by_position.iter().map(|&id| monos[id as usize]).collect();
         self.column_ids.clear();
         if self.options.id_terms {
@@ -1752,8 +1760,8 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         self.stats.max_matrix_rows = self.stats.max_matrix_rows.max(rows.len());
         self.stats.max_matrix_columns = self.stats.max_matrix_columns.max(columns.len());
         self.stats.symbolic_pieces += pieces;
+        Rounds::close(rows.len());
         self.stats.symbolic += clock.elapsed();
-        #[cfg(feature = "research-team-idle")]
         drop(stage);
         if rows.len() > self.options.max_matrix_rows {
             return Err(SigF4Error::Budget(F4Error::TooManyRows {
@@ -1820,9 +1828,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         let clock = Instant::now();
         // Whatever of the elimination no mark below covers is the serial pass, as it is in the
         // statistics.
-        #[cfg(feature = "research-team-idle")]
         let _stage = team_idle::stage(team_idle::Stage::SerialPass);
-        #[cfg(feature = "research-team-idle")]
         let setup = team_idle::stage(team_idle::Stage::Setup);
         let order = self.order;
         if self.options.check_signatures {
@@ -1917,11 +1923,18 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         } else {
             (None, 0)
         };
+        // #1817: the 9-limb lane, which no field with a word lane has, under the same rule. Its
+        // cell is charged as a word lane's is, whether or not this batch takes it.
+        let wide = wide::allowed::<F>(self.options, entries, ncols);
+        let charged_cell = charged_cell.max(wide.map_or(0, |wide| wide.cell_bytes()));
+        let wide = wide.filter(|_| admits(true, self.options.wide_lane_min_reuse));
         // #1296's census reduces its combinations against field rows.
         let lane = lane.filter(|_| !Knobs::census_field_rows(self.options));
-        self.stats.lane_batches += usize::from(lane.is_some());
+        let wide = wide.filter(|_| lane.is_none() && !Knobs::census_field_rows(self.options));
+        self.stats.lane_batches += usize::from(lane.is_some() || wide.is_some());
         // #1407. The density trace of `research-work` reads the touched path's counters.
         let scan = lane.is_none()
+            && wide.is_none()
             && self.options.column_scan
             && !recorder::Density::ON
             && self.lane_reuse.scans(ncols);
@@ -1984,9 +1997,9 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             lane: lane.map(|lane| (lane, lane_rows.as_slice())),
             field_copies,
             charged_cell,
+            wide,
         };
         self.stats.elimination_setup += clock.elapsed();
-        #[cfg(feature = "research-team-idle")]
         drop(setup);
         if self.options.parallel_cascade {
             if let Some(done) = self.claim(&block, &targets, columns, clock, entries, capture)? {
@@ -2005,7 +2018,6 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         }
         let prereduced: Vec<Reduced<F>> = if phase_a {
             let prereducing = Instant::now();
-            #[cfg(feature = "research-team-idle")]
             let _stage = team_idle::stage(team_idle::Stage::Prereduce);
             let job = PhaseA {
                 block: &block,
@@ -2050,6 +2062,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         // The census replays the rows this pass reduced, promoted ones included, in its order.
         let mut census =
             recorder::Census::begin(self.options, self.stats.batches, &targets, &block, phase_a);
+        let mut reach = std::mem::take(&mut self.reach);
         let mut zero_test = match self.sketch.as_mut() {
             Some(run) if run.admits(target_count, entries) => {
                 run.begin::<N, F>(block.sigs, block.at, order)
@@ -2184,6 +2197,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                     })
                 },
             );
+            reach.redoing(index, &t);
             // #1184: a row the zero test rules is settled as zero without being reduced.
             let verdict = zero_test.as_mut().map(|z| {
                 let rows = SketchRows {
@@ -2211,6 +2225,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                         None => PivotRow::Field(entries.as_slice()),
                     };
                     census.cascaded();
+                    reach.applied(target_at[c]);
                     Some(pivot)
                 } else {
                     None
@@ -2247,6 +2262,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                 }
             }
             census.element(kind, &out);
+            reach.ended(kind, &out, later);
             if let Some(z) = zero_test.as_mut() {
                 if verdict == Some(Verdict::Sample) {
                     z.sampled(earlier + later);
@@ -2265,6 +2281,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                     promoted.insert(at, (s, r));
                     self.stats.targets += 1;
                     self.stats.promoted_reducers += 1;
+                    reach.promoted(s, r);
                 }
             }
             let out_lane = if kind == Kind::Element {
@@ -2287,13 +2304,13 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             }
         }
         census.finish(self.stats);
+        reach.redone(self.stats.batches, self.team);
         if let (Some(run), Some(z)) = (self.sketch.as_mut(), zero_test.as_ref()) {
             run.end(z, &mut self.stats.sketch);
         }
         Knobs::record_held(self, &block, &targets, &finals, &final_lanes, handle_bytes);
         self.stats.claim_peak_live_bytes = self.stats.claim_peak_live_bytes.max(live.peak);
         let settling = Instant::now();
-        #[cfg(feature = "research-team-idle")]
         let _settling = team_idle::stage(team_idle::Stage::Settle);
         let mut results = Vec::new();
         for ((t, kind, row, products), lane_row) in finals.into_iter().zip(final_lanes) {
@@ -2508,10 +2525,8 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         let mut promotes = promotes;
         if promotes && self.options.keep_cascade && self.keeps() {
             let reducing = Instant::now();
-            #[cfg(feature = "research-team-idle")]
             let stage = team_idle::stage(team_idle::Stage::Promoted);
             let (rows, products) = self.reduce_promoted(block, targets, &report.outcomes);
-            #[cfg(feature = "research-team-idle")]
             drop(stage);
             self.stats.claim_promoted += reducing.elapsed();
             let bytes: usize = rows
@@ -2539,13 +2554,13 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             }
         }
         if promotes {
+            self.reach = PromotionReach::abandoned(self, block, targets, &report.outcomes);
             self.stats.claim_promotion_fallbacks += 1;
             self.stats.claim_discarded_products +=
                 report.outcomes.iter().map(|o| o.products).sum::<u64>();
             return Ok(None);
         }
         let settling = Instant::now();
-        #[cfg(feature = "research-team-idle")]
         let _settling = team_idle::stage(team_idle::Stage::Settle);
         let mut results = Vec::new();
         let mut kept = kept.into_iter().peekable();
@@ -3101,6 +3116,9 @@ pub(super) struct ReducerBlock<'a, const N: usize, F> {
     /// #1384: the cell width the live budget charges a workspace: that of the lane the run's
     /// options and field allow a batch of this size, whether or not this batch takes it.
     pub(super) charged_cell: usize,
+    /// #1817: the 9-limb lane, when the batch's workspaces reduce in it. The rows are the field
+    /// route's ([`wide`]), so `lane` is then `None` and `field_copies` holds.
+    pub(super) wide: Option<crate::linalg::lane::wide::WideLane<F>>,
 }
 
 impl<const N: usize, F> ReducerBlock<'_, N, F> {
@@ -3196,10 +3214,11 @@ impl<const N: usize, F> ReducerBlock<'_, N, F> {
     where
         F: FiniteField,
     {
-        match &self.lane {
-            Some((lane, _)) => Workspace::with_lane(self.ncols, Some(*lane)),
-            None if self.scan => Workspace::scanning(self.ncols),
-            None => Workspace::new(self.ncols),
+        match (&self.lane, self.wide) {
+            (Some((lane, _)), _) => Workspace::with_lane(self.ncols, Some(*lane)),
+            (None, Some(wide)) => Workspace::wide(wide, self.ncols),
+            (None, None) if self.scan => Workspace::scanning(self.ncols),
+            (None, None) => Workspace::new(self.ncols),
         }
     }
 
@@ -3207,6 +3226,9 @@ impl<const N: usize, F> ReducerBlock<'_, N, F> {
     /// `u64`). Scratch only; the live budget charges [`Self::charged_cell`] instead (#1384).
     pub(super) fn workspace_bytes(&self) -> usize {
         let cell = self.lane.as_ref().map_or(0, |(lane, _)| lane.cell_bytes());
+        let cell = self
+            .wide
+            .map_or(cell, |_| crate::linalg::lane::wide::CELL_BYTES);
         Workspace::<F>::bytes_with_cells(self.ncols, cell)
     }
 
@@ -3281,6 +3303,8 @@ pub(super) struct Workspace<F> {
     scan: bool,
     /// #945: when present, every row is reduced here and `acc` is empty.
     lane: Option<LaneWorkspace<F>>,
+    /// #1817: the same in 9-limb cells, against field pivots ([`wide`]).
+    wide: Option<crate::linalg::lane::wide::WideWorkspace<F>>,
 }
 
 impl<F> Workspace<F> {
@@ -3304,12 +3328,14 @@ impl<F: FiniteField> Workspace<F> {
                 touched: Vec::new(),
                 scan: false,
                 lane: Some(LaneWorkspace::new(lane, ncols)),
+                wide: None,
             },
             None => Self {
                 acc: vec![F::zero(); ncols],
                 touched: vec![0; ncols.div_ceil(64)],
                 scan: false,
                 lane: None,
+                wide: None,
             },
         }
     }
@@ -3323,6 +3349,7 @@ impl<F: FiniteField> Workspace<F> {
             touched: Vec::new(),
             scan: true,
             lane: None,
+            wide: None,
         }
     }
 
@@ -3348,6 +3375,9 @@ impl<F: FiniteField> Workspace<F> {
                 })
             });
         }
+        if let Some(workspace) = &mut self.wide {
+            return wide::reduce(workspace, entries, pivot);
+        }
         self.reduce_field(entries, pivot)
     }
 
@@ -3363,6 +3393,7 @@ impl<F: FiniteField> Workspace<F> {
     where
         F: 'p,
     {
+        recorder::Depth::interreducing();
         self.reduce_field(entries, |c| pivot(c).map(PivotRow::Field))
     }
 
@@ -3380,9 +3411,12 @@ impl<F: FiniteField> Workspace<F> {
         F: 'p,
     {
         assert!(
-            self.lane.is_none(),
+            self.lane.is_none() && self.wide.is_none(),
             "a lane workspace reduces through reduce_pivots"
         );
+        // #1817's count of products per cell, zero-sized unless `research-cell-depth`.
+        let mut depth = recorder::Depth::enter(entries, self.acc.len());
+        let mut pivot = |c: usize| depth.offered(pivot(c));
         let Some(&(first, _)) = entries.first() else {
             return (Vec::new(), 0);
         };

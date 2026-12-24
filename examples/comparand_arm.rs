@@ -1,7 +1,7 @@
 //! One comparand's attempt at one campaign rung under a tier's limits (#1907; M43 plan §6, the
 //! comparand rule), as one JSON line.
 //!
-//! cargo run --release --example comparand_arm -- --catalog FILE --id ID --arm grobx|msolve
+//! cargo run --release --example comparand_arm -- --catalog FILE --id ID --arm grobx|msolve|msolve-f4
 //!     --workers N --wall-s S --output-grace-s G [--rss-bytes B] [--tier NAME] [--binary PATH]
 //!     [--work-dir DIR]
 //!
@@ -52,8 +52,10 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             "--id" => id = Some(value()?),
             "--arm" => {
                 let tag = value()?;
-                arm =
-                    Some(Comparand::from_tag(&tag).ok_or(format!("--arm {tag}: grobx or msolve"))?);
+                arm = Some(
+                    Comparand::from_tag(&tag)
+                        .ok_or(format!("--arm {tag}: grobx, msolve or msolve-f4"))?,
+                );
             }
             "--workers" => {
                 workers = value()?
@@ -110,7 +112,7 @@ fn binary(args: &Args) -> String {
         Comparand::Grobx => {
             std::env::var("ZEEBRA_GROBX_DRIVER").unwrap_or_else(|_| "grobx-driver".into())
         }
-        Comparand::Msolve => "msolve".into(),
+        Comparand::Msolve | Comparand::MsolveF4 => "msolve".into(),
     }
 }
 

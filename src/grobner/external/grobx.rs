@@ -12,7 +12,9 @@ use std::{
 };
 
 /// Source revision of the separately built GPL executable; no upstream source is linked here.
-pub const PINNED_REVISION: &str = "0ac297af76c594162e0de80578be9a84e0d3d795";
+pub const PINNED_REVISION: &str = "4062aef6b7e226675071e2732f1f9d59ed50969d";
+/// The grobx release at [`PINNED_REVISION`], which a driver's `--version` reply must name.
+pub const PINNED_VERSION: &str = "0.202.2";
 /// Raw reduced-basis computation and computation with exact cofactor certification.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mode {
@@ -81,6 +83,14 @@ fn identity(json: &Json) -> Result<String, RunFailure> {
     Ok(format!(
         "{PINNED_REVISION};isa=x86-64-v3;allocator=system;{build}"
     ))
+}
+fn pinned_version(json: &Json) -> Result<&'static str, RunFailure> {
+    if text(json, "version")? != PINNED_VERSION {
+        return Err(failure(
+            "the driver links a grobx other than the pinned release",
+        ));
+    }
+    Ok(PINNED_VERSION)
 }
 fn basis_list(raw: &str) -> Result<Vec<String>, RunFailure> {
     let raw = raw
@@ -483,7 +493,7 @@ impl ExternalSolver for GrobxSolver {
         }
         let raw = std::fs::read_to_string(output)?;
         let json = Json::parse(&raw).map_err(|e| failure(e.to_string()))?;
-        let version = ToolVersion::new(self.id(), "0.155.1")
+        let version = ToolVersion::new(self.id(), pinned_version(&json)?)
             .with_build(identity(&json)?)
             .with_raw(raw);
         self.version = Some(version.clone());
@@ -717,6 +727,15 @@ mod tests {
             identity,
             format!("{PINNED_REVISION};isa=x86-64-v3;allocator=system;test-build")
         );
+    }
+    // The version a report names is the pin's, and a driver that links another grobx is refused.
+    #[test]
+    fn test_reported_version_is_the_pinned_one() {
+        let pinned = Json::object([("version", Json::string(PINNED_VERSION))]);
+        assert_eq!(pinned_version(&pinned).unwrap(), "0.202.2");
+        let older = Json::object([("version", Json::string("0.202.1"))]);
+        assert!(pinned_version(&older).is_err());
+        assert!(pinned_version(&Json::object(Vec::<(String, Json)>::new())).is_err());
     }
     // Certification's stronger objective cannot compare with raw-basis timing records.
     #[test]

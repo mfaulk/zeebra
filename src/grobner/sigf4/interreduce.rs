@@ -7,7 +7,6 @@
 //! signature basis is never materialized as polynomials. Only the reduced basis is.
 
 use super::{divides, mask, Engine, View, Workspace, NONE};
-#[cfg(feature = "research-team-idle")]
 use crate::grobner::team_idle;
 use crate::{
     fields::ConcurrentJob,
@@ -355,7 +354,6 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         // A row reduces only columns right of its own lead, so once the sweep reaches a lead every
         // row whose lead is left of it is dead: the matrix is freed as the output is built (#1342).
         let mut swept = 0;
-        #[cfg(feature = "research-team-idle")]
         let stage = team_idle::stage(team_idle::Stage::InterreductionSweep);
         let workers = if self.options.interreduction_team {
             self.team.min(elements)
@@ -462,7 +460,6 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                 ));
             }
         }
-        #[cfg(feature = "research-team-idle")]
         drop(stage);
         let report = MatrixInterreductionReport {
             rows: rows.len(),

@@ -925,7 +925,9 @@ def main():
         cohort['julia_source']={str(p.relative_to(julia_source)):hashlib.sha256(p.read_bytes()).hexdigest()
                                 for p in [julia_source/'Project.toml',julia_source/'src/groebner/parameters.jl',julia_source/'src/f4/linalg/linalg.jl']}
     prefix=Path(os.environ.get('ZEEBRA_EXT_PREFIX',str(Path.home()/'.local/opt/zeebra-ext')))
-    makefile=prefix/'src/msolve-0.11.0/src/neogb/Makefile'
+    # The source tree of whichever version `bin/msolve` links to; before #2256 it was a plain file, 0.11.0.
+    linked=re.search(r'/msolve-([0-9.]+)/bin/msolve$',os.path.realpath(prefix/'bin/msolve'))
+    makefile=prefix/f"src/msolve-{linked[1] if linked else '0.11.0'}/src/neogb/Makefile"
     if makefile.exists():
         cohort['msolve_build']=dict(path=str(makefile),sha256=hashlib.sha256(makefile.read_bytes()).hexdigest(),
             flags=[line for line in makefile.read_text().splitlines() if re.match(r'^(CC|CFLAGS|SIMD_FLAGS|CPUEXT_FLAGS|OPENMP_CFLAGS|libneogb_la_CFLAGS) =',line)])

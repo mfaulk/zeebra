@@ -35,6 +35,22 @@ impl<M: PrimeModulus256> PrimeFieldElement256<M> {
             montgomery_256::inverse(&self.value, &M::MODULUS, &Self::R_SQUARED)
         }
     }
+
+    /// [`FiniteField::montgomery_representation`]: the stored limbs, whatever the modulus.
+    #[inline]
+    fn stored_limbs() -> Option<super::MontgomeryRepresentation<Self>> {
+        Some(super::MontgomeryRepresentation {
+            modulus: M::MODULUS,
+            limbs: |x| x.value,
+            element: |value| {
+                debug_assert!(montgomery_256::less_than(&value, &M::MODULUS));
+                Self {
+                    value,
+                    modulus: PhantomData,
+                }
+            },
+        })
+    }
 }
 
 // === the target fields ===

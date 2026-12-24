@@ -8,6 +8,13 @@
 #
 # Idempotent: each step checks for its own installed artefact and skips if present.
 # Re-running after a partial failure resumes from the first missing artefact.
+#
+#   provision.sh                 every step
+#   provision.sh msolve          the named steps only: gmp mpfr flint autotools msolve julia
+#                                sagebrush singular
+#   ZEEBRA_EXT_MSOLVE_VERSION=0.11.0 provision.sh msolve
+#                                the previous msolve pin beside the current one, as
+#                                bin/msolve-0.11.0; bin/msolve stays the current pin
 
 set -euo pipefail
 
@@ -24,8 +31,24 @@ readonly MPFR_VERSION=4.2.2
 readonly MPFR_SHA256=b67ba0383ef7e8a8563734e2e889ef5ec3c3b898a01d00fa0a6869ad81c6ce01
 readonly FLINT_VERSION=3.6.0
 readonly FLINT_SHA256=b95e2c7792f5eea4a1c8d2d42c4098434756832e57a094b295eb5dfdc9b4c36b
-readonly MSOLVE_VERSION=0.11.0
-readonly MSOLVE_SHA256=0f32011c4333efb662ce8f5febf6b5dc1a8e6f1e4a935361b9af5009bd5cdb98
+# msolve: the pin is what bin/msolve runs. 0.12.0 is GitHub's archive of tag v0.12.0, commit
+# ee8e27aa2ce80b480860f7d1f416fc539603553d, sha256 recorded from the downloaded file on
+# 2026-12-23 (#2256). 0.11.0 is the preconfigured msolve.lip6.fr tarball, kept installable so
+# one session can read the old pin against the new.
+readonly MSOLVE_PIN=0.12.0
+readonly MSOLVE_VERSION="${ZEEBRA_EXT_MSOLVE_VERSION:-$MSOLVE_PIN}"
+readonly MSOLVE_0_12_0_SHA256=59d2b3d6e9cc44e37c0fd2d9c545a2a56b0938fa0e59efade70c0584d3c6b7ba
+readonly MSOLVE_0_11_0_SHA256=0f32011c4333efb662ce8f5febf6b5dc1a8e6f1e4a935361b9af5009bd5cdb98
+# The compiler target msolve's SIMD kernels follow (see provision_msolve).
+readonly MSOLVE_CFLAGS="${ZEEBRA_EXT_MSOLVE_CFLAGS:--O2 -march=native}"
+# Recorded from the files this script downloads, on 2026-12-23; msolve 0.12.0's release is not
+# preconfigured, so `autoreconf` has to run.
+readonly AUTOCONF_VERSION=2.72
+readonly AUTOCONF_SHA256=ba885c1319578d6c94d46e9b0dceb4014caafe2490e437a0dbca3f270a223f5a
+readonly AUTOMAKE_VERSION=1.18.1
+readonly AUTOMAKE_SHA256=168aa363278351b89af56684448f525a5bce5079d0b6842bd910fdd3f1646887
+readonly LIBTOOL_VERSION=2.5.4
+readonly LIBTOOL_SHA256=f81f5860666b0bc7d84baddefa60d1cb9fa6fceb2398cc3baca6afaa60266675
 readonly JULIA_VERSION=1.11.7
 readonly JULIA_SHA256=aa5924114ecb89fd341e59aa898cd1882b3cb622ca4972582c1518eff5f68c05
 readonly GROEBNER_JL_VERSION=0.10.11
@@ -148,26 +171,148 @@ provision_flint() {
   note "FLINT $FLINT_VERSION"
 }
 
+# --- autotools -------------------------------------------------------------------------------
+# msolve 0.12.0 is released unconfigured, so its `./autogen.sh` (`autoreconf -fiv`) needs
+# autoconf, automake and libtool. Built into the prefix; a system `m4` and `perl` are assumed.
+provision_autotools() {
+  if [ -x "$PREFIX/bin/autoreconf" ] && [ -x "$PREFIX/bin/automake" ] &&
+     [ -x "$PREFIX/bin/libtoolize" ]; then
+    skip "autoconf, automake, libtool"
+    return 0
+  fi
+  local name version sha
+  for name in autoconf automake libtool; do
+    case "$name" in
+      autoconf) version=$AUTOCONF_VERSION sha=$AUTOCONF_SHA256 ;;
+      automake) version=$AUTOMAKE_VERSION sha=$AUTOMAKE_SHA256 ;;
+      libtool)  version=$LIBTOOL_VERSION  sha=$LIBTOOL_SHA256 ;;
+    esac
+    fetch "$name-$version.tar.xz" "$sha" \
+          "https://ftp.gnu.org/gnu/$name/$name-$version.tar.xz" \
+          "https://ftpmirror.gnu.org/$name/$name-$version.tar.xz"
+    tar xf "$SRC/$name-$version.tar.xz" -C "$SRC"
+    log "building $name $version"
+    (
+      cd "$SRC/$name-$version"
+      PATH="$PREFIX/bin:$PATH" ./configure --prefix="$PREFIX"
+      PATH="$PREFIX/bin:$PATH" make "-j$JOBS"
+      PATH="$PREFIX/bin:$PATH" make install
+    ) > "$BUILD/$name.log" 2>&1
+    note "$name $version"
+  done
+}
+
+# A Perl built with ithreads makes automake `require threads` and Thread::Queue at start-up, and
+# some distributions package those modules apart from perl itself (Fedora 44: perl-threads,
+# perl-Thread-Queue), so automake dies in `Can't locate threads.pm` with no root to install
+# them. automake only *uses* threads under AUTOMAKE_JOBS, which is unset here, so two empty
+# modules on PERL5LIB are enough. Prints the directory to add, or nothing when Perl has both.
+perl_thread_stubs() {
+  if perl -Mthreads -MThread::Queue -e 1 > /dev/null 2>&1; then return 0; fi
+  local stubs="$BUILD/perl-thread-stubs"
+  mkdir -p "$stubs/Thread"
+  # shellcheck disable=SC2016  # Perl source: the $ is Perl's.
+  printf 'package threads;\nour $VERSION = "0";\nsub import {}\nsub tid { 0 }\n1;\n' \
+    > "$stubs/threads.pm"
+  # shellcheck disable=SC2016
+  printf 'package Thread::Queue;\nour $VERSION = "0";\nsub import {}\n1;\n' \
+    > "$stubs/Thread/Queue.pm"
+  printf '%s\n' "$stubs"
+}
+
 # --- msolve ----------------------------------------------------------------------------------
-# The msolve.lip6.fr tarball is the *preconfigured* distribution (INSTALL, "If you are working
-# on a distribution"); the GitHub release and a git checkout both require `./autogen.sh` and so
-# autotools. Its configure.ac declares the same version 0.11.0 as git master at b364edcb.
-# -Wl,-rpath bakes the prefix into the binary, so msolve runs with no LD_LIBRARY_PATH.
+# Each version has its own prefix, $PREFIX/msolve-<version>, because the versions install
+# libraries of the same name (libmsolve, libneogb); bin/msolve-<version> links to its binary
+# and bin/msolve to the pin's. -Wl,-rpath bakes both library directories into the binary, so
+# msolve runs with no LD_LIBRARY_PATH.
+#
+# 0.12.0's configure no longer probes the build CPU (msolve #367): the SIMD kernels follow the
+# compiler target, and a build without target flags silently gets the scalar ones. So the
+# target is passed (MSOLVE_CFLAGS), and the flags and the kernels configure lists are written
+# beside the binary in bin/msolve-<version>.build.
+#
+# 0.11.0 is the *preconfigured* msolve.lip6.fr distribution (INSTALL, "If you are working on a
+# distribution"), built as it was pinned: no target flags, its own CPU probe.
 provision_msolve() {
-  if [ -x "$PREFIX/bin/msolve" ]; then skip "msolve $MSOLVE_VERSION"; return 0; fi
-  fetch "msolve-$MSOLVE_VERSION.tar.gz" "$MSOLVE_SHA256" \
-        "https://msolve.lip6.fr/downloads/v$MSOLVE_VERSION/msolve-$MSOLVE_VERSION.tar.gz"
-  tar xzf "$SRC/msolve-$MSOLVE_VERSION.tar.gz" -C "$SRC"
-  log "building msolve $MSOLVE_VERSION"
-  (
-    cd "$SRC/msolve-$MSOLVE_VERSION"
-    CC="gcc $C_STD" ./configure --prefix="$PREFIX" \
-      CPPFLAGS="-I$PREFIX/include" \
-      LDFLAGS="-L$PREFIX/lib -Wl,-rpath,$PREFIX/lib"
-    make "-j$JOBS"
-    make install
-  ) > "$BUILD/msolve.log" 2>&1
-  note "msolve $MSOLVE_VERSION"
+  local version="$MSOLVE_VERSION" own="$PREFIX/msolve-$MSOLVE_VERSION" legacy="$PREFIX/bin/msolve"
+  # An install from before the per-version layout: a plain file in bin/ with its libraries in
+  # $PREFIX/lib. It keeps working under a versioned name, and bin/msolve stays in place until
+  # the pin's link replaces it below, so a session running msolve meanwhile still finds one.
+  if [ -f "$legacy" ] && [ ! -L "$legacy" ]; then
+    local found
+    found="$("$legacy" -V 2> /dev/null | head -1)"
+    if [ -n "$found" ] && [ ! -e "$PREFIX/bin/msolve-$found" ]; then
+      log "keeping the unversioned msolve $found as bin/msolve-$found"
+      cp -p "$legacy" "$PREFIX/bin/msolve-$found"
+    fi
+  fi
+  if [ -x "$PREFIX/bin/msolve-$version" ]; then
+    skip "msolve $version"
+  else
+    local sha stubs=""
+    case "$version" in
+      0.12.0)
+        sha=$MSOLVE_0_12_0_SHA256
+        fetch "msolve-$version.tar.gz" "$sha" \
+              "https://github.com/algebraic-solving/msolve/archive/refs/tags/v$version.tar.gz"
+        ;;
+      0.11.0)
+        sha=$MSOLVE_0_11_0_SHA256
+        fetch "msolve-$version.tar.gz" "$sha" \
+              "https://msolve.lip6.fr/downloads/v$version/msolve-$version.tar.gz"
+        ;;
+      *)
+        echo "provision: no recorded sha256 for msolve $version (pinned: 0.12.0, 0.11.0)" >&2
+        exit 1
+        ;;
+    esac
+    tar xzf "$SRC/msolve-$version.tar.gz" -C "$SRC"
+    local unconfigured=0
+    if [ ! -x "$SRC/msolve-$version/configure" ]; then
+      unconfigured=1
+      provision_autotools
+      stubs="$(perl_thread_stubs)"
+    fi
+    log "building msolve $version"
+    (
+      cd "$SRC/msolve-$version"
+      if [ "$unconfigured" = 1 ]; then
+        PATH="$PREFIX/bin:$PATH" PERL5LIB="$stubs${PERL5LIB:+:$PERL5LIB}" ./autogen.sh
+      fi
+      if [ "$version" = 0.11.0 ]; then
+        CC="gcc $C_STD" ./configure --prefix="$own" \
+          CPPFLAGS="-I$PREFIX/include" \
+          LDFLAGS="-L$PREFIX/lib -Wl,-rpath,$own/lib -Wl,-rpath,$PREFIX/lib"
+      else
+        CC="gcc $C_STD" ./configure --prefix="$own" \
+          CFLAGS="$MSOLVE_CFLAGS" \
+          CPPFLAGS="-I$PREFIX/include" \
+          LDFLAGS="-L$PREFIX/lib -Wl,-rpath,$own/lib -Wl,-rpath,$PREFIX/lib"
+      fi
+      make "-j$JOBS"
+      make install
+    ) > "$BUILD/msolve-$version.log" 2>&1
+    ln -sfn "../msolve-$version/bin/msolve" "$PREFIX/bin/msolve-$version"
+    {
+      echo "version=$("$PREFIX/bin/msolve-$version" -V | head -1)"
+      echo "source=msolve-$version.tar.gz sha256=$sha"
+      echo "cc=gcc $C_STD ($(gcc --version | head -1))"
+      if [ "$version" = 0.11.0 ]; then
+        echo "cflags=configure's default"
+      else
+        echo "cflags=$MSOLVE_CFLAGS"
+      fi
+      # 0.12.0 names its kernels in one line; 0.11.0 only answers its per-feature probes.
+      grep -E '^configure: SIMD kernels:|^checking whether .*(avx|AVX).*\.\.\. ' \
+        "$BUILD/msolve-$version.log" | sed 's/^configure: SIMD kernels:/kernels=/' || true
+      echo "binary_sha256=$(sha256sum "$own/bin/msolve" | cut -d' ' -f1)"
+    } > "$PREFIX/bin/msolve-$version.build"
+    note "msolve $version"
+  fi
+  # bin/msolve is the pin and nothing else: provisioning another version leaves it alone.
+  if [ -x "$PREFIX/bin/msolve-$MSOLVE_PIN" ]; then
+    ln -sfn "msolve-$MSOLVE_PIN" "$PREFIX/bin/msolve"
+  fi
 }
 
 # --- Julia + Groebner.jl ---------------------------------------------------------------------
@@ -289,13 +434,17 @@ check_singular() {
   fi
 }
 
-provision_gmp
-provision_mpfr
-provision_flint
-provision_msolve
-provision_julia
-provision_sagebrush
-check_singular
+STEPS=("$@")
+if [ "${#STEPS[@]}" -eq 0 ]; then
+  STEPS=(gmp mpfr flint msolve julia sagebrush singular)
+fi
+for step in "${STEPS[@]}"; do
+  case "$step" in
+    gmp|mpfr|flint|autotools|msolve|julia|sagebrush) "provision_$step" ;;
+    singular) check_singular ;;
+    *) echo "provision: unknown step '$step'" >&2; exit 2 ;;
+  esac
+done
 
 echo
 echo "prefix: $PREFIX"

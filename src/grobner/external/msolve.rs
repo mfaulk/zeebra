@@ -1,91 +1,98 @@
 //! msolve as an [`ExternalSolver`].
 //!
-//! msolve is the reference external comparand: it is the only tool in the M25 set that both
-//! reports its F4 stage timings under Zeebra's own stage names and offers the Gröbner stage and
-//! the order-conversion stage as separately invocable modes. What it does **not** offer is a lex
-//! basis or an enumeration of `GF(p)` points, and [`MsolveSolver::supports`] refuses those rather
-//! than approximating them.
+//! msolve is the reference external comparand: it reports its F4 stage timings under Zeebra's own
+//! stage names and offers the Gröbner stage and the order-conversion stage as separately invocable
+//! modes. It does not enumerate `GF(p)` points, and [`MsolveSolver::supports`] refuses that rather
+//! than approximating it.
 //!
 //! Licence: msolve is GPL-2.0-or-later. It is driven here as a subprocess that reads a text file
 //! and writes a text file, and no msolve source is reused. See
 //! `docs/research/external-provenance-policy.md`.
 //!
+//! # What the pinned release takes
+//!
+//! Every row was read off the binary `tools/external/provision.sh` builds from tag `v0.12.0`
+//! (#2256), not off the release notes; `docs/guide/external-engines.md` has the runs.
+//!
+//! | Field | `-g 2` (grevlex basis) | `-x 2` (lex basis) | default mode (eliminant) |
+//! |---|---|---|---|
+//! | `GF(2)` | yes | yes | yes, as a lex basis |
+//! | prime, 3 ≤ p < 2^15 | yes | yes | yes, as a lex basis |
+//! | prime, 2^15 ≤ p < 1515531528 | yes | yes | yes, as a rational parametrization |
+//! | prime, 1515531528 ≤ p < 2^31 | yes | yes | exit 1, `Prime <p> is too large.` |
+//! | prime, 2^31 ≤ p < 2^62 | yes | exit 255 | exit 255 |
+//! | p ≥ 2^62 | exit 1 | exit 1 | exit 1 |
+//! | `GF(16)`, `GF(256)` (`2^4`, `2^8` on line 2) | msolve: yes; this adapter: no | exit 255 | exit 255 |
+//! | boolean ring (`boolean` on line 2, or `--boolean`) | msolve: yes; no [`Instance`] poses it | exit 255 | exit 255 |
+//!
+//! A `file.c:line` reference further down this file is to the 0.11.0 tarball, where the behaviour
+//! it documents was first read; the behaviour itself was re-run on 0.12.0.
+//!
+//! `GF(16)` and `GF(256)` are read under msolve's own moduli (`t^4+t+1`, `t^8+t^4+t^3+t+1`) with
+//! coefficients written as hexadecimal bytes. This adapter does not translate an [`Instance`]'s
+//! extension elements into that encoding, so an extension field stays
+//! [`Unsupported::ExtensionField`]: an adapter gap, no longer a gap in msolve's input format.
+//! msolve does not check that the characteristic is prime (`4` and `15` on line 2 both run).
+//!
 //! # Three silent failure modes, and what each one is routed to
+//!
+//! Re-read against 0.12.0: the first is unchanged above `2^15`, the second and third now stop
+//! with an error. The guards stay, because a refusal before the run is a typed capability gap
+//! where msolve's own stop is a failed row.
 //!
 //! ## 1. msolve substitutes a problem it can solve
 //!
 //! At its default `-v 0`, msolve is silent: on a system whose staircase is not generic enough it
 //! prints nothing, **exits 0**, and writes a perfectly well-formed parametrization — of a
 //! *different ideal*. `-c` defaults to `2`, which lets msolve permute the variables and then
-//! append a fresh variable carrying a random linear form (`msolve.c:511-546` for the permutation,
-//! `main.c:110-119` for the flag). msolve's own source says so at `msolve.c:144-148`:
+//! append a fresh variable carrying a random linear form. The output file's variable list is the
+//! only reliable signal, and it is the one `parse_parametrization` checks: the list must equal the
+//! instance's variables **as an ordered sequence**. Any permutation or addition means msolve
+//! answered a different question, and this adapter reports [`RunFailure::SelfInconsistent`]
+//! carrying msolve's own words rather than [`RunStatus::Complete`].
 //!
-//! ```text
-//! /* Print all variables:
-//!  * 1. may include new variable from added linear form,
-//!  * 2. variables may have a different order than in the.
-//!  *    input system
-//!  * Both of the above points are due to genericity handling. */
-//! ```
+//! Below `2^15` 0.12.0's default mode no longer parametrizes: it writes the reduced lex basis by
+//! FGLM in the same envelope, with the input's variables untouched, and the eliminant is that
+//! basis's first element. The variable-list check runs there too.
 //!
-//! So the output file's variable list is the only reliable signal, and it is the one
-//! `parse_parametrization` checks: the list must equal the instance's variables **as an ordered
-//! sequence**. Any permutation or addition means msolve answered a different question, and this
-//! adapter reports [`RunFailure::SelfInconsistent`] carrying msolve's own words rather than
-//! [`RunStatus::Complete`]. A silent success here would be the worst outcome available to the
-//! milestone, so the check does not depend on `-v 1` having been passed — though it is, always.
+//! The advisory line goes to **stderr**, not stdout (`streams.h` defines `VERBSTREAM stderr`),
+//! which makes no difference here because [`Supervisor`] merges both streams into one log.
 //!
-//! One correction to the provisioning record: that advisory line goes to **stderr**, not stdout.
-//! `streams.h:24-26` defines `OUTSTREAM stdout`, `VERBSTREAM stderr` and `ERRSTREAM stderr`, and
-//! every genericity message is written to `VERBSTREAM`; measured, `-v 1` puts **zero** bytes on
-//! stdout. It makes no difference to this adapter, because
-//! [`Supervisor`] merges both streams into one log, but it does matter
-//! to anyone driving msolve by hand with `2>/dev/null`.
+//! ## 2. msolve's sparse-FGLM refuses a prime
 //!
-//! ## 2. msolve's sparse-FGLM refuses a prime and then retries forever
-//!
-//! Worse than the first, and not recorded in the provisioning notes.
-//! msolve's own guard is `1518500213`, hard-coded in `fglm_core.c:1385`; at or above it
-//! sparse-FGLM returns `NULL` with `Prime <p> is too large.` on stderr.
-//! [`MAX_CHARACTERISTIC_ELIMINANT`] is lower — the kernels' *documented-safe* modulus rather than
-//! msolve's guard, see its own docs for the 2 968 684-wide window between the two. The genericity handler
-//! reads that `NULL` as a non-generic staircase and retries with a new random linear form, without
-//! bound — 25 353 retries and 1.37 million lines in eight seconds on katsura-5 over
-//! `GF(2^31 - 1)`, never exiting. [`MsolveSolver::supports`] therefore refuses the eliminant task
-//! above that prime as a **capability** gap, and [`ExternalSolver::run`] additionally recognises
-//! msolve's own message so that a run killed at its wall limit is still reported as a refusal
-//! rather than as a lower bound on msolve's speed. The `-g 2` basis path is unaffected.
+//! At or above `1515531528` the rational parametrization is not implemented. 0.12.0 says so and
+//! exits 1 (`Prime <p> is too large.`, then `Error: not implemented yet (rational
+//! parametrizations need a characteristic < 1515531528)`). 0.11.0 read the same refusal as a
+//! non-generic staircase and retried with a new random linear form without bound — 25 353 retries
+//! and 1.37 million lines in eight seconds on katsura-5 over `GF(2^31 - 1)`.
+//! [`MsolveSolver::supports`] refuses the eliminant task from that prime up as a **capability**
+//! gap, and [`ExternalSolver::run`] recognises msolve's own message so that a run killed at its
+//! wall limit is still reported as a refusal. The `-g 2` and `-x 2` paths are unaffected.
 //!
 //! ## 3. msolve drops a factor it does not recognise
 //!
-//! The caller's mistake rather than msolve's, and the cheapest of the three to prevent.
-//! `store_exponent` (`iofiles.c:26-73`) splits each term on `*` and matches every factor's name
-//! against the declared list with a full `strcmp`. That exactness is a *good* property — it is
-//! exactly why msolve is immune to the `x1`/`x10` prefix collision that a greedy tokenizer would
-//! fall into, verified here by handing it 53 distinct degree-2 monomials over fourteen variables
-//! and getting the same 53 back as a set. But the matching loop (`iofiles.c:57-62`) has no `else`,
-//! so a factor matching nothing is **silently dropped**: `x*z-1` with only `x,y` declared is read
-//! as `x-1`, exit 0, `#invalid equations 0`, and the basis is of a different ideal.
-//!
-//! [`MsolveSolver::supports`] therefore checks every identifier in every generator against the
-//! declared variable order before anything runs. Note that cross-engine agreement cannot catch
-//! this class of bug — every engine is handed the same bytes, so a mis-tokenized generator makes
-//! all of them agree on the wrong ideal.
+//! 0.11.0 matched each factor of a term against the declared names and **silently dropped** one
+//! that matched nothing: `x*z-1` with only `x,y` declared was read as `x-1`, exit 0. It also
+//! misread a variable repeated inside one term (`x10*x10`). 0.12.0's parser rejects both and
+//! exits 1 (`Error when parsing term x*z (unknown variable or invalid coefficient for finite
+//! field: z)`, `... (variable appears multiple times)`). [`MsolveSolver::supports`] still checks
+//! every identifier in every generator against the declared variable order before anything runs.
+//! Cross-engine agreement cannot catch this class of bug — every engine is handed the same bytes,
+//! so a mis-tokenized generator makes all of them agree on the wrong ideal.
 //!
 //! # Why every header line is asserted
 //!
-//! `-g` output states the characteristic, the variable order, the monomial order and the basis
-//! length it actually used (`iofiles.c:195-221`). Those are msolve reporting what it did, not an
-//! echo of the request, so they are checked against the instance instead of trusted. A mismatch
-//! is [`RunFailure::SelfInconsistent`]: msolve's own echo disagreeing with msolve's own input
-//! file is not a disagreement about mathematics and nothing may be concluded from the run.
+//! `-g` and `-x` output states the characteristic, the variable order, the monomial order and the
+//! basis length it actually used. Those are msolve reporting what it did, not an echo of the
+//! request, so they are checked against the instance instead of trusted. A mismatch is
+//! [`RunFailure::SelfInconsistent`]: msolve's own echo disagreeing with msolve's own input file
+//! is not a disagreement about mathematics and nothing may be concluded from the run.
 //!
 //! Where msolve reports an invariant twice by two routes — basis size in the output file and in
 //! the verbose `COMPUTATIONAL DATA` block, quotient dimension in the parametrization and in the
 //! sparse-FGLM block — both are parsed and compared, which is what
 //! [`RunFailure::SelfInconsistent`] is for. The `-v 1` `INPUT DATA` block's `#variables`,
-//! `#equations` and `#invalid equations` are checked the same way; the last is the only place
-//! msolve admits to having discarded a generator.
+//! `#equations` and `#invalid equations` are checked the same way.
 
 use std::{path::PathBuf, time::Duration};
 
@@ -99,26 +106,28 @@ use super::{
 };
 use crate::MonomialOrder;
 
-/// msolve's prime-field ceiling: the characteristic must be **strictly below** `2^31`.
+/// msolve's prime-field ceiling for a grevlex basis: the characteristic must be below `2^62`.
 ///
-/// `get_characteristic` in `src/msolve/iofiles.c:556-570` of the 0.11.0 tarball reads the second
-/// line of the input file and rejects it outright:
+/// Measured on the pinned 0.12.0 with `-g 2`: `2^62 - 57` is accepted, and `2^62` and everything
+/// above it exits 1 with `Warning: characteristic must be < 2^62` and a zero-byte output file.
+/// The range `2^31 <= p < 2^32`, which an earlier msolve patch refused, is accepted too
+/// (`2147483659`, `4294967291`, `4294967311`). 0.11.0 stopped at `2^31`.
 ///
-/// ```c
-/// if(tmp_mod > 2147483647){
-///   fprintf(ERRSTREAM, "Warning: characteristic must be 0 or < 2^31\n");
-///   ...
-///   exit(1);
-/// ```
+/// **Basis only.** From `2^31` on msolve computes nothing but `-g`
+/// ([`MAX_CHARACTERISTIC_LEX`]), and the eliminant stops lower still
+/// ([`MAX_CHARACTERISTIC_ELIMINANT`]).
 ///
-/// Measured as well as read: `p = 2147483647` is accepted and `p = 2147483659` exits 1 with that
-/// line on stderr and a zero-byte output file. Note that msolve's message says `< 2^31` while the
-/// comparison is `> 2^31 - 1`; both mean `p <= 2147483647`, so this bound is exclusive.
+/// Goldilocks, BN254 and BLS12-381 scalar fields are at or above the bound, and an instance over
+/// one of those is [`Unsupported::Characteristic`] — a capability gap, never a row in a speedup
+/// table.
+pub const MAX_CHARACTERISTIC: u64 = 1 << 62;
+
+/// The ceiling on everything msolve computes besides `-g`: `-x` and the default mode.
 ///
-/// **Narrower than Zeebra's.** Zeebra's 31-bit fields are inside it; Goldilocks, BN254 and
-/// BLS12-381 scalar fields are not, and an instance over one of those is
-/// [`Unsupported::Characteristic`] — a capability gap, never a row in a speedup table.
-pub const MAX_CHARACTERISTIC: u64 = 1 << 31;
+/// Measured on the pinned 0.12.0: `-x 2` returns the lex basis at `2147483647` and exits 255 at
+/// `4294967311` with `For field characteristics >= 2^31 msolve only computes Groebner bases
+/// (option -g 1 or -g 2).`
+pub const MAX_CHARACTERISTIC_LEX: u64 = 1 << 31;
 
 /// 2^31 − 1, the one characteristic at which msolve's `-l 42` depends on the host's `rand()`.
 const PARK_MILLER_MODULUS: u64 = 2_147_483_647;
@@ -129,8 +138,11 @@ const PARK_MILLER_MODULUS: u64 = 2_147_483_647;
 /// `-l 42` draws its row multipliers as `rand() % p`. Where `rand()` is the Park–Miller generator
 /// r′ = 16807·r mod 2^31 − 1 (macOS, BSD) and p is that same prime, every combination drawn from
 /// a block is a multiple of the first, each block yields one pivot, and the output generates a
-/// strictly smaller ideal. On glibc the pinned 0.11.0 build agrees with `-l 2`;
-/// `docs/research/msolve-l42-mersenne31.md` §7 has the check.
+/// strictly smaller ideal. 0.12.0 masks the multiplier to 15 bits for `-l 44`, but `-l 42`'s
+/// `probabilistic_sparse_dense_echelon_form` still draws `rand() % p`, and the pinned build
+/// under an interposed Park–Miller `rand()` still returns the smaller ideal's basis (#2256). On
+/// glibc it agrees with `-l 2`; `docs/research/msolve-l42-mersenne31.md` §7 and §9 have the
+/// checks.
 pub(super) fn unverified_configuration(
     instance: &Instance,
     limits: &Limits,
@@ -199,68 +211,36 @@ pub(super) fn host_rand_is_park_miller() -> bool {
 
 /// The ceiling on [`Task::UnivariateEliminant`], which is **far below** [`MAX_CHARACTERISTIC`].
 ///
-/// msolve's sparse-FGLM refuses the prime outright, at `src/fglm/fglm_core.c:1384-1389` of the
-/// 0.11.0 tarball — and again verbatim at `:1586` and `:1805`:
+/// msolve's rational parametrization needs `p < 1515531528`. The pinned 0.12.0 says so itself:
+/// at `1515531529`, `1518500213` and `2147483647` the default mode exits 1 with
 ///
-/// ```c
-/// /* 1147878294 */
-/// if(prime>=1518500213){
-///   fprintf(ERRSTREAM, "Prime %u is too large.\n", prime);
-///   fprintf(ERRSTREAM, "One needs to use updated linear algebra fglm functions\n");
-///   return NULL;
-/// }
+/// ```text
+/// Prime 1515531529 is too large.
+/// Error: not implemented yet (rational parametrizations need a characteristic < 1515531528)
 /// ```
 ///
-/// `1518500213` is `floor(sqrt(2^61)) + 1`-ish: the sparse-FGLM matrix-vector kernels accumulate
-/// **eight** products of magnitude under `p^2` before folding, so they need `8p^2 < 2^64`
-/// (`fglm/linalg-fglm.c:464-552` for the AVX2 kernel, with the carry fold at `:547-552`).
+/// and at `1515531527` it returns the eliminant. `1515531528` is FLINT's
+/// `DOT2_ACC8_MAX_MODULUS`: the sparse-FGLM kernels accumulate **eight** products of magnitude
+/// under `p^2` before folding, so they need `8p^2 < 2^64`.
 ///
-/// # Why the constant is *tighter* than msolve's own guard
+/// 0.11.0 guarded at `1518500213` instead, leaving primes in a 2 968 684-wide window with no
+/// accumulation guarantee, and above its guard **did not terminate**: the refusal was read as a
+/// non-generic staircase and retried with a fresh linear form without bound. This constant was
+/// already the documented-safe modulus then; 0.12.0 moved its own guard to it.
 ///
-/// `linalg-fglm.c:33-39` documents the safe modulus as **`1515531528`**, inherited from FLINT:
-///
-/// ```c
-/// //  -> modulus <= DOT2_ACC8_MAX_MODULUS   (about 2**30.5, slightly less)
-/// #define DOT2_ACC8_MAX_MODULUS UWORD(1515531528)
-/// ```
-///
-/// Neither that constant nor its length companion is ever compared against anything in msolve's
-/// tree — they are documentation. So the guard admits `p <= 1518500212` while the kernel's stated
-/// precondition stops at `1515531528`, and primes in the **2 968 684-wide window** between them run
-/// to completion with no accumulation guarantee. A result that may be silently wrong is worse for
-/// this milestone than a row marked unsupported, so this bound is the documented-safe one and not
-/// msolve's. Nothing is lost in practice: no Zeebra benchmark prime lies in the window.
-///
-/// # Why it is a capability bound and not a slow path
-///
-/// **msolve does not terminate above its own guard**, and this is provable from its source rather
-/// than merely observed. The `NULL` is laundered into `success = 0` at `msolve/msolve.c:1740-1752`
-/// — the *same* encoding used for a non-generic staircase — which becomes return code 1
-/// ("not in generic position") at `msolve.c:2446`, which reaches the `goto restart` genericity
-/// handler at `msolve.c:4513-4533`. That loop cannot exit, because
-/// `add_linear_form_to_input_system` unconditionally `return 1` (`msolve.c:649`) and
-/// `undo_variable_order_change` permanently returns 0 once a linear form exists
-/// (`msolve.c:482-484`). Each round adds another linear form, so successive attempts get *slower*.
-///
-/// Measured: katsura-5 over `GF(2^31 - 1)` produced **25 353** retries and 1.37 million lines of
-/// `Prime 2147483647 is too large.` in eight seconds, and never exited. `p = 1518500201` returns
-/// the correct degree-2 eliminant; `p = 1518500213` loops. Without this constant every eliminant
-/// row above the bound would burn its whole wall limit and be recorded as "msolve needed more than
-/// the limit", which files a defect as slowness.
-///
-/// The `-g 2` basis path is **unaffected** and works at every `p < MAX_CHARACTERISTIC`, so the two
-/// tasks genuinely have two different ceilings.
+/// The `-g 2` and `-x 2` paths are **unaffected**: a lex basis, whose first element is the
+/// eliminant, is on offer up to [`MAX_CHARACTERISTIC_LEX`].
 ///
 /// Note what this excludes: Zeebra's [`Mersenne31`](crate::fields::Mersenne31) and
 /// [`Zp2147483647`](crate::fields::Zp2147483647) are both **above** this bound, so msolve is not
 /// an eliminant comparand on Zeebra's most natural 31-bit field. An eliminant comparison needs a
 /// prime below it — `1073741827`, the one the smoke corpus uses, is inside.
-pub const MAX_CHARACTERISTIC_ELIMINANT: u64 = 1_515_531_529;
+pub const MAX_CHARACTERISTIC_ELIMINANT: u64 = 1_515_531_528;
 
-/// The stderr line msolve repeats when [`MAX_CHARACTERISTIC_ELIMINANT`] is exceeded.
+/// The stderr line msolve prints when [`MAX_CHARACTERISTIC_ELIMINANT`] is exceeded.
 ///
 /// Matched so that a run killed at its wall limit can still be reported as the refusal it is
-/// rather than as a timing lower bound.
+/// rather than as a timing lower bound, which is what 0.11.0's retry loop made of it.
 const FGLM_PRIME_TOO_LARGE: &str = "is too large";
 
 /// The most stage figures kept from one run.
@@ -280,25 +260,30 @@ pub const MIN_CHARACTERISTIC: u64 = 2;
 
 /// Minimum characteristic supported by this adapter for msolve's eliminant task.
 ///
-/// At characteristic two, msolve's sparse-FGLM genericity retry looped on Cyclic-5.
-/// The Gröbner basis task uses `-g 2` and bypasses that path.
-pub const MIN_CHARACTERISTIC_ELIMINANT: u64 = 3;
+/// `2`, the same as [`MIN_CHARACTERISTIC`]. It was `3` for 0.11.0, whose sparse-FGLM genericity
+/// retry looped on Cyclic-5 at characteristic two (434 716 log lines in ten seconds, re-measured
+/// for #2256). 0.12.0's default mode below `2^15` is a lex basis by FGLM with no genericity
+/// handling: the same input returns its degree-15 eliminant.
+pub const MIN_CHARACTERISTIC_ELIMINANT: u64 = 2;
 
-/// The monomial order `-g` computes in, and the only one msolve offers.
+/// The monomial order `-g` computes in.
 ///
-/// `main.c:104-109` documents `-g` as printing a reduced basis "for first prime characteristic
-/// **w.r.t. grevlex ordering**", and `iofiles.c:210-220` prints that order back. msolve has no lex
-/// mode at all: `-e` builds a two-block *elimination* order whose blocks are each degrevlex, which
-/// is not lex either, and the parametrization from `-g 0` is a rational parametrization rather
-/// than a basis. So an instance posed under lex or grlex is [`Unsupported::Order`].
+/// `-g` prints a reduced basis under grevlex and prints that order back, so a
+/// [`Task::ReducedGrobnerBasis`] instance posed under lex or grlex is [`Unsupported::Order`].
+/// `-x` (0.12.0) is the lex basis of a zero-dimensional ideal, reached by FGLM from the grevlex
+/// one, and serves the two lex tasks. `-e` is a two-block elimination order whose blocks are each
+/// degrevlex, which is neither.
 pub const NATIVE_ORDER: MonomialOrder = MonomialOrder::GradedReverseLexicographic;
 
 /// The `#monomial order:` line `-g` prints for [`NATIVE_ORDER`], verbatim.
 ///
-/// Asserted rather than skipped, because `-e` makes `iofiles.c:212-218` print "eliminating first
-/// N variables, blocks: graded reverse lexicographical" instead — so this one line is what
-/// separates a comparable basis from an incomparable one.
+/// Asserted rather than skipped, because `-e` prints "eliminating first N variables, blocks:
+/// graded reverse lexicographical" instead — so this one line is what separates a comparable
+/// basis from an incomparable one.
 const GREVLEX_HEADER: &str = "graded reverse lexicographical";
+
+/// The `#monomial order:` line `-x` prints, verbatim.
+const LEX_HEADER: &str = "lexicographical";
 
 /// msolve driven as a competitive solver.
 ///
@@ -513,6 +498,17 @@ fn computational_datum(log: &str, label: &str) -> Option<u64> {
         .and_then(|line| line.split_whitespace().last()?.parse().ok())
 }
 
+/// [`computational_datum`] for a label a run prints once per stage, read from the last block.
+///
+/// `-x` prints `size of basis` twice: for the grevlex basis F4 computed, then for the lex basis
+/// FGLM converted it to, which is the one the output file carries.
+fn last_computational_datum(log: &str, label: &str) -> Option<u64> {
+    log.lines()
+        .rev()
+        .find(|line| line.trim_start().starts_with(label))
+        .and_then(|line| line.split_whitespace().last()?.parse().ok())
+}
+
 /// A tool-reported stage figure from a `TIMINGS` block, as `(label, seconds)`.
 ///
 /// `neogb/meta_data.c:285-327` prints `<label><padding><%.2f> sec[ <%.1f>%]`, so the seconds are
@@ -593,6 +589,24 @@ pub(super) fn parse_stages(log: &str) -> Vec<(String, Duration)> {
             }
         }
     }
+    // 0.12.0 closes the log with its own split of the run, `msolve computation time`,
+    // `msolve output time` and `msolve overall time`, each as `<elapsed> sec (elapsed) / <cpu>
+    // sec (cpu)`. The elapsed figure is kept under msolve's label: writing a large basis is
+    // output time, which the F4 block's `overall(elapsed)` never included.
+    for line in log.lines() {
+        if stages.len() >= MAX_STAGES {
+            break;
+        }
+        let Some(rest) = line.strip_prefix("msolve ") else {
+            continue;
+        };
+        if !rest.contains("sec (elapsed)") {
+            continue;
+        }
+        if let Some((label, elapsed)) = timing_line(rest) {
+            stages.push((format!("msolve/{}", label), elapsed));
+        }
+    }
     stages
 }
 
@@ -600,6 +614,39 @@ pub(super) fn parse_stages(log: &str) -> Vec<(String, Duration)> {
 pub(super) fn parse_basis(
     output: &str,
     instance: &Instance,
+    log: &str,
+) -> Result<Answer, RunFailure> {
+    parse_basis_under(
+        output,
+        instance,
+        GREVLEX_HEADER,
+        computational_datum(log, "size of basis"),
+        log,
+    )
+}
+
+/// `-x` output as an answer: the same file layout as `-g`, under the lex order.
+pub(super) fn parse_lex_basis(
+    output: &str,
+    instance: &Instance,
+    log: &str,
+) -> Result<Answer, RunFailure> {
+    parse_basis_under(
+        output,
+        instance,
+        LEX_HEADER,
+        last_computational_datum(log, "size of basis"),
+        log,
+    )
+}
+
+/// A basis file whose `#monomial order:` line must read `order_header`, cross-checked against
+/// the basis size the verbose log reported for that basis.
+fn parse_basis_under(
+    output: &str,
+    instance: &Instance,
+    order_header: &str,
+    logged_size: Option<u64>,
     log: &str,
 ) -> Result<Answer, RunFailure> {
     let inconsistent = |detail: String| RunFailure::SelfInconsistent { detail };
@@ -638,10 +685,10 @@ pub(super) fn parse_basis(
             marker: "#monomial order".to_string(),
         }
     })?;
-    if order != GREVLEX_HEADER {
+    if order != order_header {
         return Err(inconsistent(format!(
             "msolve reports the monomial order as {:?}, not {:?}",
-            order, GREVLEX_HEADER
+            order, order_header
         )));
     }
 
@@ -692,7 +739,7 @@ pub(super) fn parse_basis(
     // msolve's second, independent route to the same number. `size of basis` is computed from the
     // basis struct in `get_final_statistics`, not from the printer, so a disagreement is msolve
     // contradicting itself and nothing may be concluded from the run.
-    if let Some(reported) = computational_datum(log, "size of basis") {
+    if let Some(reported) = logged_size {
         if reported != basis.len() as u64 {
             return Err(inconsistent(format!(
                 "msolve's verbose log reports a basis of size {} and its output file carries {}",
@@ -736,6 +783,19 @@ enum Parametrization {
         /// (`fglm_core.c:105-118`).
         eliminant_degree: usize,
         eliminant_coefficients: Vec<String>,
+    },
+
+    /// The reduced lex basis in the parametrization's envelope: what 0.12.0's default mode
+    /// writes over a prime field below `2^15`, where it runs FGLM and does not parametrize.
+    LexBasis {
+        /// Variables **as msolve used them**.
+        variables: Vec<String>,
+        /// The linear form, `[0, .., 0, 1]` when the basis is of the input ideal.
+        linear_form: Vec<i64>,
+        /// `dim k[x]/I`.
+        quotient_dimension: usize,
+        /// The basis by increasing leading monomial, so the eliminant is the first element.
+        basis: Vec<String>,
     },
 }
 
@@ -850,6 +910,15 @@ fn parse_parametrization(output: &str) -> Result<Parametrization, RunFailure> {
         marker: "the parametrization's polynomial block".to_string(),
         value: inner.chars().take(80).collect(),
     })?;
+    // Below 2^15 the block is a flat list of polynomials, the lex basis, with no bracket in it.
+    if !parts.contains('[') {
+        return Ok(Parametrization::LexBasis {
+            variables,
+            linear_form,
+            quotient_dimension,
+            basis: items(parts),
+        });
+    }
     let (polynomials, _) = bracketed(parts, 0).ok_or(RunFailure::Unparsable {
         marker: "the parametrization's polynomial list".to_string(),
         value: parts.chars().take(80).collect(),
@@ -906,6 +975,37 @@ fn render_eliminant(coefficients: &[String], variable: &str) -> String {
     terms.join("+")
 }
 
+/// The coefficients, ascending, of a basis element that is a polynomial in `variable` alone, as
+/// msolve prints one: `1*y^2+99*y^1+100`. `None` when a term names anything else.
+fn univariate_coefficients(element: &str, variable: &str) -> Option<Vec<String>> {
+    let mut coefficients: Vec<String> = Vec::new();
+    for term in element.split('+') {
+        let mut factors = term.trim().split('*').map(str::trim);
+        let coefficient = factors.next()?;
+        if coefficient.is_empty() || !coefficient.chars().all(|c| c.is_ascii_digit()) {
+            return None;
+        }
+        let degree: usize = match factors.next() {
+            None => 0,
+            Some(power) => {
+                let (name, exponent) = power.split_once('^')?;
+                if name.trim() != variable {
+                    return None;
+                }
+                exponent.trim().parse().ok()?
+            }
+        };
+        if factors.next().is_some() {
+            return None;
+        }
+        if coefficients.len() <= degree {
+            coefficients.resize(degree + 1, "0".to_string());
+        }
+        coefficients[degree] = coefficient.to_string();
+    }
+    (!coefficients.is_empty()).then_some(coefficients)
+}
+
 /// A parametrization as an answer, or the reason it is not one of the requested ideal.
 fn eliminant_answer(
     parametrization: Parametrization,
@@ -944,6 +1044,35 @@ fn eliminant_answer(
                 eliminant_degree,
                 eliminant_coefficients,
             ),
+            Parametrization::LexBasis {
+                variables,
+                linear_form,
+                quotient_dimension,
+                basis,
+            } => {
+                // A reduced lex basis of a zero-dimensional ideal, smallest leading monomial
+                // first: its first element is the generator of the elimination ideal in the last
+                // variable. Read from msolve's variable list, so that an augmented ideal still
+                // reaches the genericity check below and is reported as one.
+                let last = variables.last().map(String::as_str).unwrap_or("?");
+                let first = basis.first().map(String::as_str).unwrap_or("");
+                let coefficients = univariate_coefficients(first, last).ok_or_else(|| {
+                    RunFailure::SelfInconsistent {
+                        detail: format!(
+                            "msolve's lex basis starts with {:?}, which is not a polynomial in \
+                             {} alone",
+                            first, last
+                        ),
+                    }
+                })?;
+                (
+                    variables,
+                    linear_form,
+                    quotient_dimension,
+                    coefficients.len() - 1,
+                    coefficients,
+                )
+            }
         };
 
     // The genericity check, and the reason this adapter exists. msolve's own source
@@ -1059,8 +1188,28 @@ fn eliminant_answer(
 fn failure_from_log(log: &str, code: Option<i32>) -> RunFailure {
     for (needle, message) in [
         (
+            "characteristic must be < 2^62",
+            "msolve refused the characteristic: it must be below 2^62",
+        ),
+        // 0.11.0's wording, kept for a run against the previous pin.
+        (
             "characteristic must be 0 or < 2^31",
             "msolve refused the characteristic: it must be 0 or below 2^31",
+        ),
+        (
+            "msolve only computes Groebner bases",
+            "msolve computes only a grevlex basis (-g) over this field: at a characteristic of \
+             2^31 or more, over GF(16) and GF(256), and in the boolean ring",
+        ),
+        (
+            "rational parametrizations need a characteristic",
+            "msolve has no rational parametrization at this characteristic: it needs one below \
+             1515531528",
+        ),
+        (
+            "Error when parsing term",
+            "msolve rejected a term of the generated input file: an unknown variable, a variable \
+             repeated inside one term, or a coefficient outside the field",
         ),
         (
             "Computation failed",
@@ -1133,7 +1282,7 @@ impl ExternalSolver for MsolveSolver {
             });
         }
         match task {
-            // `-g 2` under the instance's order, which must be the only order msolve has.
+            // `-g 2` under the instance's order, which must be the order `-g` computes in.
             Task::ReducedGrobnerBasis => {
                 if instance.order != NATIVE_ORDER {
                     return Support::No(Unsupported::Order {
@@ -1141,56 +1290,58 @@ impl ExternalSolver for MsolveSolver {
                     });
                 }
             }
-            // The default mode's rational parametrization. Its eliminant is a lex-flavoured
-            // object that msolve computes from a grevlex basis, so the instance's declared order
-            // is not a constraint here the way it is above.
+            // The default mode: a rational parametrization from 2^15 up and a lex basis below
+            // it. The eliminant is a lex-flavoured object that msolve computes from a grevlex
+            // basis, so the instance's declared order is not a constraint here the way it is
+            // above.
             Task::UnivariateEliminant => {}
 
-            // msolve has **no lex order**. `-g` is grevlex only (`main.c:104-109`); `-e` builds a
-            // two-block elimination order whose blocks are each degrevlex, which is not lex; and
-            // the parametrization is a rational parametrization rather than a basis. Refused
-            // rather than approximated by the eliminant, because conflating the two is exactly
-            // what #257's taxonomy exists to stop.
-            Task::LexBasis | Task::LexBasisByConversion => {
-                return Support::No(Unsupported::Task { task })
+            // `-x 2`: the reduced lex basis of a zero-dimensional ideal. An instance that asks
+            // for *the* lex basis has to be posed under lex; a positive-dimensional ideal is
+            // found by running, and reported then.
+            Task::LexBasis => {
+                if instance.order != MonomialOrder::Lexicographic {
+                    return Support::No(Unsupported::Order {
+                        order: instance.order,
+                    });
+                }
             }
+            // The same `-x 2`, which is a conversion: F4 under grevlex, then sparse-FGLM in shape
+            // position and classical FGLM otherwise. The source order is msolve's own, so the
+            // instance's declared order does not constrain it.
+            Task::LexBasisByConversion => {}
 
-            // Over a prime field msolve's answer is the parametrization; its solution path is for
-            // rational input, where it isolates *real* roots ("When input coefficients are
-            // rational numbers: real solutions to the input system", `main.c:96-97`). Enumerating
-            // `GF(p)` points from the parametrization is root-finding the caller would have to do,
-            // and attributing that work to msolve would be measuring the adapter.
+            // Over a prime field msolve's answer is the parametrization or a basis; its solution
+            // path is for rational input, where it isolates *real* roots. Enumerating `GF(p)`
+            // points from the parametrization is root-finding the caller would have to do, and
+            // attributing that work to msolve would be measuring the adapter.
             Task::OneFiniteFieldSolution | Task::AllFiniteFieldSolutions => {
                 return Support::No(Unsupported::Task { task })
             }
         }
 
-        // msolve's input format carries a single integer characteristic on line 2
-        // (`iofiles.c:556-562`); there is no syntax for an extension field at all, so a tool that
-        // "accepted" one would be working over the prime subfield and answering a different
-        // question.
+        // msolve 0.12.0 reads GF(16) and GF(256) (`2^4`, `2^8` on line 2) under its own moduli,
+        // with coefficients as hexadecimal bytes, and no other extension. This adapter writes
+        // line 2 as an integer and the generators verbatim, so it has no route to either: an
+        // extension handed over as its characteristic would be answered over the prime subfield.
         if !instance.field.is_prime_field() {
             return Support::No(Unsupported::ExtensionField {
                 characteristic: instance.field.characteristic,
                 extension_degree: instance.field.extension_degree,
             });
         }
-        // The basis path's bound, which applies to every task.
-        if instance.field.characteristic >= MAX_CHARACTERISTIC {
+        // Each mode has its own ceiling, and the one named is the one in the way: `-g` to 2^62,
+        // `-x` to 2^31, the parametrization to 1515531528. Checked here rather than discovered
+        // by running, so the row is a capability gap and not a failed solve.
+        let supported_below = match task {
+            Task::ReducedGrobnerBasis => MAX_CHARACTERISTIC,
+            Task::UnivariateEliminant => MAX_CHARACTERISTIC_ELIMINANT,
+            _ => MAX_CHARACTERISTIC_LEX,
+        };
+        if instance.field.characteristic >= supported_below {
             return Support::No(Unsupported::Characteristic {
                 characteristic: instance.field.characteristic,
-                supported_below: MAX_CHARACTERISTIC,
-            });
-        }
-        // The eliminant path's much lower one. Checked here rather than discovered by running,
-        // because what msolve does above it is loop forever — see
-        // [`MAX_CHARACTERISTIC_ELIMINANT`].
-        if task == Task::UnivariateEliminant
-            && instance.field.characteristic >= MAX_CHARACTERISTIC_ELIMINANT
-        {
-            return Support::No(Unsupported::Characteristic {
-                characteristic: instance.field.characteristic,
-                supported_below: MAX_CHARACTERISTIC_ELIMINANT,
+                supported_below,
             });
         }
         if instance.field.characteristic < MIN_CHARACTERISTIC {
@@ -1198,17 +1349,6 @@ impl ExternalSolver for MsolveSolver {
                 detail: format!(
                     "characteristic {} is not a prime field for msolve: 0 on line 2 of its input \
                      file means Q",
-                    instance.field.characteristic
-                ),
-            });
-        }
-        if task == Task::UnivariateEliminant
-            && instance.field.characteristic < MIN_CHARACTERISTIC_ELIMINANT
-        {
-            return Support::No(Unsupported::Representation {
-                detail: format!(
-                    "the msolve adapter declines eliminants at characteristic {}: \
-                     sparse-FGLM genericity retries can loop indefinitely",
                     instance.field.characteristic
                 ),
             });
@@ -1244,8 +1384,7 @@ impl ExternalSolver for MsolveSolver {
                 });
             }
         }
-        // msolve catches this itself — `iofiles.c:1005` exits 1 with "Duplicate variable name" —
-        // but an instance with a repeated name is malformed before msolve is involved, and
+        // msolve catches this itself and exits 1, but an instance with a repeated name is malformed before msolve is involved, and
         // `Unsupported` is the better place to say so than a non-zero exit.
         for (i, name) in instance.variables.iter().enumerate() {
             if instance.variables[i + 1..].contains(name) {
@@ -1255,31 +1394,17 @@ impl ExternalSolver for MsolveSolver {
             }
         }
 
-        // The third silent failure mode, and the only one of the three that is the *caller's*
-        // mistake rather than msolve's. `store_exponent` (`iofiles.c:26-73`) splits a term on `*`
-        // and matches each factor's name with a full `strcmp` against the declared list — which is
-        // exactly why msolve is immune to the `x1`/`x10` prefix collision. But the matching loop
-        // has no else:
-        //
-        // ```c
-        // for (k = 0; k < gens->nvars; ++k) {
-        //     if (strcmp(gens->vnames[k], var) == 0) {
-        //         ((gens->exps) + pos)[k] = strtol(ev, NULL, 10);
-        //         break;
-        //     }
-        // }
-        // ```
-        //
-        // A factor naming nothing in the list is **silently dropped**. Measured: `x*z-1` with only
-        // `x,y` declared is read as `x-1`, exit 0, `#invalid equations 0`, and the basis is of a
-        // different ideal with no signal anywhere. So every identifier in every generator is
-        // checked against the declared names here, before anything runs.
+        // The third failure mode, and the only one of the three that is the *caller's* mistake
+        // rather than msolve's. 0.11.0 dropped a factor naming nothing in the declared list and
+        // exited 0 with the basis of a different ideal; 0.12.0 exits 1 on it. Every identifier in
+        // every generator is checked against the declared names here, before anything runs, so
+        // the row is a typed refusal under either release.
         for generator in &instance.system {
             if let Some(unknown) = unknown_identifier(generator, &instance.variables) {
                 return Support::No(Unsupported::Representation {
                     detail: format!(
                         "the generator {:?} names {:?}, which is not in the variable order {}; \
-                         msolve would drop that factor silently",
+                         msolve would refuse the term, and 0.11.0 dropped that factor silently",
                         generator,
                         unknown,
                         instance.variables.join(", ")
@@ -1348,10 +1473,15 @@ impl ExternalSolver for MsolveSolver {
             // rather than of each tool's defaults.
             .arg("-t")
             .arg(limits.workers.max(1).to_string());
-        if task == Task::ReducedGrobnerBasis {
+        match task {
             // `-g 2` prints the full reduced basis **and stops** there, so it times the Gröbner
             // stage alone; `-g 0` goes on to the parametrization.
-            invocation = invocation.arg("-g").arg("2");
+            Task::ReducedGrobnerBasis => invocation = invocation.arg("-g").arg("2"),
+            // `-x 2` goes on from the grevlex basis to the lex one by FGLM and prints that.
+            Task::LexBasis | Task::LexBasisByConversion => {
+                invocation = invocation.arg("-x").arg("2")
+            }
+            _ => {}
         }
         // Tool caps are recorded in `Limits` as the flags that set them, so they are passed
         // through verbatim. A cap that changes the output format will fail the header assertions
@@ -1420,9 +1550,9 @@ impl ExternalSolver for MsolveSolver {
         let mut measurement = Measurement::of_process(&process);
         measurement.stages = parse_stages(&log);
 
-        // Checked *before* the limit branch. A run we killed after msolve told us thousands of
-        // times that the prime exceeds its FGLM bound is a refusal, not a lower bound on how long
-        // msolve needs, and reporting it as a wall-clock stop would file a defect as slowness.
+        // Checked *before* the limit branch. 0.12.0 exits 1 on this line; 0.11.0 repeated it
+        // until killed, and a run killed after msolve said thousands of times that the prime
+        // exceeds its FGLM bound is a refusal, not a lower bound on how long msolve needs.
         // `supports` already rejects the characteristics that cause this, so reaching here means
         // either a caller bypassed it or msolve has a bound this adapter has not found yet —
         // which is exactly when the tool's own words are worth more than the adapter's inference.
@@ -1435,10 +1565,9 @@ impl ExternalSolver for MsolveSolver {
             return finish(
                 RunStatus::Failed(RunFailure::Reported {
                     message: format!(
-                        "msolve's sparse-FGLM refused the prime and its genericity handler retried \
-                         without bound: {:?}. msolve's own guard is 1518500213 \
-                         (fglm_core.c:1385); this adapter stops at the documented-safe {} \
-                         (linalg-fglm.c:38).",
+                        "msolve's sparse-FGLM refused the prime: {:?}. A rational \
+                         parametrization needs a characteristic below {}; 0.11.0 retried here \
+                         without bound.",
                         quoted, MAX_CHARACTERISTIC_ELIMINANT
                     ),
                 }),
@@ -1483,6 +1612,16 @@ impl ExternalSolver for MsolveSolver {
             Task::UnivariateEliminant => match parse_parametrization(&output) {
                 Ok(parametrization) => eliminant_answer(parametrization, instance, &log),
                 Err(failure) => Err(failure),
+            },
+            // `-x` answers a positive-dimensional ideal in the parametrization's words,
+            // `[1, nvars, -1, []]:`, and everything else as a basis file.
+            Task::LexBasis | Task::LexBasisByConversion => match parse_parametrization(&output) {
+                Ok(Parametrization::PositiveDimensional) => Err(RunFailure::Reported {
+                    message: "msolve reports infinitely many solutions ([1, nvars, -1, []]), so \
+                              the ideal is not zero-dimensional and -x has no lex basis for it"
+                        .to_string(),
+                }),
+                _ => parse_lex_basis(&output, instance, &log),
             },
             // `supports` refuses every other task, so arriving here is a harness bug.
             other => Err(RunFailure::Incomplete {

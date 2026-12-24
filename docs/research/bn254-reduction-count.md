@@ -228,6 +228,8 @@ read, which is not taken here.**
   accumulation depth, and so its reads per product, is not counted here: its matrices are much
   smaller on Katsura, and a cell that takes 5 products where these take 80 keeps about one
   reduction in 5, not one in 48. **A count on the signature engine's batches comes before any wiring.**
+  That count is [`1817-signature-cell-depth.md`](1817-signature-cell-depth.md): the cells are
+  deeper, not shallower, and a lane keeps one reduction in 43 to 408 there.
 - **A complete solve.** Forward elimination was 95% of Katsura-9 at one worker on the
   conventional route ([`gpu-kernel-classification.md`](gpu-kernel-classification.md)); nothing
   here measures a call.
@@ -253,6 +255,10 @@ to large and unmeasured, measures at 2.7× on the kernel. Its "9-limb cells, car
 1. **The library lane** (#1817): the kernel beside the three lanes of `src/linalg/lane.rs`,
    reading stored Montgomery limbs, behind an off-by-default switch with the instrument's
    equality tests; first a count on the signature engine's batches, then its field reducer.
+   The kernel now exists, unwired: `src/linalg/lane/wide.rs` (`WideLane`, with §3's arithmetic,
+   admission and this section's tests, held to the shipped rows). The instrument runs it as a
+   fourth arm, `library_lane_ns`. The switch now exists too, off by default on both engines
+   (`SignatureTuning::wide_lane`, `F4Lanes::wide_lane`); the reads of item 2 remain.
 2. **The pinned matrix-level read** on the bench host, which the complete-solve rule waits on,
    and the complete-solve read after it (#1817, item 4).
 3. **The accumulator kernel's bookkeeping** (#1818), which is independent of the lane.

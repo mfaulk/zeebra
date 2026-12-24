@@ -1631,6 +1631,51 @@ fn test_signature_prime64_lane_reaches_the_dispatched_signature_engine() {
     }
 }
 
+/// #1817: `crate::grobner::sigf4::SignatureTuning::wide_lane` and its threshold alone decide the
+/// 9-limb lane of the signature engine Adaptive dispatches to; conventional F4's
+/// `F4Lanes::wide_lane` does not set it, and it is off at every preset. An Adaptive solve over
+/// BN254's scalar field with it on takes the signature route and returns the basis it returns
+/// with it off.
+#[test]
+fn test_signature_wide_lane_reaches_the_dispatched_signature_engine() {
+    use crate::fields::Bn254Fr;
+    for preset in [
+        F4Options::default(),
+        F4Options::conventional(),
+        F4Options::recommended(),
+        F4Options::baseline(),
+    ] {
+        assert!(!preset.signature.wide_lane && !preset.lanes.wide_lane);
+        assert!(!signature_options::<Bn254Fr>(&preset, 1).wide_lane);
+    }
+    let options = |on: bool, min_reuse: u32| F4Options {
+        signature: crate::grobner::sigf4::SignatureTuning {
+            wide_lane: on,
+            wide_lane_min_reuse: min_reuse,
+            ..(workers(1)).signature
+        },
+        ..workers(1)
+    };
+    for on in [false, true] {
+        let reached = signature_options::<Bn254Fr>(&options(on, 7), 1);
+        assert_eq!((reached.wide_lane, reached.wide_lane_min_reuse), (on, 7));
+    }
+    let forward_only = F4Options {
+        lanes: F4Lanes {
+            wide_lane: true,
+            ..F4Lanes::default()
+        },
+        ..F4Options::default()
+    };
+    assert!(!signature_options::<Bn254Fr>(&forward_only, 1).wide_lane);
+
+    let system = katsura::<7, Bn254Fr>();
+    let (off, _) = f4_signature_reported(&system, GREVLEX, &options(false, 0));
+    let (on, report) = f4_signature_reported(&system, GREVLEX, &options(true, 0));
+    assert_eq!(report.route, SignatureRoute::Signature);
+    assert_eq!(on.unwrap(), off.unwrap());
+}
+
 /// #1240: `crate::grobner::sigf4::SignatureTuning::id_terms` alone decides the term layout of the signature engine
 /// Adaptive dispatches to, and the basis is the same either way.
 #[test]

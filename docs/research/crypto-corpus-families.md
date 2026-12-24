@@ -3,7 +3,8 @@
 **Status:** done, 2026-12-07. Reduced-round Poseidon2 at Goldilocks, KoalaBear and 2^31 − 1 and
 Feistel-MiMC at 2^64 − 59 are admitted, each below a published attack. Anemoi, and every
 permutation model at BabyBear and BN254, are not admitted. MQ, bilinear and MinRank gain rows at
-the M41 fields. No timing is reported here.
+the M41 fields. No timing is reported here. Added 2026-12-24 (#1854): seeded Feistel-MiMC rows,
+and which of them have a base-field point at 6 to 9 rounds (§7).
 **Verdict:** reference
 
 M41 package K. The rows are in `research/1442-campaign/manifest.json`; the generators are
@@ -85,7 +86,8 @@ The S-box-input model, one unknown per S-box input that is not affine in earlier
 
 - The first k unknowns are the free inputs, k being the number of constrained outputs: 1 at
   Goldilocks and for Feistel-MiMC, 2 at the 31-bit fields. The other free inputs of the statement
-  are fixed to `seed · j`, so two seeds are two instances of one shape.
+  are fixed to `seed · j`, so two seeds are two instances of one shape. The bounty's Feistel-MiMC
+  statement leaves no other input free, so its row has no seed; §7 adds one.
 - Every equation has the S-box degree. The equations are the S-box definitions in order, then the
   constrained outputs.
 - Poseidon2 at R_F = 2 has `k + t + R_P` unknowns: 9 + R_P at Goldilocks, 18 + R_P at the 31-bit
@@ -110,7 +112,7 @@ are accepted, and each one with any single coordinate moved is rejected.
 inputs has about one rational solution on average and can have none; Feistel-MiMC at r = 2, 4, 5,
 6 and 7 has none, and r = 3 has two. The smoke rows were chosen to have one. For a larger row the
 answer is either a point the verifier accepts or a shown empty rational variety, and which is not
-known before the run.
+known before the run. For Feistel-MiMC it is now known through 9 rounds (§7).
 
 ## 5. The other families
 
@@ -171,3 +173,45 @@ by their `reduced-basis-v1` digest. Record: `research/1731-crypto-corpus/`. Noth
   point, and seeds 3, 4 and 6 have one (§4).
 - **Only the smoke rungs were run.** The larger rows are declared in the manifest with a tier and
   a task; none has a result, and which of them complete is the campaign's question.
+
+## 7. Seeded Feistel-MiMC rows (#1854)
+
+The bounty row `feistel-mimc-r<k>@w59` has a base-field point at 3 rounds and at no other count
+from 2 to 9, and it takes no seed, so the replacement rule of
+[`koalabear-point-seeds.md`](koalabear-point-seeds.md) had no next seed to give it. The 64-bit
+half of the point task therefore had no row above quotient dimension 27.
+
+**The variant.** `feistel-mimc-r<k>-s<seed>@w59`, seed from 1, fixes the second input to `seed`
+where the bounty fixes it to zero: Perm(X, seed) = (Y, 0). The verifier's id is
+`feistel-mimc-w59-r<k>-s<seed>`. It is the same permutation, constants and round count, and a
+different statement: a point of a seeded row says nothing about the bounty instance. The
+equations differ from the bounty row's in the constant terms only, so the shape, the quotient
+dimension 3^k and the frontier rule (rounds < 17) are the same. The unseeded row is unchanged,
+digest included, and `-s0` is not a row.
+
+**Which rows have a point.** Counts of base-field points, by
+`research/1854-feistel-mimc-seeds/root_count.py`: the degree of gcd(X^p − X, f) for the output
+polynomial f of degree 3^k, computed with no Gröbner basis. Every root it found is accepted by
+the verifier.
+
+| Rounds | D = 3^k | bounty | s1 | s2 | s3 | s4 | s5 | s6 | s7 | s8 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 6 | 729 | 0 | 1 | 1 | 1 | 2 | 1 | 0 | 0 | 1 |
+| 7 | 2,187 | 0 | 1 | 0 | 1 | 3 | 2 | 0 | 1 | 1 |
+| 8 | 6,561 | 0 | 2 | 1 | 1 | 3 | 0 | 1 | 1 | 2 |
+| 9 | 19,683 | 0 | 1 | 1 | 0 | 0 | not counted | | | |
+
+- **Zeebra agrees on the 13 rows it ran**, through the point pipeline's Zeebra arm: a verified
+  point, the same first coordinate as a counted root, on r6 s1 and s2, r7 s1 and s3, r8 s1 and
+  s2, r9 s1 and s2 and the bounty row at 3 rounds; no base-field point on r6 s6, r7 s2, r8 s5 and
+  r9 s3. No other engine was run on a seeded row.
+- **The distribution is the random one**, as for Poseidon2: 29 points over the 28 seeded rows
+  counted, against 1 a row expected, and 7 empty rows against about 10.
+- **Seed 1 has a point at every count from 6 to 9.** If seed 1 is kept as the confirmation seed,
+  as the rule does for Poseidon2, the first other seed with a point is s2 at 6, 8 and 9 rounds
+  and s3 at 7.
+
+**Not done here.** No row is added to a campaign manifest: M45's is frozen, so admitting
+`pt-feistel-mimc-r<k>-s<seed>@w59` rows, with their tier and split, is the next plan's step. The
+bounty row at 4 to 9 rounds keeps its meaning as a time to decide that no point exists. Nothing
+is timed.

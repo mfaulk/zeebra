@@ -5,7 +5,8 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 SETS=(default delayed-reduction comparand-replay research-work research-team-idle research-blocked research-sigf4 research-adjacent
-    research-run-test research-zdd seed-agreement)
+    research-run-test research-cell-depth research-promotion-reach research-symbolic-rounds research-zdd
+    seed-agreement)
 
 usage() {
     printf 'usage: %s --sets | <set>\nsets: %s\n' "$0" "${SETS[*]}" >&2
@@ -49,6 +50,12 @@ case "$1" in
         python3 research/2257-msolve-012-work/counts.py table | diff - research/2257-msolve-012-work/tables.md
         python3 research/1558-complete-forward/test_forward.py
         python3 research/1558-complete-forward/forward.py table | diff - research/1558-complete-forward/tables.md
+        python3 research/1970-31bit-reattribution/manifest.py --self-test
+        python3 research/1970-31bit-reattribution/run.py --self-test
+        python3 research/1970-31bit-reattribution/tables.py --self-test
+        python3 research/1970-31bit-reattribution/tables.py tables research/1970-31bit-reattribution/records.jsonl.gz | diff - research/1970-31bit-reattribution/tables.md
+        python3 research/1973-elimination-scaling/scaling.py --self-test
+        python3 research/1973-elimination-scaling/scaling.py tables research/1973-elimination-scaling/records.jsonl.gz | diff - research/1973-elimination-scaling/tables.md
         python3 tools/test/grobx-trajectory-test.py
         python3 tools/test/grobx-work-study-test.py
         python3 tools/test/pivot-discovery-study-test.py
@@ -119,6 +126,8 @@ case "$1" in
         python3 research/1637-eco-abandoned/census.py table research/1637-eco-abandoned/records.jsonl.gz | diff - research/1637-eco-abandoned/tables.md
         python3 research/1638-serial-stage-census/census.py table research/1638-serial-stage-census/records.jsonl.gz | diff - research/1638-serial-stage-census/tables.md
         python3 research/1654-cascade-band-census/census.py table research/1654-cascade-band-census/records.jsonl.gz | diff - research/1654-cascade-band-census/tables.md
+        python3 research/1817-signature-cell-depth/table.py research/1817-signature-cell-depth/records.jsonl.gz | diff - research/1817-signature-cell-depth/tables.md
+        python3 research/1918-promotion-reach/table.py research/1918-promotion-reach/records.jsonl.gz | diff - research/1918-promotion-reach/tables.md
         python3 tools/test/public-corpus-test.py
         ;;
     delayed-reduction)
@@ -171,6 +180,19 @@ case "$1" in
         python3 research/1296-run-test-census/summarize.py | diff - research/1296-run-test-census/tables.md
         python3 research/1184-row-zero-test/summarize.py | diff - research/1184-row-zero-test/tables.md
         python3 research/1496-lane-sketch/summarize.py | diff - research/1496-lane-sketch/tables.md
+        ;;
+    research-cell-depth)
+        cargo test --features research-cell-depth --lib grobner::sigf4::cell_depth
+        cargo test --features research-cell-depth --example signature_cell_depth
+        ;;
+    research-promotion-reach)
+        cargo test --features research-promotion-reach --lib grobner::sigf4::promotion_reach
+        cargo test --features research-promotion-reach --example signature_promotion_reach
+        ;;
+    research-symbolic-rounds)
+        cargo test --features research-symbolic-rounds --lib grobner::sigf4::round_clock
+        cargo test --features research-symbolic-rounds --lib grobner::sigf4::symbolic_team
+        cargo test --features research-symbolic-rounds --example signature_symbolic_rounds
         ;;
     research-zdd)
         cargo test --features research-zdd --lib boolean

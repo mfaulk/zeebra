@@ -1,0 +1,12 @@
+time:   0.903; rss:   42MB ->  493MB ( +451MB)	expand_crate
+time:   0.903; rss:   42MB ->  493MB ( +451MB)	macro_expand_crate
+time:   4.033; rss:  734MB -> 1249MB ( +515MB)	type_check_crate
+time:   4.141; rss: 1249MB -> 1874MB ( +625MB)	MIR_borrow_checking
+time:  52.431; rss: 1879MB -> 8520MB (+6641MB)	monomorphization_collector_graph_walk
+time:  13.107; rss: 8594MB -> 10181MB (+1587MB)	partition_and_assert_distinct_symbols
+time:  49.429; rss: 9625MB -> 14055MB (+4430MB)	codegen_to_LLVM_IR
+time:  71.694; rss: 11308MB -> 6925MB (-4384MB)	LLVM_passes
+time:   0.000; rss: 6871MB -> 6862MB (  -10MB)	link_binary_check_files_are_writeable
+time:   0.023; rss: 6766MB -> 6766MB (   +0MB)	link_binary_remove_temps
+time:  11.501; rss: 6871MB -> 6766MB ( -105MB)	link_binary
+time: 165.064; rss:   22MB ->  180MB ( +158MB)	total

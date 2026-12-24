@@ -5,7 +5,6 @@
 //! one thread, in the serial order (`docs/research/1653-round-table.md` §3). Nothing generic over
 //! the field crosses a thread: a piece's terms are copied out of the basis as table ids.
 
-#[cfg(feature = "research-team-idle")]
 use crate::grobner::team_idle;
 use std::{
     mem,
@@ -20,7 +19,7 @@ use std::{
 };
 
 use super::{
-    engine::NONE,
+    engine::{RoundClock, RoundPart, Rounds, NONE},
     table::{MonomialTable, Read},
 };
 use crate::Monomial;
@@ -343,7 +342,6 @@ impl Signal {
     }
 
     fn wait(&self) {
-        #[cfg(feature = "research-team-idle")]
         let _waiting = team_idle::wait(team_idle::Wait::Helpers);
         let mut spins = 0u32;
         while self.left.load(Acquire) != 0 {
@@ -357,7 +355,6 @@ impl Signal {
 
     /// Blocks until a phase later than `seen` starts; `false` when the stage is over.
     fn next(&self, seen: &mut u64) -> bool {
-        #[cfg(feature = "research-team-idle")]
         let _waiting = team_idle::wait(team_idle::Wait::Work);
         let moved = || self.generation.load(Acquire) != *seen || self.stop.load(Acquire);
         for _ in 0..SPINS {
@@ -399,6 +396,8 @@ pub(super) struct Team<const N: usize> {
     job: RwLock<Job<N>>,
     seats: Vec<Mutex<Seat<N>>>,
     signal: Signal,
+    /// #1960: the workers' time inside a phase.
+    spent: Rounds,
 }
 
 /// Ends the team's helpers when dropped, also when the calling thread unwinds.
@@ -417,6 +416,7 @@ impl<const N: usize> Team<N> {
             job: RwLock::new(Job::default()),
             seats: (0..workers.max(1)).map(|_| Mutex::default()).collect(),
             signal: Signal::default(),
+            spent: Rounds::default(),
         }
     }
 
@@ -426,6 +426,7 @@ impl<const N: usize> Team<N> {
 
     /// Builds chunks of the open piece until none is left, on a table nobody writes.
     fn scan(&self, worker: usize) {
+        let _working = self.spent.working();
         let job = self.job.read().expect("the job");
         let table = self.table.read().expect("the table");
         let table = table.as_ref().expect("the table is lent for a scan");
@@ -463,6 +464,7 @@ impl<const N: usize> Team<N> {
 
     /// Puts the merge's answers in the placeholders of the chunks `worker` built.
     fn fix(&self, worker: usize) {
+        let _working = self.spent.working();
         let job = self.job.read().expect("the job");
         let mut seat = self.seats[worker].lock().expect("a seat");
         let seat = &mut *seat;
@@ -505,6 +507,7 @@ impl<const N: usize> Team<N> {
         if rows == 0 {
             return;
         }
+        Rounds::lap(RoundPart::Build);
         let terms: usize = piece.ids.len();
         let chunks = (self.seats.len() * CHUNKS_PER_WORKER).min(rows);
         let share = terms.div_ceil(chunks).max(1);
@@ -538,15 +541,14 @@ impl<const N: usize> Team<N> {
             job.bounds = bounds;
             job.next = AtomicUsize::new(0);
         }
+        Rounds::lap(RoundPart::Allocate);
         *self.table.write().expect("the table") =
             Some(mem::replace(table, MonomialTable::vacant()));
         let helpers = self.seats.len() - 1;
-        #[cfg(feature = "research-team-idle")]
         let stage = team_idle::stage(team_idle::Stage::SymbolicScan);
         self.signal.start(helpers);
         self.scan(0);
         self.signal.wait();
-        #[cfg(feature = "research-team-idle")]
         drop(stage);
         *table = self
             .table
@@ -554,10 +556,10 @@ impl<const N: usize> Team<N> {
             .expect("the table")
             .take()
             .expect("the lent table");
+        self.spent.team_lap(RoundPart::Scan);
 
         // Every listed monomial, chunk by chunk in row order, on the shipped lookups.
         let mut deferred = 0;
-        #[cfg(feature = "research-team-idle")]
         let stage = team_idle::stage(team_idle::Stage::SymbolicMerge);
         {
             let job = self.job.read().expect("the job");
@@ -577,7 +579,7 @@ impl<const N: usize> Team<N> {
                 deferred += chunk.fixes.len();
             }
         }
-        #[cfg(feature = "research-team-idle")]
+        Rounds::lap(RoundPart::Merge);
         team_idle::enter(team_idle::Stage::SymbolicFix);
         if deferred < FIX_ALONE || helpers == 0 {
             for worker in 0..self.seats.len() {
@@ -589,8 +591,8 @@ impl<const N: usize> Team<N> {
             self.fix(0);
             self.signal.wait();
         }
-        #[cfg(feature = "research-team-idle")]
         drop(stage);
+        self.spent.team_lap(RoundPart::Fix);
         let mut job = self.job.write().expect("the job");
         for chunk in &job.chunks {
             let mut chunk = chunk
@@ -602,6 +604,7 @@ impl<const N: usize> Team<N> {
         }
         mem::swap(&mut job.piece, piece);
         piece.clear();
+        Rounds::lap(RoundPart::Append);
     }
 }
 

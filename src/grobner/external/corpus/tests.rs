@@ -902,15 +902,20 @@ fn test_the_corroboration_bands_follow_from_the_engine_ceilings() {
         corroboration(REFERENCE_CHARACTERISTIC),
         Corroboration::FourWay
     );
-    assert_eq!(corroboration(ceilings::MSOLVE - 1), Corroboration::FourWay);
+    assert_eq!(
+        corroboration(ceilings::SINGULAR - 1),
+        Corroboration::FourWay
+    );
 
-    // Two-way: Groebner.jl and Sagebrush, neither checkable against a third.
-    assert_eq!(corroboration(ceilings::MSOLVE), Corroboration::TwoWay);
-    assert_eq!(corroboration(1 << 40), Corroboration::TwoWay);
+    // Three-way from 2^31 to 2^62: Groebner.jl, Sagebrush, and msolve from 0.12.0 on (#2256).
+    assert_eq!(corroboration(ceilings::SINGULAR), Corroboration::ThreeWay);
+    assert_eq!(corroboration(1 << 40), Corroboration::ThreeWay);
     assert_eq!(
         corroboration(ceilings::SAGEBRUSH - 1),
-        Corroboration::TwoWay
+        Corroboration::ThreeWay
     );
+    assert_eq!(corroboration(ceilings::MSOLVE - 1), Corroboration::ThreeWay);
+    assert_eq!(corroboration(ceilings::MSOLVE), Corroboration::SoleEngine);
 
     // Sole engine: Groebner.jl alone. Goldilocks and 2^64 - 353 are both here.
     assert_eq!(
@@ -939,7 +944,7 @@ fn test_the_corroboration_bands_follow_from_the_engine_ceilings() {
 /// Corroboration is **task-specific**, and only the basis task is wide.
 ///
 /// The case that matters most for #263: the conversion stage is where Zeebra's only measured
-/// cross-library deficit lies, and it has **two** external engines below `2^31` and **none**
+/// cross-library deficit lies, and it has **three** external engines below `2^31` and **none**
 /// above. Reading a basis band as a conversion band would overstate what can check a future
 /// conversion row at 2^64 - 353 by four engines to zero.
 ///
@@ -948,26 +953,26 @@ fn test_the_corroboration_bands_follow_from_the_engine_ceilings() {
 /// | task | engines | why the others are out |
 /// |---|---|---|
 /// | basis | all four | — |
-/// | conversion | Singular, Sagebrush | msolve has **no lex order**; Groebner.jl 0.10.11 has **no FGLM** |
+/// | conversion | msolve, Singular, Sagebrush | Groebner.jl 0.10.11 has **no FGLM** |
 /// | eliminant | msolve, Singular | neither Sagebrush nor Groebner.jl has the task at all |
 #[test]
 fn test_corroboration_is_task_specific_and_only_the_basis_is_wide() {
-    // Below 2^31 every engine does a basis; only two do a conversion.
+    // Below 2^31 every engine does a basis; three do a conversion.
     assert_eq!(
         corroboration_for(Task::ReducedGrobnerBasis, REFERENCE_CHARACTERISTIC),
         Corroboration::FourWay
     );
     assert_eq!(
         corroboration_for(Task::LexBasisByConversion, REFERENCE_CHARACTERISTIC),
-        Corroboration::TwoWay,
-        "Singular and Sagebrush convert; msolve has no lex order and Groebner.jl no FGLM"
+        Corroboration::ThreeWay,
+        "msolve (-x), Singular and Sagebrush convert; Groebner.jl has no FGLM"
     );
 
-    // Above 2^31 a basis keeps two engines; a conversion has none at all. Sagebrush's FGLM cap
-    // is `2^31`, an eighth of its basis bound, and Singular stops there too.
+    // Above 2^31 a basis keeps three engines; a conversion has none at all. Sagebrush's FGLM cap
+    // and msolve's `-x` cap are both `2^31`, and Singular stops there too.
     assert_eq!(
         corroboration_for(Task::ReducedGrobnerBasis, 1 << 40),
-        Corroboration::TwoWay
+        Corroboration::ThreeWay
     );
     assert_eq!(
         corroboration_for(Task::LexBasisByConversion, 1 << 40),
@@ -1803,10 +1808,10 @@ fn test_a_narrow_field_does_not_narrow_a_sparse_entry() {
     assert_eq!(std::mem::size_of::<(usize, Zp32003)>(), 16);
 }
 
-/// Characteristic two is four-way for a basis and one-way for the eliminant, msolve having a
-/// floor on that task alone.
+/// Characteristic two keeps every roster: four-way for a basis, two-way for the eliminant,
+/// three-way for a conversion. msolve 0.11.0 had a floor on the eliminant alone (#2256).
 #[test]
-fn test_characteristic_two_keeps_the_basis_roster_and_loses_msolves_eliminant() {
+fn test_characteristic_two_keeps_the_basis_roster_and_msolves_eliminant() {
     // Every engine's basis bound is an upper one, so all four reach GF(2) — verified by running
     // each of them on `cyclic-5` over GF(2), where all four agree on a 20-element basis.
     assert_eq!(
@@ -1814,25 +1819,21 @@ fn test_characteristic_two_keeps_the_basis_roster_and_loses_msolves_eliminant() 
         Corroboration::FourWay,
         "no engine has a lower bound on the basis task"
     );
-    // The eliminant loses msolve to its floor, leaving Singular alone and nothing to
-    // triangulate against.
     assert_eq!(
         corroboration_for(Task::UnivariateEliminant, super::BINARY_CHARACTERISTIC),
-        Corroboration::SoleEngine,
-        "msolve's adapter declines eliminants at GF(2)"
+        Corroboration::TwoWay,
+        "msolve 0.12.0 and Singular both return an eliminant at GF(2)"
     );
-    assert!(
-        !corroboration_for(Task::UnivariateEliminant, super::BINARY_CHARACTERISTIC)
-            .can_triangulate()
-    );
-    // Conversion is unaffected: Singular and Sagebrush both have upper bounds only.
     assert_eq!(
         corroboration_for(Task::LexBasisByConversion, super::BINARY_CHARACTERISTIC),
-        Corroboration::TwoWay
+        Corroboration::ThreeWay
     );
 }
 
-/// msolve's eliminant floor is declared, and sits below the small prime but above GF(2).
+/// msolve's eliminant range is declared on both sides, and both small characteristics are in it.
+///
+/// The floor was 3 for msolve 0.11.0, which looped on Cyclic-5 at GF(2); 0.12.0 answers there
+/// (#2256).
 #[test]
 fn test_msolves_eliminant_has_a_floor_as_well_as_a_ceiling() {
     use crate::grobner::external::msolve::{
@@ -1840,17 +1841,16 @@ fn test_msolves_eliminant_has_a_floor_as_well_as_a_ceiling() {
     };
     const {
         assert!(
-            MIN_CHARACTERISTIC_ELIMINANT > MIN_CHARACTERISTIC
+            MIN_CHARACTERISTIC_ELIMINANT >= MIN_CHARACTERISTIC
                 && MIN_CHARACTERISTIC_ELIMINANT < MAX_CHARACTERISTIC_ELIMINANT,
-            "the eliminant is bounded on both sides, strictly inside the basis path's range"
+            "the eliminant is bounded on both sides, inside the basis path's range"
         )
     };
     const {
         assert!(
-            super::BINARY_CHARACTERISTIC < MIN_CHARACTERISTIC_ELIMINANT
+            super::BINARY_CHARACTERISTIC >= MIN_CHARACTERISTIC_ELIMINANT
                 && SMALL_PRIME_CHARACTERISTIC >= MIN_CHARACTERISTIC_ELIMINANT,
-            "GF(2) is below the floor and 32003 above it, which is the whole of the \
-             difference between the two published small characteristics for this task"
+            "GF(2) and 32003 are both at or above the floor"
         )
     };
 }
@@ -1858,7 +1858,7 @@ fn test_msolves_eliminant_has_a_floor_as_well_as_a_ceiling() {
 /// `GF(32003)` is what adds msolve to the eliminant task.
 ///
 /// The measurement argument for #426, stated as arithmetic over the engine ceilings rather than
-/// as prose. msolve's eliminant stops below `1515531529` and the reference prime is above it, so
+/// as prose. msolve's eliminant stops below `1515531528` and the reference prime is above it, so
 /// at `2^31 − 1` the eliminant has one external engine and nothing to triangulate it. At `32003`
 /// it has two. Only Singular and msolve have the task at all, so two is its maximum.
 #[test]
@@ -1890,17 +1890,14 @@ fn test_the_small_prime_adds_msolve_to_the_eliminant_task() {
     );
 }
 
-/// The conversion task's **comparands** are Singular and Sagebrush — not msolve, not Groebner.jl.
+/// The conversion task's **comparands** are msolve, Singular and Sagebrush — not Groebner.jl.
 ///
-/// A correction with teeth, because #426 was filed believing `GF(32003)` would add msolve here.
-/// It does not: msolve has **no lex order at all** (`-g` is grevlex only, `-e` is a two-block
-/// degrevlex elimination order, and the parametrization is not a basis), so `msolve.rs`
-/// refuses the task by name before any field is looked at. Sagebrush is the opposite error —
-/// `corpus.rs` recorded it as having no FGLM route when `fglm.rs` has one, capped at `2^31`,
-/// and the board holds fourteen completed Sagebrush conversion rows. The two mistakes cancelled
-/// in the *count*, which is why neither was caught by a corroboration assertion.
+/// msolve joined with 0.12.0's `-x` (#2256): until then it had no lex order at all, and
+/// `msolve.rs` refused the task by name. Its conversion cap is `2^31`, below its basis bound, as
+/// Sagebrush's FGLM cap is; declaring only the basis bound for either would let a conversion row
+/// run into its wall limit where the truth is a capability gap. Groebner.jl 0.10.11 has no FGLM.
 #[test]
-fn test_the_conversion_comparands_are_singular_and_sagebrush() {
+fn test_the_conversion_comparands_are_msolve_singular_and_sagebrush() {
     let converts = |characteristic: u64| -> Vec<&'static str> {
         super::ENGINES
             .iter()
@@ -1913,28 +1910,21 @@ fn test_the_conversion_comparands_are_singular_and_sagebrush() {
     };
     assert_eq!(
         converts(SMALL_PRIME_CHARACTERISTIC),
-        vec!["singular", "sagebrush"]
+        vec!["msolve", "singular", "sagebrush"]
     );
     assert_eq!(
         converts(REFERENCE_CHARACTERISTIC),
-        vec!["singular", "sagebrush"]
+        vec!["msolve", "singular", "sagebrush"]
     );
-    for (engine, why) in [
-        ("msolve", "no lex order at any field"),
-        ("groebner.jl", "no FGLM in 0.10.11"),
-    ] {
-        assert!(
-            super::ceiling_for(engine, Task::LexBasisByConversion).is_none(),
-            "{} has {}; this is a missing task, not a ceiling",
-            engine,
-            why
-        );
-    }
+    assert!(
+        super::ceiling_for("groebner.jl", Task::LexBasisByConversion).is_none(),
+        "Groebner.jl has no FGLM in 0.10.11; this is a missing task, not a ceiling"
+    );
     // Above Sagebrush's FGLM cap nothing converts, which is why a conversion row there has
     // no comparand rather than one.
     assert!(
         converts(1 << 40).is_empty(),
-        "Sagebrush's FGLM cap is 2^31, an eighth of its basis bound, and Singular stops there"
+        "Sagebrush's FGLM cap and msolve's -x cap are 2^31, and Singular stops there"
     );
 }
 

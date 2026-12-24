@@ -860,7 +860,7 @@ impl<F: KnownOrder> Lowering<'_, F> {
             let square = self.multiply(&bit, &bit)?;
             self.push(source, add(square, &bit, -F::one()))?;
             sum = add(sum, &bit, power);
-            power += power;
+            power = power.double();
         }
         self.push(source, sum)
     }

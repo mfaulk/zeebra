@@ -106,6 +106,9 @@ opening doc comment gives its arguments. `support/` holds modules that examples 
 | `lane_matrix_gate` | One serial forward pass over a captured matrix, per field, in the accumulator, the lane or #1792's byte lane. |
 | `pivot_dependency_map` | Which forward-pass work needs the batch's own new pivots, and exact panel and sweep replays of it. |
 | `wide_reduction_count` | Reads and products per cell of forward elimination over BN254 Fr and BLS12-381 Fr, and a 9-limb delayed-reduction lane against the shipped kernel and a shape control (#1801). |
+| `signature_promotion_reach` | Per batch the parallel cascade gives up at a promotion: the promotion depth, the rows a promotion reaches as the cascade's outcomes foresee them against the rows the redo shows, and whether an unreached row ends as the cascade left it (#1918). Needs `research-promotion-reach`. |
+| `signature_symbolic_rounds` | Symbolic preprocessing of the signature engine by round at 2³¹ − 1: the team's scans against the calling thread's commit, allocation, searches and renumbering, and the rounds under the 16,384-term floor (#1960). Needs `research-symbolic-rounds`. |
+| `signature_cell_depth` | Products per cell of the signature engine's field reducer over BN254 Fr and BLS12-381 Fr: the reductions a delayed-reduction lane would keep (#1817). Needs `research-cell-depth`. |
 | `shoup_scatter_gate` | Full-solve gate for the Shoup scatter kernel over a 62-bit prime. |
 | `forward_kernel_study` | Serial and concurrent forward kernels on the same batch matrices. |
 | `parallel_forward_calibration` | Per-batch serial against concurrent forward elimination. |
@@ -180,7 +183,7 @@ opening doc comment gives its arguments. `support/` holds modules that examples 
 | `gf2_f4_dispatch` | F4 with bit-packed `GF(2)` elimination against the generic route. |
 | `monte_carlo_zeros` | Exact F4 against Monte Carlo zero skipping. |
 | `zero_acceptance_cost` | What an exact final check costs a randomized zero-skipping F4. |
-| `sig_f4_study` | The signature engine against the shipping F4 on a frozen target. |
+| `sig_f4_study` | The signature engine against the shipping F4 on a frozen target; `--engine handover-trace` scores where a signature run should hand over to conventional F4 (#2258). |
 | `false_zero_study` | Fault injection: each nonzero row of a signature run forced to zero. |
 | `reuse_census` | One engine at one worker on a pinned or dense quadratic row, with #1075's adjacent-row buffer. The reuse census itself was retired (#1303). |
 | `batch_policy_census` | grobx's round split and fall deferral, counted against the shipped pair loop. |
@@ -223,7 +226,7 @@ opening doc comment gives its arguments. `support/` holds modules that examples 
 | `sat_algebra` | What SAT costs and offers against Zeebra's algebra on Boolean systems. |
 | `membership_witness` | Certifying a submitted basis, with and without membership witnesses. |
 | `m33_qualify` | One fresh-process solve for M33's correctness and regression campaigns. |
-| `m34_matrix` | The live matrix harness, not an M34 relic: one fresh-process solve of a corpus record by one portfolio arm. Merge-gate and milestone reads build it ([development guide](../docs/guide/development.md)). M45's adoption reads use its paired switch flags (`--coprime-stop`, `--shared-lane-reducers`, `--dense-quadratic-fewest-fl`, `--promote-first`, `--uncounted-forward`, `--f4-lane64`, each with a `--no-` form) and `--task point --point-route complete\|orchestrated\|orchestrated-unprojected\|projected` ([benchmarking guide](../docs/guide/benchmarking.md#adoption-read-switches-and-the-point-routes-2292-m45)). |
+| `m34_matrix` | The live matrix harness, not an M34 relic: one fresh-process solve of a corpus record by one portfolio arm. Merge-gate and milestone reads build it ([development guide](../docs/guide/development.md)). M45's adoption reads use its paired switch flags (`--coprime-stop`, `--shared-lane-reducers`, `--dense-quadratic-fewest-fl`, `--promote-first`, `--uncounted-forward`, `--f4-lane64`, each with a `--no-` form) and `--task point --point-route complete\|orchestrated\|orchestrated-unprojected\|projected` ([benchmarking guide](../docs/guide/benchmarking.md#adoption-read-switches-and-the-point-routes-2292-m45)). #1817's reads use `--wide-lane`, `--wide-lane-min-reuse N` and `--f4-wide-lane`, the 9-limb lane over BN254 Fr and BLS12-381 Fr ([benchmarking guide](../docs/guide/benchmarking.md#the-9-limb-lanes-switches-1817)). |
 | `feature_costs` | What each cheap input feature costs beside the cheapest solve. |
 
 ## External engines and corpora
@@ -236,7 +239,7 @@ These drive cross-engine comparisons; see
 | `competitive` | Renders the competitive board's Markdown from accumulated history. |
 | `competitive_sweep` | Runs the measured and exploratory sweeps that feed the board. |
 | `zeebra_driver` | Fresh-process Zeebra for `tools/external/comparand-scaling.py`. |
-| `comparand_arm` | grobx or msolve on one campaign record under a tier's wall, ceiling and worker count, with a typed outcome (`tools/campaign_manifest.py comparand-arms`). |
+| `comparand_arm` | grobx, msolve or msolve's F4-only arm on one campaign record under a tier's wall, ceiling and worker count, with a typed outcome (`tools/campaign_manifest.py comparand-arms`). |
 | `groebner_comparison` | Zeebra rows for the Gröbner-basis board, with checked basis artifacts. |
 | `grobx_comparison` | The same, against grobx. |
 | `sylvester_comparison` | The same, for Sylvester resultant systems. |

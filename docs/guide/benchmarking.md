@@ -1206,6 +1206,33 @@ tools/campaign_manifest.py arms --row chandrasekhar-h-6@wide64 --row pt-feistel-
   writes it. A whole-box session (above) still needs its window as well. `arms --park LIST`
   writes `run.session` and `run.park` for the 56-worker arm (*The 56-worker arm*, above).
 
+### The 9-limb lane's switches (#1817)
+
+`m34_matrix` sets the wide lane's two switches ([F4 guide](f4.md)), which are off at every preset
+and do something only over a field the lane is offered, such as BN254 Fr or BLS12-381 Fr. They
+follow the adoption-read switches below: a `--no-` form, and `true`, `false` or `null` in every
+reply.
+
+| Flag | Option | Arms it reaches | Reply field |
+|---|---|---|---|
+| `--wide-lane`, `--no-wide-lane` | `SignatureTuning::wide_lane` | `adaptive`'s signature route, `sig` | `wide_lane` |
+| `--wide-lane-min-reuse N` | `SignatureTuning::wide_lane_min_reuse` (library default 4) | the same | `wide_lane_min_reuse`: `N`, or `null` without the flag |
+| `--f4-wide-lane`, `--no-f4-wide-lane` | `F4Lanes::wide_lane` | conventional F4, serial pass | `f4_wide_lane` |
+
+- **A read has three arms:** `--no-wide-lane`, `--wide-lane` (the reuse rule at 4) and
+  `--wide-lane --wide-lane-min-reuse 0`, which forces the lane on every batch.
+- **`sig` says whether the lane ran:** `lane_batches` beside `batches`. Forced, the two are
+  equal; with `--no-wide-lane` over such a field `lane_batches` is 0. The `adaptive` arm and
+  conventional F4 report no such count.
+- **`--wide-lane-min-reuse` is its own flag.** `--lane-min-reuse` sets the 31- and 64-bit lanes'
+  thresholds and not this one, as `--lane16-min-reuse` is the small lane's.
+- **`--f4-wide-lane` runs under `F4Lanes::forward_lane_min_reuse`** at its preset value (40),
+  which no flag sets, as `--f4-lane64` does.
+- **Over a field with no wide lane the flags do nothing,** and none changes a basis: tests in
+  `examples/m34_matrix.rs` hold the digest equal across the three arms at both pairing fields.
+- **Peak memory** is `call_peak_rss_bytes` in the reply. The lane's working row is 72 bytes a
+  column per worker against the field's 32.
+
 ### Adoption-read switches and the point routes (#2292, M45)
 
 M45's adoption reads hold a switch to one binary: `on ÷ off` from two launches of the same
@@ -1292,6 +1319,9 @@ tools/campaign_manifest.py comparand-arms --row mq-full-16-s0@m31 \
   --agent "$(scripts/agent/zb-claim.sh id)" --issue 1910 --budget-s 30000 > manifest.json
 ```
 
+`msolve` is msolve as it ships, which from 0.12.0 on is its signature-based F4;
+`--comparand msolve-f4=32` is the same binary with `--signature-f4 0`, the classical F4 (#2256).
+
 Each arm is `examples/comparand_arm` (built with `cargo build --release --example
 comparand_arm`), which reads the `corpus-instance-v1` record `m34_matrix` reads and runs one
 comparand on it:
@@ -1333,7 +1363,7 @@ comparand on it:
   | `timeout` | the solve had not returned at the wall: the supervisor's kill there, or grobx's own deadline. `solve_returned` is `false` | `wall_seconds=N` |
   | `output-unfinished` | the solve returned inside the wall and the process was killed at the end of the grace, still writing. `engine_solve_ns` has the solve; there is no digest | `output_grace_seconds=N` |
   | `memory` | the supervisor's kill at the ceiling, or grobx's own budget | `rss_bytes=N` |
-  | `refused` | the comparand does not take the rung; nothing is spawned | the bound: `characteristic<2147483648` (msolve), `characteristic<2^64`, `prime-field` |
+  | `refused` | the comparand does not take the rung; nothing is spawned | the bound: `characteristic<4611686018427387904` (msolve 0.12.0, 2^62), `characteristic<2^64`, `prime-field` |
   | `error` | an absent binary, a non-zero exit, an unreadable reply, or a grobx driver killed at the wall having announced no solve (a build before #2163); exit status 2 | `null` |
 
   `detail` says who stopped it. **Only `timeout` is a time stop.** An `output-unfinished`
@@ -1384,6 +1414,7 @@ its own clocks in the reply:
 | `digest_ns` | the `reduced-basis-v1` digest of the basis (`basis_sha256`) |
 | `digest_peak_rss_bytes` | the high-water mark after the digest; above `call_peak_rss_bytes` only if the digest set a new peak |
 | `digest_scratch_bytes` | under `--digest streamed`, the most key and text bytes the digest held; `null` when resident |
+| `digest_order_renders` | under `--digest streamed`, the partial renders the ordering made, at least one per element (#2266); `null` when resident |
 | `teardown_ns` | the drop of the basis |
 | `post_call_ns` | the wall from the call's return to the reply, the three above included |
 | `peak_rss_bytes`, `main_ns` | the process's peak and wall at the reply |
@@ -1402,6 +1433,14 @@ and took 873 s; streamed set no new peak and took 178 s, with the same `basis_sh
 the digest's; cite `call_peak_rss_bytes` for the solver. The SHA-256 itself is one serial
 stream either way.
 
+A tied group's next window is not 256 bytes but the first level's key bytes shared among the
+group, `256 × elements ÷ group size` (#2266). Every partial render sorts its element's terms
+first, so a fixed window made two elements that agree for 30 kB cost over a hundred renders
+each: on Noon-10 that was 100,258 ordering renders for 10,273 elements and a 16 s digest where
+the resident one took 7 s. With the scaled window the same basis takes 16,646 renders in
+the same scratch ([`post-call-digest-noon.md`](../research/post-call-digest-noon.md)). A basis
+where most elements share one long prefix still deepens 256 bytes at a time.
+
 ## Submitting a benchmark job
 
 `tools/bench-job` (#967) turns a campaign into a job an agent can submit, leave and read back
@@ -1417,6 +1456,7 @@ setsid nohup tools/bench-job run <job-id> > /buildcache/bench-jobs/<job-id>.log 
 tools/bench-job status [<job-id>] [--json]     # queued, running, done, cancelled, refused, failed, interrupted
 tools/bench-job cancel <job-id>               # stops within 10 s (SIGINT to the child)
 tools/bench-job quiet-needed                  # rc 0 and the jobs when a build would hold a publication job
+tools/bench-job build-lock -- cargo build ... # a build under the shared build lock (#1696)
 tools/bench-job resume <job-id> [--force-uncancel]
 tools/bench-job report <job-id> [--json] [--baseline ARM] [--bound 1.05] [--references refs.json]
 tools/bench-job scoreboard <job-id> [--scored ARM] [--references refs.json] [--attempt-digests d.json] \
@@ -1531,18 +1571,34 @@ drain keeps the code it started with, so a change to `drain` takes effect when t
 restarted (`systemctl --user restart zeebra-bench-drain`, between jobs: a restart lets the job in
 flight finish first).
 
-**Before starting a build, ask whether a publication job needs the machine quiet (#1623).**
+**Run a build under the build lock (#1696).**
 
 ```sh
-tools/bench-job quiet-needed    # rc 0: lists the jobs, do not start a build; rc 1: none
+tools/bench-job build-lock -- cargo build --release --example m34_matrix
+tools/bench-job quiet-needed    # rc 0: lists what a build would hold, do not start one; rc 1: none
 ```
 
-It lists every publication job that is running or waiting for the benchlock, and, while a drain is
-alive, every unattended publication job that is queued or stopped `mode-refused`: the drain starts
-those as soon as no compiler runs. A held job is not `running`, so a rule of "no compiling while a
-publication job runs" lets in exactly the compilers that hold it; M39's one-worker session lost
-about 2.7 hours that way. With no drain alive a queued job is not listed, because nothing will
-start it. Any other exit status is an error, not an answer.
+`build-lock` waits for the shared build lock, runs the command and exits with its status. Any
+number of builds hold the lock together. Before the drain starts a publication job it takes the
+lock exclusive: it waits for the builds already running, and from the moment it asks no new
+build enters. It keeps the lock while the job waits on its start conditions and until the job
+ends, then stands aside for two seconds so the builds that waited go before the next job asks.
+So a build waits for one job, not for the queue, and a job waits for the builds in flight, not
+for every compiler that keeps arriving (#1623; M39's one-worker session lost about 2.7 hours to
+those). The lock is two files in the jobs root, `build.gate` and `build.lock`; killing a holder
+frees it.
+
+`quiet-needed` lists every publication job that is running or waiting for the benchlock, and one
+`build-lock` line once the drain has asked for the lock. A job that is only queued is not listed:
+with several submitters the queue is rarely empty, and listing it held builds for eight hours on
+2026-12-06. A build started without `build-lock` is still seen by the drain's load gate, which
+holds the job until that compiler is gone; `quiet-needed` is the check for such a build. Any other
+exit status is an error, not an answer.
+
+A drain started before the build lock existed never asks for it. `quiet-needed` can tell (a drain
+that asks writes `build-lock` into `drain.lock`), and beside such a drain it lists the queued and
+`mode-refused` unattended jobs as it did before, so nothing changes until the drain unit is
+restarted.
 
 **What submit refuses.** A binary whose SHA-256 differs from the manifest; a binary inside a git
 checkout with uncommitted changes, or one at another commit; a build recipe that does not record

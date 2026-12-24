@@ -1,6 +1,5 @@
 //! Candidates have leading monomials absent from the input leading set; complete symbolic closure makes them top-irreducible.
 
-#[cfg(feature = "research-team-idle")]
 use crate::grobner::team_idle::{self, Stage};
 use std::mem::size_of;
 
@@ -11,7 +10,7 @@ use crate::{
             observer::{BatchObserver, Ignore},
             options::{BatchOrder, F4Error, F4Options, ReductionStrategy},
             statistics::{BatchStatistics, StageClock, StageTimings},
-            structured::{eliminate_to_in, BlockPlan, RowForm},
+            structured::{eliminate_to_in, BlockPlan, ForwardLane, RowForm},
             symbolic::{
                 symbolic_preprocessing_seeded, MonicBasis, Preprocessed, ReducerCache, RowKind,
             },
@@ -184,13 +183,11 @@ fn build_batch_matrix_in<const N: usize, F: FiniteField>(
     // #861: the parallel closure serves the batch under `options.parallel_symbolic` (or a
     // research override, #860); it honors the live-entry budget and `observer_stop` at its step
     // boundaries (#872).
-    #[cfg(feature = "research-team-idle")]
     let idle_stage = team_idle::stage(Stage::F4Symbolic);
     let preprocessed = super::symbolic_intern::live(basis, pairs, options, cache, observer_stop)
         .unwrap_or_else(|| shipping(cache));
     let mut preprocessed = preprocessed?;
     stages.symbolic = clock.lap();
-    #[cfg(feature = "research-team-idle")]
     team_idle::enter(Stage::F4Construction);
 
     let (matrix, construction_split) = MacaulayMatrix::build_measured(
@@ -206,7 +203,6 @@ fn build_batch_matrix_in<const N: usize, F: FiniteField>(
         BuildBudgetExceeded::Nonzeros { nonzeros, .. } => options.entry_budget_error::<F>(nonzeros),
     })?;
     stages.construction = clock.lap();
-    #[cfg(feature = "research-team-idle")]
     drop(idle_stage);
     stages.construction_split = construction_split;
 
@@ -278,7 +274,6 @@ pub fn reduce_batch_observed_in<const N: usize, F: FiniteField, O: BatchObserver
         return Err(F4Error::StoppedByObserver);
     }
     clock.lap();
-    #[cfg(feature = "research-team-idle")]
     let idle_stage = team_idle::stage(Stage::F4Elimination);
 
     // #1184: screening rewrites pair rows before any backend sees them, so every elimination
@@ -456,22 +451,26 @@ pub fn reduce_batch_observed_in<const N: usize, F: FiniteField, O: BatchObserver
             Some(block) => block.map_err(|late| late.error(pairs))?,
             None => {
                 let backend = options.reduction.elimination;
-                let (backend, lane) = match select::<F>(
+                let (backend, lane, wide) = match select::<F>(
                     backend,
                     Request {
                         lanes: options.forward_lanes(cache.lane_reuse),
+                        wide: options.lanes.forward_wide(cache.lane_reuse),
                         ..Request::default()
                     },
                 ) {
-                    Kernel::Lane(lane) => (backend, Some(lane)),
-                    Kernel::Field(backend) => (backend, None),
+                    Kernel::Lane(lane) => (backend, Some(lane), None),
+                    Kernel::Wide(wide) => (backend, None, Some(wide)),
+                    Kernel::Field(backend) => (backend, None, None),
                     _ => unreachable!("only serial forward kernels were requested"),
                 };
+                let lane =
+                    (lane.as_ref().map(ForwardLane::Word)).or(wide.as_ref().map(ForwardLane::Wide));
                 eliminate_to_in(
                     plan,
                     RowForm::Echelon,
                     backend,
-                    lane.as_ref(),
+                    lane,
                     options.reduction.uncounted_forward,
                     matrix,
                     allowance,
@@ -481,7 +480,6 @@ pub fn reduce_batch_observed_in<const N: usize, F: FiniteField, O: BatchObserver
         };
         cache.lane_reuse = Some((block.statistics.row_operations, matrix.matrix().num_rows()));
         stages.forward = split_clock.lap();
-        #[cfg(feature = "research-team-idle")]
         team_idle::enter(Stage::F4Backward);
         if form == RowForm::Reduced {
             let has_candidates = matrix.matrix().rows().iter().any(|row| {
@@ -552,7 +550,6 @@ pub fn reduce_batch_observed_in<const N: usize, F: FiniteField, O: BatchObserver
     #[cfg(feature = "research-work")]
     crate::linalg::work::finish_batch(&elimination);
     stages.elimination = clock.lap();
-    #[cfg(feature = "research-team-idle")]
     team_idle::enter(Stage::F4Extraction);
 
     // A pivot in a column no input row led with is a relation the basis did not have.
@@ -584,7 +581,6 @@ pub fn reduce_batch_observed_in<const N: usize, F: FiniteField, O: BatchObserver
         });
     }
     stages.extraction = clock.lap();
-    #[cfg(feature = "research-team-idle")]
     drop(idle_stage);
 
     // The degree this batch worked at, and the degrees of what it produced. A relation below the

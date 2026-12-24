@@ -27,22 +27,31 @@ pub enum Comparand {
     Grobx,
     /// `msolve -g 2 -l 2`: the reduced grevlex basis by exact linear algebra.
     Msolve,
+    /// `msolve -g 2 -l 2 --signature-f4 0`: the same with msolve 0.12.0's signature-based F4
+    /// off, so its plain F4 can be read apart from the engine it runs by default.
+    MsolveF4,
 }
 
 impl Comparand {
-    /// `grobx` or `msolve`.
+    /// `grobx`, `msolve` or `msolve-f4`.
     pub fn tag(self) -> &'static str {
         match self {
             Self::Grobx => "grobx",
             Self::Msolve => "msolve",
+            Self::MsolveF4 => "msolve-f4",
         }
     }
 
     /// The comparand a tag names.
     pub fn from_tag(tag: &str) -> Option<Self> {
-        [Self::Grobx, Self::Msolve]
+        [Self::Grobx, Self::Msolve, Self::MsolveF4]
             .into_iter()
             .find(|c| c.tag() == tag)
+    }
+
+    /// Whether the arm runs the msolve binary.
+    pub fn is_msolve(self) -> bool {
+        matches!(self, Self::Msolve | Self::MsolveF4)
     }
 }
 
@@ -51,7 +60,7 @@ impl Comparand {
     pub fn engine_clock(self) -> &'static str {
         match self {
             Self::Grobx => "solve_ns",
-            Self::Msolve => MSOLVE_F4,
+            Self::Msolve | Self::MsolveF4 => MSOLVE_F4,
         }
     }
 }
@@ -121,7 +130,7 @@ fn solve_seen(comparand: Comparand, log: &str) -> SolveSeen {
                 }
             }
         }
-        Comparand::Msolve => {
+        Comparand::Msolve | Comparand::MsolveF4 => {
             let stages = super::msolve::parse_stages(log);
             seen.returned = stages
                 .iter()
@@ -169,7 +178,7 @@ fn engine_clock(comparand: Comparand, reply: &str, log: &str) -> EngineClock {
                 solve_returned: Some(returned),
             }
         }
-        Comparand::Msolve => {
+        Comparand::Msolve | Comparand::MsolveF4 => {
             let stages = super::msolve::parse_stages(log);
             let solve = stages
                 .iter()
@@ -414,11 +423,11 @@ pub fn refusal(comparand: Comparand, instance: &Instance) -> Option<(String, Str
             "a tier arm reads the grevlex basis".to_string(),
         ));
     }
-    if comparand == Comparand::Msolve && field.characteristic >= MAX_CHARACTERISTIC {
+    if comparand.is_msolve() && field.characteristic >= MAX_CHARACTERISTIC {
         return Some((
             format!("characteristic<{MAX_CHARACTERISTIC}"),
             format!(
-                "msolve takes primes below 2^31, and this rung is over GF({})",
+                "msolve takes primes below 2^62, and this rung is over GF({})",
                 field.characteristic
             ),
         ));
@@ -490,7 +499,7 @@ fn classify(
         let detail = format!("exit {:?}: {}", process.exit_code, tail(log));
         return (Outcome::Error, None, Some(detail));
     }
-    if comparand == Comparand::Msolve {
+    if comparand.is_msolve() {
         return match msolve_elements(reply) {
             Some(_) => (Outcome::Completed, None, None),
             None => {
@@ -567,7 +576,7 @@ fn prepare(
             // The driver's reply is its standard output, which is the log.
             Ok((Invocation::new(binary, work_dir, &log).arg(&request), log))
         }
-        Comparand::Msolve => {
+        Comparand::Msolve | Comparand::MsolveF4 => {
             let (input, output) = (work_dir.join("in.ms"), work_dir.join("out.ms"));
             std::fs::write(&input, input_file(instance))?;
             let _ = std::fs::remove_file(&output);
@@ -578,6 +587,11 @@ fn prepare(
                 .arg(&output)
                 .args(["-v", "1", "-g", "2", "-l", "2", "-t"])
                 .arg(limits.workers.max(1).to_string());
+            let invocation = if comparand == Comparand::MsolveF4 {
+                invocation.args(["--signature-f4", "0"])
+            } else {
+                invocation
+            };
             Ok((invocation, output))
         }
     }
@@ -622,7 +636,7 @@ pub fn attempt(
     let log = read_output(&invocation.output_path);
     let reply = match comparand {
         Comparand::Grobx => grobx_reply(&log),
-        Comparand::Msolve => read_output(&answer),
+        Comparand::Msolve | Comparand::MsolveF4 => read_output(&answer),
     };
     let seen = solve_seen(comparand, &log);
     let (outcome, limit, detail) = classify(
@@ -648,7 +662,7 @@ pub fn attempt(
     };
     let completed = outcome == Outcome::Completed;
     let (basis_elements, guarantee) = match comparand {
-        Comparand::Msolve => (
+        Comparand::Msolve | Comparand::MsolveF4 => (
             msolve_elements(&reply).filter(|_| completed),
             completed.then(|| "exact".to_string()),
         ),
@@ -780,10 +794,12 @@ mod tests {
     fn test_a_refusal_names_the_limit() {
         let goldilocks = instance(18446744069414584321);
         let (limit, detail) = refusal(Comparand::Msolve, &goldilocks).unwrap();
-        assert_eq!(limit, "characteristic<2147483648");
-        assert!(detail.contains("2^31"), "{detail}");
+        assert_eq!(limit, "characteristic<4611686018427387904");
+        assert!(detail.contains("2^62"), "{detail}");
+        assert_eq!(refusal(Comparand::MsolveF4, &goldilocks).unwrap().0, limit);
         assert_eq!(refusal(Comparand::Grobx, &goldilocks), None);
         assert_eq!(refusal(Comparand::Msolve, &instance(2147483647)), None);
+        assert_eq!(refusal(Comparand::Msolve, &instance(4294967311)), None);
         let lex = Instance::new(
             "two",
             "test",
@@ -793,6 +809,24 @@ mod tests {
             MonomialOrder::Lexicographic,
         );
         assert_eq!(refusal(Comparand::Grobx, &lex).unwrap().0, "order=grevlex");
+    }
+
+    /// The F4-only arm is msolve's invocation with its signature-based F4 switched off, and the
+    /// default arm does not pass the option.
+    #[test]
+    fn test_the_f4_only_arm_switches_the_signature_engine_off() {
+        assert_eq!(Comparand::from_tag("msolve-f4"), Some(Comparand::MsolveF4));
+        assert_eq!(Comparand::MsolveF4.engine_clock(), MSOLVE_F4);
+        let dir = std::env::temp_dir().join(format!("zb-tier-arm-f4-{}", std::process::id()));
+        let line = |comparand| {
+            prepare(comparand, "msolve", &dir, &instance(31), &limits())
+                .expect("a writable scratch directory")
+                .0
+                .command_line()
+        };
+        assert!(line(Comparand::MsolveF4).ends_with("--signature-f4 0"));
+        assert!(!line(Comparand::Msolve).contains("--signature-f4"));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// The supervisor's two stops are a memory stop and a timeout naming the tier's limits, ahead
@@ -1058,7 +1092,10 @@ mod tests {
             GRACE,
         );
         assert_eq!(a.outcome, Outcome::Refused);
-        assert_eq!(a.limit.as_deref(), Some("characteristic<2147483648"));
+        assert_eq!(
+            a.limit.as_deref(),
+            Some("characteristic<4611686018427387904")
+        );
         assert!(!dir.join("wide").exists());
         let _ = std::fs::remove_dir_all(&dir);
     }

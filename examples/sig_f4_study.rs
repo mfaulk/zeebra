@@ -12,6 +12,18 @@
 //! `m31/eco-11`, `gf32003/mq-random-9`) are generated here and refused unless they reproduce their
 //! pinned digest (`research/m32-baseline/README.md`).
 //!
+//! `--engine handover-trace` (#2258, one worker) is the offline trace of where a signature run
+//! should hand over to conventional F4. It times the signature engine, conventional F4 and the
+//! dispatcher on the row (`pure`; `--repeat k` times the first two k times), records a staged
+//! signature run's batches as `[degree, entries, pending, zero_rows, wall_ns]`, and then stops a
+//! prefix at every finished degree with work left (`boundaries`). Each boundary carries the
+//! prefix's time, the probe (F4's pair update over the seed's leads alone: pairs above the
+//! finished degree, pairs at or below it, and its time) and the conventional leg from the seed,
+//! with the leg's batches as `[degree, pairs, basis elements before]`, and `seed_route`, where the
+//! dispatcher would send the seed. `lead_fall` is the carry route as built, at
+//! `Boundary::LeadFall`. Every flag but `--field`, `--name`, `--generate`,
+//! `--catalog`, `--m`, `--wall-s` (per solve) and `--repeat` is ignored.
+//!
 //! `--generate` builds the row from its generator at any of the four fields instead of a catalog:
 //! `katsura-N`, `eco-N`, `cyclic-N`, `noon-N`, `mq-random-N-sS` (the ladder's MQ generator at
 //! seed S), or `mq-dense-N-sS` / `mq-dense-unplanted-N-sS` (#945's `m = 2n` dense family, #1033;
@@ -117,15 +129,19 @@ use zeebra::{
         certify_f4_output_with_workers,
         differential::polynomial_to_string,
         external::{corpus, ExternalSolver, FieldSpec, Instance, Limits, SingularSolver, Task},
-        f4_reported, f4_signature_reported,
+        f4::{BatchObserver, MonicBasis},
+        f4_observed_reported, f4_reported, f4_signature_reported,
+        pairs::{are_relatively_prime, leading_monomials},
         reference::buchberger_reference,
         sigf4::{
+            carry::{prefix_seed, Boundary, Carry, CarryMode},
             sig_f4_reported,
             signature::{InsertWork, ScanWork},
             PairWork, SigF4Options, SigF4Statistics,
         },
-        BatchOrder, F4Diagnostics, F4Lanes, F4Limits, F4Options, F4Parallel, F4Reduction,
-        F4Statistics, GradedEngine, ParallelForward, ParallelSymbolic, ReducerSelection,
+        signature_route, BatchOrder, CriterionCounts, CriticalPair, F4Diagnostics, F4Lanes,
+        F4Limits, F4Options, F4Parallel, F4Reduction, F4Statistics, GradedEngine, PairQueue,
+        PairSchedule, ParallelForward, ParallelSymbolic, ReducerSelection,
     },
     util::{peak_resident_bytes, sha256_hex, Json},
     FiniteField, MonomialOrder, MultivariatePolynomial,
@@ -190,6 +206,307 @@ struct Args {
 
 /// The engines that compute a basis independently of Zeebra's F4 and signature engines (#941).
 const REFERENCES: [&str; 3] = ["groebner-rs", "singular", "reference"];
+/// #2258's offline hand-over trace.
+const TRACE: &str = "handover-trace";
+
+/// A conventional run's batches: lcm degree, pairs, and basis elements before the batch.
+#[derive(Default)]
+struct LegBatches(Vec<(u64, usize, usize)>);
+
+impl<const N: usize, F: FiniteField> BatchObserver<N, F> for LegBatches {
+    fn batch(&mut self, basis: &MonicBasis<N, F>, pairs: &[CriticalPair<N>]) {
+        let degree = pairs.iter().map(|pair| pair.degree).max().unwrap_or(0);
+        self.0.push((degree, pairs.len(), basis.len()));
+    }
+}
+
+/// `--engine handover-trace`: see the header.
+fn handover_trace<const N: usize, F: FiniteField>(
+    system: &[MultivariatePolynomial<N, F>],
+    input: &Input,
+    args: &Args,
+) -> Json {
+    let names: [&str; N] = std::array::from_fn(|i| input.variables[i].as_str());
+    let digest = |basis: &[MultivariatePolynomial<N, F>]| {
+        let mut text: Vec<_> = basis
+            .iter()
+            .map(|p| polynomial_to_string(p, &names, args.order))
+            .collect();
+        text.sort();
+        Json::string(sha256_hex(text.join("\n").as_bytes()))
+    };
+    let status = |error: Option<String>| {
+        Json::string(error.map_or("complete".to_string(), |e| format!("stopped: {e}")))
+    };
+    let signature = SigF4Options::default().configured(|options| {
+        options.max_wall_time = Some(args.wall);
+        options.workers = 1;
+        options.parallel_cascade = false;
+    });
+    let conventional = F4Options::conventional().configured(|options| {
+        options.limits = F4Limits {
+            max_wall_time: Some(args.wall),
+            ..options.limits
+        };
+        options.parallel = F4Parallel {
+            forward: ParallelForward::Serial,
+            symbolic: ParallelSymbolic::Serial,
+        };
+    });
+    // The options the carry route's own leg runs under: the dispatcher's, serial.
+    let shipped = F4Options::default().configured(|options| {
+        options.limits = conventional.limits;
+        options.parallel = conventional.parallel;
+    });
+    let route = |seed: &[MultivariatePolynomial<N, F>]| {
+        signature_route(seed, args.order, &shipped).map_or_else(
+            |error| Json::string(error.to_string()),
+            |dispatch| Json::string(format!("{:?}", dispatch.route)),
+        )
+    };
+    // A conventional run from `seed`, timed, with its batches.
+    let leg = |seed: &[MultivariatePolynomial<N, F>]| {
+        let mut batches = LegBatches::default();
+        let clock = Instant::now();
+        let (result, stats) = f4_observed_reported(seed, args.order, &conventional, &mut batches);
+        let wall = clock.elapsed();
+        let report = Json::object([
+            (
+                "status",
+                status(result.as_ref().err().map(|e| e.to_string())),
+            ),
+            ("ns", Json::nanos(wall)),
+            ("basis_sha256", result.as_deref().map_or(Json::Null, digest)),
+            ("batches", Json::size(stats.batches)),
+            ("pairs_reduced", Json::size(stats.pairs_reduced)),
+            ("zero_rows", Json::size(stats.zero_rows)),
+            ("elements_added", Json::size(stats.elements_added)),
+            (
+                "series",
+                Json::Array(
+                    batches
+                        .0
+                        .iter()
+                        .map(|&(degree, pairs, basis)| {
+                            Json::Array(vec![
+                                Json::int(degree),
+                                Json::size(pairs),
+                                Json::size(basis),
+                            ])
+                        })
+                        .collect(),
+                ),
+            ),
+        ]);
+        (report, wall)
+    };
+    let nanos = |walls: &[Duration]| Json::Array(walls.iter().map(|&d| Json::nanos(d)).collect());
+
+    let mut signature_walls = Vec::new();
+    let mut signature_run = None;
+    for _ in 0..args.repeat {
+        let clock = Instant::now();
+        let run = sig_f4_reported(system, args.order, &signature);
+        signature_walls.push(clock.elapsed());
+        signature_run = Some(run);
+    }
+    let (signature_result, signature_stats) = signature_run.expect("--repeat is positive");
+    let mut conventional_walls = Vec::new();
+    let mut conventional_run = Json::Null;
+    for _ in 0..args.repeat {
+        let (report, wall) = leg(system);
+        conventional_run = report;
+        conventional_walls.push(wall);
+    }
+    let clock = Instant::now();
+    let (entry_result, entry) = f4_signature_reported(system, args.order, &shipped);
+    let entry_wall = clock.elapsed();
+    let pure = Json::object([
+        ("signature_ns", nanos(&signature_walls)),
+        (
+            "signature_status",
+            status(signature_result.as_ref().err().map(|e| e.to_string())),
+        ),
+        (
+            "basis_sha256",
+            signature_result.as_deref().map_or(Json::Null, digest),
+        ),
+        ("signature_batches", Json::size(signature_stats.batches)),
+        (
+            "signature_products",
+            Json::int(signature_stats.coefficient_products),
+        ),
+        (
+            "signature_basis_elements",
+            Json::size(signature_stats.signature_basis_elements),
+        ),
+        (
+            "lead_ideal_stop",
+            Json::Bool(signature_stats.lead_ideal_stop),
+        ),
+        ("conventional_ns", nanos(&conventional_walls)),
+        ("conventional", conventional_run),
+        ("entry_ns", Json::nanos(entry_wall)),
+        ("entry_route", Json::string(format!("{:?}", entry.route))),
+        (
+            "entry_status",
+            status(entry_result.as_ref().err().map(|e| e.to_string())),
+        ),
+    ]);
+
+    let staged = signature
+        .clone()
+        .configured(|options| options.measure_stages = true);
+    let (_, staged) = sig_f4_reported(system, args.order, &staged);
+    let series = staged
+        .batch_series
+        .iter()
+        .map(|batch| {
+            Json::Array(vec![
+                Json::int(batch.degree),
+                Json::size(batch.entries),
+                Json::size(batch.pending),
+                Json::size(batch.zero_rows),
+                Json::nanos(batch.wall),
+            ])
+        })
+        .collect();
+
+    let mut boundaries = Vec::new();
+    let mut ask = 0;
+    loop {
+        let clock = Instant::now();
+        let prefix = prefix_seed(system, args.order, Boundary::Degree(ask), &signature);
+        let prefix_wall = clock.elapsed();
+        let (degree, seed, stats) = match prefix {
+            Ok((Some((degree, seed)), stats)) => (degree, seed, stats),
+            Ok((None, _)) => break,
+            Err(error) => {
+                boundaries.push(Json::object([
+                    ("asked", Json::int(ask)),
+                    ("status", status(Some(error.to_string()))),
+                ]));
+                break;
+            }
+        };
+        let clock = Instant::now();
+        let leads = leading_monomials(&seed, args.order);
+        let mut discarded = CriterionCounts::default();
+        let mut queue = PairQueue::seeded_from_leads_scheduled(
+            &leads,
+            &conventional.pairs.criteria,
+            PairSchedule::default(),
+            args.order,
+            &mut discarded,
+        );
+        let (mut above, mut settled, mut coprime) = (0usize, 0usize, 0usize);
+        let mut by_degree = std::collections::BTreeMap::<u64, usize>::new();
+        while let Some(pair) = queue.pop() {
+            if are_relatively_prime(&leads[pair.left], &leads[pair.right]) {
+                coprime += 1;
+                continue;
+            }
+            *by_degree.entry(pair.degree).or_default() += 1;
+            if pair.degree > degree {
+                above += 1;
+            } else {
+                settled += 1;
+            }
+        }
+        let probe_wall = clock.elapsed();
+        let probe = Json::object([
+            ("ns", Json::nanos(probe_wall)),
+            ("leads", Json::size(leads.len())),
+            ("pairs_above", Json::size(above)),
+            ("pairs_at_or_below", Json::size(settled)),
+            ("coprime", Json::size(coprime)),
+            ("discarded", Json::size(discarded.total())),
+            (
+                "by_degree",
+                Json::Array(
+                    by_degree
+                        .iter()
+                        .map(|(&d, &count)| Json::Array(vec![Json::int(d), Json::size(count)]))
+                        .collect(),
+                ),
+            ),
+        ]);
+        boundaries.push(Json::object([
+            ("asked", Json::int(ask)),
+            ("status", status(None)),
+            ("degree", Json::int(degree)),
+            ("seed", Json::size(seed.len())),
+            ("minimal_leads", Json::size(seed.len() - system.len())),
+            (
+                "signature_elements",
+                Json::size(stats.carry.as_ref().map_or(0, |c| c.signature_elements)),
+            ),
+            ("prefix_ns", Json::nanos(prefix_wall)),
+            ("prefix_batches", Json::size(stats.batches)),
+            ("prefix_products", Json::int(stats.coefficient_products)),
+            ("probe", probe),
+            ("seed_route", route(&seed)),
+            ("leg", leg(&seed).0),
+        ]));
+        ask = degree + 1;
+    }
+
+    let fall = signature.clone().configured(|options| {
+        options.research.carry = Some(Carry {
+            boundary: Boundary::LeadFall,
+            mode: CarryMode::Continue,
+        });
+    });
+    let clock = Instant::now();
+    let (fall_result, fall_stats) = sig_f4_reported(system, args.order, &fall);
+    let fall_wall = clock.elapsed();
+    let lead_fall = Json::object([
+        ("ns", Json::nanos(fall_wall)),
+        (
+            "status",
+            status(fall_result.as_ref().err().map(|e| e.to_string())),
+        ),
+        (
+            "basis_sha256",
+            fall_result.as_deref().map_or(Json::Null, digest),
+        ),
+        (
+            "carry",
+            fall_stats.carry.as_ref().map_or(Json::Null, |carry| {
+                Json::object([
+                    ("degree", Json::int(carry.degree)),
+                    ("seed", Json::size(carry.seed)),
+                    ("signature_elements", Json::size(carry.signature_elements)),
+                    ("prefix_ns", Json::nanos(carry.prefix)),
+                    ("conventional_ns", Json::nanos(carry.conventional)),
+                    (
+                        "conventional_batches",
+                        Json::size(carry.conventional_batches),
+                    ),
+                ])
+            }),
+        ),
+    ]);
+
+    Json::object([
+        ("field", Json::string(&args.field)),
+        ("name", Json::string(&args.name)),
+        ("digest", Json::string(&input.digest)),
+        ("engine", Json::string(TRACE)),
+        ("workers", Json::size(1)),
+        ("variables", Json::size(N)),
+        ("generators", Json::size(system.len())),
+        ("wall_s", Json::int(args.wall.as_secs())),
+        ("pure", pure),
+        ("signature_series", Json::Array(series)),
+        ("boundaries", Json::Array(boundaries)),
+        ("lead_fall", lead_fall),
+        (
+            "peak_rss_bytes",
+            peak_resident_bytes().map(Json::int).unwrap_or(Json::Null),
+        ),
+    ])
+}
 
 fn parse_args(args: &[String]) -> Result<Args, String> {
     let mut parsed = Args {
@@ -333,13 +650,17 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
     if !FIELDS.contains(&parsed.field.as_str()) {
         return Err(format!("--field must be one of {}", FIELDS.join(", ")));
     }
-    if !["sigf4", "f4", "entry", "adaptive"].contains(&parsed.engine.as_str())
+    if !["sigf4", "f4", "entry", "adaptive", TRACE].contains(&parsed.engine.as_str())
         && !REFERENCES.contains(&parsed.engine.as_str())
     {
         return Err(
-            "--engine must be sigf4, f4, entry, adaptive, groebner-rs, singular or reference"
+            "--engine must be sigf4, f4, entry, adaptive, handover-trace, groebner-rs, singular \
+             or reference"
                 .into(),
         );
+    }
+    if parsed.engine == TRACE && parsed.workers != 1 {
+        return Err("--engine handover-trace reads one worker".into());
     }
     if REFERENCES.contains(&parsed.engine.as_str()) && (parsed.repeat > 1 || parsed.certify) {
         return Err("a reference engine is neither timed repeatedly nor certified".into());
@@ -1322,6 +1643,9 @@ fn run<const N: usize, F: FiniteField>(input: Input, args: &Args) -> Json {
     if let Some(dir) = &args.capture {
         return capture(&system, &input.digest, dir, args);
     }
+    if args.engine == TRACE {
+        return handover_trace(&system, &input, args);
+    }
     // `--repeat k` (#934): k solves in one process, the last one reported; `calls_ns` keeps every
     // call's time, the first of them cold.
     let mut calls = Vec::with_capacity(args.repeat);
@@ -1733,6 +2057,14 @@ mod tests {
 
     fn args(list: &[&str]) -> Result<Args, String> {
         parse_args(&list.iter().map(|s| s.to_string()).collect::<Vec<_>>())
+    }
+
+    // #2258: the hand-over trace parses as an engine, at one worker only.
+    #[test]
+    fn handover_trace_reads_one_worker() {
+        let base = ["--field", "m31", "--name", "katsura-9", "--engine", TRACE];
+        assert_eq!(args(&base).unwrap().engine, TRACE);
+        assert!(args(&[&base[..], &["--workers", "2"]].concat()).is_err());
     }
 
     // `--reverse` is accepted for either engine.

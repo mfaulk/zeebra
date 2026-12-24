@@ -60,8 +60,8 @@
 //! *same* value it returns for an ideal that is not zero-dimensional, so above the bound "no
 //! answer" stops meaning anything in particular; the driver refuses the modulus itself for that
 //! reason. msolve has the same shape and worse consequences: its eliminant ceiling is
-//! `p < 1515531529` and above it the sparse-FGLM failure is laundered into a retry loop with no
-//! exit. Groebner.jl, measured, has **no** task-specific ceiling: its lex route is the same F4
+//! `p < 1515531528`; from there up 0.12.0 stops with an error, where 0.11.0 laundered the
+//! sparse-FGLM failure into a retry loop with no exit. Groebner.jl, measured, has **no** task-specific ceiling: its lex route is the same F4
 //! under a different ordering and returns the same quotient dimension at every prime the basis
 //! route accepts, up to `2^64 - 59`.
 //!

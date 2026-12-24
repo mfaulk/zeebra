@@ -127,6 +127,26 @@ research-adjacent = ["research-sigf4"]
 # Owner: #1296, #1184
 research-run-test = ["research-sigf4"]
 
+# #1817's count (`sigf4::cell_depth`): the products each cell of the signature engine's field
+# reducer takes before it is read, which is what a delayed-reduction lane for a 4-limb field would
+# keep of the reductions. Allocates a row of counters per reduced row; off in every timed binary.
+# Owner: #1817
+research-cell-depth = ["research-sigf4"]
+
+# #1918's count (`sigf4::promotion_reach`): for each batch the parallel cascade gives up at a
+# promotion, the promotion depth, the rows a promotion reaches as the cascade's outcomes foresee
+# them against the rows the redo shows, and whether an unreached row ends as the cascade left it.
+# Replays each such batch's cascade on one thread and holds its rows; off in every timed binary.
+# Owner: #1918
+research-promotion-reach = ["research-sigf4"]
+
+# #1960's count (`sigf4::round_clock`): symbolic preprocessing's wall by round, the team's scans
+# against the calling thread's commit, allocation, searches and renumbering, and the rounds under
+# the 16,384-term floor. Clocks a lap at every part of every round; armed, a one-worker run takes
+# the round loop. Off in every timed binary but its own.
+# Owner: #1960
+research-symbolic-rounds = ["research-sigf4"]
+
 # #1168's bounded ZDD normal-form prototype (`boolean`): Boolean polynomials in GF(2)[x]/<x_i^2+x_i>
 # under verified triangular rules. Research only; nothing else in the crate reads it.
 # Owner: #1168
@@ -590,6 +610,24 @@ test = true
 # Owner: #1801, #1817
 [[example]]
 name = "wide_reduction_count"
+test = true
+
+# #1817's count of products per cell in the signature engine's field reducer. Counts only.
+[[example]]
+name = "signature_cell_depth"
+required-features = ["research-cell-depth"]
+test = true
+
+# #1918's count of promotion depth and the reached set per abandoned batch. Counts only.
+[[example]]
+name = "signature_promotion_reach"
+required-features = ["research-promotion-reach"]
+test = true
+
+# #1960's count of symbolic preprocessing by round: the team's scans against the calling thread.
+[[example]]
+name = "signature_symbolic_rounds"
+required-features = ["research-symbolic-rounds"]
 test = true
 
 # #1818's attribution of #1801's shape ratio to the accumulator kernel's four per-product costs,

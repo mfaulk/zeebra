@@ -678,6 +678,39 @@ it; `add_self` keeps `x + x`.
   it and the read does not settle which.
 - The other 30 field rows are within 0.979–1.013 of the base.
 
+### aarch64 after #1893, and the `x + x` callers (2026-12-24)
+
+**Measured at:** `a3624ac2` plus this section's pull request, which changes no field code. Apple M4
+Pro, macOS, `--release`, `field_vs_arkworks <field> quick`, three processes a field. Development
+read: unpinned, and at a load average near 15 from another session's 8-worker runs, so only the
+paired ratios mean anything. Files: `aarch64/` in the record.
+
+| Row | Zeebra (ns) | ark-ff (ns) | Zeebra / ark, median | range of three |
+|---|--:|--:|--:|--:|
+| BN254 Fr `add` | 1.325 | 1.301 | 1.03 | 1.01–1.04 |
+| BN254 Fr `add_self` | 1.616 | 1.554 | 1.03 | 1.02–1.04 |
+| BN254 Fr `double` | 1.635 | 1.564 | 1.04 | 1.04–1.05 |
+| BN254 Fr `sub` | 2.042 | 1.874 | 1.08 | 1.07–1.09 |
+| BN254 Fr `neg` | 1.800 | 1.249 | 1.44 | 1.44–1.44 |
+| BLS12-381 Fr `add` | 1.304 | 1.292 | 1.02 | 1.01–1.02 |
+| BLS12-381 Fr `add_self` | 1.622 | 1.584 | 1.01 | 1.00–1.03 |
+| BLS12-381 Fr `double` | 1.625 | 1.572 | 1.03 | 1.01–1.03 |
+| BLS12-381 Fr `sub` | 2.071 | 1.914 | 1.07 | 1.07–1.08 |
+| BLS12-381 Fr `neg` | 1.800 | 1.247 | 1.44 | 1.44–1.44 |
+
+- **No regression on aarch64**, which is the last clause of #1893's gate that a laptop can read.
+  `add` is 1.01–1.04 of `ark-ff` on both fields, inside the 1.03–1.14 the laptop read before
+  #1893, as expected of code the change did not touch on this target.
+- **`double` and `add_self` are the same row here**, 1.00–1.05: aarch64 has no doubling override
+  and compiles `x + x` as before. `sub` and `neg` are where the laptop sections above left them.
+- **The crate's own `x + x` on a field element now calls `double`**: the binomial extension's
+  squaring, `eq_evaluate`, and four double-and-add loops (`integer_in_field` in the multivariate
+  GCD, the Reed–Solomon evaluator, and the range lowerings of the halo2 and ACIR readers). On
+  x86-64 that takes them off the sum that reads 12–15% slower when written with `+`. None of them
+  is timed here: the callers a profile would show are the first two, and their read belongs with
+  the reserved one below.
+- **Still open for #1893:** the reserved bench-host read of BN254 Fr `add` against the 1.10 gate.
+
 ## Left for the bench host
 
 Done on 2026-12-12: see *Bench-host read* at the top. Two departures from the list this section

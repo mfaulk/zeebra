@@ -165,6 +165,25 @@ per entry) by products. It excludes signatures, column labels and
 results. It cannot measure memory traffic or account for pivot reuse.
 Ratios are omitted for zero products.
 
+`first_ns` is the verification pass's clock: the one replay pass that
+meets the rows cold, as the engine's does. `median_ns` is over the
+passes after it. The last line counts what one pass addresses, by
+reducing each target in column order against the reducers its signature
+admits and the elements found before it, and failing unless that gives
+the captured rows (`Snapshot::stream`). `pivot_bytes/product` is the
+applied pivots as the lane stores them, `cells/product` the accumulator
+cells they address (a dense pivot's zeros included), and
+`streamed_bytes/product` the pivot bytes plus one read and one write of
+each cell. The ratios divide by `stream_products`, the count's own
+products, which can fall below the kernel's: the kernel clears reducer
+columns before it applies new elements, and may clear one twice. It is
+a count of addressed bytes, not measured memory traffic.
+
+Under `--features research-sigf4` the command `overhead CASE - ROUNDS`
+times whole runs with no observer, with an observer that offers no
+sink, and with a sink that selects no batch, in rotating order
+([what it read](../research/2171-replay-clock.md)).
+
 For a custom fixture, return a `grobner::signature_capture::CaptureSink` from
 `SignatureBatchObserver::capture` and use `sig_f4_observed` with
 `parallel_cascade` enabled. The hook copies only selected completed

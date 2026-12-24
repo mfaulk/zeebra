@@ -723,12 +723,12 @@ mod tests {
         assert!(super::sweep_tasks(32003).contains(&super::Task::UnivariateEliminant));
     }
 
-    // Default sweeps omit eliminants where msolve cannot safely compute them.
+    // Default sweeps omit the eliminant above msolve's bound and keep it at GF(2), which 0.12.0 serves.
     #[test]
     fn test_default_tasks_respect_eliminant_characteristic_bounds() {
-        for characteristic in [2, super::REFERENCE_CHARACTERISTIC] {
-            assert!(!super::sweep_tasks(characteristic).contains(&super::Task::UnivariateEliminant));
-        }
+        let eliminant = super::Task::UnivariateEliminant;
+        assert!(!super::sweep_tasks(super::REFERENCE_CHARACTERISTIC).contains(&eliminant));
+        assert!(super::sweep_tasks(2).contains(&eliminant));
     }
 
     // The wide sweep selects only the three frozen wide planted identities.
