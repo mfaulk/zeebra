@@ -138,8 +138,9 @@ pub struct PointProbe {
 }
 
 impl PointProbe {
-    /// The default work limit, in passes over the input. The AIR chain's point takes PASSES_USED
-    /// passes at heights 1 and 2 (`docs/research/2329-orchestrator-default.md`).
+    /// The default work limit, in passes over the input. A chain the probe solves costs two, one
+    /// to index the generators and one reduction of each, plus its root extractions; the rest
+    /// is room for the re-reductions a stalled pass makes before the probe gives up.
     pub const DEFAULT_MAX_PASSES: u32 = 64;
 
     /// No probe: the complete route alone.

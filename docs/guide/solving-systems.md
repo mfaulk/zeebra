@@ -212,9 +212,8 @@ assert!(statistics.probe.is_none() && statistics.f4.is_some());
   refuse returns its point instead of their error. A caller that relies on either error asks
   for the complete route with `complete_only()`.
 
-The read behind the default, and the work the AIR chain's point takes, are in
-[`m45-s-point.md`](../research/m45-s-point.md) and
-[`2329-orchestrator-default.md`](../research/2329-orchestrator-default.md).
+A chain the probe solves costs about two passes: one to index, one reduction a generator. The
+read behind the default is [`m45-s-point.md`](../research/m45-s-point.md).
 
 `solve_one_controlled` is `solve_one_reported` under a caller's `FglmControl`
 (see [*Bounding one conversion*](#bounding-one-conversion-fglmcontrol)): the deadline and the
