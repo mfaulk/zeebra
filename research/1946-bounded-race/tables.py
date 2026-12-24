@@ -224,7 +224,8 @@ def stop_section(records):
             signals.append(r)
         else:
             rows.append((f"`{r['row']}`", r['engine'], r['workers'], r['limit_s'],
-                         '10' if r['grace_s'] is None else r['grace_s'], r['status'], r['stopped_by'] or '–',
+                         '10' if r['grace_s'] is None else r['grace_s'], r['status'],
+                         r['stopped_by'] or ('engine' if r['status'] == 'stopped' else '–'),
                          num(r['process_wall_s'], 2), f"{r['overrun_s']:+.2f}",
                          'yes' if r['harness_killed'] else 'no', num(r['load1'], 1)))
     lines += [table(('Row', 'Engine', 'Workers', 'Limit (s)', 'Grace (s)', 'Status', 'Stopped by',

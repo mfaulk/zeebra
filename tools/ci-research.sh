@@ -60,6 +60,9 @@ case "$1" in
         python3 research/1934-wide-panel/run.py --self-test
         python3 research/1934-wide-panel/tables.py --self-test
         python3 research/1934-wide-panel/tables.py tables research/1934-wide-panel/records.jsonl.gz | diff - research/1934-wide-panel/tables.md
+        python3 research/1946-bounded-race/race_test.py
+        python3 research/1946-bounded-race/tables.py --self-test
+        python3 research/1946-bounded-race/tables.py tables research/1946-bounded-race/records.jsonl.gz | diff - research/1946-bounded-race/tables.md
         python3 research/1963-conversion-ladder/manifest.py --self-test
         python3 research/1963-conversion-ladder/run.py --self-test
         python3 research/1963-conversion-ladder/tables.py --self-test
