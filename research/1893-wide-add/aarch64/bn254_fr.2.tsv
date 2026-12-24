@@ -1,0 +1,16 @@
+field	op	zeebra_ns	ark_ns	ratio_of_min	median_round_ratio
+bn254_fr	mul_chain	11.485	12.550	0.915	0.916
+bn254_fr	mul	9.600	9.707	0.989	0.982
+bn254_fr	square	8.359	8.755	0.955	0.958
+bn254_fr	neg	1.800	1.248	1.442	1.441
+bn254_fr	double	1.629	1.583	1.029	1.036
+bn254_fr	add_self	1.624	1.550	1.048	1.044
+bn254_fr	add	1.329	1.301	1.021	1.030
+bn254_fr	sub	2.042	1.874	1.090	1.087
+bn254_fr	inverse	693.604	1761.066	0.394	0.389
+bn254_fr	pow	5018.875	5038.406	0.996	0.993
+bn254_fr	sqrt	7752.609	7800.781	0.994	0.994
+bn254_fr	batch_inverse/2^8	38.645	38.981	0.991	0.991
+bn254_fr	batch_inverse/2^10	36.891	34.561	1.067	1.065
+bn254_fr	batch_inverse/2^12	36.433	33.615	1.084	1.084
+bn254_fr	batch_inverse/2^14	36.392	33.009	1.103	1.102

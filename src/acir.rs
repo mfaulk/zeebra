@@ -995,7 +995,7 @@ impl<F: KnownOrder> Lowering<'_, F> {
                 Bit::Constant(true) => linear.push((power, 0)),
                 Bit::Column(c) => linear.push((power, *c)),
             }
-            power += power;
+            power = power.double();
         }
         self.push(Row {
             line,

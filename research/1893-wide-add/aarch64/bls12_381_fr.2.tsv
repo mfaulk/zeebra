@@ -1,0 +1,16 @@
+field	op	zeebra_ns	ark_ns	ratio_of_min	median_round_ratio
+bls12_381_fr	mul_chain	10.619	12.497	0.850	0.849
+bls12_381_fr	mul	9.738	9.355	1.041	1.028
+bls12_381_fr	square	8.845	9.405	0.941	0.941
+bls12_381_fr	neg	1.800	1.247	1.444	1.439
+bls12_381_fr	double	1.622	1.572	1.032	1.032
+bls12_381_fr	add_self	1.622	1.565	1.036	1.015
+bls12_381_fr	add	1.304	1.292	1.009	1.019
+bls12_381_fr	sub	2.070	1.877	1.103	1.071
+bls12_381_fr	inverse	698.730	1792.480	0.390	0.382
+bls12_381_fr	pow	4865.234	4910.812	0.991	0.985
+bls12_381_fr	sqrt	8624.359	8503.906	1.014	1.012
+bls12_381_fr	batch_inverse/2^8	37.684	38.244	0.985	0.976
+bls12_381_fr	batch_inverse/2^10	35.782	34.719	1.031	1.029
+bls12_381_fr	batch_inverse/2^12	35.950	34.180	1.052	1.051
+bls12_381_fr	batch_inverse/2^14	36.441	34.100	1.069	1.066
