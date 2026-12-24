@@ -1,6 +1,6 @@
 # Exact verification from scalar Wiedemann moments (#1965)
 
-**Verdict:** pending. Fresh scalar conversions can certify the emitted basis with zero extra operator products. Keep this opt-in until the held-out D = 16,807 comparison.
+**Verdict:** adopted: the moment certificate is `FglmControl`'s default since M45 (#2329), with `without_moment_certificate()` as the escape. The pinned read ([`m45-s-point.md`](m45-s-point.md) §4) took the call to 0.774 [0.774, 0.780] of the forward certificate's at the held-out D = 16,807 at 32 workers and 0.78–0.80 at D = 2,401. Fresh scalar conversions certify the emitted basis with zero extra operator products.
 
 **Measured at:** `e3801dc1` (equivalent inline expected-value comparison in the timing build),
 Apple M4 Pro, macOS aarch64, rustc 1.95.0, locked release, default features,

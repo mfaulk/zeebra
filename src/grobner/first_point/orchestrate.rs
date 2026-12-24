@@ -5,17 +5,9 @@ use rand::{CryptoRng, RngCore};
 use super::{Attempt, Certificate, Complete, Report, Stop};
 use crate::{
     grobner::{
-        classify_ideal,
-        f4::f4_cancellable_reported,
-        fglm_to_lex_with_control,
-        solve_zero_dimensional::first_until,
-        transform::{
-            fill_gate::{eliminate_until, is_affine},
-            propagation::propagate_until,
-            FillGate,
-        },
-        F4Options, FglmControl, FglmOptions, SolveOptions, SolveOutcome, SolveStatistics,
-        SolveStrategy,
+        classify_ideal, f4::f4_cancellable_reported, fglm_to_lex_with_control,
+        solve_zero_dimensional::first_until, transform::propagation::propagate_until, F4Options,
+        FglmControl, FglmOptions, SolveOptions, SolveOutcome, SolveStatistics, SolveStrategy,
     },
     KnownOrder, MonomialOrder, MultivariatePolynomial,
 };
@@ -24,25 +16,22 @@ use crate::{
 #[derive(Clone, Debug)]
 pub struct Options {
     pub wall: Duration,
-    /// Maximum time per preliminary route. Zero skips both.
+    /// Maximum time for the propagation probe. Zero skips it.
     pub probe_limit: Duration,
     pub max_forks: usize,
-    /// Disable affine elimination with `None`.
-    pub projection: Option<FillGate>,
-    /// Exact strategy for both projected and original systems.
+    /// The complete route's strategy.
     pub strategy: SolveStrategy,
     pub f4: F4Options,
     pub fglm: FglmOptions,
 }
 
 impl Options {
-    /// Allow each preliminary route up to two percent of the total.
+    /// Allow the probe up to two percent of the total.
     pub fn new(wall: Duration) -> Self {
         Self {
             wall,
             probe_limit: wall / 50,
             max_forks: 0,
-            projection: Some(FillGate::default()),
             strategy: SolveStrategy::default(),
             f4: F4Options::default(),
             fglm: FglmOptions::default(),
@@ -126,29 +115,6 @@ pub fn solve<const N: usize, F: KnownOrder, R: RngCore + CryptoRng>(
         });
         if matches!(outcome, Complete::Found(_)) {
             return Report { outcome, attempts };
-        }
-        if let Some(gate) = options.projection.filter(|_| !total.expired()) {
-            let outcome = attempt(&mut attempts, "projection", total, limit, |clock| {
-                if !system.iter().any(|row| clock.expired() || is_affine(row)) {
-                    return Complete::Unknown(Stop::Inapplicable);
-                }
-                let Some(gated) = eliminate_until(system, &gate, || clock.expired()) else {
-                    return Complete::Unknown(Stop::Budget);
-                };
-                if gated.record.is_empty() {
-                    return Complete::Unknown(Stop::Inapplicable);
-                }
-                let pinned = gated.record.pin(&gated.reduced);
-                match exact(&pinned, options, clock, rng) {
-                    Complete::Found(point) => {
-                        Complete::verify(system, gated.record.reconstruct(point.point()))
-                    }
-                    other => witness_only(other),
-                }
-            });
-            if matches!(outcome, Complete::Found(_)) {
-                return Report { outcome, attempts };
-            }
         }
     }
     let outcome = attempt(&mut attempts, "complete", total, options.wall, |clock| {
@@ -252,7 +218,7 @@ mod tests {
 
     #[test]
     fn batch_stops_at_first_verified_witness_in_original_coordinates() {
-        let systems = [rows(&["x - 2", "x*y - 2"]), rows(&["x + y - 3", "x*y - 2"])];
+        let systems = [rows(&["x - 2", "x*y - 2"]), rows(&["y - 1", "x*y - 2"])];
         let reports = solve_batch(
             &systems,
             &Options::new(Duration::from_secs(300)),
@@ -264,9 +230,11 @@ mod tests {
                 panic!("{report:?}")
             };
             assert!(satisfies(&systems[i], point.point()));
-            assert_eq!(report.attempts.len(), i + 1);
-            assert_eq!(report.attempts[i].route, ["propagation", "projection"][i]);
-            assert_eq!(report.attempts[i].outcome, report.outcome);
+            let [attempt] = report.attempts.as_slice() else {
+                panic!("{report:?}")
+            };
+            assert_eq!(attempt.route, "propagation");
+            assert_eq!(attempt.outcome, report.outcome);
         }
     }
 
@@ -281,11 +249,9 @@ mod tests {
             ] {
                 let report = solve(&system, &options, &mut StdRng::seed_from_u64(2));
                 assert_eq!(report.outcome, Complete::NoneCertified(expected));
-                assert_eq!(report.attempts.len(), 3);
-                assert!(report.attempts[..2]
-                    .iter()
-                    .all(|a| matches!(a.outcome, Complete::Unknown(_))));
-                assert_eq!(report.attempts[2].route, "complete");
+                assert_eq!(report.attempts.len(), 2);
+                assert!(matches!(report.attempts[0].outcome, Complete::Unknown(_)));
+                assert_eq!(report.attempts[1].route, "complete");
             }
         }
     }
@@ -329,7 +295,7 @@ mod tests {
         );
     }
 
-    /// Each probe stops within its one-millisecond share, and the whole report within the wall,
+    /// The probe stops within its one-millisecond share, and the whole report within the wall,
     /// even when the wall falls in F4's pair seeding.
     // An optimized build completes this system in about 290 ms on the bench host, so the wall is
     // well under that; at 400 ms the nightly release run found the point (#2065).
@@ -353,34 +319,33 @@ mod tests {
             report.attempts
         );
         let routes: Vec<_> = report.attempts.iter().map(|a| a.route).collect();
-        assert_eq!(routes, ["propagation", "projection", "complete"]);
-        for probe in &report.attempts[..2] {
-            assert!(matches!(probe.outcome, Complete::Unknown(_)), "{probe:?}");
-            assert!(probe.wall <= options.probe_limit + SLACK, "{probe:?}");
-        }
+        assert_eq!(routes, ["propagation", "complete"]);
+        let probe = &report.attempts[0];
+        assert!(matches!(probe.outcome, Complete::Unknown(_)), "{probe:?}");
+        assert!(probe.wall <= options.probe_limit + SLACK, "{probe:?}");
         assert!(elapsed <= wall + SLACK, "{elapsed:?}");
     }
 
-    /// The projection route refuses a substitution that would grow the system, which blind
-    /// elimination would make, and leaves the answer to the complete route.
+    /// An affine generator with no univariate one is not a probe's to take: propagation does not
+    /// apply, and the complete route answers (the fill-gated projection left with M45, #2329).
     #[test]
-    fn projection_is_fill_gated() {
-        let system = rows(&["x^4 + y^4 - 1", "x + y - 3"]);
-        let (_, blind) = crate::grobner::transform::eliminate_affine(&system);
-        assert!(!blind.is_empty());
+    fn an_affine_generator_is_left_to_the_complete_route() {
+        let system = rows(&["x + y - 3", "x*y - 2"]);
         let report = solve(
             &system,
             &Options::new(Duration::from_secs(60)),
             &mut StdRng::seed_from_u64(7),
         );
-        assert_eq!(report.attempts[1].route, "projection");
+        let routes: Vec<_> = report.attempts.iter().map(|a| a.route).collect();
+        assert_eq!(routes, ["propagation", "complete"]);
         assert_eq!(
-            report.attempts[1].outcome,
+            report.attempts[0].outcome,
             Complete::Unknown(Stop::Inapplicable)
         );
-        assert_eq!(report.attempts[2].route, "complete");
-        assert_eq!(report.attempts[2].outcome, report.outcome);
-        assert!(!matches!(report.outcome, Complete::Unknown(_)));
+        let Complete::Found(point) = report.outcome else {
+            panic!("{report:?}")
+        };
+        assert!(satisfies(&system, point.point()));
     }
 
     #[test]
@@ -410,7 +375,6 @@ mod tests {
         )
         .unwrap()
         .is_none());
-        assert!(eliminate_until(&system, &FillGate::default(), || true).is_none());
         assert_eq!(
             propagate_until(&system, 0, &mut rng, || true).outcome,
             Complete::Unknown(Stop::Budget)

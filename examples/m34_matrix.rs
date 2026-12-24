@@ -12,8 +12,8 @@
 //!     [--no-column-scan] [--syzygy-levels] [--narrow-columns] [--pairs-team|--no-pairs-team]
 //!     [--carry restart@D|continue@D|restart@fall|continue@fall] [--task gb|lex|point]
 //!     [--reference-pairs] [--live-budget-mb N] [--matrix-side N] [--memory-ceiling SIZE]
-//!     [--conversion-dimension N] [--conversion-mb N] [--wiedemann-workers N] [--parked-products CELLS] [--moment-certificate]
-//!     [--dependence-workers N]
+//!     [--conversion-dimension N] [--conversion-mb N] [--wiedemann-workers N] [--parked-products CELLS|--no-parked-products]
+//!     [--no-moment-certificate] [--dependence-workers N|--no-dependence-team]
 //!     [--border-ceiling SIZE] [--conversion adaptive|classical|wiedemann]
 //!     [--column-basis] [--digest resident|streamed] [--id-terms|--no-id-terms]
 //!     [--frozen-basis] [--write-basis FILE]
@@ -26,7 +26,7 @@
 //!     [--promote-first|--no-promote-first] [--uncounted-forward|--no-uncounted-forward]
 //!     [--f4-lane64|--no-f4-lane64]
 //!     [--wide-lane|--no-wide-lane] [--wide-lane-min-reuse N] [--f4-wide-lane|--no-f4-wide-lane]
-//!     [--point-route complete|orchestrated|orchestrated-unprojected|projected]
+//!     [--point-route complete|orchestrated]
 //!
 //! M45's adoption reads (#2292). `--coprime-stop` (#1538) and `--shared-lane-reducers` (#1595)
 //! set the `SignatureTuning` fields of those names on `adaptive`'s signature engine and the `sig`
@@ -47,13 +47,12 @@
 //!
 //! `--point-route` (#2292) picks the point task's entry point on the `f4`, `cap16` and `adaptive`
 //! arms, recorded as `point_route`. `complete`, the default, is the task as described below.
-//! `orchestrated` calls `first_point::solve` (#1981) under the arm's options: propagation, the
-//! fill-gated projection, then the complete route; `orchestrated-unprojected` turns its projection
-//! off; `projected` calls `solve_one_projected` (#1978) alone. Those three return no basis. They
-//! report `point_outcome` (found / none / unknown), `point_reason` (the certificate or the stop),
-//! `point_returned_by` (propagation / projection / complete), `coordinates`, `point_verified`
-//! (the harness's own substitution into the equations), and `point_attempts` with `probe_limit_ns`
-//! or a `projection` object. `point` is null for an unknown, which is a `stopped` reply.
+//! `orchestrated` calls `first_point::solve` (#1981) under the arm's options: propagation, then
+//! the complete route. It returns no basis. It reports `point_outcome` (found / none / unknown),
+//! `point_reason` (the certificate or the stop), `point_returned_by` (propagation / complete),
+//! `coordinates`, `point_verified` (the harness's own substitution into the equations), and
+//! `point_attempts` with `probe_limit_ns`. `point` is null for an unknown, which is a `stopped`
+//! reply. The fill-gated projection and its two routes left with M45's read (#2329).
 //!
 //! `--frozen-basis` (#1963, the `lex` and `point` tasks) takes the record's generators as the
 //! reduced grevlex basis: no engine runs, `route` is null, `grevlex_ns` is the copy of the
@@ -291,9 +290,13 @@
 //! border batch's closure takes the same bytes at 16 an entry, in place of its fixed counts.
 //! `--wiedemann-workers N` (#1779, M42 package S) sets `FglmOptions::wiedemann_workers`, the
 //! team the Wiedemann route's products are shared across; the library's default (16) without it.
-//! `--parked-products CELLS` opts into reusing a team with at least CELLS per member (#1969).
+//! The Wiedemann team is parked between products at 25,000 cells a member, the library's default
+//! since M45 (#1969, #2329); `--parked-products CELLS` sets the gate and `--no-parked-products`
+//! spawns the team per product as before. `--no-moment-certificate` certifies the conversion by
+//! forward evaluation, as before M45; `--moment-certificate` is accepted and changes nothing.
 //! `--dependence-workers N` sets `FglmOptions::dependence_workers`, the same for the classical
-//! walk's dependence stage; default 1, off.
+//! walk's dependence stage; the library's default (16) without it, and `--no-dependence-team`
+//! is 1, the serial walk.
 //! `--border-ceiling SIZE` (#1778, opt-in) then replaces the border batch's limits with those
 //! `ResourcePolicy::border_batch` derives from `SIZE`: a quarter of it for the closures live at
 //! once, each closure's caps, and closures built as `ClosureRows::Multipliers`.
@@ -476,7 +479,8 @@ struct Args {
     wiedemann_workers: usize,
     parked_products: Option<usize>,
     moment_certificate: bool,
-    /// `--dependence-workers`; 1 keeps the dependence stage on the calling thread.
+    /// `--dependence-workers`; 1 (`--no-dependence-team`) keeps the dependence stage on the
+    /// calling thread.
     dependence_workers: usize,
     /// `--border-ceiling`, in bytes; `None` keeps the border batch as the flags above leave it.
     border_ceiling: Option<usize>,
@@ -542,28 +546,17 @@ struct Args {
 enum PointRoute {
     /// The arm's grevlex basis, FGLM, then the search: the task as it was before the flag.
     Complete,
-    /// `first_point::solve` (#1981): propagation, the fill-gated projection, the complete route.
+    /// `first_point::solve` (#1981): propagation, then the complete route.
     Orchestrated,
-    /// `first_point::solve` with `Options::projection` off.
-    OrchestratedUnprojected,
-    /// `solve_one_projected` (#1978) at `FillGate::default()`, with no probe before it.
-    Projected,
 }
 
 impl PointRoute {
-    const ALL: [PointRoute; 4] = [
-        PointRoute::Complete,
-        PointRoute::Orchestrated,
-        PointRoute::OrchestratedUnprojected,
-        PointRoute::Projected,
-    ];
+    const ALL: [PointRoute; 2] = [PointRoute::Complete, PointRoute::Orchestrated];
 
     fn name(self) -> &'static str {
         match self {
             PointRoute::Complete => "complete",
             PointRoute::Orchestrated => "orchestrated",
-            PointRoute::OrchestratedUnprojected => "orchestrated-unprojected",
-            PointRoute::Projected => "projected",
         }
     }
 }
@@ -689,10 +682,10 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         memory_ceiling: None,
         conversion_dimension: None,
         conversion_bytes: None,
-        parked_products: None,
-        moment_certificate: false,
+        parked_products: Some(zeebra::grobner::PARKED_CELLS_PER_WORKER),
+        moment_certificate: true,
         wiedemann_workers: FglmOptions::default().wiedemann_workers,
-        dependence_workers: 1,
+        dependence_workers: FglmOptions::default().dependence_workers,
         border_ceiling: None,
         conversion: None,
         dense_operator_rule: None,
@@ -851,7 +844,10 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             "--parked-products" => {
                 a.parked_products = Some(value()?.parse().map_err(|_| "--parked-products")?)
             }
+            "--no-dependence-team" => a.dependence_workers = 1,
+            "--no-parked-products" => a.parked_products = None,
             "--moment-certificate" => a.moment_certificate = true,
+            "--no-moment-certificate" => a.moment_certificate = false,
             "--wiedemann-workers" => {
                 a.wiedemann_workers = value()?.parse().map_err(|_| "--wiedemann-workers")?
             }
@@ -986,9 +982,12 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
                 a.point_route.name()
             ));
         }
-        if a.moment_certificate || a.parked_products.is_some() {
+        if !a.moment_certificate
+            || a.parked_products != Some(zeebra::grobner::PARKED_CELLS_PER_WORKER)
+        {
             return Err(
-                "--moment-certificate and --parked-products reach the complete point route only"
+                "--no-moment-certificate and the parked-products flags reach the complete point \
+                 route only"
                     .into(),
             );
         }
@@ -2385,15 +2384,14 @@ fn finish_task<const N: usize, F: KnownOrder>(
 ) -> Result<Vec<MultivariatePolynomial<N, F>>, String> {
     let clock = Instant::now();
     let control = FglmControl::unlimited().with_time_limit(args.wall.saturating_sub(spent));
-    let control = if let Some(cells) = args.parked_products {
-        control.with_parked_products(cells)
-    } else {
-        control
+    let control = match args.parked_products {
+        Some(cells) => control.with_parked_products(cells),
+        None => control.without_parked_products(),
     };
     let control = if args.moment_certificate {
-        control.with_moment_certificate()
-    } else {
         control
+    } else {
+        control.without_moment_certificate()
     };
     let (lex, stats) = fglm_to_lex_with_control(basis, ORDER, &fglm_options(args), &control);
     staged.push(("fglm_ns", Json::nanos(clock.elapsed())));
@@ -2498,17 +2496,16 @@ fn finish_task<const N: usize, F: KnownOrder>(
     Ok(lex)
 }
 
-/// The point task on a route other than `complete` (#2292): the first-point orchestrator
-/// (`first_point::solve`, #1981) or the fill-gated projection alone (`solve_one_projected`,
-/// #1978), under the arm's F4 options and the conversion's. Neither returns a basis, so the reply
-/// has no digest; its clocks are the call's and each attempt's, or the projection's two.
+/// The point task on the `orchestrated` route (#2292): the first-point orchestrator
+/// (`first_point::solve`, #1981) under the arm's F4 options and the conversion's. It returns no
+/// basis, so the reply has no digest; its clocks are the call's and each attempt's.
 fn routed_point<const N: usize, F: KnownOrder>(
     system: &[MultivariatePolynomial<N, F>],
     args: &Args,
 ) -> Vec<(&'static str, Json)> {
     use zeebra::grobner::{
         first_point::{self, Certificate, Complete, Stop},
-        transform::{satisfies, solve_one_projected, FillGate},
+        transform::satisfies,
         SolveStrategy,
     };
     let reason = |outcome: &Complete<N, F>| match outcome {
@@ -2526,78 +2523,32 @@ fn routed_point<const N: usize, F: KnownOrder>(
     // The seed of the complete route's search, so a system with one point has one answer.
     let mut rng = StdRng::seed_from_u64(1189);
     let mut staged: Vec<(&'static str, Json)> = Vec::new();
-    let (outcome, returned_by, solve_error) = if args.point_route == PointRoute::Projected {
-        let gate = FillGate::default();
-        let search = SolveOptions {
-            strategy: SolveStrategy::GrevlexF4ThenFglm,
-            f4: options(args),
-            fglm: fglm_options(args),
-            ..SolveOptions::default()
-        };
-        let solved = solve_one_projected(system, &gate, &search, &mut rng);
-        staged.push((
-            "projection",
-            Json::object([
-                (
-                    "max_growth_percent",
-                    Json::size((gate.max_growth * 100.0) as usize),
-                ),
-                ("eliminated", Json::size(solved.eliminated)),
-                ("terms_before", Json::size(solved.terms_before)),
-                ("terms_after", Json::size(solved.terms_after)),
-                (
-                    "routes",
-                    solved.routes.map_or(Json::Null, |(original, projected)| {
-                        Json::Array(vec![
-                            Json::string(format!("{original:?}")),
-                            Json::string(format!("{projected:?}")),
-                        ])
-                    }),
-                ),
-                ("transform_ns", Json::nanos(solved.transform)),
-                ("solve_ns", Json::nanos(solved.solve)),
-            ]),
-        ));
-        let by = if solved.eliminated > 0 {
-            "projection"
-        } else {
-            "complete"
-        };
-        (
-            solved.outcome,
-            Some(by),
-            solved.error.map(|e| format!("{e:?}")),
-        )
-    } else {
-        let mut orchestrator = first_point::Options::new(args.wall);
-        orchestrator.strategy = SolveStrategy::GrevlexF4ThenFglm;
-        orchestrator.f4 = options(args);
-        orchestrator.fglm = fglm_options(args);
-        if args.point_route == PointRoute::OrchestratedUnprojected {
-            orchestrator.projection = None;
-        }
-        let report = first_point::solve(system, &orchestrator, &mut rng);
-        staged.push(("probe_limit_ns", Json::nanos(orchestrator.probe_limit)));
-        staged.push((
-            "point_attempts",
-            Json::Array(
-                report
-                    .attempts
-                    .iter()
-                    .map(|attempt| {
-                        Json::object([
-                            ("route", Json::string(attempt.route)),
-                            ("outcome", Json::string(class(&attempt.outcome))),
-                            ("reason", reason(&attempt.outcome)),
-                            ("wall_ns", Json::nanos(attempt.wall)),
-                        ])
-                    })
-                    .collect(),
-            ),
-        ));
-        let by = report.attempts.last().map(|attempt| attempt.route);
-        (report.outcome, by, None)
-    };
+    let mut orchestrator = first_point::Options::new(args.wall);
+    orchestrator.strategy = SolveStrategy::GrevlexF4ThenFglm;
+    orchestrator.f4 = options(args);
+    orchestrator.fglm = fglm_options(args);
+    let report = first_point::solve(system, &orchestrator, &mut rng);
+    staged.push(("probe_limit_ns", Json::nanos(orchestrator.probe_limit)));
+    staged.push((
+        "point_attempts",
+        Json::Array(
+            report
+                .attempts
+                .iter()
+                .map(|attempt| {
+                    Json::object([
+                        ("route", Json::string(attempt.route)),
+                        ("outcome", Json::string(class(&attempt.outcome))),
+                        ("reason", reason(&attempt.outcome)),
+                        ("wall_ns", Json::nanos(attempt.wall)),
+                    ])
+                })
+                .collect(),
+        ),
+    ));
+    let returned_by = report.attempts.last().map(|attempt| attempt.route);
+    let outcome = report.outcome;
+    let solve_error: Option<String> = None;
     let call = clock.elapsed();
     *CALL_RETURNED.lock().unwrap() = Some(Instant::now());
     let call_cpu = process_cpu()
@@ -3464,16 +3415,37 @@ mod tests {
     use super::fixtures::*;
     use super::*;
 
+    /// #2329: the conversion's M45 defaults are the library's (the moment certificate, the team
+    /// parked at 25,000 cells a member, a dependence team of 16), and each has a flag that
+    /// restores the earlier behaviour.
     #[test]
-    fn parked_products_require_an_explicit_cell_gate() {
-        assert_eq!(args(&[]).unwrap().parked_products, None);
+    fn the_conversion_defaults_are_on_and_each_has_an_escape() {
+        let default = args(&[]).unwrap();
+        assert_eq!(default.parked_products, Some(25000));
+        assert!(default.moment_certificate);
+        assert_eq!(default.dependence_workers, 16);
+        assert_eq!(fglm_options(&default).dependence_workers, 16);
         assert_eq!(
-            args(&["--parked-products", "25000"])
+            args(&["--parked-products", "50000"])
                 .unwrap()
                 .parked_products,
-            Some(25000)
+            Some(50000)
         );
         assert!(args(&["--parked-products", "bad"]).is_err());
+        assert_eq!(
+            args(&["--no-parked-products"]).unwrap().parked_products,
+            None
+        );
+        assert!(
+            !args(&["--no-moment-certificate"])
+                .unwrap()
+                .moment_certificate
+        );
+        assert!(args(&["--moment-certificate"]).unwrap().moment_certificate);
+        let serial = args(&["--no-dependence-team"]).unwrap();
+        assert_eq!(fglm_options(&serial).dependence_workers, 1);
+        let eight = args(&["--dependence-workers", "8"]).unwrap();
+        assert_eq!(fglm_options(&eight).dependence_workers, 8);
     }
 
     /// #1937: `--no-reducer-support-mask` reaches the options of every conventional arm, and the
@@ -5310,10 +5282,10 @@ mod tests {
                     memory_ceiling: None,
                     conversion_dimension: None,
                     conversion_bytes: None,
-                    parked_products: None,
-                    moment_certificate: false,
+                    parked_products: Some(zeebra::grobner::PARKED_CELLS_PER_WORKER),
+                    moment_certificate: true,
                     wiedemann_workers: FglmOptions::default().wiedemann_workers,
-                    dependence_workers: 1,
+                    dependence_workers: FglmOptions::default().dependence_workers,
                     border_ceiling: None,
                     conversion: None,
                     dense_operator_rule: None,
@@ -6138,7 +6110,7 @@ mod tests {
         field.to_json().split_whitespace().collect()
     }
 
-    /// #2292: `--point-route` parses its four routes, defaults to `complete`, is recorded, and is
+    /// #2292: `--point-route` parses its two routes, defaults to `complete`, is recorded, and is
     /// refused off the point task, on an arm the orchestrator cannot run, and with a conversion
     /// control only the complete route reads.
     #[test]
@@ -6148,11 +6120,6 @@ mod tests {
         for (name, parsed) in [
             ("complete", PointRoute::Complete),
             ("orchestrated", PointRoute::Orchestrated),
-            (
-                "orchestrated-unprojected",
-                PointRoute::OrchestratedUnprojected,
-            ),
-            ("projected", PointRoute::Projected),
         ] {
             let a = args(&["--task", "point", "--point-route", name]).unwrap();
             assert_eq!(a.point_route, parsed);
@@ -6163,7 +6130,11 @@ mod tests {
         }
         assert!(route(&["--task", "point", "--point-route", "fastest"]).is_err());
         assert!(route(&["--point-route", "orchestrated"]).is_err());
-        assert!(route(&["--task", "lex", "--point-route", "projected"]).is_err());
+        assert!(route(&["--task", "lex", "--point-route", "orchestrated"]).is_err());
+        // #2329: the projection's routes were deleted with the fill gate.
+        for removed in ["projected", "orchestrated-unprojected"] {
+            assert!(route(&["--task", "point", "--point-route", removed]).is_err());
+        }
         assert_eq!(
             route(&["--point-route", "complete"]),
             Ok(PointRoute::Complete)
@@ -6172,8 +6143,9 @@ mod tests {
         for refused in [
             &["--engine", "sig"][..],
             &["--engine", "mc"][..],
-            &["--moment-certificate"][..],
-            &["--parked-products", "25000"][..],
+            &["--no-moment-certificate"][..],
+            &["--no-parked-products"][..],
+            &["--parked-products", "50000"][..],
         ] {
             let all = [&orchestrated[..], refused].concat();
             assert!(args(&all).is_err(), "{refused:?}");
@@ -6216,15 +6188,15 @@ mod tests {
         assert!(field_of(&complete, "point_returned_by").is_none());
     }
 
-    /// #2292: on a dense control neither probe applies, so the orchestrated and the projected
-    /// routes both return the complete route's point, verified, and say the complete route did.
+    /// #2292: on a dense control the probe does not apply, so the orchestrated route returns
+    /// the complete route's point, verified, and says the complete route did.
     #[test]
     fn a_dense_control_gets_the_complete_routes_point_on_every_route() {
         let record = dense_record();
         let complete = point_reply(&record, &[]);
         assert_eq!(text(&complete, "point"), "\"found\"");
         assert_eq!(text(&complete, "coordinates"), r#"["2","3"]"#);
-        for route in ["orchestrated", "orchestrated-unprojected", "projected"] {
+        for route in ["orchestrated"] {
             let out = point_reply(&record, &["--point-route", route]);
             assert_eq!(text(&out, "status"), "\"complete\"", "{route}");
             assert_eq!(text(&out, "point_outcome"), "\"found\"", "{route}");
@@ -6252,50 +6224,24 @@ mod tests {
         assert_eq!(
             routes,
             [
-                ("propagation".to_string(), inapplicable.clone()),
-                ("projection".to_string(), inapplicable),
+                ("propagation".to_string(), inapplicable),
                 ("complete".to_string(), None),
             ]
         );
     }
 
-    /// #2292: with one affine generator the projection returns a lifted, verified point on the
-    /// orchestrated and the projected routes, and the unprojected orchestrator leaves it to the
-    /// complete route.
+    /// #2329: with one affine generator and no univariate one, propagation does not apply and
+    /// the orchestrated route returns the complete route's point, verified.
     #[test]
-    fn the_projection_is_reached_separately_from_the_orchestrator() {
+    fn an_affine_generator_is_left_to_the_complete_route() {
         let record = affine_record();
         let points = [r#"["1","2"]"#, r#"["2","1"]"#];
-        for (route, by) in [
-            ("orchestrated", "projection"),
-            ("projected", "projection"),
-            ("orchestrated-unprojected", "complete"),
-        ] {
-            let out = point_reply(&record, &["--point-route", route]);
-            assert_eq!(text(&out, "point_outcome"), "\"found\"", "{route}");
-            assert_eq!(
-                text(&out, "point_returned_by"),
-                format!("\"{by}\""),
-                "{route}"
-            );
-            assert_eq!(text(&out, "point_verified"), "true", "{route}");
-            assert!(
-                points.contains(&text(&out, "coordinates").as_str()),
-                "{route}"
-            );
-        }
-        let out = point_reply(&record, &["--point-route", "projected"]);
-        let projection = field_of(&out, "projection").expect("projection");
-        let int = |k: &str| projection.get(k).and_then(Json::as_int).expect(k);
-        assert_eq!(
-            (
-                int("eliminated"),
-                int("terms_before"),
-                int("max_growth_percent")
-            ),
-            (1, 5, 100)
-        );
-        assert!(int("terms_after") <= 5 && int("transform_ns") >= 0 && int("solve_ns") > 0);
+        let out = point_reply(&record, &["--point-route", "orchestrated"]);
+        assert_eq!(text(&out, "point_outcome"), "\"found\"");
+        assert_eq!(text(&out, "point_returned_by"), "\"complete\"");
+        assert_eq!(text(&out, "point_verified"), "true");
+        assert!(points.contains(&text(&out, "coordinates").as_str()));
+        assert!(field_of(&out, "projection").is_none());
     }
 
     /// #2292: only the complete route certifies absence, and a spent budget is an unknown with
@@ -6311,7 +6257,7 @@ mod tests {
                 &[(&[0, 1], "1")],
             ],
         );
-        for route in ["orchestrated", "projected"] {
+        for route in ["orchestrated"] {
             let out = point_reply(&inconsistent, &["--point-route", route]);
             assert_eq!(text(&out, "status"), "\"complete\"", "{route}");
             assert_eq!(text(&out, "point"), "\"inconsistent\"", "{route}");

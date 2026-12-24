@@ -82,7 +82,8 @@ pub use fglm::{
     FglmStage, FglmStageTimings, FglmStatistics, IdealClass, IsolatedFactorStatistics,
     MultiplicationOperator, OperatorConstruction, OperatorStorage, QuotientAlgebra, QuotientBasis,
     QuotientStatistics, SpectralError, SpectralOptions, SpectralStatistics, WiedemannCheckpoint,
-    WiedemannFallback, RECOMMENDED_MAX_QUOTIENT_DIMENSION, RECOMMENDED_MAX_SPAN_ENTRIES,
+    WiedemannFallback, PARKED_CELLS_PER_WORKER, RECOMMENDED_MAX_QUOTIENT_DIMENSION,
+    RECOMMENDED_MAX_SPAN_ENTRIES,
 };
 pub use field_equations::{
     field_equations, rational_points_by_enumeration, with_field_equations, FieldEquationError,

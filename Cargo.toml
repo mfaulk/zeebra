@@ -577,10 +577,6 @@ required-features = ["research-sigf4"]
 name = "propagation_control"
 required-features = ["external-runners"]
 
-[[example]]
-name = "projection_point"
-required-features = ["external-runners"]
-
 # #1981's orchestrator against its complete route, and its stop overrun.
 [[example]]
 name = "first_point_regret"

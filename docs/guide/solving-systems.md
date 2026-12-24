@@ -520,41 +520,6 @@ set, not a general preprocessor and not nonlinear elimination. An affine relatio
 after some nonlinear cancellation is not found, and nothing looks for one. A generator that
 substitutes to a nonzero constant is **kept**, so an inconsistent system still reports `{1}`.
 
-#### Gating the elimination by fill, for one point (opt-in)
-
-Substituting an affine form with `r` terms into `x_v^e` can produce `C(r + e − 1, e)` terms, and on
-dense quadratics blind elimination made `solve_one` several times slower
-(`docs/research/sat-and-algebra.md` §4). `transform::eliminate_affine_gated` bounds each candidate
-substitution's effect on the system's total term count, takes the smallest, and stops at the first
-whose bound exceeds `FillGate::max_growth` times the input's count (default `1.0`, so the system
-never grows). Bounds are recomputed after every step, so a generator that a substitution leaves
-affine, such as an equation whose other variables were pinned, is taken next. Keep the default:
-at 1.25 one partial substitution made a planted GF(2) solve 17x slower, while 1.0 left those rows
-alone and still eliminated the whole AIR chain (`docs/research/1978-fill-gated-projection.md`).
-
-`transform::solve_one_projected` runs the gate, pins each eliminated variable to zero
-(`AffineElimination::pin`, which keeps the dimension `N` so no compile-time `M` is needed), solves
-with the given `SolveOptions`, and lifts and verifies the point against the original generators. It
-never returns a basis. A negative is certified only when every eliminated variable was defined by a
-generator of the original system (`AffineElimination::defined_by`). An elimination computed with an
-extra equation, such as a guessed value, returns `Unknown(Stop::BoundReached)` through
-`solve_one_eliminated`. Under a graded strategy, `ProjectedSolve::routes` records the dispatch
-engine for the original and for the transformed system.
-
-```rust
-use rand::{rngs::StdRng, SeedableRng};
-use zeebra::{fields::Zp13, grobner::{first_point::{Certificate, Complete},
-    transform::{solve_one_projected, FillGate}, SolveOptions}, MultivariatePolynomial};
-
-// x = 1 leaves y^2 = 2, which has no root mod 13.
-let system = ["x - 1", "y^2 - x - 1"].map(|p|
-    MultivariatePolynomial::<2, Zp13>::parse(p, ["x", "y"]).unwrap());
-let solved = solve_one_projected(&system, &FillGate::default(), &SolveOptions::default(),
-    &mut StdRng::seed_from_u64(1));
-assert_eq!(solved.eliminated, 1);
-assert_eq!(solved.outcome, Complete::NoneCertified(Certificate::NoBaseFieldPoint));
-```
-
 ### Elimination that is not a Gröbner basis
 
 `grobner::resultant::bivariate_resultant` computes `Res_y(f, g)` for two bivariate polynomials, as
@@ -738,8 +703,7 @@ field polynomials. The design and the measurements are in
 ## Seeking one point under a wall budget
 
 Use `grobner::first_point` when an inconclusive answer is acceptable. This opt-in
-search checks a witness against every original generator, including after lifting
-a point from an affine projection.
+search checks a witness against every original generator.
 
 ```rust
 use std::time::Duration;
@@ -761,15 +725,17 @@ match report.outcome {
 }
 ```
 
-By default propagation runs without forks, then affine elimination limits term
-growth before solving the projected system. Each gets at most 2% of the requested
+By default propagation runs first, without forks, with at most 2% of the requested
 time as its target. Set `probe_limit` to zero to go straight to the exact solve.
+The fill-gated affine projection that ran second until M45 was removed: on the
+pinned read it was slower than the exact solve on the rows it was written for
+([`m45-s-point.md`](../research/m45-s-point.md) §3).
 Only the exact solve on the original system can certify absence. It uses direct
 lex F4 by default. Set `strategy` to `SolveStrategy::GrevlexF4ThenFglm` for
 conversion. A positive-dimensional system can still return `Unknown`.
 
 The clock is cooperative, and each route's share binds inside the route:
-propagation and the gated elimination poll it per step, F4 receives it as a
+propagation polls it per step, F4 receives it as a
 cancel that it reads while normalising the input, seeding pairs and before
 each elimination, FGLM reads it at safe points and the root search per step.
 One unit of work can still finish late: the signature dispatch scan, a matrix

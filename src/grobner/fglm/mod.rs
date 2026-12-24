@@ -42,7 +42,7 @@ pub use border::{BorderIndex, ColumnTarget};
 pub use checkpoint::{
     fglm_to_lex_checkpointed, fglm_to_lex_resumable, FglmResumableError, WiedemannCheckpoint,
 };
-pub use control::{FglmControl, FglmStage, SAFE_POINT_STRIDE};
+pub use control::{FglmControl, FglmStage, PARKED_CELLS_PER_WORKER, SAFE_POINT_STRIDE};
 pub use conversion::{
     fglm_to_lex, fglm_to_lex_checked, fglm_to_lex_with_control, fglm_to_lex_with_options,
     is_grobner_basis,
