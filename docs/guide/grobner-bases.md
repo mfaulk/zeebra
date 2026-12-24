@@ -897,21 +897,27 @@ flag and resident memory check cover all steps. A failed core conversion
 returns its error without retrying on the larger system. With no split,
 the ordinary conversion runs once. Existing entry points are unchanged.
 
-To try worker reuse, pass `FglmControl::unlimited().with_parked_products(50_000)`
-to `fglm_to_lex_with_control`. This experimental setting uses the same team for
-all scalar Wiedemann projections, closure checks and forward certification in
-one conversion. The argument sets the minimum operator cells per member,
-counting each unit column once. Zero means one cell. The caller takes one
+A conversion uses one team for all its scalar Wiedemann projections, closure
+checks and forward certification, the default since M45 (#1969): 0.68–0.71 of the
+per-product team's call at D = 2,401 on the pinned read
+([`m45-s-point.md`](../research/m45-s-point.md) §4). A member needs
+`PARKED_CELLS_PER_WORKER` (25,000) operator cells, counting each unit column once;
+`FglmControl::unlimited().with_parked_products(cells)` sets another gate, and zero
+means one cell. The caller takes one
 block and the other members wait between products. The team stays within
 `FglmOptions::wiedemann_workers` and available parallelism. Below two members
 or without field concurrency support, products run on the caller. The team
 copies one input vector per parallel product and joins before classical
-fallback. The default still spawns workers per parallel product.
+fallback. `FglmControl::unlimited().without_parked_products()`, passed to
+`fglm_to_lex_with_control`, spawns the team per product at 50,000 cells a member,
+as before M45.
 
-For a fresh conversion, pass `FglmControl::unlimited().with_moment_certificate()` to
-`fglm_to_lex_with_control` to try the experimental exact check (#1965). It checks each
+A fresh conversion certifies its basis from the transpose moments the sequence already
+computed, the default since M45 (#1965): 0.77 of the forward certificate's call at
+D = 16,807 at 32 workers ([`m45-s-point.md`](../research/m45-s-point.md) §4). It checks each
 emitted relation against all D transpose moments after the full-degree recurrence test.
-It polls the control between relations. Checkpoint sessions keep forward evaluation.
+It polls the control between relations. Checkpoint sessions keep forward evaluation, and
+`FglmControl::unlimited().without_moment_certificate()` restores it for every conversion.
 See the [proof and comparison](../research/transpose-certificate.md).
 
 `FglmOptions::wiedemann_workers` (16 in `recommended()`, 1 in the two classical presets) shares
@@ -923,8 +929,11 @@ serial path's at every count. A member needs 50,000 of the operator's cells, so 
 100,000 stays on the calling thread, as does a field that does not prove `Send + Sync` through
 `FiniteField::run_concurrent`.
 
-`FglmOptions::dependence_workers` (1, off, in every preset) does the same for the classical
-walk's dependence stage. A candidate's operator application takes the certificate's split above
+`FglmOptions::dependence_workers` (16 in `recommended()` since M45, 1 in the two classical
+presets) does the same for the classical walk's dependence stage; `with_dependence_workers(1)`
+is the serial walk. On the pinned read the team took Katsura-13's forced walk to 0.36–0.41 of
+the serial walk's call and left a conversion on the Wiedemann route as it was
+([`m45-s-point.md`](../research/m45-s-point.md) §5). A candidate's operator application takes the certificate's split above
 (#1828), and the update of its residue and combination once the reduction's multiples are known
 is split into contiguous blocks of their entries; the multiples are a forward substitution cut
 into panels, each solved on the calling thread and then subtracted from the later ones on the

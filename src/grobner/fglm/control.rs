@@ -78,6 +78,10 @@ pub(crate) enum StopReason {
     Memory(ResidentOver),
 }
 
+/// Operator cells each member of the parked Wiedemann team needs under
+/// [`FglmControl::unlimited`]: the gate of the M45 read (`docs/research/m45-s-point.md` §4).
+pub const PARKED_CELLS_PER_WORKER: usize = 25_000;
+
 /// A test-only safe-point observer: called with each safe point's stage, it may order a stop.
 #[cfg(test)]
 pub(crate) type SafePointHook<'a> = &'a (dyn Fn(FglmStage) -> Option<StopReason> + Sync);
@@ -126,11 +130,12 @@ impl Default for FglmControl<'_> {
 }
 
 impl<'a> FglmControl<'a> {
-    /// No deadline and no cancellation.
+    /// No deadline and no cancellation, with the scalar Wiedemann route's moment certificate and
+    /// parked products on (M45; `docs/research/m45-s-point.md` §4).
     pub fn unlimited() -> Self {
         Self {
-            moment_certificate: false,
-            parked_cells: None,
+            moment_certificate: true,
+            parked_cells: Some(PARKED_CELLS_PER_WORKER),
             deadline: None,
             cancel: None,
             stopped: OnceLock::new(),
@@ -140,18 +145,32 @@ impl<'a> FglmControl<'a> {
         }
     }
 
-    /// Use the experimental exact transpose-moment certificate for fresh scalar Wiedemann
-    /// conversions. Checkpoint sessions retain independent forward evaluation.
+    /// Certify a fresh scalar Wiedemann conversion from the transpose moments its sequence
+    /// already computed. The default since M45; a checkpoint session keeps the independent
+    /// forward evaluation either way.
     pub fn with_moment_certificate(mut self) -> Self {
         self.moment_certificate = true;
         self
     }
 
-    /// Reuse a scoped team across scalar Wiedemann products (experimental, #1969).
-    /// Each member needs at least `cells_per_worker` operator cells (zero means one).
-    /// The worker cap still applies. Below two members products stay serial.
+    /// Certify every scalar Wiedemann conversion by forward evaluation, as before M45.
+    pub fn without_moment_certificate(mut self) -> Self {
+        self.moment_certificate = false;
+        self
+    }
+
+    /// Reuse one scoped team across scalar Wiedemann products (#1969), each member needing at
+    /// least `cells_per_worker` operator cells (zero means one). The default since M45, at
+    /// [`PARKED_CELLS_PER_WORKER`]. The worker cap still applies. Below two members products
+    /// stay serial.
     pub fn with_parked_products(mut self, cells_per_worker: usize) -> Self {
         self.parked_cells = Some(cells_per_worker.max(1));
+        self
+    }
+
+    /// Spawn the scalar Wiedemann team per product, at 50,000 cells a member, as before M45.
+    pub fn without_parked_products(mut self) -> Self {
+        self.parked_cells = None;
         self
     }
 
@@ -279,6 +298,22 @@ mod tests {
         },
         time::{Duration, Instant},
     };
+
+    /// A new control certifies from moments and parks the product team at 25,000 cells a member (M45 P3, P4), and each `without_` builder restores the earlier behaviour alone.
+    #[test]
+    fn the_default_control_has_the_moment_certificate_and_parked_products() {
+        for control in [FglmControl::unlimited(), FglmControl::default()] {
+            assert!(control.moment_certificate);
+            assert_eq!(control.parked_cells, Some(25_000));
+        }
+        let forward = FglmControl::unlimited().without_moment_certificate();
+        assert!(!forward.moment_certificate);
+        assert_eq!(forward.parked_cells, Some(super::PARKED_CELLS_PER_WORKER));
+        let spawned = FglmControl::unlimited().without_parked_products();
+        assert!(spawned.moment_certificate);
+        assert_eq!(spawned.parked_cells, None);
+        assert_eq!(spawned.with_parked_products(0).parked_cells, Some(1));
+    }
 
     const GREVLEX: MonomialOrder = MonomialOrder::GradedReverseLexicographic;
 

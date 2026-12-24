@@ -1,6 +1,6 @@
 # #1969 Reusing a Wiedemann product team
 
-**Verdict:** pending. Keep worker reuse opt-in. At eight members the two laptop conversions took 0.807 and 0.802 of the per-product team's time. Eight was faster than either larger request. Only the bench host can test the 32-member adoption rule.
+**Verdict:** adopted: the parked team at 25,000 cells a member is `FglmControl`'s default since M45 (#2329), with `without_parked_products()` as the escape. The pinned read ([`m45-s-point.md`](m45-s-point.md) §4) took the call to 0.68–0.71 of the per-product team's at D = 2,401 and to 0.959 [0.936, 0.987] on top of the moment certificate at D = 16,807 at 32 workers. `wiedemann_workers` stays 16: a team of 32 was 1.034× on the call, so #1969's own 32-member rule fails. On the laptop, at eight members, the two conversions took 0.807 and 0.802 of the per-product team's time.
 
 **Measured at:** `4134a829caffe3f89fd421a80fbf043524da0fdc`, 2026-12-13, Apple M4 Pro, 14 logical CPUs, 48 GiB, macOS 15.7.3, rustc 1.95.0. Release with LTO off and research-sigf4. Unpinned development figures, three trials per cell. [Protocol and private counters](../../research/1969-parked/README.md) · [Full table](../../research/1969-parked/tables.md).
 

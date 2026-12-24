@@ -858,8 +858,8 @@ mod tests {
         state.sequence = [1, 2, 3, 1, 2, 3].map(F::new).to_vec();
         state.moments[0] = vec![F::zero(); 3];
         for control in [
+            FglmControl::unlimited().without_moment_certificate(),
             FglmControl::unlimited(),
-            FglmControl::unlimited().with_moment_certificate(),
         ] {
             let failure = reconstruct(
                 &algebra,
@@ -899,16 +899,15 @@ mod tests {
                 .unwrap();
                 (result, stats.wiedemann_fallback)
             };
-            let expected = run(FglmControl::unlimited());
+            let forward = || FglmControl::unlimited().without_moment_certificate();
+            let expected = run(forward().without_parked_products());
             assert_eq!(expected.0.is_some(), algebra.dimension() == 3);
+            assert_eq!(run(forward().with_parked_products(1)), expected);
             assert_eq!(
-                run(FglmControl::unlimited().with_parked_products(1)),
+                run(FglmControl::unlimited().without_parked_products()),
                 expected
             );
-            assert_eq!(
-                run(FglmControl::unlimited().with_moment_certificate()),
-                expected
-            );
+            assert_eq!(run(FglmControl::unlimited()), expected);
         }
     }
 
@@ -1132,7 +1131,7 @@ mod tests {
     #[test]
     fn the_sequence_on_a_team_is_the_serial_sequence() {
         use crate::grobner::f4::options::available_parallelism;
-        use crate::grobner::fglm::{fglm_to_lex_with_options, BorderBatch, ConversionRoute};
+        use crate::grobner::fglm::{BorderBatch, ConversionRoute};
         use crate::util::team::census::Census;
         type W = crate::fields::Zp2147483647;
         let order = MonomialOrder::GradedReverseLexicographic;
@@ -1151,10 +1150,14 @@ mod tests {
         let run = |workers: usize, cells_per_worker: usize| {
             let _gate = super::CellsPerWorker::set(cells_per_worker);
             let census = Census::arm(std::time::Duration::ZERO);
-            let (lex, stats) =
-                fglm_to_lex_with_options(&source, order, &options.with_wiedemann_workers(workers))
-                    .unwrap();
-            (lex, stats, census.spawned())
+            // The per-product team, which the default control replaces with a parked one.
+            let (lex, stats) = crate::grobner::fglm::fglm_to_lex_with_control(
+                &source,
+                order,
+                &options.with_wiedemann_workers(workers),
+                &FglmControl::unlimited().without_parked_products(),
+            );
+            (lex.unwrap(), stats, census.spawned())
         };
         let (serial, serial_stats, spawned) = run(1, 1);
         assert_eq!(serial_stats.conversion_route, ConversionRoute::Wiedemann);
@@ -1214,18 +1217,27 @@ mod tests {
         let shape = parse(&["x - y^2 + z", "z - y^3 - 2", "y^150 - y - 1"]);
         // y^2 = 1 on a 200-dimensional quotient: y does not separate, so no shape basis.
         let derogatory = parse(&["x^100 - 1", "z - x", "y^2 - 1"]);
+        // The census counts every spawn, so the dependence stage's team, a default since M45,
+        // is taken out: this test is the product team's.
         let options = FglmOptions {
             conversion_strategy: ConversionStrategy::Wiedemann,
             border_batch: BorderBatch::recommended().with_workers(1),
+            dependence_workers: 1,
             ..FglmOptions::recommended()
         };
         let run = |source: &[MultivariatePolynomial<3, W>], workers: usize| {
             let _gate = super::CellsPerWorker::set(1);
             let census = Census::arm(std::time::Duration::ZERO);
-            let (lex, stats) =
-                fglm_to_lex_with_options(source, order, &options.with_wiedemann_workers(workers))
-                    .unwrap();
-            (lex, stats, census.spawned())
+            // The forward certificate on a per-product team: both are the escapes since M45.
+            let (lex, stats) = crate::grobner::fglm::fglm_to_lex_with_control(
+                source,
+                order,
+                &options.with_wiedemann_workers(workers),
+                &FglmControl::unlimited()
+                    .without_parked_products()
+                    .without_moment_certificate(),
+            );
+            (lex.unwrap(), stats, census.spawned())
         };
         for (source, route) in [
             (&shape, ConversionRoute::Wiedemann),

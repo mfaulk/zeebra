@@ -1,6 +1,6 @@
 # M42 S: the classical walk's dependence stage, counted and split (#1779)
 
-**Verdict:** pending: the go rule passes and the build is in behind a switch, off by default. 77–82% of the stage is two matrix-vector products whose output cells are independent. `FglmOptions::dependence_workers` runs them on a team; on development reads the stage takes 0.26–0.37 of its one-thread time at 8 and 16 workers on Katsura-12 and -13, with the lex basis and every counter unchanged. No pinned read was taken.
+**Verdict:** adopted: `FglmOptions::recommended().dependence_workers` is 16 since M45 (#2329), with `with_dependence_workers(1)` as the escape, after the pinned read ([`m45-s-point.md`](m45-s-point.md) §5): 0.363 and 0.409 of the forced classical walk's call on Katsura-13 at 16 and 32 workers, and 1.000–1.003 on its default route. The go rule passed and the build went in behind a switch. 77–82% of the stage is two matrix-vector products whose output cells are independent. `FglmOptions::dependence_workers` runs them on a team; on development reads the stage takes 0.26–0.37 of its one-thread time at 8 and 16 workers on Katsura-12 and -13, with the lex basis and every counter unchanged. No pinned read was taken.
 
 **Status:** count, build and development reads done, 2026-12-10. The pinned reads wait for package A's baseline (#1804): the scalar sequence's adoption read (§6) and a pinned read of this build (§7).
 

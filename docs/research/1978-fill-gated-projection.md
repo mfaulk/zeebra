@@ -1,6 +1,6 @@
 # Fill-gated affine projection for point tasks (#1978)
 
-**Verdict:** adopted, opt-in at `max_growth = 1.0`: no planted-row regression, 1.8–2.9x on the AIR chain.
+**Verdict:** rejected: removed in M45 (#2329). The pinned read ([`m45-s-point.md`](m45-s-point.md) §3) found the projection 1.18–1.29× slower than the complete route on the AIR chain and inert on six controls; `transform::fill_gate`, `solve_one_projected`, the orchestrator's projection probe and `examples/projection_point.rs` were deleted, and `507cd063` is the last commit that carried them. The development read below, 1.8–2.9x on the AIR chain with no planted-row regression at `max_growth = 1.0`, was against a complete route that has since changed.
 
 Larger factors bring the regressions back.
 

@@ -1193,8 +1193,10 @@ tools/campaign_manifest.py arms --row chandrasekhar-h-6@wide64 --row pt-feistel-
   `FglmOptions::conversion_strategy`; `adaptive`, the default, is the conversion's own choice, and
   it is refused on the `gb` task. `--conversion-team` adds `--wiedemann-workers {workers}` (#1779),
   so a binary without that flag cannot run it. For a direct `m34_matrix` lex or point run,
-  `--parked-products CELLS` reuses the scalar Wiedemann team with the given minimum cells
-  per member (#1969). Omit it for the default team per product.
+  the scalar Wiedemann team is reused at 25,000 cells a member (#1969, the default since M45);
+  `--parked-products CELLS` sets the gate and `--no-parked-products` spawns a team per product.
+  `--no-moment-certificate` certifies by forward evaluation and `--no-dependence-team` walks on
+  one thread, as before M45.
 - **A conversion can be read with the basis outside the clock (#1963).**
   `m34_matrix --task gb --write-basis FILE` writes the reduced grevlex basis as a record's
   `equations`, monic and in the digest's order, so the bytes depend on the basis alone.
@@ -1274,44 +1276,42 @@ arms. Every reply records it as `point_route`.
 | `--point-route` | Calls | Returns a basis |
 |---|---|---|
 | `complete`, the default | the arm's grevlex basis, FGLM, `solve_from_lex_basis` | yes: `basis_sha256` is the lex basis' |
-| `orchestrated` | `first_point::solve` (#1981): propagation, the fill-gated projection, then the complete route | no |
-| `orchestrated-unprojected` | `first_point::solve` with `Options::projection` off | no |
-| `projected` | `solve_one_projected` at `FillGate::default()` (#1978), with no probe before it | no |
+| `orchestrated` | `first_point::solve` (#1981): propagation, then the complete route | no |
+
+The `projected` and `orchestrated-unprojected` routes left with the fill-gated projection
+(#2329, [`m45-s-point.md`](../research/m45-s-point.md) §3).
 
 ```sh
 m34_matrix --catalog c.json --id poseidon2-air-chain-1@babybear --engine adaptive --workers 8 \
   --task point --point-route orchestrated
 ```
 
-The three routes other than `complete` reply with:
+The `orchestrated` route replies with:
 
 - **`point_outcome`**: `found`, `none` or `unknown`, and **`point_reason`**: null for a point, the
   certificate for `none` (`Inconsistent`, `NoBaseFieldPoint`), the stop for `unknown` (`Budget`,
   `BoundReached`, `Inapplicable`, `Rejected`). `point` keeps the complete route's words (`found`,
   `none`, `inconsistent`) and is null for `unknown`, so a reader of `point` never takes an
   unfinished attempt for an answer.
-- **`point_returned_by`**: the route whose answer the reply carries: `propagation`, `projection` or
-  `complete`. Under `projected` it is `projection` when a variable was eliminated and `complete`
-  when the system had no affine generator the gate took.
+- **`point_returned_by`**: the route whose answer the reply carries: `propagation` or
+  `complete`.
 - **`coordinates`** and **`point_verified`**: the library checks a point against the original
   generators after lifting it, and the harness substitutes it again. A point that failed would be
   a `stopped` reply with a `PointRejected` error.
 - **The clocks.** `call_ns`, `call_cpu_ns` and `call_peak_rss_bytes` cover the whole call.
-  `orchestrated` adds `probe_limit_ns` (a fiftieth of `--wall-s` for each probe) and
+  `orchestrated` adds `probe_limit_ns` (a fiftieth of `--wall-s` for the probe) and
   `point_attempts`, one object a route tried, in order: `route`, `outcome`, `reason`, `wall_ns`.
-  `projected` adds `projection`: `eliminated`, `terms_before`, `terms_after`,
-  `max_growth_percent`, the dispatcher's `routes` for the original and the projected system,
-  `transform_ns` and `solve_ns`. There is no `grevlex_ns`, `fglm_ns`, `search_ns` or
-  `point_stages`: the entry points return no statistics, so `--stages` adds nothing here.
+  There is no `grevlex_ns`, `fglm_ns`, `search_ns` or `point_stages`: the entry point returns
+  no statistics, so `--stages` adds nothing here.
 - **`status`** is `complete` for `found` and `none`. An `unknown` is `stopped`, with a
-  `TimeBudgetExceeded` error (`stop_class` `timeout`) when the budget stop came at the wall, the
-  solve's own error under `projected`, and `Unknown(REASON)` otherwise.
+  `TimeBudgetExceeded` error (`stop_class` `timeout`) when the budget stop came at the wall,
+  and `Unknown(REASON)` otherwise.
 - **Options.** The arm's F4 options and the conversion flags (`--conversion`,
   `--wiedemann-workers`, `--memory-ceiling` and the rest) reach every route.
-  `--moment-certificate` and `--parked-products` are `FglmControl` settings, which only the
-  complete route takes, and are refused on the others. `--wall-s` is the orchestrator's wall and,
-  under `projected`, the basis computation's; the harness's own stop (`--wall-grace-s`) bounds
-  the rest.
+  `--no-moment-certificate` and the parked-products flags are `FglmControl` settings, which
+  only the complete route takes, and are refused on `orchestrated`, which runs the library's
+  defaults. `--wall-s` is the orchestrator's wall; the harness's own stop (`--wall-grace-s`)
+  bounds the rest.
 
 ### Comparand arms under a tier (#1907, M43)
 
