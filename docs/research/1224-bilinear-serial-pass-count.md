@@ -118,7 +118,9 @@ fields, and sparse supports. From 5×5 to 7×7 the share falls with size.
   4×12 (95.2% of its degree-6 batch). Keeping the unreached rows would take about three fifths
   of the pass on the balanced shapes and a tenth on the row the plan scores. It is a change to
   `Engine::claim` and `Engine::reduce_promoted`, not a multidegree split, and the equality of
-  the kept rows is argued here, not tested.
+  the kept rows is argued here, not tested. It is tested in
+  [`1918-promotion-reach.md`](1918-promotion-reach.md) (#1918): no unreached row differs from
+  the cascade's, and the cascade's outcomes foresee the reached set exactly.
 
 ## 6. What was run, and the instrument
 
