@@ -49,6 +49,10 @@ case "$1" in
         python3 research/2257-msolve-012-work/counts.py table | diff - research/2257-msolve-012-work/tables.md
         python3 research/1558-complete-forward/test_forward.py
         python3 research/1558-complete-forward/forward.py table | diff - research/1558-complete-forward/tables.md
+        python3 research/1970-31bit-reattribution/manifest.py --self-test
+        python3 research/1970-31bit-reattribution/run.py --self-test
+        python3 research/1970-31bit-reattribution/tables.py --self-test
+        python3 research/1970-31bit-reattribution/tables.py tables research/1970-31bit-reattribution/records.jsonl.gz | diff - research/1970-31bit-reattribution/tables.md
         python3 tools/test/grobx-trajectory-test.py
         python3 tools/test/grobx-work-study-test.py
         python3 tools/test/pivot-discovery-study-test.py
