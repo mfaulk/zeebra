@@ -1026,6 +1026,11 @@ tools/external/provision-grobx.sh
 cargo build --profile release-fat --example grobx_comparison
 ```
 
+The adapter refuses a driver at another revision, so a host provisioned before #2304 runs
+`provision-grobx.sh` again. A scored comparand cell does not use the provisioned copy: it names
+the `--release` driver in the pinned store, `eba286ec…e456d` for 0.202.2
+(`tools/external/grobx-driver/README.md`, *The 0.202.2 pin*).
+
 `ZEEBRA_GROBX_DRIVER` selects the executable. The [driver contract](../../tools/external/grobx-driver/README.md)
 pins source, lockfile, toolchain, allocator and build flags. Engine and independent-checker parsers
 echo each ordered generator; the adapter compares exact scalar-normalized polynomials without

@@ -143,6 +143,7 @@ M43 one, not in place of it. Every M40 to M43 figure stays against `9d23bd71…`
 | M40 to M43 | this directory at `ddee8418` | `RUSTFLAGS='-C target-cpu=x86-64-v3' cargo build --release --locked` | – | `9d23bd7193018b872bf928b75820413a5d93491a8d0f168f1a88e5135a5dc89f` |
 | #2151 | this directory with `src/main.rs` blob `064ddfa6` (PR #2168) | the same, from a `git archive` in an empty target directory, `CARGO_INCREMENTAL=0` | `c87f85a92818…` | `2258840b3910cc08f684cd8623183edee5c96f29ad29a76fc3d8b05f2e456caa` |
 | #2163 | this directory with `src/main.rs` blob `e3d24d6a` | the same as #2151's | `4dbd3de38b83…` | `2e6b3ff2e99b916e46954007842a389b11585a54faed573c56c0b05570483865` |
+| **0.202.2, M45 (#2304)** | this directory at `0356671a`: #2163's `src/main.rs` with `REVISION`, `Cargo.toml` and `Cargo.lock` at `4062aef6` | the same as #2151's, `-j24` | `c6fcd12b3bda…` | `eba286ec3b996d40e28fb56b6161af3541eee61775be2321a63306b8d36e456d` |
 
 `--version` prints the `build` stamp, which hashes the sources, lock, toolchain, compiler and
 flags. The #2151 binary is kept at `/buildcache/cargo-target/zeebra-2151/comparands/grobx-driver`
@@ -153,6 +154,37 @@ record of `tier_arm`'s tests its `basis_reduced_v1` equals the installed driver'
 arm whose wall bounds the solve needs it, since an older build killed at the wall is an `error`.
 This change installs it over no comparand: `provision-grobx.sh` installs what
 the tree holds when someone runs it, and #2138 moves the campaign's comparand to it.
+
+**The 0.202.2 pin (#2304).** grobx 0.202.2 is commit `4062aef6b7e226675071e2732f1f9d59ed50969d`
+(tag `v0.202.2`, published 2026-12-03), one commit over `v0.202.1`. That commit changes the C
+and Python bindings (`c/`, `python/`, `sage/pyproject.toml`), the documents, `clippy.toml` and the
+version in `Cargo.toml` and `Cargo.lock`. It changes no file of the engine (`src/`), and its
+release notes say so: "the engine is 0.202.1's: the same bases at the same speed". The driver's
+source is therefore #2163's with the revision moved, and one build serves every M45 cell: the
+AIR-capable reader (#2151) and the solve announcements (#2163) are both in it, so there is no
+separate driver for the AIR chain as there was from M40 to M44.
+
+Three binaries are in the pinned store (`tools/pinned_store.py get <digest>`,
+`docs/guide/benchmarking.md`, *The store*), built on the bench host under the publication lock:
+
+| Binary | SHA-256 | Recipe |
+|---|---|---|
+| `grobx-driver`, the scored comparand | `eba286ec3b996d40e28fb56b6161af3541eee61775be2321a63306b8d36e456d` | the table above |
+| `grobx-driver`, the adapter's (`GrobxSolver` refuses any other profile) | `5f4f87abf39f954f6dd4dd1137da81a04c9b779dab8186730e7f9c921708dd28` | `provision-grobx.sh`'s: `--profile release-fat` with the two `CARGO_PROFILE_RELEASE_*` variables, build `e4a3fcc722de…` |
+| `comparand_arm`, writes `comparand-arm-v3` | `7256d4c4906055824364d4cd5987488433485637f9b890172226d88706cc548e` | `git archive 559a2b7f`, `cargo build --release --locked --example comparand_arm`, `CARGO_INCREMENTAL=0`, empty target directory |
+
+The 0.202.1 driver of #2163, `2e6b3ff2…`, is in the store too, as the reference these were read
+against (bench host, development runs on unreserved CPUs; none is a scored timing):
+
+- `poseidon2-air-chain-1@babybear` and `-2`, the lex requests of #2276 at 8 threads: every reply
+  field but the identity is equal under both drivers, `basis_reduced_v1` `326dd2de…` and
+  `9fe1dac6…` included.
+- `katsura-7@m31` through `comparand_arm` at 8 workers: `basis_sha256` `b1aa119b…` under both,
+  and the log holds `solve_started` and `solve_returned`.
+- `katsura-13@w59` at one worker takes 35.3 s of `solve_ns`. Under `--wall-s 5` the supervisor
+  kills the driver at 5.01 s of process wall and the attempt is `outcome: timeout`,
+  `limit: wall_seconds=5`, `solve_returned: false`: the first kill inside a real grobx solve,
+  where #2163 tested that path with stand-in commands.
 
 Before solving, each original generator is parsed separately by the engine, preserving
 positions, duplicates and zeroes. It returns monic nonzero generator echoes; the adapter checks
