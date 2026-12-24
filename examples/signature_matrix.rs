@@ -43,6 +43,79 @@ impl SignatureBatchObserver for Capture {
     }
 }
 
+/// The options a capture runs under.
+fn options() -> SigF4Options {
+    let mut options = SigF4Options::default();
+    options.workers = 1;
+    options.parallel_cascade = true;
+    options.small_prime_lane = true;
+    options.small_prime_lane_min_reuse = 0;
+    options.prime31_lane_min_reuse = 0;
+    options
+}
+
+/// An observer that never stops the run; `sink` says whether it offers a capture sink.
+#[cfg(feature = "research-sigf4")]
+struct Idle {
+    sink: Option<Capture>,
+}
+
+#[cfg(feature = "research-sigf4")]
+impl SignatureBatchObserver for Idle {
+    fn capture(&mut self) -> Option<&mut dyn CaptureSink> {
+        self.sink.as_mut().map(|s| s as &mut dyn CaptureSink)
+    }
+
+    fn should_stop(&mut self, _: &SignatureBatch) -> bool {
+        false
+    }
+}
+
+/// #2171: whole-run wall clocks of one system with no observer (`plain`), with an observer that
+/// offers no sink (`observed`), and with a sink that selects no batch (`unselected`), taken in
+/// turn `repeats` times. Each line is one round, in nanoseconds. The plain entry point is public
+/// only under `research-sigf4`, so the command is built only there.
+#[cfg(feature = "research-sigf4")]
+fn overhead<const N: usize, F: FiniteField>(
+    system: &[MultivariatePolynomial<N, F>],
+    repeats: usize,
+) -> Result<()> {
+    let options = options();
+    let time = |arm: usize| -> Result<(u128, usize)> {
+        let clock = std::time::Instant::now();
+        let basis = match arm {
+            0 => zeebra::grobner::sigf4::sig_f4_reported(system, ORDER, &options).0,
+            _ => {
+                let sink = (arm == 2).then_some(Capture {
+                    batch: usize::MAX,
+                    result: None,
+                });
+                sig_f4_observed(system, ORDER, &options, &mut Idle { sink }).0
+            }
+        };
+        let elapsed = clock.elapsed().as_nanos();
+        Ok((elapsed, basis.map_err(|e| format!("{e:?}"))?.len()))
+    };
+    time(0)?;
+    for round in 0..repeats {
+        let mut line = format!("round={round}");
+        let mut sizes = Vec::new();
+        for arm in 0..3 {
+            // Rotate the order so no arm always runs first.
+            let arm = (arm + round) % 3;
+            let name = ["plain", "observed", "unselected"][arm];
+            let (ns, size) = time(arm)?;
+            sizes.push(size);
+            line += &format!(" {name}_ns={ns}");
+        }
+        if sizes.iter().any(|s| *s != sizes[0]) {
+            return Err("the arms' bases differ in size".into());
+        }
+        println!("{line} basis={}", sizes[0]);
+    }
+    Ok(())
+}
+
 fn capture<const N: usize, F: FiniteField>(
     system: &[MultivariatePolynomial<N, F>],
     batch: usize,
@@ -51,12 +124,7 @@ fn capture<const N: usize, F: FiniteField>(
         batch,
         result: None,
     };
-    let mut options = SigF4Options::default();
-    options.workers = 1;
-    options.parallel_cascade = true;
-    options.small_prime_lane = true;
-    options.small_prime_lane_min_reuse = 0;
-    options.prime31_lane_min_reuse = 0;
+    let options = options();
     let (result, _) = sig_f4_observed(system, ORDER, &options, &mut sink);
     sink.result.ok_or_else(|| {
         format!(
@@ -173,6 +241,10 @@ fn run<const N: usize, F: FiniteField>(
     if count == 0 {
         return Err("batch or repeat count must be positive".into());
     }
+    #[cfg(feature = "research-sigf4")]
+    if args[0] == "overhead" {
+        return overhead(&generate()?, count);
+    }
     let mut s = match args[0].as_str() {
         "dump" => capture(&generate()?, count)?,
         "replay" | "single" | "band" => load(path, &args[1])?,
@@ -201,7 +273,11 @@ fn run<const N: usize, F: FiniteField>(
     let mut times = done.samples;
     times.sort_unstable();
     let ns = times[count / 2].as_nanos();
-    println!("verified={} median_ns={ns}", count);
+    println!(
+        "verified={} median_ns={ns} first_ns={}",
+        count,
+        done.first.as_nanos()
+    );
     if s.products != 0 {
         let entries: usize = s
             .reducers
@@ -214,6 +290,18 @@ fn run<const N: usize, F: FiniteField>(
             ns as f64 / s.products as f64,
             entries as f64 * 8.0 / s.products as f64
         );
+        // Ratios over the count's own products: see `Snapshot::stream`.
+        let stream = s.stream::<N, F>()?;
+        let cell = s.cell_bytes as f64;
+        let products = stream.products as f64;
+        println!(
+            "stream_products={} applications={} pivot_bytes/product={:.5} cells/product={:.5} streamed_bytes/product={:.5}",
+            stream.products,
+            stream.applications,
+            stream.pivot_bytes as f64 / products,
+            stream.cells as f64 / products,
+            (stream.pivot_bytes as f64 + 2.0 * cell * stream.cells as f64) / products
+        );
     }
     Ok(())
 }
@@ -221,7 +309,7 @@ fn run<const N: usize, F: FiniteField>(
 fn main() -> Result<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     if args.len() != 4 {
-        return Err("dump|replay|single|band CASE FILE BATCH_OR_REPEATS".into());
+        return Err("dump|replay|single|band|overhead CASE FILE BATCH_OR_REPEATS".into());
     }
     match args[1].as_str() {
         "mq20-31" => run::<20, Zp31>(&args, || Ok(mq(31))),
@@ -238,6 +326,23 @@ fn main() -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// #2171: the stream count reaches the captured rows, addresses at least one cell per
+    /// product, and refuses a snapshot whose answers it does not reproduce.
+    #[test]
+    fn stream_counts_the_reduction_that_gives_the_captured_rows() {
+        let mut s = capture(&katsura::<5, Zp31>(), 2).unwrap();
+        let stream = s.stream::<5, Zp31>().unwrap();
+        assert!(stream.applications > 0 && stream.products >= stream.applications);
+        // Observed, not proved: one pass in column order applies no more than the kernel did.
+        assert!(stream.products <= s.products);
+        assert!(stream.cells >= stream.products);
+        // A small-lane value is two bytes, and a sparse pivot adds a four-byte column.
+        assert!(stream.pivot_bytes >= 2 * stream.cells && stream.pivot_bytes <= 6 * stream.cells);
+        assert!(s.replay::<5, Zp31>(false, 1).unwrap().first > std::time::Duration::ZERO);
+        s.answers[0].kind = 255;
+        assert_eq!(s.stream::<5, Zp31>().err(), Some("reduced rows differ"));
+    }
 
     /// A serialized small-lane capture replays, and a wrong field, product total or row kind fails.
     #[test]
