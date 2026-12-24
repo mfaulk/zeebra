@@ -33,15 +33,15 @@ SWITCH = {'ranked': 'S1 `ranked_cascade`', 'ranked-band8': 'S4 `band_width = 8`,
           'ir0': 'S2 `interreduction_lane`, gate 0', 'ir512': 'S2 `interreduction_lane`, gate 512',
           'coprime': 'S3 `coprime_stop`', 'shared-narrow': 'S5 + S6 `shared_lane_reducers`, `narrow_columns`',
           'shared': 'S5 `shared_lane_reducers` alone', 'narrow': 'S6 `narrow_columns` alone'}
-# (title, label, [(numerator, denominator)]): the claimed-row tables, by job label
+# (title, rows, [(numerator, denominator)]): the claimed-row tables, by a word of the row's name
 CLAIMS = [
-    ('S1 and S4: bilinear 4×12', 'm45-s-signature-s1-4x12',
+    ('S1 and S4: bilinear 4×12', ('bilinear-4x12',),
      [('ranked', 'off'), ('ranked', 'z0'), ('ranked-band8', 'ranked'), ('ranked-band8', 'off'), ('ranked-band8', 'z0'),
       ('off', 'z0')]),
-    ('S4: bilinear 8×8 at BabyBear, one pair', 'm45-s-signature-s4-8x8', [('ranked-band8', 'ranked')]),
-    ('S2: MinRank, Noon at small primes, dense MQ at 2³¹ − 1', 'm45-s-signature-s2',
+    ('S4: bilinear 8×8 at BabyBear, one pair', ('bilinear-8x8',), [('ranked-band8', 'ranked')]),
+    ('S2: MinRank, Noon at small primes, dense MQ at 2³¹ − 1', ('minrank', 'gf32003/noon', 'gf7681/noon', 'm31/mq-full'),
      [('ir0', 'off'), ('ir0', 'z0'), ('ir512', 'off'), ('ir512', 'z0'), ('off', 'z0')]),
-    ('S3, S5, S6: planted overdetermined rows and Eco-13', 'm45-s-signature-s3-s5',
+    ('S3, S5, S6: planted overdetermined rows and Eco-13', ('planted', 'eco-13'),
      [('coprime', 'off'), ('coprime', 'z0'), ('shared-narrow', 'off'), ('shared-narrow', 'z0'), ('shared', 'off'),
       ('narrow', 'off'), ('off', 'z0')]),
 ]
@@ -51,6 +51,7 @@ def load(path):
     records = [json.loads(line) for line in gzip.open(path, 'rt')]
     for r in records:
         r['rep'] = f"{r['job']}:{r['rep']}"
+        r['arm'] = r['arm'].removeprefix('wide-')  # the bilinear arms of the `claims` job (plan.py)
     return records
 
 
@@ -69,10 +70,16 @@ def spent(job_dirs):
     return by
 
 
-def cells_of(records, label):
+GUARDS = 'm45-s-signature-guards'
+
+
+def cells_of(records, words=None):
+    """Clean attempts by (row, workers) and arm: the guards job's, or the claimed rows named by `words`."""
     by = collections.defaultdict(lambda: collections.defaultdict(list))
     for r in records:
-        if r['label'] == label and r['complete'] and not r['flagged']:
+        mine = r['label'] == GUARDS if words is None else \
+            r['label'] != GUARDS and any(w in r['instance'] for w in words)
+        if mine and r['complete'] and not r['flagged']:
             by[(r['instance'], r['workers'])][r['arm']].append(r)
     return by
 
@@ -84,7 +91,7 @@ def pair(cells, num, den, label):
 
 
 def guards(records):
-    by = cells_of(records, 'm45-s-signature-guards')
+    by = cells_of(records)
     print('## 1. Guards: M40\'s 24 rows at 1 and 8 workers\n')
     print('Call ratio is the median of the paired `call_ns` ratios; peak is the solver\'s peak RSS. '
           f'A cell fails above {TIME_BOUND} on the call, {PEAK_BOUND} on the median peak or {PEAK_WORST} on any pair\'s peak.\n')
@@ -118,6 +125,29 @@ def guards(records):
         num = lambda x: f'{x[0]:.3f}' if x else '-'  # noqa: E731
         print(f'| `{arm}` | {len(rows)} | {cell(t_off)} | {over(2) if arm != "off" else "-"} | {cell(t_z0)} | {over(3)} | '
               f'{num(p_off)} | {num(pw_off)} | {num(p_z0)} | {"PASS" if not fails else "FAIL: " + ", ".join(fails)} |')
+    print('\n### Every cell over a bound\n')
+    print('| Arm | Row | Workers | Ratio | Pairs | Denominator (s) | Numerator (s) | Call ratio [95%] | Worst pair | '
+          'Peak ratio (median / worst) |')
+    print('|---|---|--:|---|--:|--:|--:|--:|--:|--:|')
+    for arm in ['off'] + GUARD_ARMS:
+        for inst, w, off, z0 in detail[arm]:
+            for den, (t, p) in (('off', off), ('z0', z0)):
+                if t is None:
+                    continue
+                if t['ci'].median > TIME_BOUND or (p and (p['ci'].median > PEAK_BOUND or p['worst'] > PEAK_WORST)):
+                    pm = f'{p["ci"].median:.3f} / {p["worst"]:.3f}' if p else '-'
+                    print(f'| `{arm}` | `{inst}` | {w} | ÷ `{den}` | {t["n"]} | {t["den"] / 1e9:.3f} | {t["num"] / 1e9:.3f} | '
+                          f'{t2242.fmt(t["ci"])} | {t["worst"]:.3f} | {pm} |')
+    print('\n### S4 alone on the guards: `ranked-band8` ÷ `ranked`\n')
+    print('| Row | Workers | Pairs | `ranked` (s) | `ranked-band8` (s) | Call ratio [95%] | Peak ratio (median / worst) |')
+    print('|---|--:|--:|--:|--:|--:|--:|')
+    for (inst, w), cells in sorted(by.items()):
+        t, p = pair(cells, 'ranked-band8', 'ranked', f'{inst} {w} ranked-band8 ranked')
+        if t is None or (0.98 <= t['ci'].median <= TIME_BOUND):
+            continue
+        pm = f'{p["ci"].median:.3f} / {p["worst"]:.3f}' if p else '-'
+        print(f'| `{inst}` | {w} | {t["n"]} | {t["den"] / 1e9:.3f} | {t["num"] / 1e9:.3f} | {t2242.fmt(t["ci"])} | {pm} |')
+    print('\nCells between 0.98 and 1.02 are left out.')
     for den, i in (('off', 2), ('Z0', 3)):
         arms = GUARD_ARMS if den == 'off' else ['off'] + GUARD_ARMS
         print(f'\n### Call ratio, every cell, on ÷ {den} (pairs)\n')
@@ -143,8 +173,8 @@ def claims(records):
     print('## 2. Claimed rows\n')
     print('A row gains when the call ratio (or, for S5 and S6, the peak ratio) is at most '
           f'{GAIN:.3f}, which is 1.05× the other way. Three pairs are descriptive: a speed claim needs nine.\n')
-    for title, label, gates in CLAIMS:
-        by = cells_of(records, label)
+    for title, words, gates in CLAIMS:
+        by = cells_of(records, words)
         if not by:
             print(f'### {title}\n\nNot read.\n')
             continue

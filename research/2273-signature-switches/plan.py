@@ -66,6 +66,7 @@ GUARD_ARGV = ['--catalog', '{inputs[record]}', '--id', '{id}', '--workers', '{wo
 WIDE_ARGV = ['--catalog', '{inputs[record]}', '--id', '{id}', '--workers', '{workers}', '--task', 'gb',
              '--engine', 'adaptive', '--wall-s', '{wall}', '--live-budget-mb', '68720', '--matrix-side', '100000000',
              '--conversion-mb', '68720', '--conversion-dimension', '40000', '--memory-ceiling', '{rss_bytes}']
+WIDE = dict(argv=WIDE_ARGV, wall=240, workers=[8, 32], prefix='wide-')
 MINRANK = 'gamba/gamba-minrank_d_3_p_2_q_{}_r_2-15'
 S2_ROWS = [MINRANK.format(8), MINRANK.format(7)] + [f'gf32003/noon-{n}' for n in (6, 7, 8, 9)] \
     + ['gf7681/noon-7', 'gf7681/noon-8', 'm31/mq-full-11-s0', 'm31/mq-full-12-s0']
@@ -88,8 +89,17 @@ JOBS = {
     's3-s5': (GUARD_ARGV, 300, [1, 8, 32], 3, 1000,
               [(['z0', 'off'], 'planted+eco'), (['coprime'], 'planted'),
                (['shared-narrow', 'shared', 'narrow'], ECO)]),
+    # `s1-4x12`, `s2` and `s3-s5` as one job, staged after `guards` had run and before any of the
+    # three had an attempt: the other three S reads queue on the same exclusive lock, and each job
+    # boundary hands it to one of them. Same rows, arms, command lines, workers and repetitions; the
+    # bilinear arms carry a `wide-` prefix because one job cannot give one arm name two command lines.
+    'claims': (GUARD_ARGV, 300, [1, 8, 32], 3, 6000,
+               [(['z0', 'off', 'ranked'], [BB, GL], WIDE), (['ranked-band8'], [BB], WIDE),
+                (['z0', 'off', 'ir0', 'ir512'], S2_ROWS),
+                (['z0', 'off'], 'planted+eco'), (['coprime'], 'planted'),
+                (['shared-narrow', 'shared', 'narrow'], ECO)]),
 }
-ORDER = ['guards', 's1-4x12', 's4-8x8', 's2', 's3-s5']
+ORDER = ['guards', 's1-4x12', 's4-8x8', 's2', 's3-s5', 'claims']
 
 
 def store_path(digest):
@@ -120,28 +130,32 @@ def main():
         for name in ORDER:
             _, wall, workers, reps, est, groups = JOBS[name]
             print(f"{name}: {reps} repetitions at {workers}, engine wall {wall} s, estimate {est} s ({est / 3600:.2f} h); "
-                  + '; '.join(f"{', '.join(arms)} on {rows if isinstance(rows, str) else len(rows)} rows" for arms, rows in groups))
-        print(f'total estimate {sum(j[4] for j in JOBS.values())} s of {BUDGET} s')
+                  + '; '.join(f"{', '.join(g[0])} on {g[1] if isinstance(g[1], str) else len(g[1])} rows" for g in groups))
+        print(f"as run (guards, claims, s4-8x8): {sum(JOBS[n][4] for n in ('guards', 'claims', 's4-8x8'))} s of {BUDGET} s")
         return
     argv, wall, workers, reps, estimate, groups = JOBS[a.job]
     reps, estimate = a.repetitions or reps, a.estimate or estimate
     inputs = json.loads((HERE / 'inputs.json').read_text())
     paths = {which: store_path(digest) for which, (_, digest) in BINARIES.items()}
-    by_arm, used = {}, []
-    for names, spec in groups:
+    by_arm, used, how = {}, [], {}
+    for names, spec, *over in groups:
+        over = over[0] if over else {}
         rows = rows_of(spec, inputs)
         used += [r for r in rows if r not in used]
         for name in names:
-            by_arm.setdefault(name, []).extend(rows)
+            full = over.get('prefix', '') + name
+            by_arm.setdefault(full, []).extend(rows)
+            how[full] = (name, over.get('argv', argv), over.get('wall', wall), over.get('workers', workers))
     arms = []
-    for name, rows in by_arm.items():
+    for full, rows in by_arm.items():
+        name, arm_argv, arm_wall, arm_workers = how[full]
         which = 'z0' if name == 'z0' else 's'
         commit, digest = BINARIES[which]
         recipe = (f'git archive {commit} | tar -x; RUSTC_WRAPPER="" CARGO_INCREMENTAL=0 '
                   'cargo build --release --locked -j24 --example m34_matrix (research/2161-integration/build.sh)')
-        arms.append(dict(name=name, library='zeebra', contract='T-GB', configuration='dispatcher', commit=commit,
-                         binary=paths[which], sha256=digest, build=dict(BUILD, recipe=recipe), workers=workers,
-                         instances=rows, argv=[str(wall) if w == '{wall}' else w for w in argv] + FLAGS[name]))
+        arms.append(dict(name=full, library='zeebra', contract='T-GB', configuration='dispatcher', commit=commit,
+                         binary=paths[which], sha256=digest, build=dict(BUILD, recipe=recipe), workers=arm_workers,
+                         instances=rows, argv=[str(arm_wall) if w == '{wall}' else w for w in arm_argv] + FLAGS[name]))
     instances = [dict(name=n, params=dict(id=inputs[n]['id']),
                       inputs=dict(record=dict(path=inputs[n]['path'], sha256=inputs[n]['sha256']))) for n in used]
     cap = wall + 30

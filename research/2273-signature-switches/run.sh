@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Run #2273's jobs in the order given, attended, and stop at the first that does not finish.
 #
-#   run.sh NAME=JOB_ID[=ESTIMATE_S]...     e.g. run.sh guards=0123456789ab s1-4x12=ba9876543210
+#   [PRIOR_JOBS="JOB_ID ..."] run.sh NAME=JOB_ID[=ESTIMATE_S]...     e.g. run.sh guards=0123456789ab claims=ba9876543210
 #
 # Before each job the child wall already spent by every job named is summed from the journals
 # (`tables.py ledger`); a job whose estimate would pass the 18,000 s budget is not started (exit 5).
@@ -12,6 +12,8 @@ root="$(cd "$here/../.." && pwd)"
 jobs_root="${ZEEBRA_BENCH_JOBS:-/buildcache/bench-jobs}"
 budget=18000
 dirs=()
+# Jobs of this read that have already run count toward the ledger: PRIOR_JOBS="id id ...".
+for id in ${PRIOR_JOBS:-}; do dirs+=("$jobs_root/$id"); done
 for spec in "$@"; do
     IFS='=' read -r _ id _ <<<"$spec"
     dirs+=("$jobs_root/$id")

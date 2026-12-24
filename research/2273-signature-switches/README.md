@@ -93,6 +93,20 @@ python3 research/2273-signature-switches/tables.py tables research/2273-signatur
     > research/2273-signature-switches/tables.md
 ```
 
+## Changed after staging, before the attempts it concerns
+
+`guards` ran first as staged (job `e353a3412a7f`, 2026-12-23 22:43Z to 2026-12-24 02:16Z). The
+other three S reads (#2274, #2275, #2276) were by then queued on the same exclusive lock, and one
+of them took it when `guards` ended: every job boundary hands the bench to another read. So
+`s1-4x12`, `s2` and `s3-s5` were cancelled with no attempt (`4d491d9c67cf`, `508415294a59`,
+`abb4bfb2e6a1`) and staged again as **one** job, `claims`: the same rows, arms, command lines,
+worker counts and repetitions (708 attempts either way; `plan.py` holds both forms and the
+manifests of the three stay in `jobs/`). Its bilinear arms are named `wide-z0`, `wide-off`,
+`wide-ranked` and `wide-ranked-band8`, since one job cannot give one arm name two command lines;
+`tables.py` drops the prefix. `s4-8x8` is unchanged and runs after it. The allowance is the three
+jobs' sum, 6,000 s. This was pushed before `claims` had an attempt, and after `guards` had been
+read: the gates above are as declared.
+
 ## Ledger
 
 Filled in as the jobs run.
