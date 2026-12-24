@@ -190,6 +190,62 @@ Steps 2 to 4 of #1817, unchanged by this count:
 3. **The reads**, on the bench host: #1801's pinned matrix-level read, then complete solves with
    peak RSS. Not done; nothing here or in the switch's pull request is a timing.
 
+### Step 4 commands
+
+Commands only: no figure has been taken with them. `m34_matrix` has the switch as `--wide-lane`,
+`--wide-lane-min-reuse N` and `--f4-wide-lane`
+([benchmarking guide](../guide/benchmarking.md#the-9-limb-lanes-switches-1817)). The catalog is
+#1189's panel, whose pairing-field records are `katsura-9`, `katsura-12` (12 variables, which is
+Katsura-11 in §3), `eco-12` and `noon-9`, the sparse row for the reuse rule. §3's Katsura-12 in
+13 variables and `mq-dense-12` have no catalog record at these fields; a read of them needs one
+written first.
+
+```sh
+export RUSTC_WRAPPER="" CARGO_TARGET_DIR=/buildcache/cargo-target/zeebra-1817
+tools/bench-job build-lock -- cargo build --release --features research-sigf4 \
+  --example m34_matrix --example m33_qualify
+B=$CARGO_TARGET_DIR/release/examples
+python3 research/1189-ao-field-panel/catalog.py build --qualify $B/m33_qualify \
+  --out $CARGO_TARGET_DIR/catalog.json
+
+tools/bench-reserve.sh reserve          # CCDs 1-2, CPUs 8-23; release when the session ends
+read_arm() {                            # read_arm CPUS WORKERS ENGINE ID FLAGS...
+  local cpus=$1 workers=$2 engine=$3 id=$4; shift 4
+  tools/bench-reserve.sh run zb-1817 "$cpus" env RUSTC_WRAPPER="" \
+    $B/m34_matrix --catalog $CARGO_TARGET_DIR/catalog.json --id "$id" --engine "$engine" \
+    --workers "$workers" --wall-s 900 --require-pinned "$@"
+}
+# The signature engine: off, on under the reuse rule (4), forced on every batch.
+for repetition in 1 2 3 4 5; do
+  for field in bn254 bls12-381; do
+    for row in katsura-9 katsura-12 eco-12 noon-9; do
+      for team in "8 1" "8-15 8"; do
+        set -- $team
+        read_arm $1 $2 sig $row@$field --no-wide-lane
+        read_arm $1 $2 sig $row@$field --wide-lane
+        read_arm $1 $2 sig $row@$field --wide-lane --wide-lane-min-reuse 0
+      done
+    done
+  done
+done >> sig.jsonl
+# Conventional F4's serial forward pass, separately, at one worker.
+for repetition in 1 2 3 4 5; do
+  for field in bn254 bls12-381; do
+    for row in katsura-9 eco-12 noon-9; do
+      read_arm 8 1 f4 $row@$field --no-f4-wide-lane
+      read_arm 8 1 f4 $row@$field --f4-wide-lane
+    done
+  done
+done >> f4.jsonl
+tools/bench-reserve.sh release
+```
+
+Each reply is one JSON line. An arm is told by `wide_lane`, `wide_lane_min_reuse` and
+`f4_wide_lane`; the time is `call_ns`, the peak RSS `call_peak_rss_bytes`, and on `sig`
+`lane_batches` beside `batches` says how many batches took the lane. `basis_sha256` must be equal
+across a row's arms. `--engine adaptive` in place of `sig` reads the same switch through the
+dispatcher, which is the route a default would move; it reports no `lane_batches`.
+
 The instrument stays until #1817 closes: feature `research-cell-depth` (`# Owner: #1817` in
 `Cargo.toml`), `src/grobner/sigf4/cell_depth.rs`, the `CellDepth` hook in `sigf4/recorder.rs`,
 `examples/signature_cell_depth.rs` and the `research-cell-depth` set of `tools/ci-research.sh`.
