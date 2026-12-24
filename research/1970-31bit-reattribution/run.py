@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run a #1970 manifest by direct invocation, where `tools/bench-job` cannot (macOS).
 
-    run.py MANIFEST OUT_DIR [--rss-gib 24] [--only SUBSTRING]
+    run.py MANIFEST OUT_DIR [--rss-gib 24] [--only SUBSTRING] [--no-compiler [--passes 3]]
     run.py --self-test
 
 The manifest is the one `tools/bench-job submit` takes (`manifest.py plan`). It is validated by
@@ -13,6 +13,12 @@ its resident set, polled by its own pid, passes `--rss-gib`.
 
 OUT_DIR gets `attempts.jsonl` (one `tables.py` record per attempt, appended as each finishes;
 attempts already there are skipped, so a stopped run resumes) and `raw/` (each stdout and stderr).
+
+`--no-compiler` is the one start condition and the one contamination rule a shared laptop gets
+(#1973): an attempt waits while a `rustc` of any session is running, and an attempt with one
+running at 5% or more of its looks (one every 2 s) is recorded flagged, which `tables.py` drops,
+and is tried again on the next of `--passes` passes over the plan. Every such record carries the
+share as `compiler_share`. A compiler is found by its exact process name, never by command line.
 """
 import argparse
 import json
@@ -20,12 +26,17 @@ import os
 import pathlib
 import subprocess
 import sys
+import tempfile
 import time
 
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import manifest as plan  # noqa: E402
 import tables  # noqa: E402
+
+
+# With `--no-compiler`: the share of an attempt's looks that may find a compiler running.
+COMPILER_SHARE = 0.05
 
 
 def command(m, cell):
@@ -47,15 +58,25 @@ def resident_kb(pid):
     return int(out) if out.strip().isdigit() else 0
 
 
-def attempt(argv, raw, wall_s, rss_kb):
-    """(exit code, stop reason or None, wall ns, peak resident kB as polled)."""
-    peak, stop = 0, None
+def compiler_running():
+    """Whether a `rustc` is running, of any session: by exact process name."""
+    return subprocess.run(['pgrep', '-x', 'rustc'], capture_output=True).returncode == 0
+
+
+def attempt(argv, raw, wall_s, rss_kb, watch=False):
+    """(exit code, stop reason or None, wall ns, peak resident kB as polled, the share of looks
+    that found a compiler running: one look every 2 s, and only with `watch`)."""
+    peak, stop, seen, looks, polls = 0, None, 0, 0, 0
     with open(f'{raw}.stdout', 'w') as out, open(f'{raw}.stderr', 'w') as err:
         start = time.monotonic_ns()
         child = subprocess.Popen(argv, stdout=out, stderr=err)
         while child.poll() is None:
             time.sleep(0.2)
             peak = max(peak, resident_kb(child.pid))
+            polls += 1
+            if watch and polls % 10 == 1:
+                looks += 1
+                seen += compiler_running()
             if peak > rss_kb:
                 stop = 'rss-limit'
             elif time.monotonic_ns() - start > wall_s * 10**9:
@@ -63,7 +84,7 @@ def attempt(argv, raw, wall_s, rss_kb):
             if stop:
                 child.kill()
                 child.wait()
-        return child.returncode, stop, time.monotonic_ns() - start, peak
+        return child.returncode, stop, time.monotonic_ns() - start, peak, seen / looks if looks else 0.0
 
 
 def run(a):
@@ -73,25 +94,38 @@ def run(a):
     out = pathlib.Path(a.out)
     (out / 'raw').mkdir(parents=True, exist_ok=True)
     journal = out / 'attempts.jsonl'
+    # A flagged attempt is not done: the next pass tries its cell again.
     done = {(r['field'], r['row'], r['arm'], r['workers'], r['rep'])
-            for r in (tables.iter_jsonl(journal) if journal.exists() else [])}
+            for r in (tables.iter_jsonl(journal) if journal.exists() else []) if not r['flagged']}
     cells = [c for c in bj.expand(m) if a.only is None or a.only in key(c)]
     limits = m['run']['limits']
-    for index, cell in enumerate(cells, 1):
-        field, row = cell['instance'].split('/')
-        if (field, row, cell['arm'], cell['workers'], cell['rep']) in done:
-            continue
-        raw = out / 'raw' / key(cell)
-        load = os.getloadavg()[0]
-        code, stop, wall_ns, peak = attempt(command(m, cell), raw, limits['wall_seconds'],
-                                            a.rss_gib << 20)
-        record = tables.record_of('laptop', cell, pathlib.Path(f'{raw}.stdout').read_text(),
-                                  exit=code, stop=stop, process_wall_ns=wall_ns,
-                                  polled_peak_rss_kb=peak, load1=load, order=index)
-        with journal.open('a') as f:
-            f.write(json.dumps(record, sort_keys=True) + '\n')
-        print(f"{index}/{len(cells)} {key(cell)}: {'complete' if record['complete'] else 'INCOMPLETE'} "
-              f"{(record['ns'] or 0) / 1e9:.3f} s, load {load:.1f}", flush=True)
+    for turn in range(a.passes if a.no_compiler else 1):
+        for index, cell in enumerate(cells, 1):
+            field, row = cell['instance'].split('/')
+            if (field, row, cell['arm'], cell['workers'], cell['rep']) in done:
+                continue
+            raw = out / 'raw' / (key(cell) + (f'-try{turn}' if turn else ''))
+            waited = time.monotonic()
+            while a.no_compiler and compiler_running():
+                time.sleep(5)
+            waited = time.monotonic() - waited
+            load = os.getloadavg()[0]
+            code, stop, wall_ns, peak, seen = attempt(command(m, cell), raw, limits['wall_seconds'],
+                                                      a.rss_gib << 20, watch=a.no_compiler)
+            record = tables.record_of('laptop', cell, pathlib.Path(f'{raw}.stdout').read_text(),
+                                      exit=code, stop=stop, process_wall_ns=wall_ns,
+                                      polled_peak_rss_kb=peak, load1=load, order=index)
+            if a.no_compiler:
+                beside = seen >= COMPILER_SHARE
+                record.update(waited_s=round(waited, 1), compiler_share=round(seen, 3), flagged=beside,
+                              reasons=[f'a compiler ran beside {seen:.0%} of the attempt'] if beside else [])
+            if not record['flagged']:
+                done.add((field, row, cell['arm'], cell['workers'], cell['rep']))
+            with journal.open('a') as f:
+                f.write(json.dumps(record, sort_keys=True) + '\n')
+            state = 'FLAGGED' if record['flagged'] else 'complete' if record['complete'] else 'INCOMPLETE'
+            print(f"{index}/{len(cells)} {key(cell)}: {state} {(record['ns'] or 0) / 1e9:.3f} s, "
+                  f"load {load:.1f}", flush=True)
 
 
 def self_test():
@@ -103,6 +137,11 @@ def self_test():
     assert command(m, cell) == ['/bin/echo', '--id', 'eco-12@m31', '/tmp/r.json', '--workers', '8']
     assert key(cell) == 'm31_eco-12-a-8-2'
     assert resident_kb(os.getpid()) > 0
+    assert compiler_running() in (True, False)
+    with tempfile.TemporaryDirectory() as tmp:
+        code, stop, wall_ns, _, seen = attempt(['/bin/echo', 'x'], f'{tmp}/a', 60, 1 << 30)
+        assert (code, stop, seen) == (0, None, 0.0) and wall_ns > 0
+        assert pathlib.Path(f'{tmp}/a.stdout').read_text() == 'x\n'
     print('run.py: self-test passed')
 
 
@@ -114,6 +153,10 @@ def main():
     p.add_argument('out')
     p.add_argument('--rss-gib', type=int, default=24)
     p.add_argument('--only', help='run only the cells whose key contains this')
+    p.add_argument('--no-compiler', action='store_true',
+                   help='wait while a rustc is running, and flag an attempt one ran beside')
+    p.add_argument('--passes', type=int, default=3,
+                   help='with --no-compiler, passes over the plan; a flagged attempt is tried again')
     run(p.parse_args())
 
 
