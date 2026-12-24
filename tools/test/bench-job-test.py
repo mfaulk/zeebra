@@ -668,6 +668,8 @@ class BenchJobTest(unittest.TestCase):
         self.marked(self.manifest(mode='publication', reps=2))
         with open(self.jobs / 'drain.lock', 'a') as lock:
             bj.fcntl.flock(lock, bj.fcntl.LOCK_EX)
+            lock.write('build-lock\n')
+            lock.flush()
             self.assertEqual(self.needing_quiet(), [])
             r = self.cli('build-lock', '--', 'sh', '-c', 'exit 7')
             self.assertEqual((r.returncode, r.stderr), (7, ''))
@@ -677,6 +679,23 @@ class BenchJobTest(unittest.TestCase):
         drain.release()
         self.assertEqual(self.needing_quiet(), [])
         self.assertEqual(self.cli('build-lock').returncode, bj.EXIT_USAGE)
+
+    # Beside a drain started before the build lock, which never asks, the queue is listed as it was (#1623).
+    def test_quiet_needed_keeps_the_queue_beside_a_drain_that_does_not_ask(self):
+        self.drain_env()
+        self.fake_context(compilers=1)
+        self.marked(self.manifest(reps=1))
+        self.job(self.manifest(mode='publication', reps=2))
+        waiting = self.marked(self.manifest(mode='publication', reps=1))
+        refused = self.job(self.manifest(mode='publication', reps=3))
+        self.cli('run', refused, check=bj.EXIT_REFUSED)
+        self.cli('unattended', refused, check=0)
+        self.assertEqual(self.needing_quiet(), [])
+        with open(self.jobs / 'drain.lock', 'a') as lock:
+            bj.fcntl.flock(lock, bj.fcntl.LOCK_EX)
+            self.assertEqual(sorted(self.needing_quiet()), sorted([waiting, refused]))
+            self.cli('unattended', waiting, '--off', check=0)
+            self.assertEqual(self.needing_quiet(), [refused])
 
     # Writer preference (#1696): once the drain asks, a later build waits, and the drain goes before it.
     def test_a_build_that_arrives_after_the_drain_asks_waits_for_it(self):

@@ -1568,6 +1568,11 @@ with several submitters the queue is rarely empty, and listing it held builds fo
 holds the job until that compiler is gone; `quiet-needed` is the check for such a build. Any other
 exit status is an error, not an answer.
 
+A drain started before the build lock existed never asks for it. `quiet-needed` can tell (a drain
+that asks writes `build-lock` into `drain.lock`), and beside such a drain it lists the queued and
+`mode-refused` unattended jobs as it did before, so nothing changes until the drain unit is
+restarted.
+
 **What submit refuses.** A binary whose SHA-256 differs from the manifest; a binary inside a git
 checkout with uncommitted changes, or one at another commit; a build recipe that does not record
 `git archive <commit>`; an argv template naming an unknown field. It copies each binary into the job

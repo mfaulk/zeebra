@@ -2074,6 +2074,21 @@ def keep_off_reservation():
 BUILD_TURN_SECONDS = float(os.environ.get('ZEEBRA_BENCH_JOB_BUILD_TURN', '2'))
 
 
+def drain_alive():
+    """Whether a `drain` holds `drain.lock` now, and whether it is one that takes the build lock: such
+    a drain writes `build-lock` into the file, and one started from older code leaves it empty."""
+    try:
+        lock = open(jobs_root() / 'drain.lock')
+    except FileNotFoundError:
+        return False, False
+    with lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return True, lock.read().startswith('build-lock')
+    return False, False
+
+
 class BuildLock:
     """The build lock (#1696): builds hold it shared, and the drain takes it exclusive before a
     publication job, so a build never waits for more than the job the drain is starting.
@@ -2166,7 +2181,10 @@ def quiet_needed():
     running, and the drain once it has asked for the build lock to start one (#1696). A job that is
     only queued is not listed: with several submitters the queue is rarely empty, and listing it
     held every build for the whole queue. The drain's ask is what keeps compilers from arriving
-    past a job waiting to start (#1623)."""
+    past a job waiting to start (#1623).
+
+    A drain still running the code from before the build lock never asks, so beside one of those the
+    queued and `mode-refused` unattended jobs are listed as they were, until it is restarted."""
     root, out = jobs_root(), []
     try:
         if window_problem() is None:
@@ -2174,12 +2192,15 @@ def quiet_needed():
             out.append(('whole-box', f"a window is open until {w['end']} (#{w['tracker']}); a session may take every CCD"))
     except JobError:
         out.append(('whole-box', 'the declared window is unreadable'))
+    draining, locks = drain_alive()
     for d in sorted(root.glob('*')) if root.exists() else []:
         if not (d / 'manifest.json').is_file() or load_manifest(d)['mode'] != 'publication':
             continue
         status = job_status(d)
         if status['state'] in ('running', 'waiting-for-lock'):
             out.append((d.name, status['state']))
+        elif draining and not locks and status.get('unattended') and status['state'] in DRAINABLE:
+            out.append((d.name, f"{status['state']}, the drain starts it when the machine is quiet"))
     if BuildLock(root).asked() and not any(why == 'running' for _, why in out):
         out.append(('build-lock', 'the drain is starting a publication job and has asked for the build lock'))
     return out
@@ -2242,6 +2263,9 @@ def drain(once, poll, held_poll=30):
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
         raise JobError('another drain is running', EXIT_BUSY) from None
+    lock.truncate(0)
+    lock.write('build-lock\n')  # what `quiet-needed` reads to know this drain asks (`drain_alive`)
+    lock.flush()
     stopping = []
     for sig in (signal.SIGINT, signal.SIGTERM):
         signal.signal(sig, lambda *_: stopping.append(True))
