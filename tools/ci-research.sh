@@ -56,6 +56,10 @@ case "$1" in
         python3 research/1970-31bit-reattribution/tables.py tables research/1970-31bit-reattribution/records.jsonl.gz | diff - research/1970-31bit-reattribution/tables.md
         python3 research/1973-elimination-scaling/scaling.py --self-test
         python3 research/1973-elimination-scaling/scaling.py tables research/1973-elimination-scaling/records.jsonl.gz | diff - research/1973-elimination-scaling/tables.md
+        python3 research/1934-wide-panel/panel.py --self-test
+        python3 research/1934-wide-panel/run.py --self-test
+        python3 research/1934-wide-panel/tables.py --self-test
+        python3 research/1934-wide-panel/tables.py tables research/1934-wide-panel/records.jsonl.gz | diff - research/1934-wide-panel/tables.md
         python3 tools/test/grobx-trajectory-test.py
         python3 tools/test/grobx-work-study-test.py
         python3 tools/test/pivot-discovery-study-test.py
