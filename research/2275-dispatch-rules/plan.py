@@ -29,6 +29,12 @@ Jobs. A cell is a row at a worker count; a pair is two arms of a cell in one rep
 - `r2-heldout`, 1: the same arms on the eight held-out rows R2 leaves on the signature route. The
   first cut the budget asks for: on a row a rule does not fire on, `r2` and `off` are one route.
 
+- `guard-reread`, 6, **added after the guard pass** and before any rule job was read:
+  `gen-chandrasekhar-h-14@babybear` at one worker, where `both ÷ z0` read 1.0203 on three pairs
+  (1.030, 1.020, 1.017) on a route neither rule changes, and `gen-chandrasekhar-h-11@babybear` at
+  one worker, where a flagged attempt left two pairs. The same three arms; the pairs pool with
+  `guards`, as M43 R re-read its one guard cell over the bound (`m43-r-adoption.md` 2.5).
+
 Every rule attempt has `--wall-s 120`; the harness stops it 10 s later and the job at 150 s.
 Estimates are child wall, from M44 I's guard arms, M43 R's records and #1858's development reads.
 """
@@ -45,6 +51,7 @@ Z0 = dict(commit='7c194615dbc4f5d875fb2a78a1a71ddc3fdb3922',
           sha256='15273c653ba9271fd4b7ece9b631dfbfdee45973d9f70e471308a4885489aa5a')
 S_TREE = dict(commit='dc6cdf8892a8ada8ceb8f403dddd7a98cdca1bd0',
               sha256='e252f5efbadf732d6206c0e29b7c3227f347fec58f2b16eadb46883db9fe2b2c')
+GUARD_REREAD = ('babybear/gen-chandrasekhar-h-14', 'babybear/gen-chandrasekhar-h-11')
 GUARD_JOB = '95a5a066c982'  # M44 I's guard job: the 24 rows, the command line, the limits
 RULE_ARGV = ['--catalog', '{inputs[record]}', '--id', '{id}', '--workers', '{workers}', '--task', 'gb',
              '--wall-s', '120']
@@ -64,6 +71,7 @@ JOBS = {
     'r1-small': dict(reps=15, estimate=10),     # 9 cells of 20 ms
     'r2': dict(reps=3, estimate=5140),          # f4 and r2 131 s each, off 1,450 s a repetition
     'r2-heldout': dict(reps=1, estimate=1200),  # f4 255 s, off and r2 470 s each
+    'guard-reread': dict(reps=6, estimate=1010),  # 3 arms x (55 s + 0.6 s) x 6
 }
 
 
@@ -123,8 +131,10 @@ def job(name):
     sets = rule_rows()
     ks = sets['ks-fitted'] + sets['ks-held-out']
     fired = sets['sparse-fitted'] + [i for i in sets['sparse-held-out'] if i['name'] in SPARSE_HELD_OUT_FIRED]
-    if name == 'guards':
+    if name in ('guards', 'guard-reread'):
         rows, workers = guard_rows(), [1, 8]
+        if name == 'guard-reread':
+            rows, workers = [i for i in rows if i['name'] in GUARD_REREAD], [1]
         arms = [arm('z0', Z0, base['argv'], rows, workers), arm('off', S_TREE, base['argv'], rows, workers),
                 arm('both', S_TREE, base['argv'] + FLAGS['both'], rows, workers)]
         limits = dict(base_run['limits'])
