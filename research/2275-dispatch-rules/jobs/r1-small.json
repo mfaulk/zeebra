@@ -1,0 +1,156 @@
+{
+ "schema": "bench-job-manifest-v1",
+ "mode": "publication",
+ "context": {
+  "issue": 2275,
+  "agent": "agent-ad9a7a95184863f91@research/2275-dispatch-rules",
+  "job": "m45-s-dispatch-r1-small"
+ },
+ "arms": [
+  {
+   "name": "off",
+   "library": "zeebra",
+   "configuration": "off",
+   "commit": "dc6cdf8892a8ada8ceb8f403dddd7a98cdca1bd0",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/e252f5efbadf732d6206c0e29b7c3227f347fec58f2b16eadb46883db9fe2b2c/m34_matrix",
+   "sha256": "e252f5efbadf732d6206c0e29b7c3227f347fec58f2b16eadb46883db9fe2b2c",
+   "build": {
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "profile": "release",
+    "recipe": "git archive dc6cdf8892a8ada8ceb8f403dddd7a98cdca1bd0 | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix (research/2161-integration/build.sh)"
+   },
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--task",
+    "gb",
+    "--wall-s",
+    "120",
+    "--engine",
+    "adaptive"
+   ],
+   "instances": [
+    "p31/gen-phosphorylation-7"
+   ],
+   "workers": [
+    1,
+    8,
+    32
+   ]
+  },
+  {
+   "name": "r1",
+   "library": "zeebra",
+   "configuration": "r1",
+   "commit": "dc6cdf8892a8ada8ceb8f403dddd7a98cdca1bd0",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/e252f5efbadf732d6206c0e29b7c3227f347fec58f2b16eadb46883db9fe2b2c/m34_matrix",
+   "sha256": "e252f5efbadf732d6206c0e29b7c3227f347fec58f2b16eadb46883db9fe2b2c",
+   "build": {
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "profile": "release",
+    "recipe": "git archive dc6cdf8892a8ada8ceb8f403dddd7a98cdca1bd0 | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix (research/2161-integration/build.sh)"
+   },
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--task",
+    "gb",
+    "--wall-s",
+    "120",
+    "--engine",
+    "adaptive",
+    "--bilinear-conventional"
+   ],
+   "instances": [
+    "p31/gen-phosphorylation-7"
+   ],
+   "workers": [
+    1,
+    8,
+    32
+   ]
+  },
+  {
+   "name": "f4",
+   "library": "zeebra",
+   "configuration": "f4",
+   "commit": "dc6cdf8892a8ada8ceb8f403dddd7a98cdca1bd0",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/e252f5efbadf732d6206c0e29b7c3227f347fec58f2b16eadb46883db9fe2b2c/m34_matrix",
+   "sha256": "e252f5efbadf732d6206c0e29b7c3227f347fec58f2b16eadb46883db9fe2b2c",
+   "build": {
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "profile": "release",
+    "recipe": "git archive dc6cdf8892a8ada8ceb8f403dddd7a98cdca1bd0 | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix (research/2161-integration/build.sh)"
+   },
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--task",
+    "gb",
+    "--wall-s",
+    "120",
+    "--engine",
+    "f4"
+   ],
+   "instances": [
+    "p31/gen-phosphorylation-7"
+   ],
+   "workers": [
+    1,
+    8,
+    32
+   ]
+  }
+ ],
+ "instances": [
+  {
+   "name": "p31/gen-phosphorylation-7",
+   "params": {
+    "id": "gen-phosphorylation-7@p31"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/877071023ff8428ea78f55453d30469b207d31d2d61922274246b437d6e7a1af/p31__gen-phosphorylation-7.record.json",
+     "sha256": "877071023ff8428ea78f55453d30469b207d31d2d61922274246b437d6e7a1af"
+    }
+   }
+  }
+ ],
+ "run": {
+  "cpus": "8-39",
+  "interleave": "rotate",
+  "limits": {
+   "aggregate_wall_seconds": 190,
+   "kill_after_seconds": 30,
+   "live_bytes": null,
+   "memory_max_bytes": 73014444032,
+   "output_bytes": 1073741824,
+   "rss_bytes": 68719476736,
+   "wall_seconds": 150
+  },
+  "mode_wait_seconds": 600,
+  "placement": "whole-ccd",
+  "repetitions": 15,
+  "retries": 0,
+  "seeds": [
+   0
+  ],
+  "workers": [
+   1,
+   8,
+   32
+  ]
+ }
+}

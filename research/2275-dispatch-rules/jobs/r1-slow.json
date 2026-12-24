@@ -1,0 +1,201 @@
+{
+ "schema": "bench-job-manifest-v1",
+ "mode": "publication",
+ "context": {
+  "issue": 2275,
+  "agent": "agent-ad9a7a95184863f91@research/2275-dispatch-rules",
+  "job": "m45-s-dispatch-r1-slow"
+ },
+ "arms": [
+  {
+   "name": "f4",
+   "library": "zeebra",
+   "configuration": "f4",
+   "commit": "dc6cdf8892a8ada8ceb8f403dddd7a98cdca1bd0",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/e252f5efbadf732d6206c0e29b7c3227f347fec58f2b16eadb46883db9fe2b2c/m34_matrix",
+   "sha256": "e252f5efbadf732d6206c0e29b7c3227f347fec58f2b16eadb46883db9fe2b2c",
+   "build": {
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "profile": "release",
+    "recipe": "git archive dc6cdf8892a8ada8ceb8f403dddd7a98cdca1bd0 | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix (research/2161-integration/build.sh)"
+   },
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--task",
+    "gb",
+    "--wall-s",
+    "120",
+    "--engine",
+    "f4"
+   ],
+   "instances": [
+    "gf31/minrank-ks-m7-n7-k6-r4-s1",
+    "gf31/minrank-ks-m8-n8-k6-r4-s1",
+    "m31/minrank-ks-m9-n9-k5-r5-s1",
+    "gf31/minrank-ks-m9-n9-k6-r5-s1"
+   ],
+   "workers": [
+    1,
+    8,
+    32
+   ]
+  },
+  {
+   "name": "r1",
+   "library": "zeebra",
+   "configuration": "r1",
+   "commit": "dc6cdf8892a8ada8ceb8f403dddd7a98cdca1bd0",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/e252f5efbadf732d6206c0e29b7c3227f347fec58f2b16eadb46883db9fe2b2c/m34_matrix",
+   "sha256": "e252f5efbadf732d6206c0e29b7c3227f347fec58f2b16eadb46883db9fe2b2c",
+   "build": {
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "profile": "release",
+    "recipe": "git archive dc6cdf8892a8ada8ceb8f403dddd7a98cdca1bd0 | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix (research/2161-integration/build.sh)"
+   },
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--task",
+    "gb",
+    "--wall-s",
+    "120",
+    "--engine",
+    "adaptive",
+    "--bilinear-conventional"
+   ],
+   "instances": [
+    "gf31/minrank-ks-m7-n7-k6-r4-s1",
+    "gf31/minrank-ks-m8-n8-k6-r4-s1",
+    "m31/minrank-ks-m9-n9-k5-r5-s1",
+    "gf31/minrank-ks-m9-n9-k6-r5-s1"
+   ],
+   "workers": [
+    1,
+    8,
+    32
+   ]
+  },
+  {
+   "name": "off",
+   "library": "zeebra",
+   "configuration": "off",
+   "commit": "dc6cdf8892a8ada8ceb8f403dddd7a98cdca1bd0",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/e252f5efbadf732d6206c0e29b7c3227f347fec58f2b16eadb46883db9fe2b2c/m34_matrix",
+   "sha256": "e252f5efbadf732d6206c0e29b7c3227f347fec58f2b16eadb46883db9fe2b2c",
+   "build": {
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "profile": "release",
+    "recipe": "git archive dc6cdf8892a8ada8ceb8f403dddd7a98cdca1bd0 | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix (research/2161-integration/build.sh)"
+   },
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--task",
+    "gb",
+    "--wall-s",
+    "120",
+    "--engine",
+    "adaptive"
+   ],
+   "instances": [
+    "gf31/minrank-ks-m7-n7-k6-r4-s1",
+    "gf31/minrank-ks-m8-n8-k6-r4-s1",
+    "m31/minrank-ks-m9-n9-k5-r5-s1",
+    "gf31/minrank-ks-m9-n9-k6-r5-s1"
+   ],
+   "workers": [
+    1,
+    8,
+    32
+   ]
+  }
+ ],
+ "instances": [
+  {
+   "name": "gf31/minrank-ks-m7-n7-k6-r4-s1",
+   "params": {
+    "id": "minrank-ks-m7-n7-k6-r4-s1@gf31"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/74549bb4c7543c78956f272ffb9cd9821e89a7cd14b87bec773de4fc7a565a07/gf31__minrank-ks-m7-n7-k6-r4-s1.record.json",
+     "sha256": "74549bb4c7543c78956f272ffb9cd9821e89a7cd14b87bec773de4fc7a565a07"
+    }
+   }
+  },
+  {
+   "name": "gf31/minrank-ks-m8-n8-k6-r4-s1",
+   "params": {
+    "id": "minrank-ks-m8-n8-k6-r4-s1@gf31"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/1e9b472bdedb4e20b0fa0e4d864af8d1774d9ba8d6a71fe0007f45a0ca1c1123/gf31__minrank-ks-m8-n8-k6-r4-s1.record.json",
+     "sha256": "1e9b472bdedb4e20b0fa0e4d864af8d1774d9ba8d6a71fe0007f45a0ca1c1123"
+    }
+   }
+  },
+  {
+   "name": "m31/minrank-ks-m9-n9-k5-r5-s1",
+   "params": {
+    "id": "minrank-ks-m9-n9-k5-r5-s1@m31"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/b3fcb7e84ba15e109357fba54f9fd1c8fd6fa60b899f1ca6e291887a038a131b/m31__minrank-ks-m9-n9-k5-r5-s1.record.json",
+     "sha256": "b3fcb7e84ba15e109357fba54f9fd1c8fd6fa60b899f1ca6e291887a038a131b"
+    }
+   }
+  },
+  {
+   "name": "gf31/minrank-ks-m9-n9-k6-r5-s1",
+   "params": {
+    "id": "minrank-ks-m9-n9-k6-r5-s1@gf31"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/67af55c7b9d33a480ade253c5c24120d1c0ac9f61a73871c1021b64ff0f43711/gf31__minrank-ks-m9-n9-k6-r5-s1.record.json",
+     "sha256": "67af55c7b9d33a480ade253c5c24120d1c0ac9f61a73871c1021b64ff0f43711"
+    }
+   }
+  }
+ ],
+ "run": {
+  "cpus": "8-39",
+  "interleave": "rotate",
+  "limits": {
+   "aggregate_wall_seconds": 1750,
+   "kill_after_seconds": 30,
+   "live_bytes": null,
+   "memory_max_bytes": 73014444032,
+   "output_bytes": 1073741824,
+   "rss_bytes": 68719476736,
+   "wall_seconds": 150
+  },
+  "mode_wait_seconds": 600,
+  "placement": "whole-ccd",
+  "repetitions": 1,
+  "retries": 0,
+  "seeds": [
+   0
+  ],
+  "workers": [
+   1,
+   8,
+   32
+  ]
+ }
+}
