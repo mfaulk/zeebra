@@ -5,7 +5,7 @@
 #
 # Before each job the child wall already spent by every job named is summed from the journals
 # (`tables.py ledger`); a job whose allowance would pass the 14,400 s budget is not started
-# (exit 5). The caller holds the reservation (`tools/bench-reserve.sh reserve 1,2,3,4`) and
+# (exit 5). LEDGER_ALSO names job ids of an earlier chain whose spend counts too. The caller holds the reservation (`tools/bench-reserve.sh reserve 1,2,3,4`) and
 # releases it.
 set -u
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -13,6 +13,7 @@ root="$(cd "$here/../.." && pwd)"
 jobs_root="${ZEEBRA_BENCH_JOBS:-/buildcache/bench-jobs}"
 budget=14400
 dirs=()
+for id in ${LEDGER_ALSO:-}; do dirs+=("$jobs_root/$id"); done
 for spec in "$@"; do
     IFS='=' read -r _ id _ <<<"$spec"
     dirs+=("$jobs_root/$id")
