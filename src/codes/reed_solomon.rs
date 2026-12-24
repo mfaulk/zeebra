@@ -444,7 +444,7 @@ fn integer_multiple_of_one<F: FiniteField>(i: usize) -> F {
         if remaining & 1 == 1 {
             result += addend;
         }
-        addend += addend;
+        addend = addend.double();
         remaining >>= 1;
     }
     result

@@ -266,7 +266,7 @@ pub fn eq_evaluate<F: FiniteField>(a: &[F], b: &[F]) -> F {
     a.iter().zip(b).fold(F::one(), |acc, (a_i, b_i)| {
         let ab = *a_i * *b_i;
         // a b + (1 - a)(1 - b) = 1 - a - b + 2ab
-        acc * (F::one() - *a_i - *b_i + ab + ab)
+        acc * (F::one() - *a_i - *b_i + ab.double())
     })
 }
 

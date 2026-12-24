@@ -167,7 +167,7 @@ fn integer_in_field<F: FiniteField>(n: u32) -> F {
         if n & 1 == 1 {
             total += addend;
         }
-        addend = addend + addend;
+        addend = addend.double();
         n >>= 1;
     }
     total
