@@ -30,3 +30,7 @@ table uses the original band decision throughout. The MQ-20 controls
 here are degree 3. The degree 5 and 6 batches and MinRank still need
 a large-memory host. Actual bytes streamed per product and overhead
 with capture disabled remain unmeasured.
+
+Later: [#2171](2171-replay-clock.md) read the first replay pass beside
+the later ones (Eco-13's 0.867 is the warmed pass), and those two
+figures.

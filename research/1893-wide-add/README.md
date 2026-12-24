@@ -19,6 +19,7 @@ rounds 2 and 3. Load average 1.4 to 2 at the end.
 | `raw/field-{base,new}-{1,2,3}.tsv` | `examples/field_vs_arkworks.rs`, no arguments, one process per file |
 | `raw/poly-{base,new}-{1,2,3}.tsv` | `examples/poly_vs_arkworks.rs`, no arguments, one process per file |
 | `raw-double/field-{base,double}-{1,2,3}.tsv` | the same harness at `0e6c4f3501b3f17e34c225a74ec822866d738a8f` (`FiniteField::double`, and an `add_self` row) against the same base binary; CPU 60, base first in rounds 1 and 3 |
+| `aarch64/{bn254_fr,bls12_381_fr}.{1,2,3}.tsv` | the harness with `<field> quick` at `a3624ac2` plus the `double` callers' pull request, Apple M4 Pro, macOS, unpinned, load average near 15: the aarch64 development read of 2026-12-24 |
 | `summarize.py` | `python3 summarize.py raw --all > tables.txt` |
 | `tables.txt` | generated |
 | `shapes.rs` | nine shapes of a 4-limb add in one file, timed in the harness's loop, and four of them on `x + x`: `rustc --edition 2021 -C opt-level=3 shapes.rs` |

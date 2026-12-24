@@ -177,7 +177,7 @@ impl<F: KnownOrder + 'static, const D: usize, M: BinomialModulus<F, D>> Binomial
             for j in i + 1..D {
                 let product = c[i] * c[j];
                 let (high, low) = ((i + j) / D, (i + j) % D);
-                wide[high][low] += product + product;
+                wide[high][low] += product.double();
             }
         }
         Self::fold(wide)
