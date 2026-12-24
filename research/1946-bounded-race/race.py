@@ -6,6 +6,8 @@
     race.py stops   --matrix BIN --records DIR --out DIR [--only SUBSTRING]
     race.py run     --matrix BIN --records DIR --out DIR [--only SUBSTRING] [--repetitions 3]
     race.py observe --matrix BIN --records DIR --out DIR [--only SUBSTRING]
+    race.py one     --matrix BIN --catalog FILE --id ID --workers W --memory-ceiling BYTES
+                    --wall-s S --k K --variant continue|restart [--split-cpus]
 
 No library code: every contestant is one `examples/m34_matrix` process. `race_test.py` holds the
 tests, over stand-in children.
@@ -33,6 +35,11 @@ discarded probe included), `cpu_seconds` (each child's user and system time from
 `stops` is step 1: each engine under `--wall-s` well below its completion, the overrun past the
 limit, and what an external SIGTERM or SIGKILL costs. `observe` records what the stage heartbeat
 (#1907) shows of each route at each probe length; nothing decides on it.
+
+`one` is a single race as one command with one reply line, the shape a job runner starts: the
+survivor's reply with a `race` object beside it. `--split-cpus` (Linux) pins each contestant to
+one half of the affinity mask the command was started under, in CPU order, so on the bench host
+the two teams sit on disjoint CCDs; a restart takes the whole mask again.
 
 Rows, the roles and the held-out families are `ROWS` and `HELD_OUT`, fixed before any race ran.
 """
@@ -185,9 +192,12 @@ class _Children:
         index = len(self.all)
         out = self.workdir / f'{index}-{contestant["name"]}-{phase}.stdout'
         err = self.workdir / f'{index}-{contestant["name"]}-{phase}.stderr'
+        cpus = contestant.get('cpus')
+        pin = (lambda: os.sched_setaffinity(0, cpus)) if cpus else None
         with open(out, 'w') as o, open(err, 'w') as e:
             start = self.now()
-            handle = subprocess.Popen(contestant['argv'], stdout=o, stderr=e, stdin=subprocess.DEVNULL)
+            handle = subprocess.Popen(contestant['argv'], stdout=o, stderr=e, stdin=subprocess.DEVNULL,
+                                      preexec_fn=pin)
         child = dict(name=contestant['name'], phase=phase, workers=contestant['workers'], pid=handle.pid,
                      start_s=start, end_s=None, exit=None, signal=None, killed=False, kill_latency_s=None,
                      cpu_s=None, maxrss_bytes=None, reply=None, stdout=str(out))
@@ -318,12 +328,26 @@ def solo(matrix, record, rid, engine, *, workers, memory_bytes, wall_s, extra=()
     return dict(name=engine, workers=workers, argv=argv)
 
 
-def commands(matrix, record, rid, *, workers, memory_bytes, wall_s):
-    """(the two probe contestants, {route: its restart}): half of each budget, then the whole."""
+def split_cpus(cpus):
+    """An affinity mask as two halves in CPU order, one a contestant."""
+    ordered = sorted(cpus)
+    if not ordered or len(ordered) % 2:
+        raise ValueError(f'{len(ordered)} CPUs do not split in two')
+    return ordered[:len(ordered) // 2], ordered[len(ordered) // 2:]
+
+
+def commands(matrix, record, rid, *, workers, memory_bytes, wall_s, cpus=None):
+    """(the two probe contestants, {route: its restart}): half of each budget, then the whole.
+    With `cpus`, each probe contestant is pinned to one half of them."""
     if workers % 2 or memory_bytes % 2:
         raise ValueError('the race splits an even worker count and an even ceiling in two')
     probe = [solo(matrix, record, rid, e, workers=workers // 2, memory_bytes=memory_bytes // 2, wall_s=wall_s)
              for e in ENGINES]
+    if cpus is not None:
+        for contestant, half in zip(probe, split_cpus(cpus)):
+            if len(half) < contestant['workers']:
+                raise ValueError(f"{len(half)} CPUs for {contestant['workers']} workers")
+            contestant['cpus'] = half
     restart = {e: solo(matrix, record, rid, e, workers=workers, memory_bytes=memory_bytes, wall_s=wall_s)
                for e in ENGINES}
     return probe, restart
@@ -430,7 +454,10 @@ def cmd_run(a):
             continue
         workdir = out / 'raw' / f"{cell['row']}-{cell['arm']}-{cell['rep']}"
         workdir.mkdir(parents=True, exist_ok=True)
-        record = attempt(a, cell, workdir)
+        waited = time.monotonic()
+        while compiler_running() and time.monotonic() - waited < 1800:     # the one start condition
+            time.sleep(5)
+        record = dict(attempt(a, cell, workdir), waited_s=round(time.monotonic() - waited, 1))
         append(journal, record)
         print(f"{index}/{len(cells)} {cell['row']} {cell['arm']} rep {cell['rep']}: {record['status']} "
               f"{record['elapsed_s']:.3f} s, winner {record['winner']} ({record['decided_by']}), "
@@ -579,7 +606,8 @@ def load(name, path):
 
 def cmd_records(a):
     """One catalog record a row. A campaign row is held to its frozen identity
-    (`research/1442-campaign/manifest.json`); a seeded bilinear row to the features #1858 recorded
+    (`research/1442-campaign/manifest.json`); a Kipnis-Shamir row to the bytes M43 R read
+    (`research/2275-dispatch-rules/rows.py`); a seeded bilinear row to the features #1858 recorded
     for it, where it recorded any."""
     sys.path.insert(0, str(ROOT / 'tools'))
     panel = load('wide_panel', ROOT / 'research/1934-wide-panel/panel.py')
@@ -587,7 +615,8 @@ def cmd_records(a):
     out = pathlib.Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     wanted = a.rows or sorted({r['id'] for r in ROWS} | set(STOP_ROWS))
-    features = rules.recorded_features()
+    features, m43 = rules.recorded_features(), rules.m43_hashes()
+    (out / 'ks').mkdir(exist_ok=True)
     for rid in wanted:
         path = record_path(out, rid)
         if rid.startswith('bilinear-'):
@@ -603,11 +632,37 @@ def cmd_records(a):
             if name in features and read != features[name]:
                 raise SystemExit(f'{rid}: features {read} are not the recorded {features[name]}')
             check = "features equal #1858's records" if name in features else 'no recorded features'
+        elif rid.startswith('minrank-ks-'):
+            made, _, _ = rules.kipnis_shamir(rid, out / 'ks', m43)
+            path.write_bytes(made.read_bytes())
+            check = "bytes equal M43 R's record"
         else:
             record = panel.generate(rid, a.bin, a.commit, air=a.air)
-            path.write_text(json.dumps([record], indent=1) + '\n')
+            path.write_text(json.dumps([record]) + '\n')    # compact: the chain row is 130 MB so
             check = 'campaign identity or regenerated'
         print(f'{rid}\t{panel.sha256_file(path)}\t{check}', flush=True)
+
+
+def cmd_one(a):
+    """One race, one reply line: the survivor's reply, `status` the race's, and the footprint."""
+    import tempfile
+    cpus = sorted(os.sched_getaffinity(0)) if a.split_cpus else None
+    budget = dict(workers=a.workers, memory_bytes=a.memory_ceiling, wall_s=a.wall_s)
+    probe, restart = commands(a.matrix, a.catalog, a.id, cpus=cpus, **budget)
+
+    def static():
+        argv = solo(a.matrix, a.catalog, a.id, 'adaptive', extra=('--route-only',), **budget)['argv']
+        return route_engine(parse_reply(subprocess.run(argv, capture_output=True, text=True).stdout).get('route'))
+    with tempfile.TemporaryDirectory() as workdir:
+        result = race(probe, probe_s=a.k, variant=a.variant, restart=restart, wall_s=a.wall_s,
+                      memory_kb=a.memory_ceiling // 1024, workdir=workdir, static=static)
+    record = slim(result)
+    for child in record['children']:
+        child.pop('stdout', None)
+    reply = dict(result['reply'] or {}, status=result['status'], race=dict(record, reply=None))
+    if result['status'] != 'complete':
+        reply['stop_class'] = result['stop_class']
+    print(json.dumps(reply, sort_keys=True))
 
 
 def listing():
@@ -638,12 +693,19 @@ def main():
         s.add_argument('--only')
         if name == 'run':
             s.add_argument('--repetitions', type=int, default=REPETITIONS)
+    o = sub.add_parser('one')
+    for flag in ('--matrix', '--catalog', '--id'):
+        o.add_argument(flag, required=True)
+    for flag in ('--workers', '--memory-ceiling', '--wall-s', '--k'):
+        o.add_argument(flag, type=int, required=True)
+    o.add_argument('--variant', choices=VARIANTS, required=True)
+    o.add_argument('--split-cpus', action='store_true')
     a = p.parse_args()
     install_term_handler()
     if a.command == 'list':
         print(listing())
     else:
-        {'records': cmd_records, 'stops': cmd_stops, 'run': cmd_run, 'observe': cmd_observe}[a.command](a)
+        {'records': cmd_records, 'stops': cmd_stops, 'run': cmd_run, 'observe': cmd_observe, 'one': cmd_one}[a.command](a)
 
 
 if __name__ == '__main__':

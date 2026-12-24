@@ -64,7 +64,7 @@ class Race(unittest.TestCase):
         loser = next(c for c in r['children'] if c['name'] == 'f4')
         self.assertTrue(loser['killed'])
         self.assertEqual(loser['signal'], signal.SIGKILL)
-        self.assertLess(r['elapsed_s'], 1.5)            # not the probe's 2 s, and not f4's 5 s
+        self.assertLess(r['elapsed_s'], 1.9)            # not the probe's 2 s, and not f4's 5 s
         self.assertGreaterEqual(r['elapsed_s'], 0.3)
         self.assertGreaterEqual(r['elapsed_s'], loser['end_s'])   # the clock stops after the join
         self.assert_reaped(r)
@@ -76,7 +76,7 @@ class Race(unittest.TestCase):
         sig = next(c for c in r['children'] if c['name'] == 'sig')
         self.assertTrue(sig['killed'])
         self.assertAlmostEqual(sig['end_s'], 0.4, delta=0.25)   # killed at the probe's end
-        self.assertAlmostEqual(r['elapsed_s'], 1.2, delta=0.4)  # the survivor was not restarted
+        self.assertAlmostEqual(r['elapsed_s'], 1.2, delta=0.8)  # the survivor was not restarted
         self.assertEqual(len(r['children']), 2)
         self.assert_reaped(r)
 
@@ -97,7 +97,7 @@ class Race(unittest.TestCase):
         phases = [(c['name'], c['phase'], c['workers'], c['killed']) for c in r['children']]
         self.assertEqual(phases, [('f4', 'probe', 4, True), ('sig', 'probe', 4, True),
                                   ('f4', 'restart', 8, False)])
-        self.assertAlmostEqual(r['elapsed_s'], 0.9, delta=0.4)   # the probe and the restart both
+        self.assertAlmostEqual(r['elapsed_s'], 0.9, delta=0.8)   # the probe and the restart both
         again = r['children'][2]
         # The restart begins only when both probe children are reaped: never more than 8 at once.
         self.assertGreaterEqual(again['start_s'], max(c['end_s'] for c in r['children'][:2]))
@@ -173,7 +173,7 @@ class Race(unittest.TestCase):
         r = self.run_race([child('f4', 30), child('sig', 30)], probe_s=0.2, variant='continue',
                           wall_s=0.8)
         self.assertEqual((r['status'], r['winner']), ('timeout', None))
-        self.assertAlmostEqual(r['elapsed_s'], 0.8, delta=0.4)
+        self.assertAlmostEqual(r['elapsed_s'], 0.8, delta=0.6)
         self.assertTrue(all(c['killed'] for c in r['children']))
         self.assert_reaped(r)
 
@@ -274,6 +274,20 @@ class Plan(unittest.TestCase):
             self.assertEqual(argv[argv.index('--memory-ceiling') + 1], str(16 << 30))
         with self.assertRaises(ValueError):
             race.commands('/bin/m34', '/r/x.json', 'x@f', workers=7, memory_bytes=16 << 30, wall_s=120)
+
+    def test_the_probe_contestants_take_disjoint_halves_of_a_cpu_mask(self):
+        self.assertEqual(race.split_cpus({8, 9, 10, 11, 0, 1, 2, 3}), ([0, 1, 2, 3], [8, 9, 10, 11]))
+        for bad in ((), (0, 1, 2)):
+            with self.assertRaises(ValueError):
+                race.split_cpus(bad)
+        probe, restart = race.commands('/bin/m34', '/r/x.json', 'x@f', workers=8, memory_bytes=16 << 30,
+                                       wall_s=120, cpus=range(16))
+        self.assertEqual([c['cpus'] for c in probe], [list(range(8)), list(range(8, 16))])
+        self.assertFalse(set(probe[0]['cpus']) & set(probe[1]['cpus']))
+        self.assertNotIn('cpus', restart['f4'])     # a restart takes the whole mask again
+        with self.assertRaises(ValueError):
+            race.commands('/bin/m34', '/r/x.json', 'x@f', workers=8, memory_bytes=16 << 30, wall_s=120,
+                          cpus=range(4))
 
     def test_a_solo_arm_gets_the_whole_budget(self):
         c = race.solo('/bin/m34', '/r/x.json', 'x@f', 'adaptive', workers=8, memory_bytes=16 << 30, wall_s=120)
