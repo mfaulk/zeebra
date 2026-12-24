@@ -10,6 +10,9 @@ Two public primitives, each from its published reference and neither from an equ
   and known-answer test. The script's three subspace-trail checks only abort; they are not ported.
 - **Feistel-MiMC** as the 2021 zk-hash bounty fixed it (IAIK zkfriendlyhashzoo, `bounties/`):
   exponent 3 over 2^64 - 59, constants from SHAKE128, checked against that code's five KATs.
+  `feistel-mimc-w59-r<rounds>-s<seed>` (#1854) is the same permutation with the fixed input set to
+  `seed`, from 1: Perm(X, seed) = (Y, 0). It is not the bounty statement, which is seed 0 and has
+  no suffix.
 
     tools/permutation_models.py verify --model poseidon2-goldilocks-rf2-rp1 --point 5,0,0,0,0,0,0
     tools/permutation_models.py describe --model feistel-mimc-w59-r6
@@ -51,7 +54,7 @@ FIELDS = {
     'm31': dict(p=MERSENNE31, t=16, zero=(14, 15)),
 }
 MODEL = re.compile(r'(?:poseidon2-(?P<field>[a-z0-9]+)-rf(?P<rf>[0-9]+)-rp(?P<rp>[0-9]+)'
-                   r'|feistel-mimc-w59-r(?P<r>[0-9]+))')
+                   r'|feistel-mimc-w59-r(?P<r>[0-9]+)(?:-s(?P<s>[1-9][0-9]*))?)')
 
 
 def sbox_exponent(p):
@@ -314,7 +317,7 @@ def feistel_mimc(state, rounds, p=W59):
 
 def parse(model):
     """A model id as (kind, p, parameters). `poseidon2-<field>-rf<R_F>-rp<R_P>` or
-    `feistel-mimc-w59-r<rounds>`."""
+    `feistel-mimc-w59-r<rounds>[-s<seed>]`. `fixed` holds the values of the fixed inputs."""
     m = MODEL.fullmatch(model)
     if not m:
         raise ValueError(f'{model}: not a model id')
@@ -322,12 +325,15 @@ def parse(model):
         rounds = int(m['r'])
         if rounds < 2:
             raise ValueError(f'{model}: at least two rounds')
-        return 'feistel-mimc', W59, dict(rounds=rounds, t=2, zero=(1,))
+        seed = int(m['s'] or 0)
+        if seed >= W59:
+            raise ValueError(f'{model}: the seed is not a residue below {W59}')
+        return 'feistel-mimc', W59, dict(rounds=rounds, t=2, zero=(1,), fixed=(seed,))
     if m['field'] not in FIELDS:
         raise ValueError(f'{model}: no Poseidon2 statement at {m["field"]}')
     field = FIELDS[m['field']]
     return 'poseidon2', field['p'], dict(r_f=int(m['rf']), r_p=int(m['rp']), t=field['t'],
-                                         zero=field['zero'])
+                                         zero=field['zero'], fixed=(0,) * len(field['zero']))
 
 
 def free_inputs(model):
@@ -337,13 +343,13 @@ def free_inputs(model):
 
 
 def permute(model, point):
-    """The permutation's output on the statement's input: `point` then the fixed zeros."""
+    """The permutation's output on the statement's input: `point` then the fixed inputs."""
     kind, p, parameters = parse(model)
     if len(point) != parameters['t'] - len(parameters['zero']):
         raise ValueError(f'{model}: a point has {parameters["t"] - len(parameters["zero"])} elements')
     if any(type(x) is not int or not 0 <= x < p for x in point):
         raise ValueError(f'{model}: a coordinate is not a residue below {p}')
-    state = list(point) + [0] * len(parameters['zero'])
+    state = list(point) + list(parameters['fixed'])
     if kind == 'feistel-mimc':
         return feistel_mimc(state, parameters['rounds'], p)
     return poseidon2(state, p, parameters['r_f'], parameters['r_p'])

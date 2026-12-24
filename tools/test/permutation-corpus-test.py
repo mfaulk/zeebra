@@ -59,6 +59,35 @@ class PermutationCorpus(unittest.TestCase):
             values, outputs = forward(record, 1, 1, rng)
             self.assertEqual(outputs, [pm.permute(pc.statement(name, 'w59'), values[:1])[1]])
 
+    # A seeded Feistel-MiMC row fixes the second input to its seed, as the verifier's statement does (#1854).
+    def test_seeded_feistel_mimc_equations_agree_with_the_independent_permutation(self):
+        rng = random.Random(1854)
+        for rounds, seed in ((2, 1), (3, 7), (6, 2), (6, pm.W59 - 1)):
+            name = f'feistel-mimc-r{rounds}-s{seed}'
+            record = pc.record(name, 'w59', REVISION, task='T-PT1')
+            self.assertEqual(pc.statement(name, 'w59'), f'feistel-mimc-w59-r{rounds}-s{seed}')
+            self.assertEqual((record['generator']['seed'], len(record['variables'])), (seed, rounds))
+            values, outputs = forward(record, 1, 1, rng)
+            point = pc.point(name, 'w59', values)
+            self.assertEqual(outputs, [pm.permute(pc.statement(name, 'w59'), point)[1]], name)
+
+    # The seeds of a Feistel-MiMC rung are one family and different inputs; seed 0 is the bounty row's alone.
+    def test_feistel_mimc_seeds_are_one_family_and_the_unseeded_row_is_unchanged(self):
+        plain = pc.record('feistel-mimc-r6', 'w59', REVISION)
+        one, two = (pc.record(f'feistel-mimc-r6-s{s}', 'w59', REVISION) for s in (1, 2))
+        self.assertEqual(plain['normalized_input_digest'],
+                         '8ec790960a1e49ba19bc553c52ba08aa5ef38bf67b9b5700d7250f30d2f17dde')
+        self.assertIsNone(plain['generator']['seed'])
+        self.assertNotIn('seed', plain['lineage']['family_parameters'])
+        self.assertEqual(len({r['normalized_input_digest'] for r in (plain, one, two)}), 3)
+        self.assertEqual({r['lineage']['family_id'] for r in (plain, one, two)}, {'zb/feistel-mimc-cico'})
+        self.assertEqual(len({r['lineage']['formulation_id'] for r in (plain, one, two)}), 3)
+        self.assertEqual(one['transformations'][0]['kind'], 'input-restriction')
+        for name in ('feistel-mimc-r6-s0', 'feistel-mimc-r6-s01', f'feistel-mimc-r6-s{pm.W59}'):
+            with self.assertRaises(ValueError):
+                pc.record(name, 'w59', REVISION)
+        self.assertIn('not attempted here', pc.refusal('feistel-mimc-r17-s1', 'w59'))
+
     # A record is a valid lineage record of the declared shape: k + t(R_F/2 - 1 + 1) + R_P unknowns.
     def test_records_validate_with_the_declared_shape(self):
         record = pc.record('poseidon2-rf2-rp3-s0', 'goldilocks', REVISION)

@@ -66,6 +66,21 @@ class PermutationModels(unittest.TestCase):
                 moved[index] = (moved[index] + 1) % p
                 self.assertFalse(pm.accepts(model, moved), f'{model} coordinate {index}')
 
+    # A seeded Feistel-MiMC statement is Perm(X, seed) = (Y, 0); seed 0 is the bounty's and takes no suffix (#1854).
+    def test_a_seeded_feistel_mimc_statement_fixes_the_second_input(self):
+        for rounds in (2, 6):
+            for x, seed in ((0, 1), (5, 9), (pm.W59 - 1, pm.W59 - 1)):
+                self.assertEqual(pm.permute(f'feistel-mimc-w59-r{rounds}-s{seed}', [x]),
+                                 pm.feistel_mimc([x, seed], rounds))
+            self.assertEqual(pm.permute(f'feistel-mimc-w59-r{rounds}', [5]), pm.feistel_mimc([5, 0], rounds))
+        self.assertEqual(pm.free_inputs('feistel-mimc-w59-r6-s3'), 1)
+        seeded = next(p for p in POINTS if p['model'] == 'feistel-mimc-w59-r6-s1')
+        self.assertFalse(pm.accepts('feistel-mimc-w59-r6', [int(seeded['point'][0])]))
+        self.assertFalse(pm.accepts('feistel-mimc-w59-r6-s2', [int(seeded['point'][0])]))
+        for model in ('feistel-mimc-w59-r6-s0', 'feistel-mimc-w59-r6-s', f'feistel-mimc-w59-r6-s{pm.W59}'):
+            with self.assertRaises(ValueError):
+                pm.parse(model)
+
     # The command line exits 0 on a valid point, 1 on an invalid one and 2 on an unreadable request.
     def test_verify_exits_by_the_three_outcomes(self):
         entry = POINTS[0]

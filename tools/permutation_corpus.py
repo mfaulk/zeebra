@@ -4,14 +4,18 @@
     tools/permutation_corpus.py catalog poseidon2-rf2-rp1-s0@goldilocks feistel-mimc-r6@w59 > catalog.json
     tools/permutation_corpus.py frontier        # every model, its reference attack and its source
 
-A row is `poseidon2-rf<R_F>-rp<R_P>-s<seed>@<field>` or `feistel-mimc-r<rounds>@w59`, written as a
-`corpus-instance-v1` record. The statement is the bounty's (`tools/permutation_models.py`); the
-record is one polynomial model of it:
+A row is `poseidon2-rf<R_F>-rp<R_P>-s<seed>@<field>` or `feistel-mimc-r<rounds>[-s<seed>]@w59`,
+written as a `corpus-instance-v1` record. The statement is the bounty's
+(`tools/permutation_models.py`); the record is one polynomial model of it:
 
 - **Variables.** The first k are the free inputs the model keeps (k = the number of constrained
   outputs). A Poseidon2 statement leaves more inputs free than that; the model fixes the others
   to `seed * j` for the j-th of them, so seed 0 is all zeros. Then one variable per S-box input
   that is not affine in the inputs, in round order. Feistel-MiMC: the left branch after each round.
+  The bounty's Feistel-MiMC statement has no input left to fix, so its row takes no seed. A row
+  with `-s<seed>`, from 1, sets the fixed input to `seed` in place of zero (#1854): a second
+  statement of the same permutation, there so that a rung with no base-field point has a next
+  seed to offer.
 - **Equations.** Each auxiliary variable's definition, in the same order, then the constrained
   outputs. Every equation has the S-box degree.
 
@@ -33,7 +37,7 @@ import permutation_models as models  # noqa: E402
 REPOSITORY = 'https://github.com/mfaulk/zeebra'
 PATH = 'tools/permutation_corpus.py'
 ROW = re.compile(r'(?:poseidon2-rf(?P<rf>[0-9]+)-rp(?P<rp>[0-9]+)-s(?P<seed>[0-9]+)'
-                 r'|feistel-mimc-r(?P<r>[0-9]+))')
+                 r'|feistel-mimc-r(?P<r>[0-9]+)(?:-s(?P<fseed>[1-9][0-9]*))?)')
 CHARACTERISTIC = {'goldilocks': models.GOLDILOCKS, 'koalabear': models.KOALABEAR,
                   'm31': models.MERSENNE31, 'w59': models.W59}
 
@@ -105,7 +109,7 @@ def parse(name, field):
             return primitive, {}
         raise ValueError(f'{name}: not a permutation row')
     if m['r']:
-        return 'feistel-mimc', dict(rounds=int(m['r']))
+        return 'feistel-mimc', dict(rounds=int(m['r']), seed=int(m['fseed']) if m['fseed'] else None)
     return 'poseidon2', dict(r_f=int(m['rf']), r_p=int(m['rp']), seed=int(m['seed']))
 
 
@@ -133,7 +137,8 @@ def statement(name, field):
     """The `permutation_models` id of the statement this row models."""
     primitive, parameters = parse(name, field)
     if primitive == 'feistel-mimc':
-        return f'feistel-mimc-{field}-r{parameters["rounds"]}'
+        suffix = '' if parameters['seed'] is None else f'-s{parameters["seed"]}'
+        return f'feistel-mimc-{field}-r{parameters["rounds"]}{suffix}'
     return f'poseidon2-{field}-rf{parameters["r_f"]}-rp{parameters["r_p"]}'
 
 
@@ -244,11 +249,11 @@ def _poseidon2(field, r_f, r_p, seed):
     return system, alpha
 
 
-def _feistel_mimc(rounds):
+def _feistel_mimc(rounds, seed=0):
     p = models.W59
     constants = models.feistel_mimc_constants(rounds, p)
     system = _System(p, 3, 1)
-    left, right = {((0, 1),): 1}, {}
+    left, right = {((0, 1),): 1}, _constant(seed, p)
     for index, constant in enumerate(constants):
         if index:
             # The left branch after a round is the next unknown; round 0's is the input itself.
@@ -279,11 +284,22 @@ def record(name, field, revision, task='T-GB'):
         rounds = parameters['rounds']
         if rounds < 2:
             raise ValueError(f'{name}: at least two rounds')
-        system, alpha, seed = _feistel_mimc(rounds), 3, None
+        seed = parameters['seed']
+        if seed is not None and seed >= models.W59:
+            raise ValueError(f'{name}: the seed is not a residue below {models.W59}')
+        system, alpha = _feistel_mimc(rounds, seed or 0), 3
         family_parameters = dict(rounds=rounds, alpha=3, t=2, constrained=1)
         transformations = [dict(kind='auxiliary-variables', description=(
             'one unknown per round for the left branch; the system has the bounty statement\'s '
             'solutions, Perm(X, 0) = (Y, 0), with X the first variable'))]
+        if seed is not None:
+            family_parameters['seed'] = seed
+            transformations = [
+                dict(kind='input-restriction', description=(
+                    f'the bounty statement fixes the second input to zero; this row fixes it to {seed}, '
+                    f'so its solutions are those of Perm(X, {seed}) = (Y, 0) and not the bounty\'s')),
+                dict(kind='auxiliary-variables', description=(
+                    'one unknown per round for the left branch, with X the first variable'))]
     else:
         shape = models.FIELDS[field]
         seed, rounds = parameters['seed'], parameters['r_f'] + parameters['r_p']
