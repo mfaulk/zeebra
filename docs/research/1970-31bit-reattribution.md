@@ -168,6 +168,8 @@ at 2³¹ − 1 and Chandrasekhar-H 13 at BabyBear on the staged arm. Elsewhere t
 most rows and its shares are unstable (dense MQ reads 174–194% for its first term). With
 that caveat: elimination setup leads Katsura (#1958), symbolic leads Chandrasekhar-H (#1960),
 setup and interreduction lead dense MQ, and the passes lead planted MQ at 70–71% (#1972, #1973).
+Planted MQ's elimination by term at 1, 2, 4 and 8 workers is
+[`1973-elimination-scaling.md`](1973-elimination-scaling.md), on this harness.
 On the team build, setup is one thread for 13.0% of dense MQ-12's 8-worker call and 6.1% of
 Chandrasekhar-H 13's, and `select` one thread for 11.6% of the latter (`tables.md` §5).
 

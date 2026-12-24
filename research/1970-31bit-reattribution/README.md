@@ -18,7 +18,7 @@ on 10 performance cores beside that load.
 | File | What |
 |---|---|
 | `manifest.py` | `plan` writes the inputs and one `bench-job` manifest (`--set bench` is the issue's read, `--set laptop` this run); `check` validates a manifest with `tools/bench-job`'s own `validate` |
-| `run.py` | runs a manifest by direct invocation where `bench-job` cannot run: `bench-job`'s plan and arm rotation, no pinning |
+| `run.py` | runs a manifest by direct invocation where `bench-job` cannot run: `bench-job`'s plan and arm rotation, no pinning. `--no-compiler` (added for #1973, not used in this run) waits while a `rustc` is running and flags an attempt one ran beside |
 | `tables.py` | `extract` (bench-job journals to records), `tables` (records to `tables.md`) |
 | `records.jsonl.gz` | the laptop run's 420 attempts, one line each: cell, call time, digest, the whole Zeebra reply or grobx's statistics and round report |
 | `tables.md` | `tables.py tables records.jsonl.gz` |
