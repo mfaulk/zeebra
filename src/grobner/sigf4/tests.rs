@@ -3525,6 +3525,27 @@ fn test_carried_runs_return_the_shipping_basis() {
     check(&katsura::<6, Zp32003>(), 3);
 }
 
+/// #2258: a prefix's seed holds elements beyond the inputs and conventional F4 over it returns
+/// the shipping basis, and a boundary past the run's last degree yields no seed.
+#[cfg(feature = "research-sigf4")]
+#[test]
+fn test_prefix_seed_generates_the_input_ideal() {
+    use super::carry::{prefix_seed, Boundary};
+    let system = katsura::<6, Zp32003>();
+    let options = SigF4Options::default();
+    let (seed, statistics) =
+        prefix_seed(&system, GREVLEX, Boundary::Degree(3), &options).expect("the prefix runs");
+    let (degree, seed) = seed.expect("the boundary is reached with work left");
+    assert!(degree >= 3);
+    assert!(seed.len() > system.len());
+    assert_eq!(statistics.carry.map(|report| report.degree), Some(degree));
+    let expected = f4(&system, GREVLEX).expect("shipping F4 finishes");
+    assert_eq!(f4(&seed, GREVLEX).expect("the leg finishes"), expected);
+    let (seed, statistics) =
+        prefix_seed(&system, GREVLEX, Boundary::Degree(1_000), &options).expect("the run ends");
+    assert!(seed.is_none() && statistics.carry.is_none());
+}
+
 /// #1324: a signature prefix handed to Monte Carlo F4 returns shipping F4's basis at three seeds,
 /// under the handover route and the conventional leg's stated bound.
 #[cfg(feature = "research-sigf4")]
