@@ -1195,6 +1195,14 @@ tools/campaign_manifest.py arms --row chandrasekhar-h-6@wide64 --row pt-feistel-
   so a binary without that flag cannot run it. For a direct `m34_matrix` lex or point run,
   `--parked-products CELLS` reuses the scalar Wiedemann team with the given minimum cells
   per member (#1969). Omit it for the default team per product.
+- **A conversion can be read with the basis outside the clock (#1963).**
+  `m34_matrix --task gb --write-basis FILE` writes the reduced grevlex basis as a record's
+  `equations`, monic and in the digest's order, so the bytes depend on the basis alone.
+  `--task lex --frozen-basis` (or `point`) on a record whose generators are that basis runs no
+  engine: `call_ns` is the conversion, and `frozen_basis_sha256` is the generators' digest, to hold
+  against the digest the basis was frozen under, since FGLM trusts its input. Reading a large
+  basis can set the process's peak RSS, so the reply carries `pre_call_peak_rss_bytes`.
+  `research/1963-conversion-ladder/manifest.py freeze` wraps the file as a record and pins it.
 - **Every arm states the tier's limits** (`--tier`, default `discovery`) and runs at every count of
   the preset. The binary is `m34_matrix` built with `--features research-sigf4`, which `sig` needs.
   `--stages` adds the stage clocks, so the job then attributes time and is not a timing record.
