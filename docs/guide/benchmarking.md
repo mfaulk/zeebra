@@ -1429,6 +1429,7 @@ setsid nohup tools/bench-job run <job-id> > /buildcache/bench-jobs/<job-id>.log 
 tools/bench-job status [<job-id>] [--json]     # queued, running, done, cancelled, refused, failed, interrupted
 tools/bench-job cancel <job-id>               # stops within 10 s (SIGINT to the child)
 tools/bench-job quiet-needed                  # rc 0 and the jobs when a build would hold a publication job
+tools/bench-job build-lock -- cargo build ... # a build under the shared build lock (#1696)
 tools/bench-job resume <job-id> [--force-uncancel]
 tools/bench-job report <job-id> [--json] [--baseline ARM] [--bound 1.05] [--references refs.json]
 tools/bench-job scoreboard <job-id> [--scored ARM] [--references refs.json] [--attempt-digests d.json] \
@@ -1543,18 +1544,29 @@ drain keeps the code it started with, so a change to `drain` takes effect when t
 restarted (`systemctl --user restart zeebra-bench-drain`, between jobs: a restart lets the job in
 flight finish first).
 
-**Before starting a build, ask whether a publication job needs the machine quiet (#1623).**
+**Run a build under the build lock (#1696).**
 
 ```sh
-tools/bench-job quiet-needed    # rc 0: lists the jobs, do not start a build; rc 1: none
+tools/bench-job build-lock -- cargo build --release --example m34_matrix
+tools/bench-job quiet-needed    # rc 0: lists what a build would hold, do not start one; rc 1: none
 ```
 
-It lists every publication job that is running or waiting for the benchlock, and, while a drain is
-alive, every unattended publication job that is queued or stopped `mode-refused`: the drain starts
-those as soon as no compiler runs. A held job is not `running`, so a rule of "no compiling while a
-publication job runs" lets in exactly the compilers that hold it; M39's one-worker session lost
-about 2.7 hours that way. With no drain alive a queued job is not listed, because nothing will
-start it. Any other exit status is an error, not an answer.
+`build-lock` waits for the shared build lock, runs the command and exits with its status. Any
+number of builds hold the lock together. Before the drain starts a publication job it takes the
+lock exclusive: it waits for the builds already running, and from the moment it asks no new
+build enters. It keeps the lock while the job waits on its start conditions and until the job
+ends, then stands aside for two seconds so the builds that waited go before the next job asks.
+So a build waits for one job, not for the queue, and a job waits for the builds in flight, not
+for every compiler that keeps arriving (#1623; M39's one-worker session lost about 2.7 hours to
+those). The lock is two files in the jobs root, `build.gate` and `build.lock`; killing a holder
+frees it.
+
+`quiet-needed` lists every publication job that is running or waiting for the benchlock, and one
+`build-lock` line once the drain has asked for the lock. A job that is only queued is not listed:
+with several submitters the queue is rarely empty, and listing it held builds for eight hours on
+2026-12-06. A build started without `build-lock` is still seen by the drain's load gate, which
+holds the job until that compiler is gone; `quiet-needed` is the check for such a build. Any other
+exit status is an error, not an answer.
 
 **What submit refuses.** A binary whose SHA-256 differs from the manifest; a binary inside a git
 checkout with uncommitted changes, or one at another commit; a build recipe that does not record

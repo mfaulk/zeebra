@@ -10,6 +10,7 @@ a new script: most needs already have one.
 | Read above 32 workers on clean attempts | 56 workers on seven CCDs: `bench_placement.py plan --leave-ccds 1`, `campaign_manifest.py arms --park`, the same declared window (#1795; a 64-worker attempt is always flagged, #1762) |
 | Keep a binary, driver or input a later job must run again | `pinned_store.py put`, then name the path `get` prints in the manifest; never a path under `/buildcache/cargo-target`, which two timers empty (#2272) |
 | Know whether a build would disturb a measurement | `bench-job quiet-needed`: exit 0 lists the jobs and any open whole-box window |
+| Build on the bench host without holding the queue, or being held by it | `bench-job build-lock -- cargo build …`: shared with other builds; the drain takes it exclusive for one job (#1696) |
 | Bound a run's memory | `rss-guard.sh`. Never find the measured process with `pgrep -f` (#328) |
 | Bound an attempt and all its children | `attempt_cgroup.py`: one capped cgroup for the solver, its children and the verifier |
 | Describe the CPU a run saw | `cpu-context.sh`, `bench-clock.sh`, `bench-isolation-audit.sh` |
