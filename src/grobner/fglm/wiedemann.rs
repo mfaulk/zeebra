@@ -1217,9 +1217,12 @@ mod tests {
         let shape = parse(&["x - y^2 + z", "z - y^3 - 2", "y^150 - y - 1"]);
         // y^2 = 1 on a 200-dimensional quotient: y does not separate, so no shape basis.
         let derogatory = parse(&["x^100 - 1", "z - x", "y^2 - 1"]);
+        // The census counts every spawn, so the dependence stage's team, a default since M45,
+        // is taken out: this test is the product team's.
         let options = FglmOptions {
             conversion_strategy: ConversionStrategy::Wiedemann,
             border_batch: BorderBatch::recommended().with_workers(1),
+            dependence_workers: 1,
             ..FglmOptions::recommended()
         };
         let run = |source: &[MultivariatePolynomial<3, W>], workers: usize| {
