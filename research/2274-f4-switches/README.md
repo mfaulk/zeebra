@@ -4,6 +4,8 @@ The note is [`docs/research/m45-s-conventional.md`](../../docs/research/m45-s-co
 rule is `docs/MILESTONE-DEFAULTS-AND-LEADS.md` §3 S and §4; the slice (F1–F5, in read order) is
 [`m45-a-baseline.md`](../../docs/research/m45-a-baseline.md) §3.2, with the decisions on #2271.
 
+**Measured at:** `dc6cdf8892a8ada8ceb8f403dddd7a98cdca1bd0` (the S tree) against Z0 `7c194615dbc4f5d875fb2a78a1a71ddc3fdb3922`, both `--release`, bench host, publication mode.
+
 - **S tree:** `dc6cdf88` (tag `measured/m45-s-tree`), `m34_matrix` SHA-256 `e252f5ef…2b2c`. Every
   arm but `z0` is this one binary under other flags.
 - **Z0:** `7c194615` (tag `measured/2161-final`), `m34_matrix` SHA-256 `15273c65…aa5a`.
