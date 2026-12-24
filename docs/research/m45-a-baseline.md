@@ -2,7 +2,7 @@
 
 **Verdict:** reference: Z0 is `7c194615` and its pinned `m34_matrix` is on disk with the recorded hash; grobx's latest stable release is 0.202.2 and msolve's is 0.12.0, against pins at 0.202.1 and 0.11.0; the frozen list holds 35 entries read from the code at `7249f332`, 18 of them to read in the four S reads and 17 proposed for the unread list with the verdict an earlier read supports. The four reads are estimated at about 17 P620 hours with those 17 unread and three reductions, and about 23 without them, against 22 for the whole of S, #2277 included.
 **Status:** M45 package A, document part, 2026-12-23. Freezing the binaries into the artifact store (#2272), the pin decision (#2256 for msolve) and the bench-host reads are not done here.
-**Measured at:** not measured here — every figure is quoted from the note cited beside it, which carries its own commit. The option defaults were read from the code at `7249f332` (`main`, 2026-12-23); Z0 is `7c194615dbc4f5d875fb2a78a1a71ddc3fdb3922` (tag `measured/2161-final`); the pending-note seed is counted at `d1ee0060`. grobx 0.202.1 `0ac297af`, msolve 0.11.0.
+**Measured at:** not measured here — every figure is quoted from the note cited beside it, which carries its own commit. The option defaults were read from the code at `7249f332` (`main`, 2026-12-23); Z0 is `7c194615dbc4f5d875fb2a78a1a71ddc3fdb3922` (tag `measured/2161-final`); the pending-note seed is counted at `d1ee0060`. grobx 0.202.1 `0ac297af`, msolve 0.11.0. §2.1's development runs (2026-12-24, bench host, unreserved CPUs) are of the grobx driver built from `0356671a` and `comparand_arm` built from `559a2b7f`, both `--release`.
 **Issue:** #2271; plan [`MILESTONE-DEFAULTS-AND-LEADS.md`](../MILESTONE-DEFAULTS-AND-LEADS.md) §3 A, §3 S and §4. Slices are posted on #2273, #2274, #2275 and #2276.
 
 ## 1. Z0
@@ -33,7 +33,31 @@
 - **A third driver build since this freeze (#2163).** A comparand arm's wall now bounds the solve, and `tier_arm` needs a driver that announces its solve: an older build killed at the wall is an `error`, not a time stop. That build is `2e6b3ff2…3865` at `/buildcache/cargo-target/zeebra-2163/comparands/grobx-driver`, the same engine and recipe as `2258840b…` with `announce_solve` added (`tools/external/grobx-driver/README.md`, *The build pin*). A `comparand_arm` cell built after #2163 names it.
 - **The provisioned `msolve` now runs 0.12.0, ahead of the repository's pin.** `provision.sh` on `main` still says 0.11.0. With 0.12.0 on the path, the live test `test_msolve_planted_mq_at_gf31` in `tools/test/point-pipeline-test.py` fails to parse msolve's output, which fails `scripts/agent-checks.sh` on this host for any branch until #2256 lands. A cell that means 0.11.0 must name `msolve-0.11.0` by path.
 - **The grobx decision is open and small.** Staying at 0.202.1 keeps every M40–M44 comparand cell a same-binary reference. Moving to 0.202.2 costs a driver rebuild and a new pin for an engine its authors describe as unchanged. Not decided here.
+- **Both pins have moved since this table (#2256, #2304); §2.1 is what a cell names.**
 - **Capabilities by field** are recorded today in [`external-engines.md`](../guide/external-engines.md) (*grobx*; the task table): grobx takes prime fields below 2⁶⁴ under grevlex and lex; msolve 0.11.0 takes p < 1,515,531,529 for its default output (its basis alone runs below 2³¹) and refuses Goldilocks ([`m44-z0.md`](m44-z0.md) §1.7 item 7). The table for 0.12.0 waits on #2256.
+
+### 2.1 The pins as moved (2026-12-24)
+
+| Engine | Pin | Binary a cell names | Capabilities |
+|---|---|---|---|
+| grobx | **0.202.2**, `4062aef6b7e226675071e2732f1f9d59ed50969d` (tag `v0.202.2`), Rust 1.99.1 (#2304) | driver `eba286ec3b996d40e28fb56b6161af3541eee61775be2321a63306b8d36e456d` in the pinned store; `comparand_arm` `7256d4c4906055824364d4cd5987488433485637f9b890172226d88706cc548e` (`559a2b7f`, `comparand-arm-v3`) | unchanged: prime fields below 2⁶⁴ under grevlex and lex |
+| msolve | **0.12.0**, `ee8e27aa2ce80b480860f7d1f416fc539603553d` (tag `v0.12.0`) (#2256, PR 2297) | `~/.local/opt/zeebra-ext/bin/msolve-0.12.0`, `dd49faeb99588d4b03dfc0a8225560da10780a746e4f8eb275ce9bce1e33242f` | a basis (`-g 2`) for p < 2⁶²; the lex basis (`-x 2`) for p < 2³¹; the default parametrization for 2 ≤ p ≤ 1,515,531,528; GF(16), GF(256) and the boolean ring are typed refusals |
+
+- **grobx's engine did not change.** 0.202.2 is one commit over 0.202.1, and that commit touches
+  no file under `src/`: the C and Python bindings, documents and the version only. The driver is
+  #2163's source with the revision moved, built by #2151's recipe (build stamp `c6fcd12b3bda…`).
+  One driver serves every cell, the AIR chain included, so `9d23bd71…`, `2258840b…` and
+  `2e6b3ff2…` are M40 to M44 references and not M45 comparands.
+- **Read against 0.202.1's driver** (`2e6b3ff2…`, also in the store; development runs): the AIR
+  chain at heights 1 and 2 and `katsura-7@m31` return the same digests under both, and a
+  5 s wall on `katsura-13@w59` at one worker (35.3 s unbounded) is a `timeout` with
+  `solve_returned: false` (`tools/external/grobx-driver/README.md`, *The 0.202.2 pin*).
+- **The adapter's driver is a third binary**, `5f4f87abf39f954f6dd4dd1137da81a04c9b779dab8186730e7f9c921708dd28`:
+  `GrobxSolver` accepts only `provision-grobx.sh`'s profile. It is no comparand.
+- **msolve still refuses Goldilocks**, which is above 2⁶²; every prime field below 2⁶² now has
+  a basis arm, and `msolve-f4` (`--signature-f4 0`) is a second arm beside the default, which
+  0.12.0 runs on its signature engine
+  ([`external-engines.md`](../guide/external-engines.md), *msolve*).
 
 ## 3. The frozen switch list
 

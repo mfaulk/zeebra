@@ -79,7 +79,8 @@ class WideCorpusTests(unittest.TestCase):
     def test_superseded_grobx_pin_is_accepted_only_on_replay(self):
         request = {'variables': ['x1'], 'modulus': 13, 'order': 'grevlex', 'workers': 1,
                    'generators': ['x1+1'], 'mode': 'raw', 'wall_ns': 1, 'rss_bytes': 1}
-        old = wide.PUBLISHED_REVISIONS['grobx'][1]
+        old = '8005a2a1670a7264617a6f49eeb2618d7fa21701'
+        self.assertIn(old, wide.PUBLISHED_REVISIONS['grobx'])
         self.assertNotEqual(old, wide.REVISIONS['grobx'])
         raw = dict(contract=1, revision=old, isa='x86-64-v3', build='abc',
                    build_metadata='PROFILE=release;OPT_LEVEL=3;CARGO_PROFILE_RELEASE_LTO=fat;CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1;',
@@ -90,6 +91,13 @@ class WideCorpusTests(unittest.TestCase):
             wide.validate_native(raw, request, 'grobx')
         with self.assertRaisesRegex(ValueError, 'identity'):
             wide.validate_native(dict(raw, revision='0' * 40), request, 'grobx', replay=True)
+        # 0.202.1 (#1549) is contract 2, as the current pin is: no checker echoes to compare.
+        previous = dict(raw, contract=2, revision=wide.GROBX_0_202_1)
+        del previous['checker_echoes']
+        self.assertEqual(wide.grobx_contract(previous), 2)
+        self.assertIsNone(wide.validate_native(previous, request, 'grobx', replay=True))
+        with self.assertRaisesRegex(ValueError, 'identity'):
+            wide.validate_native(previous, request, 'grobx')
 
     # A kernel peak above the ceiling remains a memory stop even if the polling loop missed it.
     def test_kernel_peak_cannot_escape_memory_limit(self):
