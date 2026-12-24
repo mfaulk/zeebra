@@ -24,6 +24,8 @@ pub mod capture;
 pub mod carry;
 #[cfg(test)]
 mod cascade_tests;
+#[cfg(feature = "research-cell-depth")]
+pub mod cell_depth;
 mod claim;
 #[cfg(test)]
 mod ranked_tests;

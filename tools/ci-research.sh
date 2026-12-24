@@ -5,7 +5,7 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 SETS=(default delayed-reduction comparand-replay research-work research-team-idle research-blocked research-sigf4 research-adjacent
-    research-run-test research-zdd seed-agreement)
+    research-run-test research-cell-depth research-zdd seed-agreement)
 
 usage() {
     printf 'usage: %s --sets | <set>\nsets: %s\n' "$0" "${SETS[*]}" >&2
@@ -171,6 +171,10 @@ case "$1" in
         python3 research/1296-run-test-census/summarize.py | diff - research/1296-run-test-census/tables.md
         python3 research/1184-row-zero-test/summarize.py | diff - research/1184-row-zero-test/tables.md
         python3 research/1496-lane-sketch/summarize.py | diff - research/1496-lane-sketch/tables.md
+        ;;
+    research-cell-depth)
+        cargo test --features research-cell-depth --lib grobner::sigf4::cell_depth
+        cargo test --features research-cell-depth --example signature_cell_depth
         ;;
     research-zdd)
         cargo test --features research-zdd --lib boolean
