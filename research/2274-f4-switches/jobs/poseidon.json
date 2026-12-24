@@ -1,0 +1,186 @@
+{
+ "schema": "bench-job-manifest-v1",
+ "mode": "publication",
+ "context": {
+  "issue": 2274,
+  "agent": "agent-ad9dccfc90f4f606b@research/2274-f4-switches",
+  "job": "m45-s-conventional-poseidon"
+ },
+ "arms": [
+  {
+   "name": "z0",
+   "library": "zeebra",
+   "contract": "T-GB",
+   "configuration": "dispatcher",
+   "commit": "7c194615dbc4f5d875fb2a78a1a71ddc3fdb3922",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/15273c653ba9271fd4b7ece9b631dfbfdee45973d9f70e471308a4885489aa5a/m34_matrix",
+   "sha256": "15273c653ba9271fd4b7ece9b631dfbfdee45973d9f70e471308a4885489aa5a",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 7c194615dbc4f5d875fb2a78a1a71ddc3fdb3922 | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix (research/2161-integration/build.sh)"
+   },
+   "workers": [
+    8
+   ],
+   "instances": [
+    "goldilocks/poseidon2-rf2-rp3-s0"
+   ],
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--task",
+    "gb",
+    "--engine",
+    "adaptive",
+    "--wall-s",
+    "1740",
+    "--live-budget-mb",
+    "68720",
+    "--matrix-side",
+    "100000000",
+    "--conversion-mb",
+    "68720",
+    "--conversion-dimension",
+    "40000",
+    "--memory-ceiling",
+    "{rss_bytes}"
+   ]
+  },
+  {
+   "name": "off",
+   "library": "zeebra",
+   "contract": "T-GB",
+   "configuration": "dispatcher",
+   "commit": "dc6cdf8892a8ada8ceb8f403dddd7a98cdca1bd0",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/e252f5efbadf732d6206c0e29b7c3227f347fec58f2b16eadb46883db9fe2b2c/m34_matrix",
+   "sha256": "e252f5efbadf732d6206c0e29b7c3227f347fec58f2b16eadb46883db9fe2b2c",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive dc6cdf8892a8ada8ceb8f403dddd7a98cdca1bd0 | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix (research/2161-integration/build.sh)"
+   },
+   "workers": [
+    8
+   ],
+   "instances": [
+    "goldilocks/poseidon2-rf2-rp3-s0"
+   ],
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--task",
+    "gb",
+    "--engine",
+    "adaptive",
+    "--wall-s",
+    "1740",
+    "--live-budget-mb",
+    "68720",
+    "--matrix-side",
+    "100000000",
+    "--conversion-mb",
+    "68720",
+    "--conversion-dimension",
+    "40000",
+    "--memory-ceiling",
+    "{rss_bytes}"
+   ]
+  },
+  {
+   "name": "all",
+   "library": "zeebra",
+   "contract": "T-GB",
+   "configuration": "dispatcher",
+   "commit": "dc6cdf8892a8ada8ceb8f403dddd7a98cdca1bd0",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/e252f5efbadf732d6206c0e29b7c3227f347fec58f2b16eadb46883db9fe2b2c/m34_matrix",
+   "sha256": "e252f5efbadf732d6206c0e29b7c3227f347fec58f2b16eadb46883db9fe2b2c",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive dc6cdf8892a8ada8ceb8f403dddd7a98cdca1bd0 | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix (research/2161-integration/build.sh)"
+   },
+   "workers": [
+    8
+   ],
+   "instances": [
+    "goldilocks/poseidon2-rf2-rp3-s0"
+   ],
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--task",
+    "gb",
+    "--engine",
+    "adaptive",
+    "--wall-s",
+    "1740",
+    "--live-budget-mb",
+    "68720",
+    "--matrix-side",
+    "100000000",
+    "--conversion-mb",
+    "68720",
+    "--conversion-dimension",
+    "40000",
+    "--memory-ceiling",
+    "{rss_bytes}",
+    "--support-term-sort",
+    "--dense-quadratic-fewest-fl",
+    "--promote-first",
+    "--uncounted-forward",
+    "--lane31",
+    "--f4-lane64"
+   ]
+  }
+ ],
+ "instances": [
+  {
+   "name": "goldilocks/poseidon2-rf2-rp3-s0",
+   "params": {
+    "id": "poseidon2-rf2-rp3-s0@goldilocks"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/210b6098c572a437e7887a64a43a1d14bc30edd35e79cc8fa59b10500eff6ea7/record.json",
+     "sha256": "210b6098c572a437e7887a64a43a1d14bc30edd35e79cc8fa59b10500eff6ea7"
+    }
+   }
+  }
+ ],
+ "run": {
+  "workers": [
+   8
+  ],
+  "cpus": "8-39",
+  "placement": "whole-ccd",
+  "repetitions": 3,
+  "interleave": "rotate",
+  "seeds": [
+   0
+  ],
+  "retries": 0,
+  "mode_wait_seconds": 1800,
+  "limits": {
+   "wall_seconds": 1770,
+   "kill_after_seconds": 30,
+   "rss_bytes": 68719476736,
+   "live_bytes": null,
+   "output_bytes": 1073741824,
+   "aggregate_wall_seconds": 4970,
+   "memory_max_bytes": 73014444032
+  }
+ }
+}
