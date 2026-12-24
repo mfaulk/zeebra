@@ -5,7 +5,8 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 SETS=(default delayed-reduction comparand-replay research-work research-team-idle research-blocked research-sigf4 research-adjacent
-    research-run-test research-cell-depth research-promotion-reach research-zdd seed-agreement)
+    research-run-test research-cell-depth research-promotion-reach research-symbolic-rounds research-zdd
+    seed-agreement)
 
 usage() {
     printf 'usage: %s --sets | <set>\nsets: %s\n' "$0" "${SETS[*]}" >&2
@@ -185,6 +186,11 @@ case "$1" in
     research-promotion-reach)
         cargo test --features research-promotion-reach --lib grobner::sigf4::promotion_reach
         cargo test --features research-promotion-reach --example signature_promotion_reach
+        ;;
+    research-symbolic-rounds)
+        cargo test --features research-symbolic-rounds --lib grobner::sigf4::round_clock
+        cargo test --features research-symbolic-rounds --lib grobner::sigf4::symbolic_team
+        cargo test --features research-symbolic-rounds --example signature_symbolic_rounds
         ;;
     research-zdd)
         cargo test --features research-zdd --lib boolean

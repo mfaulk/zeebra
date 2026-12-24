@@ -71,6 +71,8 @@ mod pairs_team;
 
 #[path = "recorder.rs"]
 mod recorder;
+pub use recorder::RoundPart;
+pub(super) use recorder::{RoundClock, Rounds};
 
 #[path = "wide.rs"]
 mod wide;
@@ -1595,11 +1597,12 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
 
     /// Whether this batch's symbolic stage runs its rounds on the team (#1652): the switch, more
     /// than one worker, and none of the routes the readers do not serve. The research
-    /// instruments that hook the serial stage keep it.
+    /// instruments that hook the serial stage keep it; #1960's clock, armed, takes the rounds at
+    /// one worker too, each built here.
     fn symbolic_on_team(&self) -> bool {
         let instrumented = self.adjacent.on();
         self.options.parallel_symbolic
-            && self.team > 1
+            && (self.team > 1 || Rounds::by_round())
             && self.row_reuse.is_none()
             && self.table.readable()
             && !instrumented
@@ -1620,6 +1623,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
     ) -> Result<(Vec<Monomial<N>>, Vec<Row<N>>, Vec<Vec<u32>>, usize), SigF4Error> {
         let clock = Instant::now();
         let stage = team_idle::stage(team_idle::Stage::Symbolic);
+        Rounds::open(self.team);
         self.table.begin_batch();
         let shape = symbolic_team::shape();
         let team = symbolic_team::Team::<N>::new(self.team);
@@ -1653,13 +1657,16 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                     readable &= matches!(view, View::Ids(..));
                     terms.push(view.len() - usize::from(lead != NONE));
                 }
-                if readable && terms.iter().sum::<usize>() >= shape.min_terms.max(1) {
+                let wide = terms.iter().sum::<usize>() >= shape.min_terms.max(1);
+                Rounds::lap(RoundPart::Size);
+                if readable && wide && self.team > 1 {
                     if helpers.is_empty() {
                         for worker in 1..team.workers() {
                             let team = &team;
                             helpers
                                 .push(crate::util::team::spawn(scope, move || team.help(worker)));
                         }
+                        Rounds::lap(RoundPart::Spawn);
                     }
                     for range in symbolic_team::pieces(&terms, shape) {
                         for &(source, mult, hm, lead) in &round[range] {
@@ -1693,6 +1700,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                         handles.push(row);
                     }
                 }
+                Rounds::lap(RoundPart::Serial);
                 round.clear();
                 let end = work.len();
                 let _stage = team_idle::stage(team_idle::Stage::SymbolicSearch);
@@ -1722,6 +1730,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                     reducers += 1;
                 }
                 searched = end;
+                Rounds::round(&terms, readable, pieces, end);
                 if round.is_empty() {
                     break;
                 }
@@ -1729,6 +1738,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             drop(finish);
             crate::util::team::join_all(helpers);
         });
+        Rounds::lap(RoundPart::Join);
         team_idle::enter(team_idle::Stage::SymbolicOrder);
         let ids = work;
         let monos: Vec<Monomial<N>> = ids.iter().map(|&id| *self.table.mono(id)).collect();
@@ -1737,7 +1747,9 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         for (k, &id) in by_position.iter().enumerate() {
             position[id as usize] = k as u32;
         }
+        Rounds::lap(RoundPart::Order);
         symbolic_team::renumber(&mut handles, &position, self.team);
+        Rounds::lap(RoundPart::Renumber);
         let columns: Vec<Monomial<N>> = by_position.iter().map(|&id| monos[id as usize]).collect();
         self.column_ids.clear();
         if self.options.id_terms {
@@ -1748,6 +1760,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         self.stats.max_matrix_rows = self.stats.max_matrix_rows.max(rows.len());
         self.stats.max_matrix_columns = self.stats.max_matrix_columns.max(columns.len());
         self.stats.symbolic_pieces += pieces;
+        Rounds::close(rows.len());
         self.stats.symbolic += clock.elapsed();
         drop(stage);
         if rows.len() > self.options.max_matrix_rows {

@@ -107,6 +107,7 @@ opening doc comment gives its arguments. `support/` holds modules that examples 
 | `pivot_dependency_map` | Which forward-pass work needs the batch's own new pivots, and exact panel and sweep replays of it. |
 | `wide_reduction_count` | Reads and products per cell of forward elimination over BN254 Fr and BLS12-381 Fr, and a 9-limb delayed-reduction lane against the shipped kernel and a shape control (#1801). |
 | `signature_promotion_reach` | Per batch the parallel cascade gives up at a promotion: the promotion depth, the rows a promotion reaches as the cascade's outcomes foresee them against the rows the redo shows, and whether an unreached row ends as the cascade left it (#1918). Needs `research-promotion-reach`. |
+| `signature_symbolic_rounds` | Symbolic preprocessing of the signature engine by round at 2³¹ − 1: the team's scans against the calling thread's commit, allocation, searches and renumbering, and the rounds under the 16,384-term floor (#1960). Needs `research-symbolic-rounds`. |
 | `signature_cell_depth` | Products per cell of the signature engine's field reducer over BN254 Fr and BLS12-381 Fr: the reductions a delayed-reduction lane would keep (#1817). Needs `research-cell-depth`. |
 | `shoup_scatter_gate` | Full-solve gate for the Shoup scatter kernel over a 62-bit prime. |
 | `forward_kernel_study` | Serial and concurrent forward kernels on the same batch matrices. |

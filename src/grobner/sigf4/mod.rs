@@ -31,6 +31,8 @@ mod claim;
 pub mod promotion_reach;
 #[cfg(test)]
 mod ranked_tests;
+#[cfg(feature = "research-symbolic-rounds")]
+pub mod round_clock;
 // Keep the harness's public path and its test-only configuration (#1886).
 #[cfg(feature = "research-sigf4")]
 #[path = "../external/signature_corpus.rs"]
