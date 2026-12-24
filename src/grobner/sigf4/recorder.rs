@@ -21,7 +21,7 @@ use crate::{
 /// Every hook's default: holds nothing and does nothing.
 /// Unconstructed in a build with every instrument compiled in.
 #[allow(dead_code)]
-pub(super) struct Off<const N: usize = 0, F = ()>(PhantomData<fn() -> F>);
+pub(in crate::grobner::sigf4) struct Off<const N: usize = 0, F = ()>(PhantomData<fn() -> F>);
 
 impl<const N: usize, F> Default for Off<N, F> {
     fn default() -> Self {
@@ -63,6 +63,11 @@ pub(super) type Depth = Off;
 pub(super) type Reach<const N: usize, F> = reach::Batch<N, F>;
 #[cfg(not(feature = "research-promotion-reach"))]
 pub(super) type Reach<const N: usize, F> = Off<N, F>;
+
+#[cfg(feature = "research-symbolic-rounds")]
+pub(in crate::grobner::sigf4) type Rounds = crate::grobner::sigf4::round_clock::Spent;
+#[cfg(not(feature = "research-symbolic-rounds"))]
+pub(in crate::grobner::sigf4) type Rounds = Off;
 
 /// The serial pass's research knobs, read from `SigF4Options::research` (tests and
 /// `research-sigf4`).
@@ -364,6 +369,115 @@ mod depth {
 
         fn interreducing() {
             mark_interreduction();
+        }
+    }
+}
+
+/// A part of symbolic preprocessing's rounds, as the calling thread passes through it (#1960).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[repr(u8)]
+pub enum RoundPart {
+    /// Counting a round's terms and deciding who builds it.
+    Size,
+    /// Spawning the batch's helpers, at its first round on the team.
+    Spawn,
+    /// Copying a piece's ids out of the basis.
+    Build,
+    /// Cutting a piece into chunks and allocating its rows' storage.
+    Allocate,
+    /// The team's scan of a piece, from its start to the last helper's end.
+    Scan,
+    /// The commit: the lookups a scan deferred, made on the calling thread in row order.
+    Merge,
+    /// Writing the commit's answers into the scanned rows, on the team or alone.
+    Fix,
+    /// Moving a piece's rows into the batch.
+    Append,
+    /// A round built on the calling thread with the shipped lookups.
+    Serial,
+    /// The reducer searches of the columns a round was first to hold. Charged when a round closes.
+    #[cfg_attr(not(feature = "research-symbolic-rounds"), allow(dead_code))]
+    Search,
+    /// Ending and joining the helpers.
+    Join,
+    /// Sorting the columns.
+    Order,
+    /// Replacing every handle by its column's place.
+    Renumber,
+    /// The sorted column list, and the rest of the stage. Charged when the stage closes.
+    #[cfg_attr(not(feature = "research-symbolic-rounds"), allow(dead_code))]
+    Columns,
+}
+
+/// #1960's clock on symbolic preprocessing's rounds. The value is the team's own time inside a
+/// phase; the calling thread's laps are the type's.
+pub(in crate::grobner::sigf4) trait RoundClock: Sized + Default {
+    /// The stage runs a round at a time at one worker too.
+    #[inline]
+    fn by_round() -> bool {
+        false
+    }
+
+    /// A batch's stage begins on `workers` workers.
+    #[inline]
+    fn open(_workers: usize) {}
+
+    /// The calling thread's time since its last lap was `part`.
+    #[inline]
+    fn lap(_part: RoundPart) {}
+
+    /// A worker is inside a phase until the value drops.
+    #[inline]
+    fn working(&self) -> impl Sized + '_ {}
+
+    /// [`Self::lap`], charging `part` the workers' time inside the phase as well.
+    #[inline]
+    fn team_lap(&self, _part: RoundPart) {}
+
+    /// A round of rows of `terms` terms has been built and searched, with the stage at `pieces`
+    /// pieces and `columns` columns.
+    #[inline]
+    fn round(_terms: &[usize], _readable: bool, _pieces: usize, _columns: usize) {}
+
+    /// The stage has its `rows` rows and its columns.
+    #[inline]
+    fn close(_rows: usize) {}
+}
+
+impl RoundClock for Off {}
+
+#[cfg(feature = "research-symbolic-rounds")]
+mod rounds {
+    use super::{RoundClock, RoundPart};
+    use crate::grobner::sigf4::round_clock::{self, Spent};
+
+    impl RoundClock for Spent {
+        fn by_round() -> bool {
+            round_clock::armed()
+        }
+
+        fn open(workers: usize) {
+            round_clock::begin(workers);
+        }
+
+        fn lap(part: RoundPart) {
+            round_clock::lap(part);
+        }
+
+        fn working(&self) -> impl Sized + '_ {
+            self.enter()
+        }
+
+        fn team_lap(&self, part: RoundPart) {
+            self.charge(part);
+        }
+
+        fn round(terms: &[usize], readable: bool, pieces: usize, columns: usize) {
+            round_clock::round(terms, readable, pieces, columns);
+        }
+
+        fn close(rows: usize) {
+            round_clock::end(rows);
         }
     }
 }
