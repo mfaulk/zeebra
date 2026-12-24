@@ -1,6 +1,6 @@
 # Eco-13's peak after shared coefficients: two-byte reducer columns (#1542)
 
-**Verdict:** pending. The two-byte column switch is opt-in. The 64-bit heap result needs pinned validation and the 31-bit design misses its cut.
+**Verdict:** rejected. The two-byte column switch never got its pinned read: the 64-bit heap result is a laptop count and the 31-bit design misses its cut. `SignatureTuning::narrow_columns` was removed in M45 (#2277, [`m45-s-signature.md`](m45-s-signature.md)); `507cd063` is a commit on `main` that still carries it.
 
 **Status:** laptop stage done, 2026-12-03. **The count: two-byte columns bring Eco-13 inside
 1.5 × grobx at 2⁶⁴ − 59; neither of the issue's two parts, nor both, cuts 20% at 2³¹ − 1.** The

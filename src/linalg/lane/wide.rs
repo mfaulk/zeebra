@@ -561,8 +561,6 @@ pub enum FieldPivot<'p, F> {
     Entries(&'p [(u32, F)]),
     /// Columns and coefficients apart, as many of each.
     Columns(&'p [u32], &'p [F]),
-    /// The same with two-byte columns.
-    Narrow(&'p [u16], &'p [F]),
 }
 
 impl<F> Clone for FieldPivot<'_, F> {
@@ -590,9 +588,9 @@ impl<F: FiniteField> Applied for &WideRow<F> {
 
 /// `cells += multiplier * (columns, values)`, unreduced, over a field pivot right of its lead.
 #[inline(always)]
-fn apply_apart<F: FiniteField, C: Copy + Into<u32>>(
+fn apply_apart<F: FiniteField>(
     cells: &mut [Cell],
-    columns: &[C],
+    columns: &[u32],
     values: &[F],
     multiplier: &Limbs,
 ) -> (u64, usize) {
@@ -601,13 +599,9 @@ fn apply_apart<F: FiniteField, C: Copy + Into<u32>>(
         return (0, 0);
     };
     for (&column, value) in tail.iter().zip(values) {
-        madd(
-            &mut cells[column.into() as usize],
-            &limbs(value),
-            multiplier,
-        );
+        madd(&mut cells[column as usize], &limbs(value), multiplier);
     }
-    let last = columns.last().map_or(0, |&c| c.into() as usize + 1);
+    let last = columns.last().map_or(0, |&c| c as usize + 1);
     (tail.len() as u64, last)
 }
 
@@ -626,7 +620,6 @@ impl<F: FiniteField> Applied for FieldPivot<'_, F> {
                 (tail.len() as u64, last)
             }
             FieldPivot::Columns(columns, values) => apply_apart(cells, columns, values, multiplier),
-            FieldPivot::Narrow(columns, values) => apply_apart(cells, columns, values, multiplier),
         }
     }
 }
@@ -1384,18 +1377,9 @@ mod tests {
                     })
                 })
                 .collect();
-            type Apart<F> = (Vec<u32>, Vec<u16>, Vec<F>);
-            let apart: Vec<Option<Apart<F>>> = pivots
+            let apart: Vec<Option<(Vec<u32>, Vec<F>)>> = pivots
                 .iter()
-                .map(|p| {
-                    p.as_ref().map(|row| {
-                        (
-                            row.iter().map(|e| e.0).collect(),
-                            row.iter().map(|e| e.0 as u16).collect(),
-                            row.iter().map(|e| e.1).collect(),
-                        )
-                    })
-                })
+                .map(|p| p.as_ref().map(|row| row.iter().copied().unzip()))
                 .collect();
             let rows = wide_rows(&pivots);
             let mut workspace = WideWorkspace::new(lane::<F>(), columns);
@@ -1414,15 +1398,9 @@ mod tests {
                 let by_columns = workspace.reduce_field(&entries, |c| {
                     apart[c]
                         .as_ref()
-                        .map(|(wide, _, values)| FieldPivot::Columns(wide, values))
+                        .map(|(wide, values)| FieldPivot::Columns(wide, values))
                 });
                 assert_eq!(by_columns, expected, "round {round}");
-                let by_narrow = workspace.reduce_field(&entries, |c| {
-                    apart[c]
-                        .as_ref()
-                        .map(|(_, narrow, values)| FieldPivot::Narrow(narrow, values))
-                });
-                assert_eq!(by_narrow, expected, "round {round}");
             }
             // A pivot that is its lead alone costs nothing and changes nothing else.
             let lone = [(3u32, F::ONE)];

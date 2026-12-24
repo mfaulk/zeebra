@@ -89,12 +89,6 @@ pub const SIGNATURE_SMALL_TEAM_TERMS: usize = 1_000;
 /// slower on four workers than on eight (#927's first Gate R read).
 pub const SIGNATURE_SMALL_TEAM: usize = 8;
 
-/// #1805: the matrix entries a run builds on [`SIGNATURE_SMALL_TEAM`] workers before its batches
-/// take the caller's count, the measured value for
-/// [`SignatureTuning::team_by_work`](super::SignatureTuning::team_by_work). Calibrated on M40's
-/// guard rows and MinRank's rungs (`docs/research/m42-r-row-sized-rules.md`).
-pub const SIGNATURE_TEAM_WORK: u64 = 1 << 24;
-
 /// #1769: with [`SignatureTuning::sparse_high_degree`](super::SignatureTuning::sparse_high_degree)
 /// set, an input whose nonlinear generators all have at least this degree, and which is sparse by
 /// [`SIGNATURE_SPARSE_DENSITY`], goes to the shipping F4. Fitted to the Poseidon2 models
@@ -488,12 +482,7 @@ pub fn signature_route<const N: usize, F: FiniteField>(
         SignatureRoute::Signature
     };
     let (cascade, workers) = if route == SignatureRoute::Signature {
-        // #1805: under the work-sized team the engine holds its own early batches to the small
-        // team, so the dispatcher caps nothing.
-        let team = match options.signature.team_by_work {
-            Some(_) => features.workers,
-            None => signature_team(&features),
-        };
+        let team = signature_team(&features);
         let cascade = if team > 1 {
             Cascade::Parallel
         } else {

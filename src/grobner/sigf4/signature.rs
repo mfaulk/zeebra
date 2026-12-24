@@ -61,9 +61,6 @@ struct Bucket<const N: usize> {
     masks: Vec<u64>,
     monos: Vec<Monomial<N>>,
     sources: Vec<SyzygySource>,
-    /// #1570: each entry's position in `levels`, when the store keeps one.
-    slots: Vec<u32>,
-    levels: Option<LevelIndex>,
     /// #1806: the entries before this one were stored when the round under way began.
     old: usize,
     /// #1874: the entries before `old` a Koszul signature of the round has dropped, one bit a
@@ -92,19 +89,6 @@ impl<const N: usize> Bucket<N> {
         fresh
     }
 
-    /// The position of the first entry, in insertion order, dividing `mono`.
-    fn first_position(&self, mono: &Monomial<N>, m: u64, work: &mut ScanWork) -> Option<usize> {
-        match &self.levels {
-            // Level positions and bucket positions are both in insertion order.
-            Some(levels) => levels.first_dividing(mono, work).map(|p| {
-                self.slots
-                    .binary_search(&(p as u32))
-                    .expect("a live level position is a slot")
-            }),
-            None => self.first_dividing(mono, m, work),
-        }
-    }
-
     /// The first entry, in insertion order, dividing `mono` (whose mask is `m`).
     fn first_dividing(&self, mono: &Monomial<N>, m: u64, work: &mut ScanWork) -> Option<usize> {
         first_hit(
@@ -122,134 +106,7 @@ impl<const N: usize> Bucket<N> {
         m: u64,
         work: &mut ScanWork,
     ) -> Option<SyzygySource> {
-        match &self.levels {
-            Some(levels) => levels.first_dividing(mono, work).map(|p| levels.sources[p]),
-            None => self.first_dividing(mono, m, work).map(|k| self.sources[k]),
-        }
-    }
-
-    /// Rebuilds `levels` from the live entries once a word's worth and an eighth of its positions
-    /// are dead. A rebuild costs the live entries' degrees in bits set; drops are rare enough that
-    /// this is small beside the scans the dead positions would lengthen.
-    fn compact_levels(&mut self) {
-        let Some(levels) = &self.levels else {
-            return;
-        };
-        if levels.dead < 64 || 8 * levels.dead < levels.len() {
-            return;
-        }
-        let mut fresh = LevelIndex::default();
-        self.slots.clear();
-        for (mono, &source) in self.monos.iter().zip(&self.sources) {
-            self.slots.push(fresh.push(mono, source));
-        }
-        self.levels = Some(fresh);
-    }
-}
-
-/// #1570: a bucket's entries sliced by exponent level, one bit a position, so the first entry
-/// dividing a signature is the first position clear in the OR of one bitset per variable: 64
-/// entries a word, and no false positive to confirm. Positions are in insertion order. An entry
-/// the bucket drops is marked dead, not removed, so the live positions keep the bucket's order;
-/// the bucket rebuilds the index once enough of them are ([`Bucket::compact_levels`]).
-#[derive(Clone, Debug, Default)]
-struct LevelIndex {
-    /// `levels[v][k]`: the positions whose exponent of variable `v` exceeds `k`.
-    levels: Vec<Vec<Vec<u64>>>,
-    /// Dead positions, and the last word's positions not yet filled.
-    blocked: Vec<u64>,
-    dead: usize,
-    sources: Vec<SyzygySource>,
-}
-
-impl LevelIndex {
-    fn len(&self) -> usize {
-        self.sources.len()
-    }
-
-    fn push<const N: usize>(&mut self, mono: &Monomial<N>, source: SyzygySource) -> u32 {
-        let p = self.sources.len();
-        if self.levels.is_empty() {
-            self.levels = vec![Vec::new(); N];
-        }
-        if p.is_multiple_of(64) {
-            self.blocked.push(u64::MAX);
-            for level in self.levels.iter_mut().flatten() {
-                level.push(0);
-            }
-        }
-        let (w, bit) = (p / 64, 1u64 << (p % 64));
-        let words = self.blocked.len();
-        self.blocked[w] &= !bit;
-        for (levels, &e) in self.levels.iter_mut().zip(mono.exponents()) {
-            let e = e as usize;
-            if levels.len() < e {
-                levels.resize(e, vec![0; words]);
-            }
-            for level in &mut levels[..e] {
-                level[w] |= bit;
-            }
-        }
-        self.sources.push(source);
-        p as u32
-    }
-
-    fn kill(&mut self, p: u32) {
-        self.blocked[p as usize / 64] |= 1 << (p % 64);
-        self.dead += 1;
-    }
-
-    /// The first live position whose monomial divides `mono`. Counts one mask per position
-    /// passed and one divisibility test per hit, which needs no confirming.
-    fn first_dividing<const N: usize>(
-        &self,
-        mono: &Monomial<N>,
-        work: &mut ScanWork,
-    ) -> Option<usize> {
-        work.calls += 1;
-        let mut streams: [&[u64]; N] = [&[]; N];
-        let mut n = 0;
-        for (levels, &t) in self.levels.iter().zip(mono.exponents()) {
-            if let Some(level) = levels.get(t as usize) {
-                streams[n] = level;
-                n += 1;
-            }
-        }
-        let streams = &streams[..n];
-        // Whole chunks of words with fixed-width ORs, which vectorize; then the last words.
-        const CHUNK: usize = 4;
-        let words = self.blocked.len();
-        let mut w = 0;
-        while w + CHUNK <= words {
-            let mut acc: [u64; CHUNK] = self.blocked[w..w + CHUNK].try_into().unwrap();
-            for s in streams {
-                let s: &[u64; CHUNK] = s[w..w + CHUNK].try_into().unwrap();
-                for (a, &b) in acc.iter_mut().zip(s) {
-                    *a |= b;
-                }
-            }
-            if let Some(p) = acc.iter().position(|&a| a != u64::MAX) {
-                return Some(self.hit(w + p, acc[p], work));
-            }
-            w += CHUNK;
-        }
-        for w in w..words {
-            let acc = streams.iter().fold(self.blocked[w], |acc, s| acc | s[w]);
-            if acc != u64::MAX {
-                return Some(self.hit(w, acc, work));
-            }
-        }
-        work.masks += self.len() as u64;
-        None
-    }
-
-    /// The position of the first clear bit of word `w`, whose blocked bits are `acc`, counted.
-    fn hit(&self, w: usize, acc: u64, work: &mut ScanWork) -> usize {
-        let p = w * 64 + (!acc).trailing_zeros() as usize;
-        work.masks += p as u64 + 1;
-        work.divisibility += 1;
-        work.hits += 1;
-        p
+        self.first_dividing(mono, m, work).map(|k| self.sources[k])
     }
 }
 
@@ -331,20 +188,6 @@ impl<const N: usize> SyzygyStore<N> {
         }
     }
 
-    /// An empty store whose queries read #1570's exponent-level index
-    /// ([`super::SignatureTuning::syzygy_levels`](super::SignatureTuning::syzygy_levels)). Every answer,
-    /// insert and drop is the plain store's; only the masks and divisibility tests counted differ.
-    pub fn with_levels(indices: usize) -> Self {
-        let bucket = Bucket {
-            levels: Some(LevelIndex::default()),
-            ..Bucket::default()
-        };
-        Self {
-            buckets: vec![bucket; indices],
-            len: 0,
-        }
-    }
-
     pub fn len(&self) -> usize {
         self.len
     }
@@ -360,17 +203,6 @@ impl<const N: usize> SyzygyStore<N> {
                 .zip(&bucket.sources)
                 .map(move |(&mono, &source)| (Signature::new(mono, index as u32), source))
         })
-    }
-
-    /// Dead positions the level indexes still hold: fewer than the entries dropped once one has
-    /// been rebuilt.
-    #[cfg(test)]
-    pub(super) fn dead_levels(&self) -> usize {
-        self.buckets
-            .iter()
-            .filter_map(|b| b.levels.as_ref())
-            .map(|l| l.dead)
-            .sum()
     }
 
     #[cfg(feature = "research-sigf4")]
@@ -454,7 +286,7 @@ impl<const N: usize> SyzygyStore<N> {
     ) -> Option<(u32, SyzygySource)> {
         let bucket = &self.buckets[t.index as usize];
         bucket
-            .first_position(&t.mono, mask(&t.mono), work)
+            .first_dividing(&t.mono, mask(&t.mono), work)
             .map(|k| (k as u32, bucket.sources[k]))
     }
 
@@ -545,7 +377,7 @@ impl<const N: usize> SyzygyStore<N> {
     }
 
     /// #1874: closes a round. Removes the entries it marked dropped, keeping the others in
-    /// order, and updates the level index.
+    /// order.
     pub fn end_round(&mut self) {
         for bucket in &mut self.buckets {
             if bucket.dead.is_empty() {
@@ -556,30 +388,20 @@ impl<const N: usize> SyzygyStore<N> {
             let mut kept = first;
             for k in first..before {
                 if bucket.is_dead(k) {
-                    if let Some(levels) = &mut bucket.levels {
-                        levels.kill(bucket.slots[k]);
-                    }
                     continue;
                 }
                 if kept != k {
                     bucket.masks[kept] = bucket.masks[k];
                     bucket.monos[kept] = bucket.monos[k];
                     bucket.sources[kept] = bucket.sources[k];
-                    if bucket.levels.is_some() {
-                        bucket.slots[kept] = bucket.slots[k];
-                    }
                 }
                 kept += 1;
             }
             bucket.masks.truncate(kept);
             bucket.monos.truncate(kept);
             bucket.sources.truncate(kept);
-            if bucket.levels.is_some() {
-                bucket.slots.truncate(kept);
-            }
             bucket.old -= before - kept;
             bucket.dead.clear();
-            bucket.compact_levels();
         }
     }
 
@@ -606,7 +428,6 @@ impl<const N: usize> SyzygyStore<N> {
         );
         if let Some(first) = first.map(|k| from + k) {
             work.sweep.masks += (before - first - 1) as u64;
-            let indexed = bucket.levels.is_some();
             let mut kept = first;
             let mut old_dropped = usize::from(first < bucket.old);
             for k in first + 1..before {
@@ -616,22 +437,12 @@ impl<const N: usize> SyzygyStore<N> {
                     bucket.masks.swap(kept, k);
                     bucket.monos.swap(kept, k);
                     bucket.sources.swap(kept, k);
-                    if indexed {
-                        bucket.slots.swap(kept, k);
-                    }
                     kept += 1;
                 }
             }
             bucket.masks.truncate(kept);
             bucket.monos.truncate(kept);
             bucket.sources.truncate(kept);
-            if let Some(levels) = &mut bucket.levels {
-                for &slot in &bucket.slots[kept..] {
-                    levels.kill(slot);
-                }
-                bucket.slots.truncate(kept);
-                bucket.compact_levels();
-            }
             bucket.old -= old_dropped;
             self.len -= before - kept;
             work.dropped += (before - kept) as u64;
@@ -640,9 +451,6 @@ impl<const N: usize> SyzygyStore<N> {
         bucket.masks.push(m);
         bucket.monos.push(s.mono);
         bucket.sources.push(source);
-        if let Some(levels) = &mut bucket.levels {
-            bucket.slots.push(levels.push(&s.mono, source));
-        }
         self.len += 1;
     }
 }

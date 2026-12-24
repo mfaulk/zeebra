@@ -15,8 +15,6 @@ pub(crate) enum RowRef<'r, F> {
     Field(&'r [(u32, F)]),
     /// #1415: a field row as its columns and its coefficients apart.
     Shared(&'r [u32], &'r [F]),
-    /// #1542: the same with two-byte columns.
-    Narrow(&'r [u16], &'r [F]),
     Lane(&'r LaneRow<F>),
 }
 
@@ -31,12 +29,6 @@ macro_rules! for_tail {
                 }
             }
             RowRef::Shared(columns, values) => {
-                for (c, v) in columns[1..].iter().zip(&values[1..]) {
-                    let ($c, $v) = (*c as usize, <$W>::value(<$W>::raw($lane, v)));
-                    $body;
-                }
-            }
-            RowRef::Narrow(columns, values) => {
                 for (c, v) in columns[1..].iter().zip(&values[1..]) {
                     let ($c, $v) = (*c as usize, <$W>::value(<$W>::raw($lane, v)));
                     $body;
@@ -172,7 +164,7 @@ impl<W: Word, F: FiniteField, const S: usize> Vectors<W, F, S> {
         let mut acc = [[W::Cell::default(); S]; 4];
         let mut entries = 0u64;
         match row {
-            RowRef::Field(_) | RowRef::Shared(..) | RowRef::Narrow(..) => {
+            RowRef::Field(_) | RowRef::Shared(..) => {
                 for_tail!(W, lane, row, |c, v| {
                     step::<W, S>(&mut acc[entries as usize & 3], v, &w[c], bound);
                     entries += 1;
@@ -366,7 +358,6 @@ impl<F> RowRef<'_, F> {
         match self {
             RowRef::Field(row) => row[0].0,
             RowRef::Shared(columns, _) => columns[0],
-            RowRef::Narrow(columns, _) => u32::from(columns[0]),
             RowRef::Lane(row) => row.lead(),
         }
     }
@@ -386,7 +377,6 @@ impl<W: Word, F: FiniteField, const S: usize> Annihilator<F> for Vectors<W, F, S
             .chain(elements.iter().map(|row| match row {
                 RowRef::Field(row) => RowRef::Field(row),
                 RowRef::Shared(columns, values) => RowRef::Shared(columns, values),
-                RowRef::Narrow(columns, values) => RowRef::Narrow(columns, values),
                 RowRef::Lane(row) => RowRef::Lane(row),
             }))
             .map(|row| (row.lead(), row))
@@ -491,14 +481,9 @@ mod tests {
                 .collect();
             let split: Vec<(Vec<u32>, Vec<F>)> =
                 reducers.iter().map(|r| r.iter().copied().unzip()).collect();
-            let narrow: Vec<Vec<u16>> = split
-                .iter()
-                .map(|(c, _)| c.iter().map(|&c| c as u16).collect())
-                .collect();
-            let reducer = |k: usize| match seed % 5 {
+            let reducer = |k: usize| match seed % 4 {
                 0 => RowRef::Field(&reducers[k]),
                 1 => RowRef::Shared(&split[k].0, &split[k].1),
-                2 => RowRef::Narrow(&narrow[k], &split[k].1),
                 _ => RowRef::Lane(&lanes[k]),
             };
             let total = reducers.len();

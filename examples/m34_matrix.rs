@@ -9,7 +9,7 @@
 //!     [--stages] [--team-idle] [--seed N] [--sketches N] [--sketch-min-reuse N] [--sketch-sample N]
 //!     [--lane31|--no-lane31] [--lane64|--no-lane64] [--lane-min-reuse N] [--lane16|--no-lane16]
 //!     [--lane-min-entries N] [--lane16-min-reuse N] [--interreduction-min-column-entries N] [--hilbert off|observe|certified-zeros+N] [--research-envelope]
-//!     [--no-column-scan] [--syzygy-levels] [--narrow-columns] [--pairs-team|--no-pairs-team]
+//!     [--no-column-scan] [--pairs-team|--no-pairs-team]
 //!     [--carry restart@D|continue@D|restart@fall|continue@fall] [--task gb|lex|point]
 //!     [--reference-pairs] [--live-budget-mb N] [--matrix-side N] [--memory-ceiling SIZE]
 //!     [--conversion-dimension N] [--conversion-mb N] [--wiedemann-workers N] [--parked-products CELLS|--no-parked-products]
@@ -17,8 +17,7 @@
 //!     [--border-ceiling SIZE] [--conversion adaptive|classical|wiedemann]
 //!     [--column-basis] [--digest resident|streamed] [--id-terms|--no-id-terms]
 //!     [--frozen-basis] [--write-basis FILE]
-//!     [--shared-coefficients|--no-shared-coefficients] [--packed-keys]
-//!     [--table-prefetch off|rolling:D|batched] [--row-reuse] [--adjacent-flat]
+//!     [--shared-coefficients|--no-shared-coefficients] [--adjacent-flat]
 //!     [--band-cascade|--no-band-cascade] [--keep-cascade|--no-keep-cascade]
 //!     [--ranked-cascade|--no-ranked-cascade] [--band-width 4|8]
 //!     [--coprime-stop|--no-coprime-stop] [--shared-lane-reducers|--no-shared-lane-reducers]
@@ -76,18 +75,13 @@
 //! signature route and the `sig` arm; `--no-id-terms` clears both, and with neither flag each
 //! keeps its library default. `--shared-coefficients` and `--no-shared-coefficients` (#1415) do
 //! the same for `crate::grobner::sigf4::SignatureTuning::shared_coefficients` and
-//! `SigF4Options::shared_coefficients`. `--packed-keys` (#1569, the `sig` arm only) sets
-//! `SigF4Options::packed_keys`, the symbolic stage's packed monomial keys; the basis is unchanged.
+//! `SigF4Options::shared_coefficients`.
 //! `--wall-s` is the engine's own budget, which it checks between batches. `--wall-grace-s`
 //! (#1870, default 10) bounds what one batch can add: that long past the wall the harness prints
 //! a `status` "stopped" reply with a `TimeBudgetExceeded` error and `stopped_by` "harness", and
 //! exits 0. That reply has no statistics; an engine stop inside the grace keeps its own.
 //! `--require-pinned` (#1729) fails the launch unless the process's affinity mask holds exactly
 //! `--workers` CPUs; the mask is recorded as `affinity` either way (null off Linux).
-//! `--table-prefetch` (#1410, the `sig` arm only) sets `SigF4Options::table_prefetch`: `rolling:D`
-//! hints the monomial table D terms ahead, `batched` sixteen at a time; the basis is unchanged.
-//! `--row-reuse` (#1608; the `sig` arm) sets `SigF4Options::row_reuse` to its default budget and
-//! adds a `row_reuse` object of the buffer's counts to the reply; the basis is unchanged.
 //! `--adjacent-flat` (#1608; the `sig` arm, one worker, `--features research-adjacent`) sets
 //! `SignatureResearch::adjacent` to #1075's flat row buffer at its default budget and adds `adjacent`,
 //! the buffer's totals; the basis is unchanged.
@@ -151,11 +145,6 @@
 //! `--no-column-scan` (#1407) clears `SigF4Options::column_scan` on the `sig` arm, which reports
 //! `scan_batches` too. `--no-lead-index` (#1434) clears `SigF4Options::lead_index` on the `sig`
 //! arm: the reducer search scans, so one binary reads the index against the scan.
-//! `--syzygy-levels` (#1570) sets `SigF4Options::syzygy_levels` on the `sig` arm: the syzygy
-//! store answers from its exponent-level index, so one binary reads it against the mask scan.
-//! `--narrow-columns` (#1542) sets `SigF4Options::narrow_columns` on the `sig` arm: shared reducer
-//! rows hold two-byte columns in a batch of at most 2^16 columns (not the `m34-narrow-shapes`
-//! build feature).
 //! `--band` (#1607) sets `SigF4Options::band` on the `sig` arm and `crate::grobner::sigf4::SignatureTuning::band` on
 //! `adaptive`'s signature engine: targets four to a sweep in the 31-bit lane, the basis and the
 //! counters unchanged. `--no-band` clears both; with neither the library default (on, #1610)
@@ -186,10 +175,10 @@
 //! `crate::grobner::sigf4::SignatureTuning::parallel_symbolic` on `adaptive`'s signature engine: above one worker,
 //! symbolic preprocessing's rounds on the team, the basis and the counters unchanged.
 //! `--no-parallel-symbolic` clears both; with neither the library default (on, #1652) stands.
-//! `--team-by-work ENTRIES`, `--narrow-by-terms`, `--sparse-high-degree` and
+//! `--narrow-by-terms`, `--sparse-high-degree` and
 //! `--resident-live-share` (#1805) set the dispatcher's row-sized rules of the same names on
-//! `crate::grobner::sigf4::SignatureTuning`, each off by default; the first and the last also
-//! reach the `sig` arm, which reports `matrix_entries`.
+//! `crate::grobner::sigf4::SignatureTuning`, each off by default; the last also
+//! reaches the `sig` arm, which reports `matrix_entries`.
 //! `--sparse-cubic` (#1878) sets `SignatureTuning::sparse_cubic`, which the library has on by
 //! default since #1895: the dispatcher sends a sparse input whose nonlinear generators all have
 //! degree 3 or more to conventional F4. `--variable-count-rules` clears it with the other three.
@@ -412,8 +401,6 @@ struct Args {
     lane_min_reuse: Option<u32>,
     no_column_scan: bool,
     no_lead_index: bool,
-    syzygy_levels: bool,
-    narrow_columns: bool,
     interreduction_lane: bool,
     interreduction_min_column_entries: usize,
     /// `--interreduction-team` or `--no-interreduction-team`: `SigF4Options::interreduction_team`
@@ -443,8 +430,7 @@ struct Args {
     /// `--parallel-symbolic` or `--no-parallel-symbolic`: `SigF4Options::parallel_symbolic` and
     /// its `F4Reduction` mirror; `None` keeps the library defaults.
     parallel_symbolic: Option<bool>,
-    /// `--team-by-work ENTRIES`, `--sparse-high-degree`, `--resident-live-share`: #1805's rules.
-    team_by_work: Option<u64>,
+    /// `--narrow-by-terms`, `--sparse-high-degree`, `--resident-live-share`: #1805's rules.
     narrow_by_terms: bool,
     sparse_high_degree: bool,
     resident_live_share: bool,
@@ -514,14 +500,8 @@ struct Args {
     id_terms: Option<bool>,
     /// `--shared-coefficients` or `--no-shared-coefficients`; `None` keeps the library defaults.
     shared_coefficients: Option<bool>,
-    /// `--packed-keys`: `SigF4Options::packed_keys` on the `sig` arm.
-    packed_keys: bool,
-    /// `--row-reuse`: `SigF4Options::row_reuse` at its default budget on the `sig` arm.
-    row_reuse: bool,
     /// `--adjacent-flat`: `AdjacentMode::Flat` on the `sig` arm.
     adjacent_flat: bool,
-    /// `--table-prefetch`: `SigF4Options::table_prefetch` on the `sig` arm, as written.
-    table_prefetch: String,
     /// `--[no-]coprime-stop` (#1538) and `--[no-]shared-lane-reducers` (#1595): the
     /// `SignatureTuning` fields of those names on both arms; `None` keeps the library default.
     coprime_stop: Option<bool>,
@@ -653,8 +633,6 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         lane_min_reuse: None,
         no_column_scan: false,
         no_lead_index: false,
-        syzygy_levels: false,
-        narrow_columns: false,
         interreduction_lane: false,
         interreduction_min_column_entries: 0,
         interreduction_team: None,
@@ -667,7 +645,6 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         band_width: None,
         band_min_sparse: None,
         parallel_symbolic: None,
-        team_by_work: None,
         narrow_by_terms: false,
         sparse_high_degree: false,
         sparse_cubic: false,
@@ -707,10 +684,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         streamed_digest: true,
         id_terms: None,
         shared_coefficients: None,
-        packed_keys: false,
-        row_reuse: false,
         adjacent_flat: false,
-        table_prefetch: "off".to_string(),
         coprime_stop: None,
         shared_lane_reducers: None,
         dense_quadratic_fewest_fl: None,
@@ -774,8 +748,6 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             }
             "--no-column-scan" => a.no_column_scan = true,
             "--no-lead-index" => a.no_lead_index = true,
-            "--syzygy-levels" => a.syzygy_levels = true,
-            "--narrow-columns" => a.narrow_columns = true,
             "--interreduction-min-column-entries" => {
                 a.interreduction_min_column_entries = value()?
                     .parse()
@@ -804,9 +776,6 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             }
             "--parallel-symbolic" => a.parallel_symbolic = Some(true),
             "--no-parallel-symbolic" => a.parallel_symbolic = Some(false),
-            "--team-by-work" => {
-                a.team_by_work = Some(value()?.parse().map_err(|_| "--team-by-work")?)
-            }
             "--variable-count-rules" => a.variable_count_rules = true,
             "--narrow-by-terms" => a.narrow_by_terms = true,
             "--sparse-high-degree" => a.sparse_high_degree = true,
@@ -895,15 +864,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             "--no-id-terms" => a.id_terms = Some(false),
             "--shared-coefficients" => a.shared_coefficients = Some(true),
             "--no-shared-coefficients" => a.shared_coefficients = Some(false),
-            "--packed-keys" => a.packed_keys = true,
-            "--row-reuse" => a.row_reuse = true,
             "--adjacent-flat" => a.adjacent_flat = true,
-            "--table-prefetch" => {
-                let v = value()?;
-                #[cfg(feature = "research-sigf4")]
-                table_prefetch(&v)?;
-                a.table_prefetch = v;
-            }
             "--coprime-stop" => a.coprime_stop = Some(true),
             "--no-coprime-stop" => a.coprime_stop = Some(false),
             "--shared-lane-reducers" => a.shared_lane_reducers = Some(true),
@@ -953,9 +914,6 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
     }
     if a.conversion.is_some() && a.task == Task::GrevlexBasis {
         return Err("--conversion is for the lex and point tasks".into());
-    }
-    if a.row_reuse && a.engine != "sig" {
-        return Err("--row-reuse is for the sig arm".into());
     }
     if a.adjacent_flat
         && !(a.engine == "sig" && a.workers == 1 && cfg!(feature = "research-adjacent"))
@@ -1461,7 +1419,6 @@ fn options(args: &Args) -> F4Options {
             parallel_symbolic: args
                 .parallel_symbolic
                 .unwrap_or(default.signature.parallel_symbolic),
-            team_by_work: args.team_by_work,
             narrow_by_terms: row_sized(
                 args,
                 args.narrow_by_terms,
@@ -1649,23 +1606,6 @@ fn fallback<const N: usize, F: FiniteField>(
     }
 }
 
-/// `--table-prefetch`'s value: `off`, `rolling:D` with `D` at least 1, or `batched`.
-#[cfg(feature = "research-sigf4")]
-fn table_prefetch(v: &str) -> Result<zeebra::grobner::sigf4::TablePrefetch, String> {
-    use zeebra::grobner::sigf4::TablePrefetch;
-    match v.split_once(':') {
-        None if v == "off" => Ok(TablePrefetch::Off),
-        None if v == "batched" => Ok(TablePrefetch::Batched),
-        Some(("rolling", d)) => match d.parse() {
-            Ok(d) if d > 0 => Ok(TablePrefetch::Rolling(d)),
-            _ => Err(format!(
-                "--table-prefetch {v}: rolling needs a distance of at least 1"
-            )),
-        },
-        _ => Err(format!("--table-prefetch {v}: off, rolling:D or batched")),
-    }
-}
-
 #[cfg(feature = "research-sigf4")]
 fn sig_options(args: &Args, wall: Duration) -> zeebra::grobner::sigf4::SigF4Options {
     let constants = zeebra::grobner::sigf4::SigF4Options::default();
@@ -1701,8 +1641,6 @@ fn sig_options(args: &Args, wall: Duration) -> zeebra::grobner::sigf4::SigF4Opti
                 .unwrap_or(default.wide_lane_min_reuse),
             column_scan: !args.no_column_scan,
             lead_index: !args.no_lead_index,
-            syzygy_levels: args.syzygy_levels,
-            narrow_columns: args.narrow_columns,
             interreduction_lane: args.interreduction_lane,
             interreduction_lane_min_column_entries: args.interreduction_min_column_entries,
             interreduction_team: args
@@ -1724,7 +1662,6 @@ fn sig_options(args: &Args, wall: Duration) -> zeebra::grobner::sigf4::SigF4Opti
                 args.resident_live_share,
                 default.resident_live_share,
             ),
-            team_by_work: args.team_by_work,
             band_min_sparse_percent: args
                 .band_min_sparse
                 .unwrap_or(default.band_min_sparse_percent),
@@ -1732,11 +1669,6 @@ fn sig_options(args: &Args, wall: Duration) -> zeebra::grobner::sigf4::SigF4Opti
             shared_coefficients: args
                 .shared_coefficients
                 .unwrap_or(default.shared_coefficients),
-            packed_keys: args.packed_keys,
-            row_reuse: args
-                .row_reuse
-                .then_some(zeebra::grobner::sigf4::row_reuse::DEFAULT_BUDGET),
-            table_prefetch: table_prefetch(&args.table_prefetch).expect("checked when parsed"),
             ..(zeebra::grobner::sigf4::SigF4Options::default()).tuning
         };
         options.max_wall_time = Some(wall);
@@ -1855,20 +1787,6 @@ fn run<const N: usize, F: KnownOrder + Sync>(
             staged.push(("band_rows", Json::size(statistics.band_rows)));
             staged.push(("symbolic_pieces", Json::size(statistics.symbolic_pieces)));
             staged.push(("scan_batches", Json::size(statistics.scan_batches)));
-            if args.row_reuse {
-                let r = &statistics.row_reuse;
-                staged.push((
-                    "row_reuse",
-                    Json::object([
-                        ("rows", Json::int(r.rows)),
-                        ("served_rows", Json::int(r.served_rows)),
-                        ("terms", Json::int(r.terms)),
-                        ("served_terms", Json::int(r.served_terms)),
-                        ("unkept_rows", Json::int(r.unkept_rows)),
-                        ("peak_bytes", Json::int(r.peak_bytes)),
-                    ]),
-                ));
-            }
             #[cfg(feature = "research-adjacent")]
             if args.adjacent_flat {
                 let b = &statistics.adjacent;
@@ -2936,7 +2854,6 @@ fn sig_counters(s: &zeebra::grobner::sigf4::SigF4Statistics) -> Json {
         ("zero_rows", Json::size(s.zero_rows)),
         ("coefficient_products", Json::int(s.coefficient_products)),
         ("matrix_entries", Json::int(s.matrix_entries)),
-        ("small_team_batches", Json::size(s.small_team_batches)),
         ("products_on_zero_rows", Json::int(s.products_on_zero_rows)),
         ("max_matrix_rows", Json::size(s.max_matrix_rows)),
         ("max_matrix_columns", Json::size(s.max_matrix_columns)),
@@ -3326,9 +3243,6 @@ fn main() {
         ("lane31", args.lane31.map_or(Json::Null, Json::Bool)),
         ("lane64", args.lane64.map_or(Json::Null, Json::Bool)),
         ("reference_pairs", Json::Bool(args.reference_pairs)),
-        ("syzygy_levels", Json::Bool(args.syzygy_levels)),
-        ("table_prefetch", Json::string(&args.table_prefetch)),
-        ("narrow_columns", Json::Bool(args.narrow_columns)),
     ];
     fields.extend(switch_fields(&args));
     // The engines check their wall between batches, and one batch can outlast any grace (#1870,
@@ -3817,39 +3731,8 @@ mod tests {
         }
     }
 
-    /// #1608: `--row-reuse` is refused off the `sig` arm, and with it the digest is the default's
-    /// at 31 and 64 bits, at one and two workers, with packed keys off and on.
-    #[cfg(feature = "research-sigf4")]
-    #[test]
-    fn row_reuse_keeps_the_digest() {
-        assert!(!args(&[]).unwrap().row_reuse);
-        assert!(args(&["--engine", "adaptive", "--row-reuse"]).is_err());
-        for p in ["2147483647", "18446744073709551557"] {
-            let read = |flags: &[&str]| {
-                let flags = [&["--engine", "sig"], flags].concat();
-                let out = solve(&record_at(p), &args(&flags).unwrap()).unwrap();
-                assert_eq!(field_of(&out, "status").unwrap().to_json(), "\"complete\"");
-                (
-                    field_of(&out, "basis_sha256").unwrap().to_json(),
-                    field_of(&out, "row_reuse").map(Json::to_json),
-                )
-            };
-            let (off, none) = read(&[]);
-            assert!(none.is_none());
-            for flags in [
-                &["--row-reuse"][..],
-                &["--row-reuse", "--packed-keys"],
-                &["--row-reuse", "--workers", "2"],
-            ] {
-                let (digest, reuse) = read(flags);
-                assert_eq!(digest, off, "p = {p}, {flags:?}");
-                assert!(reuse.unwrap().contains("\"served_terms\""));
-            }
-        }
-    }
-
     /// #1608: `--adjacent-flat` is refused off the one-worker `sig` arm or without its feature, and
-    /// with it the flat buffer leaves the digest as the default's, with packed keys off and on.
+    /// with it the flat buffer leaves the digest as the default's.
     #[test]
     fn adjacent_flat_keeps_the_digest() {
         assert!(!args(&[]).unwrap().adjacent_flat);
@@ -3870,14 +3753,9 @@ mod tests {
             };
             let (off, none) = read(&[]);
             assert!(none.is_none());
-            for flags in [
-                &["--adjacent-flat"][..],
-                &["--adjacent-flat", "--packed-keys"],
-            ] {
-                let (digest, adjacent) = read(flags);
-                assert_eq!(digest, off, "p = {p}, {flags:?}");
-                assert!(adjacent.unwrap().contains("\"saved_probes\""));
-            }
+            let (digest, adjacent) = read(&["--adjacent-flat"]);
+            assert_eq!(digest, off, "p = {p}");
+            assert!(adjacent.unwrap().contains("\"saved_probes\""));
         }
     }
 
@@ -4545,13 +4423,11 @@ mod tests {
         }
     }
 
-    /// #1805: the three row-sized rule flags parse to their switches, are off without them, and
+    /// #1805: the row-sized rule flags parse to their switches, are off without them, and
     /// keep the digest at one and at four workers.
     #[test]
     fn the_row_sized_rule_flags_reach_the_dispatcher_and_keep_the_digest() {
         let rules = [
-            "--team-by-work",
-            "4096",
             "--narrow-by-terms",
             "--sparse-high-degree",
             "--resident-live-share",
@@ -4559,7 +4435,6 @@ mod tests {
         // Without a flag the library's defaults stand; `--variable-count-rules` clears them.
         let library = F4Options::default().signature;
         let default = options(&args(&["--engine", "adaptive"]).unwrap()).signature;
-        assert_eq!(default.team_by_work, None);
         assert_eq!(
             (
                 default.narrow_by_terms,
@@ -4584,7 +4459,6 @@ mod tests {
         );
         let on = options(&args(&[&["--engine", "adaptive"], &rules[..]].concat()).unwrap());
         let on = on.signature;
-        assert_eq!(on.team_by_work, Some(4096));
         assert!(on.narrow_by_terms && on.sparse_high_degree && on.resident_live_share);
         // #1878's rule: on in the library since #1895, and the flag keeps it on.
         assert!(default.sparse_cubic && on.sparse_cubic);
@@ -5310,8 +5184,6 @@ mod tests {
                     lane_min_reuse: None,
                     no_column_scan: false,
                     no_lead_index: false,
-                    syzygy_levels: false,
-                    narrow_columns: false,
                     interreduction_lane: false,
                     interreduction_min_column_entries: 0,
                     interreduction_team: None,
@@ -5354,10 +5226,7 @@ mod tests {
                     streamed_digest: false,
                     id_terms: None,
                     shared_coefficients: None,
-                    packed_keys: false,
-                    row_reuse: false,
                     adjacent_flat: false,
-                    table_prefetch: "off".to_string(),
                     coprime_stop: None,
                     shared_lane_reducers: None,
                     dense_quadratic_fewest_fl: None,
@@ -5368,7 +5237,6 @@ mod tests {
                     wide_lane_min_reuse: None,
                     f4_wide_lane: None,
                     point_route: PointRoute::Complete,
-                    team_by_work: None,
                     narrow_by_terms: false,
                     sparse_high_degree: false,
                     resident_live_share: false,

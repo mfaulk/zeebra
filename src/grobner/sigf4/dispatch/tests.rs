@@ -7,7 +7,7 @@ use super::{
     SIGNATURE_MIN_VARIABLES, SIGNATURE_SMALL_TEAM, SIGNATURE_SMALL_TEAM_TERMS,
     SIGNATURE_SMALL_TEAM_VARIABLES, SIGNATURE_SPARSE_CUBIC_LINEAR_WORKERS,
     SIGNATURE_SPARSE_CUBIC_MIN_DEGREE, SIGNATURE_SPARSE_CUBIC_WORKERS, SIGNATURE_SPARSE_DENSITY,
-    SIGNATURE_SPARSE_MIN_DEGREE, SIGNATURE_TEAM_WORK,
+    SIGNATURE_SPARSE_MIN_DEGREE,
 };
 use crate::{
     fields::{Gf256, PrimeFieldElement64, Zp2, Zp2147483647, Zp32003},
@@ -1312,37 +1312,6 @@ fn test_entry_point_equals_shipping_f4_on_both_routes_of_the_linear_generator_sw
     assert_eq!(basis, Ok(expected));
 }
 
-/// The dispatch decision at `count` workers with #1805's work-sized team set.
-fn decide_by_work<const N: usize, F: FiniteField>(
-    system: &[MultivariatePolynomial<N, F>],
-    count: usize,
-) -> SignatureDispatch {
-    let mut options = workers(count);
-    options.signature.team_by_work = Some(SIGNATURE_TEAM_WORK);
-    signature_route(system, GREVLEX, &options).expect("graded")
-}
-
-/// #1805: with the work-sized team set the dispatcher caps no signature team by the input's
-/// variable count, since the engine sizes its own batches; the shipping route keeps the options.
-#[test]
-fn test_the_work_sized_team_leaves_the_callers_count_to_the_engine() {
-    for count in [1, 8, 16, 32] {
-        let small = count.min(SIGNATURE_SMALL_TEAM);
-        assert_eq!(decide(&katsura::<9, Goldilocks>(), count).workers, small);
-        assert_eq!(
-            decide_by_work(&katsura::<9, Goldilocks>(), count).workers,
-            count
-        );
-        assert_eq!(decide_by_work(&noon::<7, Zp32003>(), count).workers, count);
-        assert_eq!(
-            decide_by_work(&eco::<12, Goldilocks>(), count).workers,
-            count
-        );
-        let shipped = decide_by_work(&cyclic::<7, Goldilocks>(), count);
-        assert_eq!((shipped.cascade, shipped.workers), (None, count));
-    }
-}
-
 /// #1805: narrow is not small. gamba's MinRank d = 3, q = 6 (five variables, 15 dense sextics,
 /// 6,930 terms) took the shipping F4 as `Small` and ran 4.9-6.2 times slower there than on the
 /// signature engine. Under `narrow_by_terms` it takes the signature route on the caller's count;
@@ -1368,42 +1337,6 @@ fn test_a_narrow_dense_input_is_not_small_under_the_term_rule() {
         );
         assert_eq!(decide_by_terms(&noon::<5, Zp32003>(), count).route, small);
     }
-}
-
-/// #1805: the engine holds its batches to `SIGNATURE_SMALL_TEAM` workers until the run has built
-/// the stated matrix entries and uses the caller's count from there. The entries counted and the
-/// basis are the same at every setting.
-#[test]
-fn test_the_engine_grows_its_team_with_the_entries_it_has_built() {
-    let system = katsura::<8, Zp32003>();
-    let solve = |team_by_work: Option<u64>| {
-        let mut options = SigF4Options {
-            workers: 16,
-            parallel_cascade: true,
-            ..SigF4Options::default()
-        };
-        options.tuning.team_by_work = team_by_work;
-        let (basis, statistics) =
-            crate::grobner::sigf4::sig_f4_reported(&system, GREVLEX, &options);
-        (basis.expect("completes"), statistics)
-    };
-    let (basis, plain) = solve(None);
-    assert!(plain.matrix_entries > 0);
-    assert_eq!(plain.interreduction_team, 16);
-    // A threshold the run never reaches keeps every stage on the small team.
-    let (never, small) = solve(Some(u64::MAX));
-    assert_eq!(small.interreduction_team, SIGNATURE_SMALL_TEAM);
-    // One it passes before its last batch ends on the caller's count.
-    let (passed, grown) = solve(Some(plain.matrix_entries / 2));
-    assert_eq!(grown.interreduction_team, 16);
-    assert_eq!((&never, &passed), (&basis, &basis));
-    assert_eq!(small.matrix_entries, plain.matrix_entries);
-    assert_eq!(grown.matrix_entries, plain.matrix_entries);
-    assert_eq!(plain.small_team_batches, 0);
-    assert_eq!(small.small_team_batches, small.batches);
-    // The batch that reaches the threshold eliminates on the caller's count.
-    let (_, last) = solve(Some(plain.matrix_entries));
-    assert_eq!(last.small_team_batches, last.batches - 1);
 }
 
 /// On the crossover route the entry point returns the shipping F4's basis, which certifies.

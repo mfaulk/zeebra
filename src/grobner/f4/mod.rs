@@ -1183,18 +1183,13 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
         // fallback costs no clone. #304/#437 took this stage from three live copies of the basis
         // to one, and a fallback written with `minimal.clone()` would put a second one back for
         // the whole matrix pass.
-        let method = if options.reduction.tail_only_interreduction {
-            MatrixInterreductionMethod::TailsOnly
-        } else {
-            MatrixInterreductionMethod::FullEchelon
-        };
         match interreduce_by_matrix_with(
             minimal,
             order,
             options.limits.max_matrix_rows,
             options.limits.max_matrix_columns,
             options.live_entry_allowance::<F>(),
-            method,
+            MatrixInterreductionMethod::FullEchelon,
             should_stop,
         ) {
             Ok((reduced, matrix)) => {

@@ -1,6 +1,6 @@
 # M38 N: symbolic preprocessing at 31 bits, and packed monomial keys (#1569)
 
-**Verdict:** rejected. Packed symbolic keys missed the pinned adoption bar.
+**Verdict:** rejected. Packed symbolic keys missed the pinned adoption bar. `SignatureTuning::packed_keys` was removed in M45 (#2277, [`m45-a-baseline.md`](m45-a-baseline.md) §3); `507cd063` is a commit on `main` that still carries it.
 
 **Status:** done, 2026-12-04. **Rejected on the bench host: the switch stays off.** The pinned
 read has the call 1.03–1.08× faster on the nine scored rows at 2³¹ − 1, but no family has every

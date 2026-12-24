@@ -150,7 +150,6 @@ fn options(engine: GradedEngine, workers: usize, limits: F4Limits, arm: Arm) -> 
     }
     let mut options = options.with_memory_ceiling(1 << 40);
     options.limits.max_wall_time = limits.max_wall_time;
-    options.signature.team_by_work = Some(super::dispatch::SIGNATURE_TEAM_WORK);
     options.signature.narrow_by_terms = true;
     options.signature.sparse_high_degree = true;
     options.signature.resident_live_share = true;

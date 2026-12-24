@@ -1,6 +1,6 @@
 # Monomial-table probes re-taken on M38's `main`: counts, prefetch behind a switch (#1410)
 
-**Verdict:** pending. The rolling prefetch arms still need the issue's 16-worker pinned test.
+**Verdict:** rejected. No prefetch arm moved the call by more than 1.5% against the note's own bar of 3%, and the 16-worker pinned test was never taken. `SignatureTuning::table_prefetch` was removed in M45 (#2277, [`m45-a-baseline.md`](m45-a-baseline.md) §3); `507cd063` is a commit on `main` that still carries it.
 
 **Status:** laptop stage, 2026-12-03. A direction, not a result. The 16-worker accept read and the
 x86 miss counters belong to the bench host (§6). **Laptop verdict: no-go for the 3% bar. The

@@ -547,17 +547,15 @@ mod tests {
         agrees(&noon::<5, Zp32003>());
     }
 
-    /// #1608: with packed keys or term-backed elements the buffered modes return the default's
-    /// basis and work, store no row that differs from the fresh one, and count the default
-    /// table's hits.
+    /// #1608: with term-backed elements the buffered modes return the default's basis and work,
+    /// store no row that differs from the fresh one, and count the default table's hits.
     #[test]
-    fn test_buffer_is_exact_on_packed_keys_and_term_backed_elements() {
+    fn test_buffer_is_exact_on_term_backed_elements() {
         use crate::fields::Mersenne31;
         let system = katsura::<6, Mersenne31>();
-        let run = |adjacent, packed_keys, id_terms| {
+        let run = |adjacent, id_terms| {
             let options = SigF4Options {
                 tuning: crate::grobner::sigf4::SignatureTuning {
-                    packed_keys,
                     id_terms,
                     ..(SigF4Options::default()).tuning
                 },
@@ -571,10 +569,11 @@ mod tests {
             let (result, stats) = sig_f4_reported(&system, GREVLEX, &options);
             (result.expect("finishes"), stats)
         };
-        let (expected, shipped) = run(AdjacentMode::Off, false, true);
-        let (_, reference) = run(AdjacentMode::FlatCount, false, true);
+        let (expected, shipped) = run(AdjacentMode::Off, true);
+        let (_, reference) = run(AdjacentMode::FlatCount, true);
         assert!(reference.adjacent.iter().any(|b| b.saved_probes > 0));
-        for (packed_keys, id_terms) in [(true, true), (false, false), (true, false)] {
+        {
+            let id_terms = false;
             for mode in [
                 AdjacentMode::Count,
                 AdjacentMode::Reuse,
@@ -582,8 +581,8 @@ mod tests {
                 AdjacentMode::Flat,
                 AdjacentMode::FlatGated,
             ] {
-                let (basis, stats) = run(mode, packed_keys, id_terms);
-                let case = format!("{mode:?}, packed {packed_keys}, ids {id_terms}");
+                let (basis, stats) = run(mode, id_terms);
+                let case = format!("{mode:?}, ids {id_terms}");
                 assert_eq!(basis, expected, "{case}");
                 assert_eq!(work(&stats), work(&shipped), "{case}");
                 assert_eq!(

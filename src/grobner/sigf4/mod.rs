@@ -48,7 +48,6 @@ mod engine;
 mod equality_corpus;
 #[cfg(feature = "research-sigf4")]
 pub mod handover;
-pub mod row_reuse;
 #[cfg(feature = "research-run-test")]
 pub mod row_sketch;
 #[cfg(feature = "research-run-test")]
@@ -82,21 +81,6 @@ use crate::{
     poly::MonomialOrder,
     FiniteField, MultivariatePolynomial,
 };
-
-/// #1410: software prefetch in the symbolic stage's monomial-table lookups
-/// ([`SignatureTuning::table_prefetch`]). A hint never changes a lookup's answer.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum TablePrefetch {
-    /// No hints.
-    #[default]
-    Off,
-    /// While interning a row's term `k`, hint the home slot of term `k + d`, and under id-backed
-    /// terms the table entry of term `k + 2d`, whose hash that slot needs.
-    Rolling(usize),
-    /// Sixteen terms at a time: hint their entries (id-backed terms), then their home slots, then
-    /// intern the sixteen.
-    Batched,
-}
 
 /// Signature-engine tuning independent of budgets and worker selection.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -210,11 +194,6 @@ pub struct SignatureTuning {
     /// many elements left to scan. The reducer chosen is the scan's, so every batch is unchanged.
     /// Off, the search scans every element added since the column's cached search. On by default.
     pub lead_index: bool,
-    /// #1570: answer the syzygy criterion and the syzygy store's covering checks from an index
-    /// of the store's entries by exponent level, 64 entries a word, in place of the mask scan.
-    /// It finds the same earliest dividing entry, so every pair, rejection, batch and basis is
-    /// unchanged; only `pair_work`'s masks and divisibility tests differ. Off by default.
-    pub syzygy_levels: bool,
     /// #1240: hold each signature-basis term as its run-wide monomial-table id and its
     /// coefficient, in place of the monomial, coefficient and additive hash. Every batch and basis
     /// is unchanged. On by default (`docs/research/m37-id-terms-default.md`); off restores the
@@ -228,36 +207,12 @@ pub struct SignatureTuning {
     /// array of their own; without it the switch does nothing. On by default
     /// (`docs/research/m37-reducer-row-coefficients.md`).
     pub shared_coefficients: bool,
-    /// #1542: hold a shared reducer row's columns ([`shared_coefficients`](Self::shared_coefficients))
-    /// in two bytes each when the batch has at most 2^16 columns. Every batch, counter and basis
-    /// is unchanged. Off by default (`docs/research/m38-eco13-peak.md`).
-    pub narrow_columns: bool,
     /// #1595: a sparse reducer row in the 31-bit lane holds its columns, in two bytes each when
     /// the batch has at most 2^16 columns, and reads its basis element's coefficients, in place of
     /// a `u32` column and value per entry. Every batch, counter and basis is unchanged. Needs
     /// [`shared_coefficients`](Self::shared_coefficients). Off by default
     /// (`docs/research/shared-lane-reducers.md`).
     pub shared_lane_reducers: bool,
-    /// #1569: key the monomial table by exponents packed into a `u128`, so a symbolic lookup
-    /// adds two keys and compares one slot, with no product or exponent compare on a hit. Ids,
-    /// batches, counters and the basis are unchanged; the table falls back to hashing for the
-    /// rest of the run at the first monomial that does not pack (`128 / N` bits a variable, the
-    /// top one spare). Off by default: an M38 candidate (`docs/research/m38-n-symbolic.md`).
-    pub packed_keys: bool,
-    /// #1608: keep each batch's rows, as two-byte batch-local handles, for the batch after it, and
-    /// serve a row that batch builds again by one table read a term in place of a product and a
-    /// probe ([`row_reuse`]). The value is the bytes of handles a batch may keep; a row past it,
-    /// or with a column past the first 2^16 of its batch, is built and not kept. Every batch,
-    /// counter and basis is unchanged, at any [`workers`](SigF4Options::workers). The buffer's bytes are
-    /// charged to [`max_live_bytes`](SigF4Options::max_live_bytes) with each batch's (#1634), the same on
-    /// either cascade, and under a limit its handles are at most a sixteenth of it. `None`, the
-    /// default, is off (`docs/research/m39-u-flat-reuse.md`).
-    pub row_reuse: Option<usize>,
-    /// #1410: hint the monomial table's slots and entries ahead of the symbolic stage's lookups
-    /// ([`TablePrefetch`]). Every id, batch, counter and basis is unchanged; ignored while the
-    /// table holds packed keys. Off by default: an M38 candidate
-    /// (`docs/research/monomial-table-probes-m38.md`).
-    pub table_prefetch: TablePrefetch,
     /// #1571, #1840: run the column-space final interreduction's sweep in a narrow lane when the
     /// field offers one: the small lane (`u16` values, `u32` cells) at a prime up to
     /// [`crate::linalg::lane::MAX_LANE_PRIME`], the 31-bit lane (`u32` values, `u64` cells) above
@@ -331,21 +286,10 @@ pub struct SignatureTuning {
     /// reducer searches run on the calling thread in the serial order; its rows are read by the
     /// workers against the monomial table, and what the table cannot answer yet is looked up after
     /// each piece on one thread in row order (`docs/research/1653-round-table.md`), so every id,
-    /// column, row, counter and basis is the serial stage's. At one worker, with packed keys
-    /// ([`packed_keys`](Self::packed_keys)), with [`row_reuse`](Self::row_reuse), or without
+    /// column, row, counter and basis is the serial stage's. At one worker, or without
     /// [`id_terms`](Self::id_terms), the stage is the serial one. On by default
     /// (`docs/research/1652-parallel-symbolic.md`).
     pub parallel_symbolic: bool,
-    /// #1805, the team sized by the work done and not by the input's variable count. With
-    /// `Some(entries)` the dispatcher gives the signature engine the caller's count on every
-    /// input, and the engine holds its batches to
-    /// [`SIGNATURE_SMALL_TEAM`](dispatch::SIGNATURE_SMALL_TEAM) workers until the run has built
-    /// `entries` matrix entries ([`SigF4Statistics::matrix_entries`]), so a call that stays short
-    /// stays on the small team and a long one leaves it. Every basis is unchanged.
-    /// [`SIGNATURE_TEAM_WORK`](dispatch::SIGNATURE_TEAM_WORK) is the value measured, and at it
-    /// the rule lost to the variable-count cap on M40's guard rows at 32 workers
-    /// (`docs/research/m42-r-row-sized-rules.md`), so `None`, the default, keeps that cap.
-    pub team_by_work: Option<u64>,
     /// #1805, narrow is not small: an input in fewer than
     /// [`SIGNATURE_MIN_VARIABLES`](dispatch::SIGNATURE_MIN_VARIABLES) variables goes to the
     /// shipping F4 as [`ShippingReason::Small`](dispatch::ShippingReason::Small) only under
@@ -418,9 +362,7 @@ impl Default for SignatureTuning {
             ranked_cascade: false,
             lead_ideal_stop: true,
             lead_index: true,
-            narrow_columns: false,
             shared_lane_reducers: false,
-            packed_keys: false,
             parallel_symbolic: true,
             prime31_lane: true,
             prime31_lane_min_reuse: 4,
@@ -433,14 +375,10 @@ impl Default for SignatureTuning {
                 Self::SMALL_PRIME_LANE_BY_DEFAULT,
             )
             .1,
-            row_reuse: None,
             shared_coefficients: true,
             sparse_high_degree: true,
             sparse_cubic: true,
             sparse_cubic_linear: true,
-            syzygy_levels: false,
-            table_prefetch: TablePrefetch::Off,
-            team_by_work: None,
             narrow_by_terms: true,
         }
     }
@@ -706,11 +644,8 @@ pub struct SigF4Statistics {
     pub claim_discarded_products: u64,
     /// Reducer multiples built by symbolic preprocessing.
     /// Matrix entries built over the run's batches: reducer rows, their column lists and the
-    /// targets. The same at every team; [`SignatureTuning::team_by_work`] reads it.
+    /// targets. The same at every team.
     pub matrix_entries: u64,
-    /// Batches [`SignatureTuning::team_by_work`] eliminated on fewer workers than the caller's
-    /// count.
-    pub small_team_batches: usize,
     pub reducer_rows: usize,
     /// Targets that reduced to zero. Only targets are reduced, so this equals `zero_rows`.
     pub reductions_to_zero: usize,
@@ -840,14 +775,6 @@ pub struct SigF4Statistics {
     /// Reducer searches the lead index answered (#1434).
     #[cfg(test)]
     pub(crate) lead_index_queries: u64,
-    /// #1569: the monomial table still held packed keys at the end of the run.
-    #[cfg(test)]
-    pub(crate) table_packed: bool,
-    /// #1410: prefetch hints the monomial table issued.
-    #[cfg(test)]
-    pub(crate) table_prefetches: u64,
-    /// What [`SignatureTuning::row_reuse`]'s buffer built, served and held; zero with it off.
-    pub row_reuse: row_reuse::RowReuseStatistics,
     /// #1075's per-batch adjacent-round census, when [`SignatureResearch::adjacent`] asked for it.
     #[cfg(feature = "research-adjacent")]
     pub adjacent: Vec<adjacent::AdjacentBatch>,

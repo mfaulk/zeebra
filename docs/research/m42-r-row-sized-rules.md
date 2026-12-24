@@ -2,6 +2,8 @@
 
 **Verdict:** adopted: three rules are on by default after the pinned read
 ([M42 R adoption](m42-r-adoption.md)); the fourth, a team sized by the work done, is rejected.
+`SignatureTuning::team_by_work` was removed in M45 (#2277, [`m45-a-baseline.md`](m45-a-baseline.md)
+§3); `507cd063` is a commit on `main` that still carries it.
 **Status:** development reads done, 2026-12-10; nothing is a default. The count puts the
 dispatcher beside each forced route on 17 of M40's guard rows, two of M41's seven panel rows
 and 14 smaller rungs. It finds three misroutes and no row where a different team would have

@@ -528,19 +528,6 @@ pub struct F4Reduction {
     /// How final interreduction is performed. See [`InterreductionRoute`].
     pub interreduction: InterreductionRoute,
 
-    /// When final interreduction builds a matrix, reduce only each element's tail against the
-    /// fixed, never-reduced reducer rows instead of taking the whole matrix to reduced row echelon
-    /// form (#808).
-    ///
-    /// The basis is identical either way. The full echelon form also back-substitutes among the
-    /// reducer rows and then discards them, which is where the route's fill-in comes from; this
-    /// route's live entries never exceed the matrix as built plus one working row. A research
-    /// option, off by default and in [`F4Options::baseline`]; no effect when
-    /// [`Self::interreduction`] runs the division route.
-    ///
-    /// [`F4Options::baseline`]: crate::grobner::F4Options::baseline
-    pub tail_only_interreduction: bool,
-
     /// Whether a characteristic-two batch may be eliminated bit-packed. See [`Gf2Elimination`].
     ///
     /// [`Gf2Elimination::Auto`] at [`recommended`](Self::recommended);
@@ -670,7 +657,6 @@ impl F4Reduction {
             reducer_cache: CacheMode::Off,
             reduce_batch_rows: false,
             interreduction: InterreductionRoute::Division,
-            tail_only_interreduction: false,
             gf2_elimination: Gf2Elimination::Generic,
             batch_order: BatchOrder::Forward,
             promote_first: false,
