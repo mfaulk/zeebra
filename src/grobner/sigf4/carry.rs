@@ -18,9 +18,11 @@
 use std::time::Duration;
 
 #[cfg(test)]
-use super::{conventional_options, SigF4Options};
+use super::conventional_options;
+use super::{engine, SigF4Error, SigF4Options, SigF4Statistics, SignatureResearch};
 #[cfg(test)]
 use crate::grobner::f4::{ParallelForward, ParallelSymbolic};
+use crate::{poly::MonomialOrder, FiniteField, MultivariatePolynomial};
 
 /// Where the conventional leg starts from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -61,6 +63,44 @@ pub struct CarryReport {
     pub conventional: Duration,
     /// Conventional F4's batches.
     pub conventional_batches: usize,
+}
+
+/// A prefix stopped at its boundary: the degree finished and the seed a conventional leg starts
+/// from, the elements at minimal leads and then the inputs.
+pub type Seed<const N: usize, F> = (u64, Vec<MultivariatePolynomial<N, F>>);
+
+/// #2258: the signature prefix alone, for an offline trace of where to hand over. The seed is
+/// [`CarryMode::Continue`]'s, and `None` when the run finished before `boundary`.
+///
+/// # Errors
+/// As [`super::sig_f4`].
+pub fn prefix_seed<const N: usize, F: FiniteField>(
+    generators: &[MultivariatePolynomial<N, F>],
+    order: MonomialOrder,
+    boundary: Boundary,
+    options: &SigF4Options,
+) -> Result<(Option<Seed<N, F>>, SigF4Statistics), SigF4Error> {
+    let options = SigF4Options {
+        research: SignatureResearch {
+            carry: Some(Carry {
+                boundary,
+                mode: CarryMode::Continue,
+            }),
+            ..options.research
+        },
+        ..options.clone()
+    };
+    engine::refuse_sketch(&options)?;
+    let mut statistics = SigF4Statistics::default();
+    let mut exported = None;
+    engine::run_to(
+        generators,
+        order,
+        &options,
+        &mut statistics,
+        Some(&mut exported),
+    )?;
+    Ok((exported.map(|(degree, _, seed)| (degree, seed)), statistics))
 }
 
 /// A run's boundary and what it has seen.
