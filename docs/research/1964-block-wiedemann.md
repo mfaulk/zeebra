@@ -5,6 +5,12 @@
 **Status:** laptop stage of #1964, steps 1, 2 and 4, done 2026-12-24. Step 3 (the block route) is
 not built. No default moved and nothing under `src/` changed.
 
+**The baseline has moved since.** Every figure of today's conversion below is quoted from notes
+pinned before #2330, which made the moment certificate, parked products and the dependence team
+defaults. The certificate is 29–34% of the baseline quoted here and the ceiling of the model
+(§5), so the prediction is to be re-derived against a split read at the new defaults before
+step 3 is entered. Nothing here re-reads it.
+
 **Measured at:** Zeebra `33ca34bba0c1616b3f1ffc728a4aef49221e4def` (tag
 `measured/1964-block-wiedemann`), 2026-12-24, Apple M4 Pro (10 performance and 4 efficiency
 cores, 48 GB), macOS 15.7.3 arm64, rustc 1.95.0, `--release` (thin LTO, 16 codegen units).
