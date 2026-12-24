@@ -180,7 +180,7 @@ opening doc comment gives its arguments. `support/` holds modules that examples 
 | `gf2_f4_dispatch` | F4 with bit-packed `GF(2)` elimination against the generic route. |
 | `monte_carlo_zeros` | Exact F4 against Monte Carlo zero skipping. |
 | `zero_acceptance_cost` | What an exact final check costs a randomized zero-skipping F4. |
-| `sig_f4_study` | The signature engine against the shipping F4 on a frozen target. |
+| `sig_f4_study` | The signature engine against the shipping F4 on a frozen target; `--engine handover-trace` scores where a signature run should hand over to conventional F4 (#2258). |
 | `false_zero_study` | Fault injection: each nonzero row of a signature run forced to zero. |
 | `reuse_census` | One engine at one worker on a pinned or dense quadratic row, with #1075's adjacent-row buffer. The reuse census itself was retired (#1303). |
 | `batch_policy_census` | grobx's round split and fall deferral, counted against the shipped pair loop. |

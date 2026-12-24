@@ -75,13 +75,24 @@ class Row:
                 return self.at(i)
         return self.never()
 
-    def ratio_rule(self, floor):
+    def ratio_rule(self, floor, factor=1):
+        """Hand over at the first finished degree with at least `floor` pending signatures and
+        at least `factor` times as many as the pairs above the degree; every probe is charged."""
         probes = 0
         for i, b in enumerate(self.boundaries):
             if b["pending"] < floor:
                 continue
             probes += b["probe"]["ns"]
-            if b["pending"] >= b["probe"]["pairs_above"]:
+            if b["pending"] >= factor * b["probe"]["pairs_above"]:
+                return self.at(i, probes)
+        return self.never(probes)
+
+    def no_pair_above(self):
+        """Hand over at the first finished degree whose seed has no pair above it."""
+        probes = 0
+        for i, b in enumerate(self.boundaries):
+            probes += b["probe"]["ns"]
+            if b["probe"]["pairs_above"] == 0:
                 return self.at(i, probes)
         return self.never(probes)
 
@@ -146,10 +157,12 @@ def main():
     by_degree = {d: [row.fixed(d)["ns"] / row.best for row in rows] for d in degrees}
     best_degree = min(degrees, key=lambda d: geomean(by_degree[d])) if degrees else None
     rules = [
+        ("Never", lambda row: row.never()),
         ("`LeadFall`", lambda row: row.lead_fall_replayed()),
         (f"Fixed degree {best_degree}", lambda row: row.fixed(best_degree)),
         (f"Ratio rule, floor {FLOOR:,}", lambda row: row.ratio_rule(FLOOR)),
         ("Ratio rule, no floor", lambda row: row.ratio_rule(0)),
+        ("No pair above", lambda row: row.no_pair_above()),
         ("Oracle", lambda row: row.oracle()),
     ]
     out("\n## 2. The rules, as time over the better pure route\n")
@@ -178,9 +191,29 @@ def main():
         out(f"| **{label}** | " + " | ".join(f"{reduce(scores[name]):.2f}" for name, _ in rules)
             + (f" | {reduce(finished):.2f} |" if finished else " | — |"))
     out("\nFixed degrees, geometric mean over the rows: "
-        + ", ".join(f"{d}: {geomean(by_degree[d]):.2f}" for d in degrees) + ".")
+        + ", ".join(f"{d}: {geomean(by_degree[d]):.2f}" for d in degrees if d <= 16)
+        + (f"; above 16 the mean falls to {geomean(by_degree[degrees[-1]]):.2f} at "
+           f"{degrees[-1]}, the last degree any row reaches." if degrees[-1] > 16 else "."))
 
-    probe, oracle, fall = scores[rules[2][0]], scores["Oracle"], scores["`LeadFall`"]
+    floors, factors = (0, 100, 1_000, 10_000, FLOOR), (0.25, 0.5, 1, 2, 4, 8, 16, 64)
+    out("\nThe ratio rule at other settings: hand over at the first finished degree with at "
+        "least the floor pending and pending ≥ factor × pairs above. Geometric mean (worst row):\n")
+    out("| Floor | " + " | ".join(f"× {f:g}" for f in factors) + " |")
+    out("|---:|" + "---:|" * len(factors))
+    grid = {}
+    for floor in floors:
+        cells = []
+        for factor in factors:
+            ratios = [row.ratio_rule(floor, factor)["ns"] / row.best for row in rows]
+            grid[floor, factor] = (geomean(ratios), max(ratios))
+            cells.append(f"{geomean(ratios):.2f} ({max(ratios):.1f})")
+        out(f"| {floor:,} | " + " | ".join(cells) + " |")
+    (best_floor, best_factor), (best_mean, best_worst) = min(grid.items(), key=lambda kv: kv[1][0])
+    out(f"\nThe best of them, fitted to these rows: floor {best_floor:,}, factor {best_factor:g}, "
+        f"at {best_mean:.2f} (worst row {best_worst:.1f}).")
+
+    name = f"Ratio rule, floor {FLOOR:,}"
+    probe, oracle, fall = scores[name], scores["Oracle"], scores["`LeadFall`"]
     mean = geomean(probe) / geomean(oracle)
     worse = [(row.name, p / f) for row, p, f in zip(rows, probe, fall) if p / f > GATE]
     out("\n## 3. The gate\n")
@@ -189,12 +222,33 @@ def main():
         f"{(sum(probe) / len(probe)) / (sum(oracle) / len(oracle)):.2f}.")
     out(f"- Rows where it is more than {GATE:.2f}× its `LeadFall` time: "
         + (", ".join(f"{name} ({ratio:.2f}×)" for name, ratio in worse) if worse else "none") + ".")
+    never = scores["Never"]
+    slower = [(row.name, p / n) for row, p, n in zip(rows, probe, never) if p / n > GATE]
+    out(f"- Rows where it is more than {GATE:.2f}× the signature run: "
+        + (", ".join(f"{name} ({ratio:.2f}×)" for name, ratio in slower) if slower else "none") + ".")
+    out(f"- The best fitted setting over the oracle: {best_mean / geomean(oracle):.2f}.")
     fired = sum(1 for row in rows if row.ratio_rule(FLOOR)["at"] is not None)
     probed = sum(1 for row in rows if any(b["pending"] >= FLOOR for b in row.boundaries))
     out(f"- The rule probes on {probed} of {len(rows)} rows and hands over on {fired}.")
     out(f"- **{'Go' if mean <= GATE and not worse else 'No-go'}** by #2258's rule.")
 
-    out("\n## 4. The trace\n")
+    out("\n## 4. What the probe costs\n")
+    out("The pair update over the seed's leads, at the finished degree with the most leads, "
+        "and summed over the degrees a rule would probe at.\n")
+    out("| Row | Most leads | Probe there, ms | Every degree, ms | ÷ signature run "
+        f"| From {FLOOR:,} pending, ms | ÷ signature run |")
+    out("|---|---:|---:|---:|---:|---:|---:|")
+    for row in rows:
+        if not row.boundaries:
+            continue
+        widest = max(row.boundaries, key=lambda b: b["probe"]["leads"])
+        every = sum(b["probe"]["ns"] for b in row.boundaries)
+        late = sum(b["probe"]["ns"] for b in row.boundaries if b["pending"] >= FLOOR)
+        out(f"| {row.name} | {widest['probe']['leads']:,} | {widest['probe']['ns'] / 1e6:.2f} | "
+            f"{every / 1e6:.1f} | {every / row.signature:.2f} | {late / 1e6:.1f} | "
+            f"{late / row.signature:.2f} |")
+
+    out("\n## 5. The trace\n")
     out("Per finished signature degree with work left: pending signatures, the seed's minimal "
         "leads, the pairs F4's update forms over the seed's leads (above the degree, and at or "
         "below it), the probe's time, the prefix, the conventional leg from the seed, and their "
@@ -215,7 +269,7 @@ def main():
                 f"{'>' if not b['complete'] else ''}{b['total'] / row.best:.2f} | {b['seed_route']} |")
         out("")
 
-    out("## 5. Pairs the prefix settled, reduced again by the leg\n")
+    out("## 6. Pairs at or below the finished degree, reduced again by the leg\n")
     out("The leg's batches at an lcm degree at or below the finished signature degree: their "
         "pairs, the basis elements they added, and their share of every pair the leg reduced.\n")
     out("| Row | Degree | Lead-only pairs at or below | Leg batches at or below | Their pairs "
@@ -235,6 +289,26 @@ def main():
             out(f"| {row.name} | {b['degree']} | {b['probe']['pairs_at_or_below']:,} | {len(low)} | "
                 f"{pairs:,} | {added:,}{tail} | {share} |")
     out("\n`+`: the leg's last batch is among them, and what it added is not counted.")
+
+    out("\n## 7. Where the seed is already a Gröbner basis\n")
+    out("The first finished degree whose leg adds no element: from there the signature run "
+        "only confirms. `Tail` is the share of the signature run after that degree, and the "
+        "most any hand-over could save there if its leg were free.\n")
+    out("| Row | Degree | Of | Pending there | Prefix, s | Signature, s | Tail | Leg, s | Seed route there |")
+    out("|---|---:|---:|---:|---:|---:|---:|---:|---|")
+    routed = sum(1 for row in rows for b in row.boundaries if b["seed_route"] == "Signature")
+    for row in rows:
+        done = [b for b in row.boundaries if b["complete"] and b["leg"]["elements_added"] == 0]
+        last = row.boundaries[-1]["degree"] if row.boundaries else "—"
+        if not done:
+            out(f"| {row.name} | — | {last} | — | — | {seconds(row.signature)} | 0.00 | — | — |")
+            continue
+        b = done[0]
+        tail = max(0.0, 1 - b["prefix_ns"] / row.signature)
+        out(f"| {row.name} | {b['degree']} | {last} | {b['pending']:,} | {seconds(b['prefix_ns'])} | "
+            f"{seconds(row.signature)} | {tail:.2f} | {seconds(b['leg']['ns'])} | {b['seed_route']} |")
+    total = sum(len(row.boundaries) for row in rows)
+    out(f"\nThe dispatcher would send {routed} of the {total} seeds to the signature engine.")
     return 0
 
 

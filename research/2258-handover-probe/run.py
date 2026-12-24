@@ -38,7 +38,21 @@ ROWS = [
     {"name": "mq-dense-12-s1"},
     {"name": "katsura-12"},
     {"name": "eco-13"},
+    # A second pass beside the first, on another CCD: dense MQ at 2n equations and the 10-variable
+    # pencils finish in under a second, so these are the shapes with a run to hand over.
+    {"name": "mq-dense-10-s1", "m": 12},
+    {"name": "mq-dense-11-s1", "m": 13},
+    {"name": "minrank-ks-m6-n6-k5-r3-s1", "minrank": True},
+    {"name": "minrank-ks-m7-n7-k4-r2-s1", "minrank": True},
+    {"name": "mq-dense-10-s1", "m": 11},
+    {"name": "mq-dense-12-s1", "m": 14},
+    {"name": "minrank-ks-m7-n7-k6-r3-s1", "minrank": True},
+    {"name": "mq-dense-11-s1", "m": 12},
 ]
+
+
+def row_id(row):
+    return row["name"] + (f"-m{row['m']}" if "m" in row else "")
 
 
 def sha256(path):
@@ -74,7 +88,7 @@ def main():
     parser.add_argument("--row-s", type=int, default=600, help="the budget of one row's process")
     parser.add_argument("--budget-s", type=int, default=1800, help="start no row after this")
     parser.add_argument("--repeat", type=int, default=2, help="timed repeats of the pure routes")
-    parser.add_argument("--rows", nargs="*", help="only these rows")
+    parser.add_argument("--rows", nargs="*", help="only these rows, a dense MQ shape as NAME-mM")
     args = parser.parse_args()
     if not args.bin.is_file():
         print(f"{args.bin}: no such binary", file=sys.stderr)
@@ -83,7 +97,7 @@ def main():
     commit = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"], capture_output=True,
                             text=True).stdout.strip()
     binary = sha256(args.bin)
-    rows = [r for r in ROWS if not args.rows or r["name"] in args.rows]
+    rows = [r for r in ROWS if not args.rows or row_id(r) in args.rows]
     started, missed = time.monotonic(), 0
     with open(args.out, "a") as out:
         for row in rows:
