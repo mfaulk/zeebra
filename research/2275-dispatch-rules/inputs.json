@@ -1,0 +1,570 @@
+[
+ {
+  "id": "minrank-ks-m6-n6-k4-r3-s1@gf31",
+  "name": "gf31/minrank-ks-m6-n6-k4-r3-s1",
+  "set": "ks-fitted",
+  "path": "/buildcache/bench-jobs/pinned/sha256/f055838f7daad21c6d648d9049a434f4a00740bcc11b7effd896f9e2be2eb78e/gf31__minrank-ks-m6-n6-k4-r3-s1.record.json",
+  "sha256": "f055838f7daad21c6d648d9049a434f4a00740bcc11b7effd896f9e2be2eb78e",
+  "identity": {
+   "check": "bytes equal M43 R's record",
+   "m43_job": "6921ed095309"
+  }
+ },
+ {
+  "id": "minrank-ks-m6-n6-k5-r3-s1@gf31",
+  "name": "gf31/minrank-ks-m6-n6-k5-r3-s1",
+  "set": "ks-fitted",
+  "path": "/buildcache/bench-jobs/pinned/sha256/d4d0757542624dd11d6d740813191f1d8a11921925c2b17b00286db76f76ec4e/gf31__minrank-ks-m6-n6-k5-r3-s1.record.json",
+  "sha256": "d4d0757542624dd11d6d740813191f1d8a11921925c2b17b00286db76f76ec4e",
+  "identity": {
+   "check": "bytes equal M43 R's record",
+   "m43_job": "6921ed095309"
+  }
+ },
+ {
+  "id": "minrank-ks-m6-n6-k5-r3-s2@gf31",
+  "name": "gf31/minrank-ks-m6-n6-k5-r3-s2",
+  "set": "ks-fitted",
+  "path": "/buildcache/bench-jobs/pinned/sha256/bdf4e1aaedba65cd2cfd90253dafc019acc16b5de65e98e44292a18d9b7e0999/gf31__minrank-ks-m6-n6-k5-r3-s2.record.json",
+  "sha256": "bdf4e1aaedba65cd2cfd90253dafc019acc16b5de65e98e44292a18d9b7e0999",
+  "identity": {
+   "check": "bytes equal M43 R's record",
+   "m43_job": "6921ed095309"
+  }
+ },
+ {
+  "id": "minrank-ks-m6-n6-k6-r3-s1@gf31",
+  "name": "gf31/minrank-ks-m6-n6-k6-r3-s1",
+  "set": "ks-fitted",
+  "path": "/buildcache/bench-jobs/pinned/sha256/8dd98dd7796397e74650ac59d1d7ef7688275ee44a873933b3dc1e0d3bcd1e26/gf31__minrank-ks-m6-n6-k6-r3-s1.record.json",
+  "sha256": "8dd98dd7796397e74650ac59d1d7ef7688275ee44a873933b3dc1e0d3bcd1e26",
+  "identity": {
+   "check": "bytes equal M43 R's record",
+   "m43_job": "6921ed095309"
+  }
+ },
+ {
+  "id": "minrank-ks-m7-n7-k4-r4-s1@gf31",
+  "name": "gf31/minrank-ks-m7-n7-k4-r4-s1",
+  "set": "ks-fitted",
+  "path": "/buildcache/bench-jobs/pinned/sha256/f13e6e33e5ce1e3cf214c1f2470e3984365a281e27cafca06145f6a2ae2e659d/gf31__minrank-ks-m7-n7-k4-r4-s1.record.json",
+  "sha256": "f13e6e33e5ce1e3cf214c1f2470e3984365a281e27cafca06145f6a2ae2e659d",
+  "identity": {
+   "check": "bytes equal M43 R's record",
+   "m43_job": "6921ed095309"
+  }
+ },
+ {
+  "id": "minrank-ks-m8-n8-k5-r4-s1@m31",
+  "name": "m31/minrank-ks-m8-n8-k5-r4-s1",
+  "set": "ks-fitted",
+  "path": "/buildcache/bench-jobs/pinned/sha256/7bf7ac52b7f508f762791ccf5ad6e2e34b276672091fc8e6521a55a44015e120/m31__minrank-ks-m8-n8-k5-r4-s1.record.json",
+  "sha256": "7bf7ac52b7f508f762791ccf5ad6e2e34b276672091fc8e6521a55a44015e120",
+  "identity": {
+   "check": "bytes equal M43 R's record",
+   "m43_job": "6921ed095309"
+  }
+ },
+ {
+  "id": "minrank-ks-m7-n7-k4-r4-s2@gf32003",
+  "name": "gf32003/minrank-ks-m7-n7-k4-r4-s2",
+  "set": "ks-held-out",
+  "path": "/buildcache/bench-jobs/pinned/sha256/dcf90cab0b6e8594754e1e1ee32fdee4e1e4bee001ff2bd56616d25046fbdd2e/gf32003__minrank-ks-m7-n7-k4-r4-s2.record.json",
+  "sha256": "dcf90cab0b6e8594754e1e1ee32fdee4e1e4bee001ff2bd56616d25046fbdd2e",
+  "identity": {
+   "check": "bytes equal M43 R's record",
+   "m43_job": "6921ed095309"
+  }
+ },
+ {
+  "id": "minrank-ks-m7-n7-k6-r4-s1@gf31",
+  "name": "gf31/minrank-ks-m7-n7-k6-r4-s1",
+  "set": "ks-held-out",
+  "path": "/buildcache/bench-jobs/pinned/sha256/74549bb4c7543c78956f272ffb9cd9821e89a7cd14b87bec773de4fc7a565a07/gf31__minrank-ks-m7-n7-k6-r4-s1.record.json",
+  "sha256": "74549bb4c7543c78956f272ffb9cd9821e89a7cd14b87bec773de4fc7a565a07",
+  "identity": {
+   "check": "bytes equal M43 R's record",
+   "m43_job": "6921ed095309"
+  }
+ },
+ {
+  "id": "minrank-ks-m8-n8-k4-r4-s1@gf31",
+  "name": "gf31/minrank-ks-m8-n8-k4-r4-s1",
+  "set": "ks-held-out",
+  "path": "/buildcache/bench-jobs/pinned/sha256/beac987a457ffc22db5c59486c21124d34532e02f6650956e400da33d31a5030/gf31__minrank-ks-m8-n8-k4-r4-s1.record.json",
+  "sha256": "beac987a457ffc22db5c59486c21124d34532e02f6650956e400da33d31a5030",
+  "identity": {
+   "check": "bytes equal M43 R's record",
+   "m43_job": "6921ed095309"
+  }
+ },
+ {
+  "id": "minrank-ks-m8-n8-k6-r4-s1@gf31",
+  "name": "gf31/minrank-ks-m8-n8-k6-r4-s1",
+  "set": "ks-held-out",
+  "path": "/buildcache/bench-jobs/pinned/sha256/1e9b472bdedb4e20b0fa0e4d864af8d1774d9ba8d6a71fe0007f45a0ca1c1123/gf31__minrank-ks-m8-n8-k6-r4-s1.record.json",
+  "sha256": "1e9b472bdedb4e20b0fa0e4d864af8d1774d9ba8d6a71fe0007f45a0ca1c1123",
+  "identity": {
+   "check": "bytes equal M43 R's record",
+   "m43_job": "6921ed095309"
+  }
+ },
+ {
+  "id": "minrank-ks-m9-n9-k4-r5-s1@gf31",
+  "name": "gf31/minrank-ks-m9-n9-k4-r5-s1",
+  "set": "ks-held-out",
+  "path": "/buildcache/bench-jobs/pinned/sha256/eb4c27e7cd418ecf0e926a69efebba92eedf2e6c5718642447a17becd1e402f1/gf31__minrank-ks-m9-n9-k4-r5-s1.record.json",
+  "sha256": "eb4c27e7cd418ecf0e926a69efebba92eedf2e6c5718642447a17becd1e402f1",
+  "identity": {
+   "check": "bytes equal M43 R's record",
+   "m43_job": "6921ed095309"
+  }
+ },
+ {
+  "id": "minrank-ks-m9-n9-k5-r5-s1@m31",
+  "name": "m31/minrank-ks-m9-n9-k5-r5-s1",
+  "set": "ks-held-out",
+  "path": "/buildcache/bench-jobs/pinned/sha256/b3fcb7e84ba15e109357fba54f9fd1c8fd6fa60b899f1ca6e291887a038a131b/m31__minrank-ks-m9-n9-k5-r5-s1.record.json",
+  "sha256": "b3fcb7e84ba15e109357fba54f9fd1c8fd6fa60b899f1ca6e291887a038a131b",
+  "identity": {
+   "check": "bytes equal M43 R's record",
+   "m43_job": "6921ed095309"
+  }
+ },
+ {
+  "id": "minrank-ks-m9-n9-k6-r5-s1@gf31",
+  "name": "gf31/minrank-ks-m9-n9-k6-r5-s1",
+  "set": "ks-held-out",
+  "path": "/buildcache/bench-jobs/pinned/sha256/67af55c7b9d33a480ade253c5c24120d1c0ac9f61a73871c1021b64ff0f43711/gf31__minrank-ks-m9-n9-k6-r5-s1.record.json",
+  "sha256": "67af55c7b9d33a480ade253c5c24120d1c0ac9f61a73871c1021b64ff0f43711",
+  "identity": {
+   "check": "bytes equal M43 R's record",
+   "m43_job": "6921ed095309"
+  }
+ },
+ {
+  "id": "gen-phosphorylation-7@p31",
+  "name": "p31/gen-phosphorylation-7",
+  "set": "phosphorylation",
+  "path": "/buildcache/bench-jobs/pinned/sha256/877071023ff8428ea78f55453d30469b207d31d2d61922274246b437d6e7a1af/p31__gen-phosphorylation-7.record.json",
+  "sha256": "877071023ff8428ea78f55453d30469b207d31d2d61922274246b437d6e7a1af",
+  "identity": {
+   "check": "M43 R's own copy, by its recorded hash",
+   "m43_job": "fc0d3f22c080"
+  }
+ },
+ {
+  "id": "bilinear-7x7-s4-m17-d100@babybear",
+  "name": "babybear/bilinear-7x7-s4-m17-d100",
+  "set": "sparse-fitted",
+  "path": "/buildcache/bench-jobs/pinned/sha256/c98f563bead67fcafa3986571fa9c70e39425fc48699c0012895be6a051f7bf6/babybear__bilinear-7x7-s4-m17-d100.record.json",
+  "sha256": "c98f563bead67fcafa3986571fa9c70e39425fc48699c0012895be6a051f7bf6",
+  "identity": {
+   "check": "features equal #1858's records",
+   "features": {
+    "variables": 14,
+    "generators": 17,
+    "terms": 333,
+    "monomials": 2040,
+    "generator_variables": 238,
+    "top_variables": 117
+   }
+  }
+ },
+ {
+  "id": "bilinear-7x7-s4-m19-d100@babybear",
+  "name": "babybear/bilinear-7x7-s4-m19-d100",
+  "set": "sparse-fitted",
+  "path": "/buildcache/bench-jobs/pinned/sha256/1e2ca7fd6721bd566cad9c4163f44d2e33b577f87de86226c0f816d4e2f93584/babybear__bilinear-7x7-s4-m19-d100.record.json",
+  "sha256": "1e2ca7fd6721bd566cad9c4163f44d2e33b577f87de86226c0f816d4e2f93584",
+  "identity": {
+   "check": "features equal #1858's records",
+   "features": {
+    "variables": 14,
+    "generators": 19,
+    "terms": 377,
+    "monomials": 2280,
+    "generator_variables": 266,
+    "top_variables": 136
+   }
+  }
+ },
+ {
+  "id": "bilinear-7x7-s4-m21-d100@babybear",
+  "name": "babybear/bilinear-7x7-s4-m21-d100",
+  "set": "sparse-fitted",
+  "path": "/buildcache/bench-jobs/pinned/sha256/b99819842cf3cf86bea3e9d61a7da83f059db0921ec7eac2eb80a95465901ea3/babybear__bilinear-7x7-s4-m21-d100.record.json",
+  "sha256": "b99819842cf3cf86bea3e9d61a7da83f059db0921ec7eac2eb80a95465901ea3",
+  "identity": {
+   "check": "features equal #1858's records",
+   "features": {
+    "variables": 14,
+    "generators": 21,
+    "terms": 418,
+    "monomials": 2520,
+    "generator_variables": 294,
+    "top_variables": 153
+   }
+  }
+ },
+ {
+  "id": "bilinear-7x7-s5-m17-d100@babybear",
+  "name": "babybear/bilinear-7x7-s5-m17-d100",
+  "set": "sparse-fitted",
+  "path": "/buildcache/bench-jobs/pinned/sha256/fa098529606dbad4ec149bbef395f9122b25d889444c9c93e369bfdd09483c0e/babybear__bilinear-7x7-s5-m17-d100.record.json",
+  "sha256": "fa098529606dbad4ec149bbef395f9122b25d889444c9c93e369bfdd09483c0e",
+  "identity": {
+   "check": "features equal #1858's records",
+   "features": {
+    "variables": 14,
+    "generators": 17,
+    "terms": 351,
+    "monomials": 2040,
+    "generator_variables": 238,
+    "top_variables": 138
+   }
+  }
+ },
+ {
+  "id": "bilinear-7x7-s5-m19-d100@babybear",
+  "name": "babybear/bilinear-7x7-s5-m19-d100",
+  "set": "sparse-fitted",
+  "path": "/buildcache/bench-jobs/pinned/sha256/86eb611cb481b608e176072ac07943bb7c84729c2a3642b4815b3004d24a728e/babybear__bilinear-7x7-s5-m19-d100.record.json",
+  "sha256": "86eb611cb481b608e176072ac07943bb7c84729c2a3642b4815b3004d24a728e",
+  "identity": {
+   "check": "features equal #1858's records",
+   "features": {
+    "variables": 14,
+    "generators": 19,
+    "terms": 383,
+    "monomials": 2280,
+    "generator_variables": 266,
+    "top_variables": 142
+   }
+  }
+ },
+ {
+  "id": "bilinear-7x7-s5-m21-d100@babybear",
+  "name": "babybear/bilinear-7x7-s5-m21-d100",
+  "set": "sparse-fitted",
+  "path": "/buildcache/bench-jobs/pinned/sha256/19d71dc63b8a44afff4401b7f0ed60df217eab52c74a97182d9ca1d32ae94c59/babybear__bilinear-7x7-s5-m21-d100.record.json",
+  "sha256": "19d71dc63b8a44afff4401b7f0ed60df217eab52c74a97182d9ca1d32ae94c59",
+  "identity": {
+   "check": "features equal #1858's records",
+   "features": {
+    "variables": 14,
+    "generators": 21,
+    "terms": 418,
+    "monomials": 2520,
+    "generator_variables": 294,
+    "top_variables": 150
+   }
+  }
+ },
+ {
+  "id": "bilinear-8x8-s4-m22-d100@babybear",
+  "name": "babybear/bilinear-8x8-s4-m22-d100",
+  "set": "sparse-fitted",
+  "path": "/buildcache/bench-jobs/pinned/sha256/43a853c5f177d4541282513391d275139a5745a117fccd11c1c8d351dd914474/babybear__bilinear-8x8-s4-m22-d100.record.json",
+  "sha256": "43a853c5f177d4541282513391d275139a5745a117fccd11c1c8d351dd914474",
+  "identity": {
+   "check": "features equal #1858's records",
+   "features": {
+    "variables": 16,
+    "generators": 22,
+    "terms": 505,
+    "monomials": 3366,
+    "generator_variables": 352,
+    "top_variables": 189
+   }
+  }
+ },
+ {
+  "id": "bilinear-8x8-s4-m24-d100@babybear",
+  "name": "babybear/bilinear-8x8-s4-m24-d100",
+  "set": "sparse-fitted",
+  "path": "/buildcache/bench-jobs/pinned/sha256/dea575edfd715480f021296fdc8c1d41326bad0b285104750955b7c08f3f18c1/babybear__bilinear-8x8-s4-m24-d100.record.json",
+  "sha256": "dea575edfd715480f021296fdc8c1d41326bad0b285104750955b7c08f3f18c1",
+  "identity": {
+   "check": "features equal #1858's records",
+   "features": {
+    "variables": 16,
+    "generators": 24,
+    "terms": 548,
+    "monomials": 3672,
+    "generator_variables": 384,
+    "top_variables": 203
+   }
+  }
+ },
+ {
+  "id": "bilinear-7x7-s3-m17-d50@babybear",
+  "name": "babybear/bilinear-7x7-s3-m17-d50",
+  "set": "sparse-fitted",
+  "path": "/buildcache/bench-jobs/pinned/sha256/e24e80e6a67efee8134e3301534ba83f2c8039259dff7dedef4190836730e182/babybear__bilinear-7x7-s3-m17-d50.record.json",
+  "sha256": "e24e80e6a67efee8134e3301534ba83f2c8039259dff7dedef4190836730e182",
+  "identity": {
+   "check": "features equal #1858's records",
+   "features": {
+    "variables": 14,
+    "generators": 17,
+    "terms": 302,
+    "monomials": 2040,
+    "generator_variables": 238,
+    "top_variables": 81
+   }
+  }
+ },
+ {
+  "id": "bilinear-7x7-s3-m17-d150@babybear",
+  "name": "babybear/bilinear-7x7-s3-m17-d150",
+  "set": "sparse-fitted",
+  "path": "/buildcache/bench-jobs/pinned/sha256/4b43dc1ad755fa54d36e086db6511a5cb658ba77a76635ec61b67e5e6d75538b/babybear__bilinear-7x7-s3-m17-d150.record.json",
+  "sha256": "4b43dc1ad755fa54d36e086db6511a5cb658ba77a76635ec61b67e5e6d75538b",
+  "identity": {
+   "check": "features equal #1858's records",
+   "features": {
+    "variables": 14,
+    "generators": 17,
+    "terms": 376,
+    "monomials": 2040,
+    "generator_variables": 238,
+    "top_variables": 157
+   }
+  }
+ },
+ {
+  "id": "bilinear-7x7-s3-m21-d50@babybear",
+  "name": "babybear/bilinear-7x7-s3-m21-d50",
+  "set": "sparse-fitted",
+  "path": "/buildcache/bench-jobs/pinned/sha256/36e5bed50378e6a19236e00b86814ce66eb9a328067aec06d764da608718dd80/babybear__bilinear-7x7-s3-m21-d50.record.json",
+  "sha256": "36e5bed50378e6a19236e00b86814ce66eb9a328067aec06d764da608718dd80",
+  "identity": {
+   "check": "features equal #1858's records",
+   "features": {
+    "variables": 14,
+    "generators": 21,
+    "terms": 374,
+    "monomials": 2520,
+    "generator_variables": 294,
+    "top_variables": 101
+   }
+  }
+ },
+ {
+  "id": "bilinear-7x7-s3-m21-d150@babybear",
+  "name": "babybear/bilinear-7x7-s3-m21-d150",
+  "set": "sparse-fitted",
+  "path": "/buildcache/bench-jobs/pinned/sha256/dcb0ea8c872a55d9f59a2e7ff87a8a9ff00110b1dc866939ac1ba210376147d7/babybear__bilinear-7x7-s3-m21-d150.record.json",
+  "sha256": "dcb0ea8c872a55d9f59a2e7ff87a8a9ff00110b1dc866939ac1ba210376147d7",
+  "identity": {
+   "check": "features equal #1858's records",
+   "features": {
+    "variables": 14,
+    "generators": 21,
+    "terms": 462,
+    "monomials": 2520,
+    "generator_variables": 294,
+    "top_variables": 189
+   }
+  }
+ },
+ {
+  "id": "bilinear-7x7-s3-m28-d50@babybear",
+  "name": "babybear/bilinear-7x7-s3-m28-d50",
+  "set": "sparse-fitted",
+  "path": "/buildcache/bench-jobs/pinned/sha256/b6a5c5dafa861daa7a24e5292de061c664b258764ac0527c12825f6975ff6026/babybear__bilinear-7x7-s3-m28-d50.record.json",
+  "sha256": "b6a5c5dafa861daa7a24e5292de061c664b258764ac0527c12825f6975ff6026",
+  "identity": {
+   "check": "features equal #1858's records",
+   "features": {
+    "variables": 14,
+    "generators": 28,
+    "terms": 495,
+    "monomials": 3360,
+    "generator_variables": 392,
+    "top_variables": 128
+   }
+  }
+ },
+ {
+  "id": "bilinear-7x7-s3-m28-d150@babybear",
+  "name": "babybear/bilinear-7x7-s3-m28-d150",
+  "set": "sparse-fitted",
+  "path": "/buildcache/bench-jobs/pinned/sha256/fcb5378a96647ba63de6e4a2adcfc58bdbdb5d0d186510baf0692e5d05526ae0/babybear__bilinear-7x7-s3-m28-d150.record.json",
+  "sha256": "fcb5378a96647ba63de6e4a2adcfc58bdbdb5d0d186510baf0692e5d05526ae0",
+  "identity": {
+   "check": "features equal #1858's records",
+   "features": {
+    "variables": 14,
+    "generators": 28,
+    "terms": 606,
+    "monomials": 3360,
+    "generator_variables": 392,
+    "top_variables": 242
+   }
+  }
+ },
+ {
+  "id": "bilinear-7x7-s6-m18-d150@babybear",
+  "name": "babybear/bilinear-7x7-s6-m18-d150",
+  "set": "sparse-held-out",
+  "path": "/buildcache/bench-jobs/pinned/sha256/08f7efd9992f2f6dbb329a6a509a21371301376a6dd1c9fbe34083fba66cf846/babybear__bilinear-7x7-s6-m18-d150.record.json",
+  "sha256": "08f7efd9992f2f6dbb329a6a509a21371301376a6dd1c9fbe34083fba66cf846",
+  "identity": {
+   "check": "features equal #1858's records",
+   "features": {
+    "variables": 14,
+    "generators": 18,
+    "terms": 405,
+    "monomials": 2160,
+    "generator_variables": 252,
+    "top_variables": 178
+   }
+  }
+ },
+ {
+  "id": "bilinear-7x7-s6-m18-d250@babybear",
+  "name": "babybear/bilinear-7x7-s6-m18-d250",
+  "set": "sparse-held-out",
+  "path": "/buildcache/bench-jobs/pinned/sha256/1fa84ca8289ea94ba418ce7cdc2c431b60f38f23cc8ff08425507094a1ba4d01/babybear__bilinear-7x7-s6-m18-d250.record.json",
+  "sha256": "1fa84ca8289ea94ba418ce7cdc2c431b60f38f23cc8ff08425507094a1ba4d01",
+  "identity": {
+   "check": "features equal #1858's records",
+   "features": {
+    "variables": 14,
+    "generators": 18,
+    "terms": 494,
+    "monomials": 2160,
+    "generator_variables": 252,
+    "top_variables": 220
+   }
+  }
+ },
+ {
+  "id": "bilinear-7x7-s6-m20-d150@babybear",
+  "name": "babybear/bilinear-7x7-s6-m20-d150",
+  "set": "sparse-held-out",
+  "path": "/buildcache/bench-jobs/pinned/sha256/b1e75e2281e0fa253ef2f5522819a46e20e552209797bde1bcb0f64a811b2265/babybear__bilinear-7x7-s6-m20-d150.record.json",
+  "sha256": "b1e75e2281e0fa253ef2f5522819a46e20e552209797bde1bcb0f64a811b2265",
+  "identity": {
+   "check": "features equal #1858's records",
+   "features": {
+    "variables": 14,
+    "generators": 20,
+    "terms": 449,
+    "monomials": 2400,
+    "generator_variables": 280,
+    "top_variables": 198
+   }
+  }
+ },
+ {
+  "id": "bilinear-7x7-s6-m20-d250@babybear",
+  "name": "babybear/bilinear-7x7-s6-m20-d250",
+  "set": "sparse-held-out",
+  "path": "/buildcache/bench-jobs/pinned/sha256/3d2c63d1da7307a52ea173534e803751bacef732630ea023115540d0dc6478eb/babybear__bilinear-7x7-s6-m20-d250.record.json",
+  "sha256": "3d2c63d1da7307a52ea173534e803751bacef732630ea023115540d0dc6478eb",
+  "identity": {
+   "check": "features equal #1858's records",
+   "features": {
+    "variables": 14,
+    "generators": 20,
+    "terms": 542,
+    "monomials": 2400,
+    "generator_variables": 280,
+    "top_variables": 244
+   }
+  }
+ },
+ {
+  "id": "bilinear-6x8-s6-m17-d150@babybear",
+  "name": "babybear/bilinear-6x8-s6-m17-d150",
+  "set": "sparse-held-out",
+  "path": "/buildcache/bench-jobs/pinned/sha256/d6ff4d90bb604a9fbbd817c9045a9939031d3436498e4bc7d5efdfb119012bf3/babybear__bilinear-6x8-s6-m17-d150.record.json",
+  "sha256": "d6ff4d90bb604a9fbbd817c9045a9939031d3436498e4bc7d5efdfb119012bf3",
+  "identity": {
+   "check": "features equal #1858's records",
+   "features": {
+    "variables": 14,
+    "generators": 17,
+    "terms": 385,
+    "monomials": 2040,
+    "generator_variables": 238,
+    "top_variables": 164
+   }
+  }
+ },
+ {
+  "id": "bilinear-6x8-s6-m19-d150@babybear",
+  "name": "babybear/bilinear-6x8-s6-m19-d150",
+  "set": "sparse-held-out",
+  "path": "/buildcache/bench-jobs/pinned/sha256/3b3c0dc80e8207234d399c2c25c9e08015111ebd0d068a9c82978ee37bba8056/babybear__bilinear-6x8-s6-m19-d150.record.json",
+  "sha256": "3b3c0dc80e8207234d399c2c25c9e08015111ebd0d068a9c82978ee37bba8056",
+  "identity": {
+   "check": "features equal #1858's records",
+   "features": {
+    "variables": 14,
+    "generators": 19,
+    "terms": 427,
+    "monomials": 2280,
+    "generator_variables": 266,
+    "top_variables": 182
+   }
+  }
+ },
+ {
+  "id": "bilinear-6x8-s6-m21-d150@babybear",
+  "name": "babybear/bilinear-6x8-s6-m21-d150",
+  "set": "sparse-held-out",
+  "path": "/buildcache/bench-jobs/pinned/sha256/2e2a3f7a6042cd04a5babd37ab4c7d598fdca40e3cb45404af84b414adda3354/babybear__bilinear-6x8-s6-m21-d150.record.json",
+  "sha256": "2e2a3f7a6042cd04a5babd37ab4c7d598fdca40e3cb45404af84b414adda3354",
+  "identity": {
+   "check": "features equal #1858's records",
+   "features": {
+    "variables": 14,
+    "generators": 21,
+    "terms": 466,
+    "monomials": 2520,
+    "generator_variables": 294,
+    "top_variables": 194
+   }
+  }
+ },
+ {
+  "id": "bilinear-8x8-s6-m20-d150@babybear",
+  "name": "babybear/bilinear-8x8-s6-m20-d150",
+  "set": "sparse-held-out",
+  "path": "/buildcache/bench-jobs/pinned/sha256/d14744fc4c7ee92177d5b8defc3729a322c30536c6a8a783af6e248a25468edf/babybear__bilinear-8x8-s6-m20-d150.record.json",
+  "sha256": "d14744fc4c7ee92177d5b8defc3729a322c30536c6a8a783af6e248a25468edf",
+  "identity": {
+   "check": "features equal #1858's records",
+   "features": {
+    "variables": 16,
+    "generators": 20,
+    "terms": 524,
+    "monomials": 3060,
+    "generator_variables": 320,
+    "top_variables": 223
+   }
+  }
+ },
+ {
+  "id": "bilinear-8x8-s6-m23-d150@babybear",
+  "name": "babybear/bilinear-8x8-s6-m23-d150",
+  "set": "sparse-held-out",
+  "path": "/buildcache/bench-jobs/pinned/sha256/54d4d5f2f686425a82d8949fd3db2912693b254038fd9b02d73ca9fa628bec73/babybear__bilinear-8x8-s6-m23-d150.record.json",
+  "sha256": "54d4d5f2f686425a82d8949fd3db2912693b254038fd9b02d73ca9fa628bec73",
+  "identity": {
+   "check": "features equal #1858's records",
+   "features": {
+    "variables": 16,
+    "generators": 23,
+    "terms": 598,
+    "monomials": 3519,
+    "generator_variables": 368,
+    "top_variables": 252
+   }
+  }
+ }
+]
