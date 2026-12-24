@@ -1737,7 +1737,6 @@ pub(crate) fn live<const N: usize, F: FiniteField>(
 
 #[inline]
 fn wait_for_team(barrier: &std::sync::Barrier) {
-    #[cfg(feature = "research-team-idle")]
     let _wait = crate::grobner::team_idle::wait(crate::grobner::team_idle::Wait::Barrier);
     barrier.wait();
 }

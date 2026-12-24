@@ -6,7 +6,6 @@
 //! and joins each handle with [`join`] or its own `handle.join()`, which waits for the thread to
 //! exit, so a worker cap holds at every instant rather than only per team.
 
-#[cfg(feature = "research-team-idle")]
 use crate::grobner::team_idle;
 use std::thread::{Scope, ScopedJoinHandle};
 
@@ -30,14 +29,12 @@ where
             f()
         }
     };
-    #[cfg(feature = "research-team-idle")]
     let f = team_idle::enlist(f);
     scope.spawn(f)
 }
 
 /// Wait for `handle`'s thread to exit and return its value, resuming its panic if it had one.
 pub(crate) fn join<T>(handle: ScopedJoinHandle<'_, T>) -> T {
-    #[cfg(feature = "research-team-idle")]
     let _wait = team_idle::wait(team_idle::Wait::Join);
     handle
         .join()
@@ -66,7 +63,6 @@ pub(crate) fn run<T: Send>(
         outcomes.push(std::panic::catch_unwind(std::panic::AssertUnwindSafe(
             || work(0),
         )));
-        #[cfg(feature = "research-team-idle")]
         let _wait = team_idle::wait(team_idle::Wait::Join);
         outcomes.extend(members.into_iter().map(ScopedJoinHandle::join));
         outcomes

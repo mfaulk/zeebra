@@ -36,7 +36,8 @@ Working here:
 - **Instruments.** Prefer an observer (`f4/observer.rs`, `BatchObserver`) to a `cfg` block inside
   an engine body. In the signature engine, add a hook to `sigf4/recorder.rs`: a trait with no-op
   defaults on the zero-sized `Off`, and the feature's `cfg` only on the alias that picks the
-  instrument. A `research-*` feature names its owner issue in `Cargo.toml` and leaves with its
+  instrument. Stage marks (`team_idle::stage`, `enter`, `wait`) compile in every build and need no
+  `cfg` at the call site. A `research-*` feature names its owner issue in `Cargo.toml` and leaves with its
   study (`docs/guide/development.md`, *Retiring a research instrument*).
 - **Tests.** Code and tests gated on a `research-*` feature compile only under it, and PR CI runs
   no research set. Before pushing a change to gated code, run that feature's commands from
