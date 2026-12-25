@@ -607,12 +607,30 @@ fn test_exit_statuses_distinguish_input_support_and_limits() {
     let wide: Vec<String> = (1..=15).map(|i| format!("v{}", i)).collect();
     let fifteen = format!("{}\n13\n{}\n", wide.join(","), wide.join(","));
     assert_eq!(code(&["-f", &file("fifteen.ms", &fifteen)]), Some(2));
-    // Characteristic 0 is out of scope, and so are extension fields.
+    // Characteristic 0 is out of scope.
     assert_eq!(code(&["-f", &file("q.ms", "x,y\n0\nx-1,y\n")]), Some(2));
+    // An extension field is served to ten variables and degree eight (#2395).
     assert_eq!(
         code(&["-f", &file("gf256.ms", "x,y\n2^8/283\nx-1,y\n")]),
+        Some(0)
+    );
+    let eleven: Vec<String> = (1..=11).map(|i| format!("v{}", i)).collect();
+    let eleven = format!("{}\n2^8/283\n{}\n", eleven.join(","), eleven.join(","));
+    assert_eq!(code(&["-f", &file("eleven.ms", &eleven)]), Some(2));
+    assert_eq!(
+        code(&["-f", &file("gf512.ms", "x,y\n2^9/529\nx-1,y\n")]),
         Some(2)
     );
+    // x^2 + 1 is (x + 1)^2 over GF(2); 27 has degree 4 in base 2 and not 8; and GF(4) has no
+    // element 4.
+    for (name, text) in [
+        ("reducible.ms", "x,y\n2^2/5\nx-1,y\n"),
+        ("degree.ms", "x,y\n2^8/27\nx-1,y\n"),
+        ("monic.ms", "x,y\n3^2/26\nx-1,y\n"),
+        ("index.ms", "x,y\n2^2/7\n4*x-1,y\n"),
+    ] {
+        assert_eq!(code(&["-f", &file(name, text)]), Some(1), "{name}");
+    }
     // A positive-dimensional ideal has no lex basis by conversion.
     let positive = file("positive.ms", "x1,x2,x3,x4\n2147483647\nx1*x2-1\n");
     assert_eq!(code(&["-f", &positive, "--task", "lex"]), Some(2));
@@ -696,6 +714,145 @@ fn assert_wide_field_agrees<F: FiniteField>(modulus: &str, tag: &str) {
             task
         );
     }
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// GF(3^5) with its Conway modulus `x^5 + 2x + 1`, as a compiled type.
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
+struct Conway3Pow5;
+
+impl zeebra::fields::IrreduciblePolynomial<3, 5> for Conway3Pow5 {
+    const COEFFICIENTS: [u64; 5] = [1, 2, 0, 0, 0];
+}
+
+/// GF(65521^2) with its Conway modulus `x^2 + 65518x + 17`.
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
+struct Conway65521Pow2;
+
+impl zeebra::fields::IrreduciblePolynomial<65521, 2> for Conway65521Pow2 {
+    const COEFFICIENTS: [u64; 2] = [17, 65518];
+}
+
+/// `--task gb` and `--task lex` over the extension the field line names agree with the library
+/// over the compiled type `F` of the same modulus. A coefficient is an element's index on both
+/// sides: what the field line's convention reads, and what `F` parses.
+fn assert_extension_agrees<F: FiniteField>(line: &str, tag: &str, coefficients: [u64; 6]) {
+    let [a, b, c, d, e, f] = coefficients;
+    let generators = [
+        format!("{a}*x^2+y*z+{b}"),
+        format!("y^2+{c}*x*z+{d}*y+1"),
+        format!("z^2+{e}*x*y+{f}*x+5"),
+    ];
+    let names = ["x", "y", "z"];
+    let system: Vec<MultivariatePolynomial<3, F>> = generators
+        .iter()
+        .map(|text| MultivariatePolynomial::parse(text, names).expect("parses"))
+        .collect();
+    let dir = scratch(tag);
+    let path = dir.join("extension.ms");
+    std::fs::write(
+        &path,
+        format!("x,y,z\n{line}\n{}\n", generators.join(",\n")),
+    )
+    .unwrap();
+    for (task, order) in [("gb", GREVLEX), ("lex", MonomialOrder::Lexicographic)] {
+        let out = stdout(&zeebra(&["-f", path.to_str().unwrap(), "--task", task]));
+        assert!(
+            out.contains(&format!("#field characteristic: {}\n", line)),
+            "{}",
+            out
+        );
+        let sorted = |basis: &[MultivariatePolynomial<3, F>]| {
+            let mut text: Vec<String> = basis.iter().map(|p| format!("{:?}", p)).collect();
+            text.sort();
+            text
+        };
+        assert_eq!(
+            sorted(&parsed::<3, F>(&out, names)),
+            sorted(&f4(&system, order).expect("library basis")),
+            "{} --task {}",
+            tag,
+            task
+        );
+    }
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+// #2395: the field line `p^k/m`, against the compiled types of the same moduli.
+#[test]
+fn test_extension_fields_are_served() {
+    type Gf3Pow5 = zeebra::fields::ExtensionFieldElement<3, 5, Conway3Pow5>;
+    type Gf65521Pow2 = zeebra::fields::ExtensionFieldElement<65521, 2, Conway65521Pow2>;
+    // The AES field, and the field Sage builds for GF(2^8).
+    assert_extension_agrees::<zeebra::fields::Gf256>(
+        "2^8/283",
+        "gf256",
+        [87, 131, 2, 255, 19, 200],
+    );
+    assert_extension_agrees::<zeebra::fields::Gf256Mq>(
+        "2^8/285",
+        "gf256mq",
+        [87, 131, 2, 255, 19, 200],
+    );
+    // 250 = 3^5 + 2*3 + 1.
+    assert_extension_agrees::<Gf3Pow5>("3^5/250", "gf243", [5, 242, 17, 100, 3, 81]);
+    let modulus = 65521u64 * 65521 + 65518 * 65521 + 17;
+    assert_extension_agrees::<Gf65521Pow2>(
+        &format!("65521^2/{modulus}"),
+        "gf65521pow2",
+        [65521, 4293001440, 70000, 2, 65522, 131042],
+    );
+}
+
+#[test]
+fn test_extension_field_points_and_derived_tasks() {
+    let dir = scratch("extension-tasks");
+    let file = |name: &str, text: &str| {
+        let path = dir.join(name);
+        std::fs::write(&path, text).unwrap();
+        path.to_str().unwrap().to_string()
+    };
+    // FIPS 197, section 4.2: {57} * {83} = {c1} in the AES field.
+    let aes = file("aes.ms", "x,y,z\n2^8/283\nx+87,\ny+131,\nz+x*y\n");
+    let out = stdout(&zeebra(&["-f", &aes, "--task", "solutions"]));
+    assert_eq!(listed(&out), ["[87, 131, 193]"], "{out}");
+
+    // y^2 + y + 1 has no root in GF(2) and two in GF(4) = GF(2)[a] / (a^2 + a + 1): a is 2 and
+    // a + 1 is 3. With x = a*y the points are (a + 1, a) and (1, a + 1).
+    let line = file("line.ms", "x,y\n2^2/7\nx+2*y,\ny^2+y+1\n");
+    let out = stdout(&zeebra(&["-f", &line, "--task", "solutions"]));
+    let mut points = listed(&out);
+    points.sort();
+    assert_eq!(points, ["[1, 3]", "[3, 2]"], "{out}");
+    let out = stdout(&zeebra(&["-f", &line, "--task", "one-solution"]));
+    assert!(points.contains(&listed(&out)[0]), "{out}");
+    assert_eq!(
+        listed(&stdout(&zeebra(&["-f", &line, "--task", "eliminant"]))),
+        ["1*y^2+1*y^1+1"]
+    );
+    let out = stdout(&zeebra(&["-f", &line, "--task", "dimension"]));
+    assert!(out.contains("#krull dimension:      0\n"), "{out}");
+    assert_eq!(
+        listed(&stdout(&zeebra(&[
+            "-f",
+            &line,
+            "--task",
+            "eliminate",
+            "--eliminate",
+            "1"
+        ]))),
+        ["1*y^2+1*y^1+1"]
+    );
+    // (x*y, 2*x^2) : x^infinity is the whole ring.
+    let fat = file("fat.ms", "x,y\n2^2/7\nx*y,\n2*x^2\n");
+    assert_eq!(
+        listed(&stdout(&zeebra(&[
+            "-f", &fat, "--task", "saturate", "--by", "x"
+        ]))),
+        ["1"]
+    );
+    let help = String::from_utf8_lossy(&zeebra(&["--help"]).stdout).to_string();
+    assert!(help.contains("GF(p^k)"), "{help}");
     let _ = std::fs::remove_dir_all(dir);
 }
 

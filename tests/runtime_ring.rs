@@ -742,7 +742,10 @@ fn test_an_extension_ring_reads_and_writes_its_generator() {
     let f = p("(a + 1)*x*y + a*x - 2*a*y + y + a + 2");
     assert_eq!(f.to_string(), "(a+1)*x*y+a*x+(a+1)*y+a+2");
     assert_eq!(p(&f.to_string()), f);
-    assert_eq!(p("x*(a + 1)*y + (y + 1)*(a + 2) + a*(x - 2*y) - (a + 1)*y"), f);
+    assert_eq!(
+        p("x*(a + 1)*y + (y + 1)*(a + 2) + a*(x - 2*y) - (a + 1)*y"),
+        f
+    );
     assert_eq!(p("(x + a)^2").to_string(), "x^2+2*a*x+a+1");
     assert_eq!(p("2*a*x").to_string(), "2*a*x");
     assert_eq!(p("-(x - a)").to_string(), "2*x+a");
