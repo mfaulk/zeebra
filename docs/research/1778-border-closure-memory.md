@@ -1,6 +1,6 @@
 # Operator construction's memory: the closure's monomial-keyed rows hold the peak (#1778, M42 package O)
 
-**Verdict:** pending. The structure holding the peak is named and counted (go rule met at 4 and 8 workers); the bounds that remove it are built behind opt-in switches and wait for the bench-host read against M42's frozen baseline.
+**Verdict:** rejected as a default: the border ceiling and `ClosureRows::Multipliers` stay opt-in, by citation ([`m45-a-baseline.md`](m45-a-baseline.md) §5; final table in [`m45-s-combined.md`](m45-s-combined.md) §5). Blocking row: Katsura-14's peak, 6.24× of its operators against a bound of 6×. When written: The structure holding the peak is named and counted (go rule met at 4 and 8 workers); the bounds that remove it are built behind opt-in switches and wait for the bench-host read against M42's frozen baseline.
 **Status:** laptop stage, 2026-12-09. Katsura-13 at 8 and 16 pinned workers and Katsura-14 in the discovery tier are bench-host reads, still open on #1778.
 **Measured at:** Zeebra `c8f515a7` (before) and branch `perf/1778-conversion-memory` (after; the same construction code as its PR head), `examples/fglm_border_memory` built `--release` with thin LTO and 16 codegen units, M4 Pro macOS arm64 (14 cores, 48 GiB), unpinned, one run a cell, 2026-12-09. Development figures: heap peaks are allocator counts and hold on any host; the clocks were taken on a shared laptop and the pinned read belongs to the bench host.
 

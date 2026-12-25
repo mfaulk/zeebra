@@ -1,6 +1,6 @@
 # The final interreduction in the small lane at primes up to 46,337 (#1840)
 
-**Verdict:** pending: the stage is exact in the small lane and 9–14× faster at one worker on MinRank at GF(32003) on the laptop, but `interreduction_lane` stays off by default until M42 freezes package A's baseline and the bench host reads it.
+**Verdict:** rejected as a default: `interreduction_lane` stays opt-in after M45's pinned read ([`m45-s-signature.md`](m45-s-signature.md) §4; final table in [`m45-s-combined.md`](m45-s-combined.md) §5). Blocking row: BabyBear Noon-9 at one worker, 1.072 of off ungated and 1.083 gated at 512. When written: The stage is exact in the small lane and 9–14× faster at one worker on MinRank at GF(32003) on the laptop, but `interreduction_lane` stays off by default until M42 freezes package A's baseline and the bench host reads it.
 
 **Status:** laptop stage done, 2026-12-10. The change is in, off by default. The pinned read
 (1, 8 and 32 workers) and any default change belong to the bench host and to M42.

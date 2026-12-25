@@ -1,6 +1,6 @@
 # How much symbolic work can MinRank reuse? (#1950)
 
-**Verdict:** pending. At q = 7 the existing buffer closes an estimated 41% of the symbolic gap. Prioritize throughput and repeat at q = 8 on the bench host.
+**Verdict:** reference: a census or count, not a switch ([`m45-a-baseline.md`](m45-a-baseline.md) §4). At q = 7 the existing buffer closes an estimated 41% of the symbolic gap. Prioritize throughput and repeat at q = 8 on the bench host.
 
 **Measured at:** Zeebra `c768ae3c3d29993335ad82ed07154be6238ca046` and grobx
 0.202.1 `0ac297af`, 2026-12-13, Apple M4 Pro, one worker, unpinned.

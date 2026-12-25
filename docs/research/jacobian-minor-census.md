@@ -1,6 +1,6 @@
 # Which residual zero rows have Jacobian-minor signatures? (#1987)
 
-**Verdict:** pending. Minor signatures clear 20% of products on dense affine systems and four Kipnis–Shamir inputs.
+**Verdict:** reference: a census or count, not a switch ([`m45-a-baseline.md`](m45-a-baseline.md) §4). Minor signatures clear 20% of products on dense affine systems and four Kipnis–Shamir inputs.
 They account for about a third of the zero rows on balanced affine inputs.
 Including all three kernel columns raises the m7-n7-k4-r4 product share from 28.10% to 41.42%.
 The counts are exact through the working degree on all four dense affine

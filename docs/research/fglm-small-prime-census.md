@@ -1,6 +1,6 @@
 # FGLM work and route coverage at small primes (#1353)
 
-**Verdict:** pending. Laptop counts and route coverage are recorded. The pinned comparison remains open.
+**Verdict:** reference: a census or count, not a switch ([`m45-a-baseline.md`](m45-a-baseline.md) §4). Laptop counts and route coverage are recorded. The pinned comparison remains open.
 **Status:** laptop stage complete.
 
 The census reads the 11 zero-dimensional #1351 inputs at each of GF(32003),

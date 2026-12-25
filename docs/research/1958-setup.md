@@ -1,6 +1,6 @@
 # Where signature F4 spends elimination setup time (#1958)
 
-**Verdict:** pending. Ordered row conversion awaits the 32-worker benchmark. Keep the serial pivot map. No shipping code changes.
+**Verdict:** reference: a census or count, not a switch ([`m45-a-baseline.md`](m45-a-baseline.md) §4). Ordered row conversion awaits the 32-worker benchmark. Keep the serial pivot map. No shipping code changes.
 
 **Measured at:** `70e0647807aad1f8ccef9e962ff792fac32962a2`, 2026-12-13.
 Apple M4 Pro, macOS 15.7.3 arm64, 48 GiB, rustc 1.95.0, release without

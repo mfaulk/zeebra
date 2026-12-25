@@ -1,6 +1,6 @@
 # The accumulator kernel's per-product bookkeeping: the nonzero count carries it (#1818)
 
-**Verdict:** pending. The nonzero count is most of #1801's shape ratio at every field. Gating it on a bound keeps every statistic and is 1.15 to 1.19× at 31 and 64 bits and 1.06 to 1.08× at 4 limbs on the laptop. It ships off by default until the pinned read against M42's frozen baseline (#1804).
+**Verdict:** rejected as a default: `uncounted_forward` stays opt-in after M45's pinned read ([`m45-s-conventional.md`](m45-s-conventional.md) §4; final table in [`m45-s-combined.md`](m45-s-combined.md) §5). Blocking row: one attempt's peak at 1.740× its pair on `mq-random-10-s3` at one worker, over the 1.25 gate (#2326). When written: The nonzero count is most of #1801's shape ratio at every field. Gating it on a bound keeps every statistic and is 1.15 to 1.19× at 31 and 64 bits and 1.06 to 1.08× at 4 limbs on the laptop. It ships off by default until the pinned read against M42's frozen baseline (#1804).
 
 **Status:** attribution and the change done on the laptop, 2026-12-10. The change is in
 `src/linalg/dense/accumulator.rs` behind `F4Reduction::uncounted_forward`, **off at every preset**

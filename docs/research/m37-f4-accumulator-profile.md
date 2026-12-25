@@ -1,6 +1,6 @@
 # Conventional F4's accumulator share, and the 64-bit lane (#1409)
 
-**Verdict:** pending. The conventional F4 64-bit lane is opt-in pending a pinned read and memory bound.
+**Verdict:** rejected as a default: the conventional engine's 64-bit lane stays opt-in after M45's pinned read ([`m45-s-conventional.md`](m45-s-conventional.md) §4; final table in [`m45-s-combined.md`](m45-s-combined.md) §5). Blocking row: one attempt's peak at 1.817× its pair on Katsura-11 at one worker, over the 1.25 gate (#2326). When written: The conventional F4 64-bit lane is opt-in pending a pinned read and memory bound.
 
 **Status:** the laptop stage. The profile decides the issue's gate, and the 64-bit lane is ported
 as an opt-in option. The deciding read on the bench host, and any default change, remain.
