@@ -527,7 +527,7 @@ mod tests {
             krull_dimension,
         },
         poly::MonomialOrder,
-        FiniteField, Monomial, MultivariatePolynomial, One, WeightedTieBreak, Zero,
+        FiniteField, Monomial, MultivariatePolynomial, One, WeightedTieBreak,
     };
 
     const GREVLEX: MonomialOrder = MonomialOrder::GradedReverseLexicographic;
