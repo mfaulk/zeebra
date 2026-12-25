@@ -1,0 +1,191 @@
+{
+ "schema": "bench-job-manifest-v1",
+ "mode": "publication",
+ "context": {
+  "issue": 2278,
+  "agent": "agent-a134e39b23a365247@worktree-agent-a134e39b23a365247",
+  "job": "m45-l-bilinear"
+ },
+ "arms": [
+  {
+   "name": "grobx-gb-selected",
+   "commit": "559a2b7f",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/7256d4c4906055824364d4cd5987488433485637f9b890172226d88706cc548e/comparand_arm",
+   "sha256": "7256d4c4906055824364d4cd5987488433485637f9b890172226d88706cc548e",
+   "contract": "T-GB",
+   "instances": [
+    "goldilocks/bilinear-8x8-s1"
+   ],
+   "workers": [
+    32
+   ],
+   "library": "grobx",
+   "configuration": "selected",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 559a2b7f | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked --example comparand_arm",
+    "comparand": "grobx at /buildcache/bench-jobs/pinned/sha256/eba286ec3b996d40e28fb56b6161af3541eee61775be2321a63306b8d36e456d/grobx-driver, sha256 eba286ec3b996d40e28fb56b6161af3541eee61775be2321a63306b8d36e456d"
+   },
+   "pinned": {
+    "grobx": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/eba286ec3b996d40e28fb56b6161af3541eee61775be2321a63306b8d36e456d/grobx-driver",
+     "sha256": "eba286ec3b996d40e28fb56b6161af3541eee61775be2321a63306b8d36e456d"
+    }
+   },
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--arm",
+    "grobx",
+    "--tier",
+    "selected",
+    "--wall-s",
+    "13920",
+    "--output-grace-s",
+    "450",
+    "--rss-bytes",
+    "274877906944",
+    "--binary",
+    "{pinned[grobx]}",
+    "--work-dir",
+    "/buildcache/bench-jobs/work-2278/kept/bilinear/{instance}-{workers}-{rep}"
+   ]
+  },
+  {
+   "name": "msolve-gb-selected",
+   "commit": "559a2b7f",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/7256d4c4906055824364d4cd5987488433485637f9b890172226d88706cc548e/comparand_arm",
+   "sha256": "7256d4c4906055824364d4cd5987488433485637f9b890172226d88706cc548e",
+   "contract": "T-GB",
+   "instances": [
+    "goldilocks/bilinear-8x8-s1"
+   ],
+   "workers": [
+    32
+   ],
+   "library": "msolve",
+   "configuration": "selected",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 559a2b7f | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked --example comparand_arm",
+    "comparand": "msolve at /home/mfaulk/.local/opt/zeebra-ext/msolve-0.12.0/bin/msolve, sha256 dd49faeb99588d4b03dfc0a8225560da10780a746e4f8eb275ce9bce1e33242f"
+   },
+   "pinned": {
+    "msolve": {
+     "path": "/home/mfaulk/.local/opt/zeebra-ext/msolve-0.12.0/bin/msolve",
+     "sha256": "dd49faeb99588d4b03dfc0a8225560da10780a746e4f8eb275ce9bce1e33242f"
+    }
+   },
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--arm",
+    "msolve",
+    "--tier",
+    "selected",
+    "--wall-s",
+    "13920",
+    "--output-grace-s",
+    "450",
+    "--rss-bytes",
+    "274877906944",
+    "--binary",
+    "{pinned[msolve]}"
+   ]
+  },
+  {
+   "name": "msolve-f4-gb-selected",
+   "commit": "559a2b7f",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/7256d4c4906055824364d4cd5987488433485637f9b890172226d88706cc548e/comparand_arm",
+   "sha256": "7256d4c4906055824364d4cd5987488433485637f9b890172226d88706cc548e",
+   "contract": "T-GB",
+   "instances": [
+    "goldilocks/bilinear-8x8-s1"
+   ],
+   "workers": [
+    32
+   ],
+   "library": "msolve-f4",
+   "configuration": "selected",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 559a2b7f | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked --example comparand_arm",
+    "comparand": "msolve-f4 at /home/mfaulk/.local/opt/zeebra-ext/msolve-0.12.0/bin/msolve, sha256 dd49faeb99588d4b03dfc0a8225560da10780a746e4f8eb275ce9bce1e33242f"
+   },
+   "pinned": {
+    "msolve-f4": {
+     "path": "/home/mfaulk/.local/opt/zeebra-ext/msolve-0.12.0/bin/msolve",
+     "sha256": "dd49faeb99588d4b03dfc0a8225560da10780a746e4f8eb275ce9bce1e33242f"
+    }
+   },
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--arm",
+    "msolve-f4",
+    "--tier",
+    "selected",
+    "--wall-s",
+    "13920",
+    "--output-grace-s",
+    "450",
+    "--rss-bytes",
+    "274877906944",
+    "--binary",
+    "{pinned[msolve-f4]}"
+   ]
+  }
+ ],
+ "instances": [
+  {
+   "name": "goldilocks/bilinear-8x8-s1",
+   "params": {
+    "id": "bilinear-8x8-s1@goldilocks"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/work-2278/inputs/bilinear/goldilocks/bilinear-8x8-s1/record.json",
+     "sha256": "9205878ed134e58f351aa121e03fdea36230bd2db046c92d46020f79254dca8e"
+    }
+   }
+  }
+ ],
+ "run": {
+  "workers": [
+   32
+  ],
+  "cpus": "8-39",
+  "placement": "whole-ccd",
+  "repetitions": 1,
+  "interleave": "rotate",
+  "seeds": [
+   0
+  ],
+  "retries": 0,
+  "limits": {
+   "wall_seconds": 14400,
+   "rss_bytes": 274877906944,
+   "memory_max_bytes": 292057776128,
+   "kill_after_seconds": 60,
+   "live_bytes": null,
+   "aggregate_wall_seconds": 15060,
+   "output_bytes": 1073741824
+  },
+  "mode_wait_seconds": 3600
+ }
+}

@@ -71,8 +71,8 @@ Four conventions account for most of the differences in the tables.
 | Minimal polynomial of an element | `a.minpoly()` | `MinimalPolynomial(a)` | — | `fields::minimal_polynomial::<F, P>(&a)` over the prime field type `P`; `minimal_polynomial_in(&a)` |
 | Multiplicative order | `a.multiplicative_order()` | `Order(a)` | — | `fields::multiplicative_order(&a, &budget, &mut rng)`, a `BigUInt` |
 | Is a generator of `F*` | `a.multiplicative_order() == F.order() - 1` | `Order(a) eq #F - 1` | — | `fields::is_primitive(&a, &budget, &mut rng)` |
-| Discrete logarithm | `a.log(g)` | `Log(a)` | — | not yet ([#2349](https://github.com/mfaulk/zeebra/issues/2349)) |
-| `r`-th root | `a.nth_root(r)` | `Root(a, r)` | — | not yet ([#2349](https://github.com/mfaulk/zeebra/issues/2349)) |
+| Discrete logarithm | `a.log(g)` | `Log(a)` | — | `fields::discrete_log(&g, &a, &budget, &mut rng)`, a `DiscreteLog` holding a `BigUInt` |
+| `r`-th root | `a.nth_root(r)` | `Root(a, r)` | — | `fields::nth_root(&a, r, &budget, &mut rng)`; `all_nth_roots(&a, r, max_roots, ..)`, `is_nth_power(&a, r)` |
 | A run-time `GF(p^k)` | `GF(p^k)` | `GF(p, k)` | `ring r = (p^k,a),x,dp;` | not yet ([#2358](https://github.com/mfaulk/zeebra/issues/2358)) |
 | Factor an integer | `factor(n)` | `Factorization(n)` | `primefactors(n)` | `integers::factor(&n, &mut rng)` ([integers](number-theory.md)) |
 
@@ -80,13 +80,13 @@ Four conventions account for most of the differences in the tables.
 use rand::{prelude::StdRng, SeedableRng};
 use zeebra::{
     fields::{
-        absolute_norm, absolute_trace, batch_inverse, conjugates, degree_over_prime_field,
-        extension_degree, frobenius, in_subfield, is_primitive, legendre_symbol,
-        minimal_polynomial, minimal_polynomial_in, multiplicative_order,
-        try_primitive_element_with_budget, BabyBear, BabyBear4, BinaryFieldElement, Bls12_381Fq,
-        Bls12_381Fr, Bn254Fr, ExtensionFieldElement, Gf13Pow4, Gf16, Gf256, Gf32, Modulus13Pow4,
-        PrimeFieldElement256, PrimeFieldElement32, PrimeFieldElement64, PrimeModulus256, Zp13,
-        Zp2, X8_X4_X3_X_1,
+        absolute_norm, absolute_trace, all_nth_roots, batch_inverse, conjugates,
+        degree_over_prime_field, discrete_log, extension_degree, frobenius, in_subfield,
+        is_nth_power, is_primitive, legendre_symbol, minimal_polynomial, minimal_polynomial_in,
+        multiplicative_order, nth_root, try_primitive_element_with_budget, BabyBear, BabyBear4,
+        BinaryFieldElement, Bls12_381Fq, Bls12_381Fr, Bn254Fr, DiscreteLog, DiscreteLogBudget,
+        ExtensionFieldElement, Gf13Pow4, Gf16, Gf256, Gf32, Modulus13Pow4, PrimeFieldElement256,
+        PrimeFieldElement32, PrimeFieldElement64, PrimeModulus256, Zp13, Zp2, X8_X4_X3_X_1,
     },
     integers::{big_uint::BigUInt, factor, EcmBudget},
     FiniteField, KnownOrder, One, Polynomial, UnivariatePolynomial, Zero,
@@ -160,6 +160,14 @@ let budget = EcmBudget::for_digits(10);
 assert_eq!(multiplicative_order(&x, &budget, &mut rng), Ok(BigUInt::new_from_u64(51)));
 assert!(in_subfield(&x.pow(17), 2) && !in_subfield(&x, 4));
 assert_eq!(is_primitive(&Gf256::new(0b11), &budget, &mut rng), Ok(true));
+// (x + 1)^25 = x, and 8 has the three cube roots 2, 5 and 6 in GF(13), where 2 has none.
+let log_budget = DiscreteLogBudget::default();
+let log = discrete_log(&Gf256::new(0b11), &x, &log_budget, &mut rng);
+assert_eq!(log, DiscreteLog::Log(BigUInt::new_from_u64(25)));
+let (two, eight) = (Zp13::new(2), Zp13::new(8));
+assert_eq!(nth_root(&eight, 3, &log_budget, &mut rng).unwrap().unwrap().pow(3), eight);
+assert_eq!(all_nth_roots(&eight, 3, 16, &log_budget, &mut rng).unwrap().len(), 3);
+assert!(is_nth_power(&eight, 3) && !is_nth_power(&two, 3));
 
 // GF(13^4): an element is its four coefficients over GF(13).
 let quartic: ExtensionFieldElement<13, 4, Modulus13Pow4> = Gf13Pow4::new([1, 0, 1, 0]);
@@ -211,17 +219,25 @@ root, and `degree`, `eval` and `compose` come from the `Polynomial` trait.
 | Inverse modulo `h` | `f.inverse_mod(h)` | — | — | not yet ([#2351](https://github.com/mfaulk/zeebra/issues/2351)); `xgcd` gives the cofactor |
 | Chinese remainder | `crt([a, b], [m, n])` | — | — | not yet ([#2351](https://github.com/mfaulk/zeebra/issues/2351)) |
 | Rational function reconstruction | `f.rational_reconstruction(m, n, d)` | — | — | not yet ([#2351](https://github.com/mfaulk/zeebra/issues/2351)); `partial_bezout(&m, &f, bound)` is the halted Euclid under it |
-| An irreducible polynomial of degree `n` | `R.irreducible_element(n)` | `IrreduciblePolynomial(F, n)` | — | not yet ([#2350](https://github.com/mfaulk/zeebra/issues/2350)) |
-| A primitive polynomial | `R.irreducible_element(n, algorithm='primitive')` | `PrimitivePolynomial(F, n)` | — | not yet ([#2350](https://github.com/mfaulk/zeebra/issues/2350)) |
-| Cyclotomic polynomial over `F` | `R.cyclotomic_polynomial(n)` | `CyclotomicPolynomial(n)` | — | not yet ([#2350](https://github.com/mfaulk/zeebra/issues/2350)) |
-| Conway polynomial | `conway_polynomial(p, n)` | `ConwayPolynomial(p, n)` | — | not yet ([#2350](https://github.com/mfaulk/zeebra/issues/2350)) |
+| An irreducible polynomial of degree `n` | `R.irreducible_element(n)`, `R.irreducible_element(n, algorithm='first_lexicographic')` | `IrreduciblePolynomial(F, n)`, `RandomIrreduciblePolynomial(F, n)` | — | `first_irreducible::<F>(n)`, the lexicographically least; `random_irreducible::<F, _>(n, &mut rng)` |
+| How many irreducible polynomials of degree `n` | `pari.ffnbirred(q, n)` | `NumberOfPrimePolynomials(q, n)` | — | `count_irreducibles(&q, n)`, a `BigUInt` |
+| A primitive polynomial | `R.irreducible_element(n, algorithm='primitive')` | `PrimitivePolynomial(F, n)` | — | `random_primitive::<F, _>(n, &budget, &mut rng)` |
+| Primitivity test | `f.is_primitive()` | `IsPrimitive(f)` | — | `is_primitive_polynomial(&f, &budget, &mut rng)`, `Err` if the budget cannot factor `q^n - 1` |
+| Cyclotomic polynomial over `F` | `R.cyclotomic_polynomial(n)` | `CyclotomicPolynomial(n)` | — | `cyclotomic_polynomial::<F>(n)` |
+| How it factors over `F` | `[(g.degree(), e) for g, e in R.cyclotomic_polynomial(n).factor()]` | — | — | `cyclotomic_factor_pattern::<F>(n)`, without factoring |
+| Conway polynomial | `conway_polynomial(p, n)` | `ConwayPolynomial(p, n)` | — | `conway_polynomial::<F>(n)`, `conway_polynomial_coefficients(p, n)`; a table to `p <= 97`, `None` outside it |
 
 ```rust
 use rand::{prelude::StdRng, SeedableRng};
 use zeebra::{
-    berlekamp_massey, compose_mod, evaluate, factorize, fields::Zp13, gcd, interpolate,
-    is_irreducible, lagrange_interpolate, lcm, multipoint_evaluate, partial_bezout, pow_mod,
-    resultant, roots, xgcd, FFTDomain, FiniteField, KnownOrder, ModularComposer, One, Polynomial,
+    berlekamp_massey, compose_mod, conway_polynomial, conway_polynomial_coefficients,
+    count_irreducibles, cyclotomic_factor_pattern, cyclotomic_polynomial, evaluate, factorize,
+    fields::Zp13,
+    first_irreducible, gcd,
+    integers::{big_uint::BigUInt, EcmBudget},
+    interpolate, is_irreducible, is_primitive_polynomial, lagrange_interpolate, lcm,
+    multipoint_evaluate, partial_bezout, pow_mod, random_irreducible, random_primitive, resultant,
+    roots, xgcd, FFTDomain, FiniteField, KnownOrder, ModularComposer, One, Polynomial,
     UnivariatePolynomial, Zero,
 };
 
@@ -279,6 +295,23 @@ assert_eq!(interpolate(&evaluate(&f, &domain), &domain), f);
 // Fibonacci modulo 13 satisfies s[k+2] - s[k+1] - s[k] = 0.
 let fibonacci = [0, 1, 1, 2, 3, 5, 8, 13].map(F::new);
 assert_eq!(berlekamp_massey(&fibonacci), vec![F::new(12), F::new(12), F::new(1)]);
+
+// x^5 + 4x + 2 is the least monic irreducible quintic, one of (13^5 - 13) / 5.
+assert_eq!(first_irreducible::<F>(5).unwrap(), poly(&[2, 4, 0, 0, 0, 1]));
+assert!(is_irreducible(&random_irreducible::<F, _>(5, &mut rng).unwrap()));
+assert_eq!(count_irreducibles(&BigUInt::new_from_u64(13), 5), BigUInt::new_from_u64(74256));
+// Primitivity factors 13^n - 1 under a budget; x^2 + 2 is irreducible and not primitive.
+let budget = EcmBudget::for_digits(10);
+let primitive = random_primitive::<F, _>(3, &budget, &mut rng).unwrap();
+assert_eq!(is_primitive_polynomial(&primitive, &budget, &mut rng), Ok(true));
+assert_eq!(is_primitive_polynomial(&poly(&[2, 0, 1]), &budget, &mut rng), Ok(false));
+// Phi_7 is three quadratics over GF(13), where 13 has order 2 modulo 7.
+assert_eq!(cyclotomic_polynomial::<F>(7).unwrap(), poly(&[1; 7]));
+let pattern = cyclotomic_factor_pattern::<F>(7).unwrap();
+assert_eq!((pattern.factors, pattern.degree, pattern.multiplicity), (3, 2, 1));
+// C(13,3) = x^3 + 2x + 11.
+assert_eq!(conway_polynomial::<F>(3).unwrap(), poly(&[11, 2, 0, 1]));
+assert_eq!(conway_polynomial_coefficients(13, 3), Some(vec![11, 2, 0, 1]));
 ```
 
 ## Multivariate polynomials
@@ -305,12 +338,13 @@ first name is the greatest variable.
 | Exact division | `f // g` | `ExactQuotient(f, g)` | `f / g` | `f.exact_div(&g)`, an `Option` |
 | Content in a variable | `f.polynomial(y).content_ideal().gen(0)` | — | — | `f.content(1)`, `f.primitive_part(1)` |
 | Squarefree decomposition | — | `SquarefreeFactorization(f)` | `sqrfree(f)` | `f.squarefree_decomposition()`, `f.squarefree_part()` |
-| Factor | `f.factor()` | `Factorization(f)` | `factorize(f)` | not yet ([#2352](https://github.com/mfaulk/zeebra/issues/2352)) |
+| Factor | `f.factor()` | `Factorization(f)` | `factorize(f)` | `f.factorize(&mut rng)`, a `Result`: a small field can refuse ([polynomials](polynomials.md#factoring-multivariate-polynomials)) |
 | Division by several polynomials | `f.reduce([g1, g2])` | — | `reduce(f, ideal(g1, g2))`, `division(f, ideal(g1, g2))` | `f.normal_form(&[g1, g2], order)`, `f.multi_div_rem(&[g1, g2], order)` |
 | S-polynomial | — | `SPolynomial(f, g)` | `spoly(f, g)` (`teachstd.lib`) | `grobner::s_polynomial(&f, &g, order)` |
 | Named variables, arity chosen at run time | `PolynomialRing(F, names)` | `PolynomialRing(F, n)` | `ring r = p,(x(1..n)),dp;` | not yet ([#2358](https://github.com/mfaulk/zeebra/issues/2358)) |
 
 ```rust
+use rand::{prelude::StdRng, SeedableRng};
 use zeebra::{
     fields::Zp32003, grobner::s_polynomial, BlockOrder, BlockOrderKind, FiniteField, Monomial,
     MonomialOrder, MultivariatePolynomial, WeightedTieBreak,
@@ -362,6 +396,12 @@ assert_eq!((c.content(1), c.primitive_part(1)), (parse("x"), parse("y^2 + 1")));
 let square = &shared * &shared;
 assert_eq!(square.squarefree_decomposition().unwrap(), vec![(shared.clone(), 2)]);
 assert_eq!(square.squarefree_part().unwrap(), shared);
+// (x + y)^2 * (x - z): the irreducible factors with multiplicities, in no fixed order.
+let mut rng = StdRng::seed_from_u64(0);
+let product = &square * &parse("x - z");
+let mut factors = product.factorize(&mut rng).unwrap().into_factors();
+factors.sort_by_key(|(_, multiplicity)| *multiplicity);
+assert_eq!(factors, vec![(parse("x - z"), 1), (shared.clone(), 2)]);
 
 // x*y under x -> x + y, y -> x - y.
 let substituted = parse("x*y").compose(&[parse("x + y"), parse("x - y"), parse("z")]);
@@ -405,8 +445,10 @@ side in its name.
 | Left kernel, `y A = 0` | `A.left_kernel()`, `A.kernel()` | `Nullspace(A)`, `Kernel(A)` | `syz(transpose(A))` | `A.left_kernel()` |
 | Solve `A x = b` | `A.solve_right(b)` | `Solution(Transpose(A), b)` | `lift(A, b)` | `A.solve(&b)`, a `LinearSolution`: `Unique`, `Affine { particular, kernel }` or `Inconsistent` |
 | LU decomposition | `A.LU()` | — | `ludecomp(A)` | `linalg::crout_lu(&A)`, `linalg::crout_lu_pivoting(&A)` |
-| Characteristic polynomial | `A.charpoly()` | `CharacteristicPolynomial(A)` | `charpoly(A, "x")` | not yet ([#2347](https://github.com/mfaulk/zeebra/issues/2347)) |
-| Minimal polynomial | `A.minpoly()` | `MinimalPolynomial(A)` | — | not yet ([#2347](https://github.com/mfaulk/zeebra/issues/2347)) |
+| Characteristic polynomial | `A.charpoly()` | `CharacteristicPolynomial(A)` | `charpoly(A, "x")` | `A.characteristic_polynomial()` |
+| Minimal polynomial | `A.minpoly()` | `MinimalPolynomial(A)` | — | `A.minimal_polynomial()`, exact and deterministic |
+| Eigenvalues in the field | `A.eigenvalues(extend=False)` | `Eigenvalues(A)` | — | `A.eigenvalues(&mut rng)`, each once, in no fixed order |
+| Diagonalizable over the field | `A.is_diagonalizable()` | `IsDiagonalizable(A)` | — | `A.is_diagonalizable_over_base(&mut rng)` |
 | Sparse matrix | `matrix(F, m, n, sparse=True)` | `SparseMatrix(F, m, n)` | — | `linalg::sparse::SparseMatrix`, and `linalg::gf2::BitMatrix` over GF(2) |
 
 ```rust
@@ -418,8 +460,9 @@ use zeebra::{
         sparse::{SparseMatrix, SparseRow},
         LinearSolution, Matrix, Vector,
     },
-    matrix, FiniteField, One,
+    matrix, FiniteField, One, UnivariatePolynomial,
 };
+use rand::{rngs::StdRng, SeedableRng};
 
 type F = Zp541;
 let f = F::new;
@@ -464,6 +507,19 @@ let outside = Vector::new(&[f(3), f(4), f(8)]);
 assert_eq!(b.solve(&outside), Ok(LinearSolution::Inconsistent));
 assert!(matches!(a.solve(&Vector::new(&[f(5), f(6)])), Ok(LinearSolution::Unique(_))));
 
+// det(x I - a) = x^2 - 5x - 2, irreducible modulo 541, so a has no eigenvalue in the field.
+let mut rng = StdRng::seed_from_u64(0);
+let quadratic = UnivariatePolynomial::new(&[f(539), f(536), f(1)]);
+assert_eq!(a.characteristic_polynomial(), Ok(quadratic.clone()));
+assert_eq!(a.minimal_polynomial(), Ok(quadratic));
+assert_eq!(a.eigenvalues(&mut rng), Ok(vec![]));
+assert_eq!(a.is_diagonalizable_over_base(&mut rng), Ok(false));
+// diag(2, 2, 5): the minimal polynomial (x - 2)(x - 5) drops the repeated factor.
+let d = Matrix::from_diag(&[f(2), f(2), f(5)]);
+assert_eq!(d.minimal_polynomial(), Ok(UnivariatePolynomial::new(&[f(10), f(534), f(1)])));
+assert_eq!(d.eigenvalues(&mut rng).unwrap().len(), 2);
+assert_eq!(d.is_diagonalizable_over_base(&mut rng), Ok(true));
+
 // Sparse rows are (column, value) pairs, and over GF(2) they pack to one bit an entry.
 let one = Zp2::one();
 let rows = vec![SparseRow::new(&[(0, one), (1, one)]), SparseRow::new(&[(1, one), (2, one)])];
@@ -502,8 +558,9 @@ widths: `saturate::<N, M, _>` with `M = N + 1`.
 | Monomial basis of `R/I` | `I.normal_basis()` | `MonomialBasis(R/I)` | `kbase(std(I))` | `QuotientBasis::new(&G, order, max)?.monomials()` |
 | Multiplication in `R/I` | `R.quotient(I)` | `R/I` | `qring q = std(I);` | `grobner::QuotientAlgebra` |
 | Hilbert series | `I.hilbert_series()` | `HilbertSeries(I)` | `hilb(std(I), 1)` | `HilbertSeries::of_basis(&G, order)`, then `numerator()`, `values(d)` |
-| Hilbert polynomial, degree | `I.hilbert_polynomial()` | `HilbertPolynomial(I)` | `hilbPoly(I)`, `mult(std(I))` | not yet ([#2356](https://github.com/mfaulk/zeebra/issues/2356)) |
-| Radical | `I.radical()` | `Radical(I)` | `radical(I)` (`primdec.lib`) | not yet ([#2354](https://github.com/mfaulk/zeebra/issues/2354)), zero-dimensional ideals first |
+| Hilbert polynomial, degree | `I.hilbert_polynomial()` | `HilbertPolynomial(I)` | `hilbPoly(I)`, `mult(std(I))` | `series.hilbert_polynomial()`, `series.degree()`, `series.dimension()` on a `HilbertSeries`; `grobner::affine_hilbert_series(&G, order)` builds it when `I` is not homogeneous |
+| Radical | `I.radical()` | `Radical(I)` | `radical(I)` (`primdec.lib`) | `grobner::radical_zero_dimensional(&I, order, &RadicalOptions::default())`, zero-dimensional ideals only |
+| Is a radical ideal | `I.radical() == I` | `IsRadical(I)` | `size(reduce(radical(I), std(I))) == 0` | `grobner::is_radical_zero_dimensional(&I, &RadicalOptions::default())`, zero-dimensional ideals only |
 | Primary decomposition | `I.primary_decomposition()` | `PrimaryDecomposition(I)` | `primdecGTZ(I)` (`primdec.lib`) | not yet ([#2355](https://github.com/mfaulk/zeebra/issues/2355)), zero-dimensional ideals only |
 | Syzygies | `I.syzygy_module()` | `SyzygyModule([f, g])` | `syz(I)` | not yet ([#2357](https://github.com/mfaulk/zeebra/issues/2357)) |
 | Cofactors of a member | `f.lift(I)` | `Coordinates(I, f)` | `lift(I, f)` | not yet ([#2357](https://github.com/mfaulk/zeebra/issues/2357)); `multi_div_rem` gives them against a Gröbner basis |
@@ -512,11 +569,12 @@ widths: `saturate::<N, M, _>` with `M = N + 1`.
 use zeebra::{
     fields::Zp32003,
     grobner::{
-        buchberger, classify_ideal, eliminate, f4, f4_with_options, fglm_to_lex,
-        hilbert::HilbertSeries, ideal_contains, ideal_power, ideal_product, ideal_quotient,
-        ideal_sum, ideals_equal, intersect, is_grobner_basis, is_proper, is_subideal,
-        krull_dimension, radical_contains, saturate, saturate_by_variable, F4Options,
-        FglmOptions, IdealClass, QuotientAlgebra, QuotientBasis,
+        affine_hilbert_series, buchberger, classify_ideal, eliminate, f4, f4_with_options,
+        fglm_to_lex, hilbert::HilbertSeries, ideal_contains, ideal_power, ideal_product,
+        ideal_quotient, ideal_sum, ideals_equal, intersect, is_grobner_basis, is_proper,
+        is_radical_zero_dimensional, is_subideal, krull_dimension, radical_contains,
+        radical_zero_dimensional, saturate, saturate_by_variable, F4Options, FglmOptions,
+        IdealClass, QuotientAlgebra, QuotientBasis, RadicalOptions,
     },
     Monomial, MonomialOrder, MultivariatePolynomial,
 };
@@ -561,8 +619,22 @@ let squares = [parse("x^2"), parse("y^2")];
 let series = HilbertSeries::of_basis(&squares, grevlex).unwrap();
 assert_eq!(series.numerator(), &[1, 0, -2, 0, 1]);
 assert_eq!(series.values(3).unwrap(), vec![1, 2, 1, 0]);
+// Reduced, that is 1 + 2t + t^2 over no power of 1 - t: dimension 0, degree 4, polynomial 0.
+assert_eq!(series.to_string(), "1 + 2*t + t^2");
+assert_eq!((series.dimension().unwrap(), series.degree().unwrap()), (Some(0), 4));
+assert!(series.hilbert_polynomial().unwrap().is_zero());
+// The six points are not homogeneous. Their affine Hilbert polynomial is the constant 6.
+let affine = affine_hilbert_series(&basis, grevlex).unwrap();
+assert_eq!(affine.hilbert_polynomial().unwrap().to_string(), "6");
+assert_eq!(affine.degree().unwrap(), 6);
 // x + y is nilpotent modulo it and not in it.
 assert!(radical_contains::<2, 3, _>(&squares, &parse("x + y"), &options).unwrap());
+// Its radical is the origin, which is radical; the six points above are simple, so `ideal` is too.
+let limits = RadicalOptions::default();
+let origin = radical_zero_dimensional(&squares, grevlex, &limits).unwrap();
+assert_eq!(origin, vec![parse("x"), parse("y")]);
+assert!(!is_radical_zero_dimensional(&squares, &limits).unwrap());
+assert!(is_radical_zero_dimensional(&ideal, &limits).unwrap());
 
 // The origin and the line x = 0.
 let (point, line) = ([parse("x"), parse("y")], [parse("x")]);
