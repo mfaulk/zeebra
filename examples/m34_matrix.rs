@@ -158,7 +158,7 @@
 //! `claim_promoted_ns`.
 //!
 //! `--ranked-on-bilinear` and `--no-ranked-on-bilinear` (#2277) set and clear
-//! `SignatureTuning::ranked_on_bilinear`, off by default: on `adaptive` the dispatcher sets the
+//! `SignatureTuning::ranked_on_bilinear`, on by default since M45: on `adaptive` the dispatcher sets the
 //! ranked cascade for a bilinear input it keeps on the signature route, and `--route-only`
 //! reports whether it fired as `ranked_on_bilinear`. No effect on the `sig` arm.
 //! `--ranked-cascade` (#2156) sets `SigF4Options::ranked_cascade` on the `sig` arm and
@@ -432,7 +432,7 @@ struct Args {
     /// `crate::grobner::sigf4::SignatureTuning::ranked_cascade`; `None` keeps the library default.
     ranked_cascade: Option<bool>,
     /// `--ranked-on-bilinear` or `--no-ranked-on-bilinear` (#2277):
-    /// `SignatureTuning::ranked_on_bilinear`; `None` keeps the library default, off.
+    /// `SignatureTuning::ranked_on_bilinear`; `None` keeps the library default, on.
     ranked_on_bilinear: Option<bool>,
     /// `--band-width 4|8`: `crate::grobner::sigf4::SignatureTuning::band_width` on both arms;
     /// `None` keeps the library default.
@@ -4137,9 +4137,9 @@ mod tests {
         assert_eq!(get("status").as_deref(), Some("\"route\""));
         assert_eq!(get("route").as_deref(), Some("\"Shipping(Small)\""));
         assert_eq!(get("ranked_on_bilinear").as_deref(), Some("false"));
-        let ranked = args(&["--engine", "adaptive", "--ranked-on-bilinear"]).unwrap();
-        assert!(options(&ranked).signature.ranked_on_bilinear);
-        assert!(!options(&a).signature.ranked_on_bilinear);
+        let cleared = args(&["--engine", "adaptive", "--no-ranked-on-bilinear"]).unwrap();
+        assert!(!options(&cleared).signature.ranked_on_bilinear);
+        assert!(options(&a).signature.ranked_on_bilinear);
         let features: String = get("features").unwrap().split_whitespace().collect();
         assert!(features.contains("\"linear_generators\":0"), "{features}");
         assert_eq!(get("basis_sha256"), None);
