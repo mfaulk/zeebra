@@ -123,6 +123,9 @@ rows. Never the guards or the nine-pair 4×12 cells.
   polynomials, ideal operations, Hilbert invariants, the msolve adapter). None touches a file the guards run, but the binary is
   a different link, so the guards are read on it at 1 and 32 workers as well as the declared 8.
   It runs last and is the first job dropped if the budget is short.
+- **One more repetition of `confirm-4x12`.** A bench-clock flag cost the final arm one attempt at
+  32 workers, leaving eight pairs where the tier clause asks for nine. The job was staged again
+  with `--repetitions 1`; its attempts pool with the first nine.
 
 ## Files
 
