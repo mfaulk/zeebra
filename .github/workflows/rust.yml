@@ -132,6 +132,33 @@ jobs:
       - name: Doc tests
         run: cargo test --doc -- --test-threads=4
 
+  # `runtime_ring::PolynomialRing` is behind a feature that is off by default (#2393), because it
+  # compiles every engine at every (field, width) into the crate that holds it. No other job
+  # builds it, so its integration test and its doctests run here, on a runner of their own.
+  runtime-ring:
+    name: Runtime ring
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: taiki-e/install-action@nextest
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Add swap
+        run: |
+          sudo fallocate -l 8G /mnt/ci-swap
+          sudo chmod 600 /mnt/ci-swap
+          sudo mkswap /mnt/ci-swap
+          sudo swapon /mnt/ci-swap
+          free -g
+      - name: Test
+        run: cargo nextest run --profile pr --features runtime-ring --test runtime_ring
+      - name: Doc tests
+        run: cargo test --doc --features runtime-ring -- runtime_ring DocumentationExamples
+
   # Nightly (#924). One runner per set because each feature set recompiles the whole crate; run
   # serially they were 15-38 minutes (#922). Sets share one rust-cache key: their dependencies match.
   research:
@@ -519,7 +546,7 @@ jobs:
 
   complete:
     name: CI complete
-    needs: [changes, test, doctest, research, release-tests, bench-smoke, python, sage, julia, lint, msrv, agent-scripts, merge-staleness]
+    needs: [changes, test, doctest, runtime-ring, research, release-tests, bench-smoke, python, sage, julia, lint, msrv, agent-scripts, merge-staleness]
     if: always()
     runs-on: ubuntu-latest
     steps:
