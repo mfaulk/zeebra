@@ -29,7 +29,8 @@ is this a Gröbner basis, normal form, membership, radical membership, inclusion
 proper ideal, sum, product and power, intersection, quotient, saturation, elimination ideal, Krull
 dimension, zero-dimensional or not, Hilbert series, Hilbert polynomial and degree (the affine
 series too), radical, and is a radical ideal ([Ideal operations](python.md#ideal-operations)). The
-rows on `R/I` and the primary decomposition and minimal primes rows are Rust only today.
+rows on `R/I` and the primary decomposition and minimal primes rows are Rust only today
+([#2389](https://github.com/mfaulk/zeebra/issues/2389) adds the last two to Python).
 
 ## What is different in Zeebra
 
