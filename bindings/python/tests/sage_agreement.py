@@ -279,7 +279,7 @@ class Algebra(unittest.TestCase):
     def test_elements(self):
         for F, K, rng in self.fields():
             p = F.characteristic
-            order = K.multiplicative_generator().multiplicative_order() if p < 2**70 else None
+            order = p - 1
             for _ in range(12):
                 x, y, e = rng.randrange(p), rng.randrange(1, p), rng.randrange(-p, p * p)
                 a, b, s, t = F(x), F(y), K(x), K(y)
@@ -296,8 +296,7 @@ class Algebra(unittest.TestCase):
                 if root is not None:
                     self.assertEqual(K(int(root)) ** 2, s)
                 self.assertEqual(b.multiplicative_order(), int(t.multiplicative_order()))
-                if order is not None:
-                    self.assertEqual(b.is_primitive(), t.multiplicative_order() == order)
+                self.assertEqual(b.is_primitive(), t.multiplicative_order() == order)
                 for n in (2, 3, 5, 12):
                     theirs = sorted(int(r) for r in s.nth_root(n, all=True))
                     self.assertEqual([int(r) for r in a.nth_roots(n)], theirs)
@@ -305,9 +304,8 @@ class Algebra(unittest.TestCase):
                     self.assertEqual(one is None, not theirs)
                     if one is not None:
                         self.assertIn(int(one), theirs)
-            if order is not None:
-                generator = F.primitive_element()
-                self.assertEqual(K(int(generator)).multiplicative_order(), order)
+            generator = F.primitive_element()
+            self.assertEqual(K(int(generator)).multiplicative_order(), order)
 
     def test_discrete_logarithms(self):
         """Where the largest prime factor of p - 1 is within the default budget."""

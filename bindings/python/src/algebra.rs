@@ -246,7 +246,6 @@ fn run<F: KnownOrder>(operation: &str, arguments: &Arguments) -> Result<Answer, 
                 Err(error @ GeneratorSearchError::IncompleteFactorization { .. }) => {
                     return Err(Failure::Budget(error.to_string()))
                 }
-                #[allow(unreachable_patterns)]
                 Err(error) => return Err(Failure::Internal(error.to_string())),
             }
         }
@@ -351,7 +350,7 @@ fn run<F: KnownOrder>(operation: &str, arguments: &Arguments) -> Result<Answer, 
             let (a, b) = (matrix(0)?, matrix(1)?);
             same_shape(&a, &b)?;
             let b = match operation {
-                "matrix_sub" => &b * &(-F::one()),
+                "matrix_sub" => &b * (-F::one()),
                 _ => b,
             };
             matrix_answer(&(&a + &b))
@@ -367,7 +366,13 @@ fn run<F: KnownOrder>(operation: &str, arguments: &Arguments) -> Result<Answer, 
             }
             matrix_answer(&(&a * &b))
         }
-        "matrix_scale" => matrix_answer(&(&matrix(0)? * &arguments.elements::<F>(1)?[0])),
+        "matrix_scale" => {
+            let scalar = arguments.elements::<F>(1)?;
+            let scalar = scalar
+                .first()
+                .ok_or_else(|| Failure::Internal("the scalar is missing".into()))?;
+            matrix_answer(&(&matrix(0)? * scalar))
+        }
         "matrix_pow" => matrix_answer(&matrix(0)?.pow(arguments.integer(2)?)?),
         "matrix_rank" => Answer::Integer(matrix(0)?.rank().to_string()),
         "matrix_det" => one(matrix(0)?.determinant()?),

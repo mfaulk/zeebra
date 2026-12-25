@@ -251,7 +251,7 @@ M = Matrix(F, [[1, 2, 3], [4, 5, 6], [7, 8, 9]])
 M.rank(), M.det(), M.kernel()
 # (2, GF(13)(0), Matrix(GF(13), [[1, 11, 1]]))
 M.solve([6, 2, 11])             # one x with M * x == [6, 2, 11], or None
-# [GF(13)(8), GF(13)(12), GF(13)(0)]
+# [GF(13)(0), GF(13)(3), GF(13)(0)]
 str(M.charpoly())
 # 'x^3 + 11*x^2 + 8*x'
 ```

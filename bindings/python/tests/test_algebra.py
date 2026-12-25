@@ -232,7 +232,7 @@ def test_orders_logarithms_and_roots():
     assert len(G(1).nth_roots(2**10)) == 2**10
 
     # BN254: p - 1 factors under the default budget, so orders are exact. Its largest prime factor
-    # has 93 bits, so a logarithm to a base whose order holds it is refused at once.
+    # has 94 bits, so a logarithm to a base whose order holds it is refused at once.
     B = GF("BN254")
     assert B(-1).multiplicative_order() == 2
     assert B(5).multiplicative_order() == B.order - 1 and B(5).is_primitive()
