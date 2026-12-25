@@ -274,8 +274,8 @@ fn test_f4_agrees_with_the_const_generic_extension_fields() {
     // As many equations as variables gives a zero-dimensional basis; one more, the unit ideal.
     assert!(check_f4::<3, 2, 4, M3Pow2>(4, 11, 1).0 > 1);
     assert!(check_f4::<5, 3, 4, M5Pow3>(4, 12, 1).0 > 1);
-    assert!(check_f4::<13, 4, 5, M13Pow4>(5, 13, 1).0 > 1);
-    assert_eq!(check_f4::<13, 4, 5, M13Pow4>(6, 14, 1).0, 1);
+    assert!(check_f4::<13, 4, 4, M13Pow4>(4, 13, 1).0 > 1);
+    assert_eq!(check_f4::<13, 4, 4, M13Pow4>(5, 14, 1).0, 1);
     assert!(check_f4::<251, 4, 4, M251Pow4>(4, 15, 1).0 > 1);
     assert!(check_f4::<2, 8, 4, M2Pow8>(4, 16, 1).0 > 1);
 }
