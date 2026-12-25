@@ -363,6 +363,70 @@ assert_eq!((a * a).value(), 1);
 - **Both elimination lanes** take their modulus at run time, so F4's dense kernels serve it as
   they serve `PrimeFieldElement32<P>`.
 
+## An extension field chosen at run time
+
+`RuntimeExtensionField` is `GF(p^k)` with the characteristic, the degree and the modulus
+polynomial as process state (`src/fields/runtime_extension.rs`, #2394): any prime `p` up to
+`2^31 - 1` and any degree up to `MAX_RUNTIME_EXTENSION_DEGREE`, which is 8.
+`ExtensionFieldElement` and `BinomialExtension` write all three in their type, so a program that
+reads its field from its input cannot name one. This type is one monomorphization for all of
+them, under `RuntimePrimeField`'s contract.
+
+```rust
+use zeebra::{fields::RuntimeExtensionField, FiniteField, KnownOrder};
+
+// GF(7^2) with the default modulus: the Conway polynomial a^2 + 6a + 3, constant term first.
+let modulus = RuntimeExtensionField::default_modulus(7, 2).unwrap();
+assert_eq!(modulus, [3, 6, 1]);
+// SAFETY: once, before any other thread exists and before the first element.
+unsafe { RuntimeExtensionField::set_field(7, &modulus) }.unwrap();
+assert_eq!(RuntimeExtensionField::order_u128(), Some(49));
+
+let a = RuntimeExtensionField::generator();
+let b = a * a + RuntimeExtensionField::new(5);
+assert_eq!(b.to_string(), "[2, 1]");
+assert_eq!(b.to_polynomial_string("a"), "a + 2");
+assert_eq!(RuntimeExtensionField::from_polynomial_str("a^2 + 5", "a"), Ok(b));
+assert_eq!(b * b.inverse(), RuntimeExtensionField::new(1));
+```
+
+- **One field at a time per process**, with `RuntimePrimeField`'s two calls. `set_field` fixes
+  the field; setting the one in force again is a no-op, and a different one is
+  `ExtensionFieldError::AlreadySet`. `replace_field` changes it under the stricter contract: no
+  other thread is using the type, and no element made under the old field is used again. Both
+  are `unsafe` for the reason `set_modulus` is. The same characteristic and degree with another
+  modulus is another field.
+- **The modulus is checked.** It is given constant term first and ending with its leading one,
+  each coefficient below `p`. A characteristic that is not a prime in range, a degree outside
+  `1..=8`, a modulus that is not monic or not reduced, and a reducible modulus are each a variant
+  of `ExtensionFieldError`. Irreducibility is Rabin's test, run on the type's own arithmetic, so
+  the check needs no other process state. It agrees with `is_irreducible` on 1,400 random
+  polynomials over GF(2), GF(3), GF(13) and GF(2^31 - 1).
+- **`default_modulus(p, k)`** is the modulus to use when the caller names none: the Conway
+  polynomial where the crate's table has one ([Polynomials](polynomials.md)), which is the
+  modulus Sage, Magma and GAP use, and otherwise the polynomial `first_irreducible` returns over
+  `GF(p)`. It reads and sets no process state.
+- **The element is eight 32-bit residues** at every degree, 32 bytes, low order first, with
+  zeros from the degree up. That is what lets `ZERO` and `ONE` be constants before any field is
+  set. A field of degree 2 carries six unused words in each element.
+- **Arithmetic.** Addition and subtraction are coefficientwise with branch-free corrections.
+  Multiplication is the schoolbook product with a Barrett reduction for each coefficient
+  product, folded down by the modulus. Inversion is the extended Euclidean algorithm against the
+  modulus, not a Fermat power.
+- **Text.** `Display` writes the bracketed coefficient list `ExtensionFieldElement` writes, and
+  `from_str` reads it back, or a bare decimal index whose base-`p` digits are the coefficients.
+  `to_polynomial_string(name)` and `from_polynomial_str(text, name)` write and read a polynomial
+  in a generator of the caller's naming.
+- **Everything generic over `KnownOrder` serves it**: `element_at`, the element algebra below
+  (trace, norm, conjugates, minimal polynomial), F4. Deserialization refuses an unreduced
+  residue and a nonzero coefficient at or above the degree.
+
+It agrees with `ExtensionFieldElement` at the same modulus on GF(3^2), GF(5^3), GF(13^4),
+GF(251^4) and GF(2^8), operation by operation and on F4's reduced bases, and with SageMath 10.10
+on 1,841 records in GF(7^5), GF(2^7), GF(3^8), GF(101^6), GF(65537^3) and GF((2^31 - 1)^2) and
+GF((2^31 - 1)^8), none of which has a compiled modulus (`tests/runtime_extension.rs`). No front
+end sets this field yet; the command line and the Python package reach it through #2395.
+
 ## Prime fields up to 256 bits
 
 `PrimeFieldElement256<M>` is a prime field of up to 256 bits, such as the scalar field of a

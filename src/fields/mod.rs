@@ -18,6 +18,7 @@ mod prime_field_32;
 mod prime_field_384;
 mod prime_field_64;
 mod residue;
+mod runtime_extension;
 mod runtime_prime;
 mod sqrt;
 pub mod two_adic;
@@ -61,6 +62,9 @@ pub use prime_field_384::{
     PrimeModulus384, BLS12_377_FQ_MODULUS_DECIMAL, BLS12_381_FQ_MODULUS_DECIMAL,
 };
 pub use prime_field_64::PrimeFieldElement64;
+pub use runtime_extension::{
+    ExtensionFieldError, RuntimeExtensionField, MAX_RUNTIME_EXTENSION_DEGREE,
+};
 pub use runtime_prime::{ModulusError, RuntimePrimeField, MAX_RUNTIME_MODULUS};
 pub use sqrt::legendre_symbol;
 pub use word_representation::{MontgomeryRepresentation, WordRepresentation};
