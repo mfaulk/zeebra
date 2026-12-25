@@ -138,6 +138,7 @@ row("dim, vdim, kbase", dim(std(I)) == 0 and vdim(std(I)) == 6 and size(kbase(st
 row("hilb", hilb(std(squares), 1) == intvec(1,0,-2,0,1,0));
 row("hilbPoly, mult", size(hilbPoly(line)) >= 1 and mult(std(I)) == 6);
 row("radical", size(reduce(radical(squares), std(point))) == 0);
+row("is radical", size(reduce(radical(I), std(I))) == 0 and size(reduce(radical(squares), std(squares))) != 0);
 row("primdecGTZ", size(primdecGTZ(mixed)) == 2);
 row("syz", size(syz(I)) >= 1);
 row("lift", matrix(I) * lift(I, x6-1) == matrix(ideal(x6-1)));
