@@ -1,6 +1,6 @@
 # Live F4 stage accounting (#1953)
 
-**Verdict:** pending. The counters are in both engines' replies as a kept diagnostics option
+**Verdict:** reference: a census or count, not a switch ([`m45-a-baseline.md`](m45-a-baseline.md) §4). The counters are in both engines' replies as a kept diagnostics option
 (`research-team-idle`, `m34_matrix --team-idle`). Development reads on the bench host agree with
 M42's shares on 7 of 18 cells within two points and on all 18 within 6.7; the pinned share read
 and the 0.5% cost gate remain open (*What remains*). The pinned read is

@@ -1,10 +1,6 @@
 # Shared sparse reducers in the 31-bit lane: tests, the per-product call, and an x86 count (#1595)
 
-**Verdict:** pending the pinned read; the switch stays off. With the switch on,
-Eco-13's heap peak at 2³¹ − 1 falls 25.5% at one worker (153.8 → 114.6 MiB), and 30.2% (107.4
-MiB) with `narrow_columns` too, against the predicted ~27% (~111 MiB). Bases and work counters are
-unchanged. Before this PR the switch was 1.04–1.29× slower at one worker because every product
-made an indirect call. After the fix, no row is clearly slower in unpinned runs.
+**Verdict:** rejected as a default: `shared_lane_reducers` stays opt-in after M45's pinned read ([`m45-s-signature.md`](m45-s-signature.md) §4; final table in [`m45-s-combined.md`](m45-s-combined.md) §5). Blocking row: BabyBear dense MQ-11 at 8 workers, 1.047 [1.032, 1.054] of off. When written: pending the pinned read; the switch stays off. With the switch on, Eco-13's heap peak at 2³¹ − 1 falls 25.5% at one worker (153.8 → 114.6 MiB), and 30.2% (107.4 MiB) with `narrow_columns` too, against the predicted ~27% (~111 MiB). Bases and work counters are unchanged. Before this PR the switch was 1.04–1.29× slower at one worker because every product made an indirect call. After the fix, no row is clearly slower in unpinned runs.
 
 **Status:** laptop stage of #1595, 2026-12-16. The kernel and switch came in #1777
 (`SigF4Options::shared_lane_reducers`, off by default). This PR adds the equality tests, removes a

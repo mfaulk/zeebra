@@ -1,6 +1,6 @@
 # The small-prime lane's default as one switch, and its development read (#1843, #1840)
 
-**Verdict:** pending: the bench host's pinned read at 1, 8 and 32 workers against M43's Z0 (§6 of `MILESTONE-PARALLEL-FRONTIER.md`). The switch is `SignatureTuning::SMALL_PRIME_LANE_BY_DEFAULT`, `false`. Unpinned at one worker the rule takes planted MQ-16 and MQ-18 at GF(31) to 0.20–0.21 of the default and MinRank q = 7 to 0.22, with every digest equal; Noon-6 and Noon-8 read 0.99–1.01 and Noon-7 1.02–1.03. The interreduction lane (#1840) costs each Noon row 4–6%.
+**Verdict:** adopted: the small-prime lane is on by default ([`m43-l-adoption.md`](m43-l-adoption.md)). When written: the bench host's pinned read at 1, 8 and 32 workers against M43's Z0 (§6 of `MILESTONE-PARALLEL-FRONTIER.md`). The switch is `SignatureTuning::SMALL_PRIME_LANE_BY_DEFAULT`, `false`. Unpinned at one worker the rule takes planted MQ-16 and MQ-18 at GF(31) to 0.20–0.21 of the default and MinRank q = 7 to 0.22, with every digest equal; Noon-6 and Noon-8 read 0.99–1.01 and Noon-7 1.02–1.03. The interreduction lane (#1840) costs each Noon row 4–6%.
 
 **Status:** M43 package L, laptop stage, 2026-12-12. No default changes. Follows
 [`1843-small-prime-lane-rule.md`](1843-small-prime-lane-rule.md), which states the rule.

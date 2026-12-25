@@ -1,6 +1,6 @@
 # An admission rule for the small-prime lane: reuse, not size (#1843)
 
-**Verdict:** pending: the bench host's pinned read at 1, 8 and 32 workers (#1843 step 3), after M42 package A's baseline (#1804). On the laptop, the reuse rule the 31-bit lane already ships with (#1273, 4 products per entry and per worker) keeps the small lane off every Noon batch, keeps it on 96–100% of the products of every held-out row but Noon-9 at one worker, and passes Noon-9, the held-out row #1123's entry rule fails.
+**Verdict:** adopted: the small-prime lane is on by default under this rule ([`m43-l-adoption.md`](m43-l-adoption.md)). When written: the bench host's pinned read at 1, 8 and 32 workers (#1843 step 3), after M42 package A's baseline (#1804). On the laptop, the reuse rule the 31-bit lane already ships with (#1273, 4 products per entry and per worker) keeps the small lane off every Noon batch, keeps it on 96–100% of the products of every held-out row but Noon-9 at one worker, and passes Noon-9, the held-out row #1123's entry rule fails.
 
 **Status:** laptop stage (steps 1 and 2 of #1843), 2026-12-10. The rule is implemented behind
 `SignatureTuning::small_prime_lane_min_reuse` (default 0, today's behaviour) and the small lane

@@ -1088,8 +1088,8 @@ dependence stage when a caller asks: `with_dependence_workers(16)`. On the pinne
 16 took Katsura-13's forced walk to 0.36–0.41 of the serial walk's call
 ([`m45-s-point.md`](../research/m45-s-point.md) §5). It is opt-in because it costs 7–9% of the
 point call where the walk is short: the KoalaBear Poseidon2 R_P = 2 rows, a quarter-second walk
-([`m42-s-dependence-stage.md`](../research/m42-s-dependence-stage.md), the verdict; #2374 is the
-size rule that would bring it back). A candidate's operator application takes the certificate's split above
+([`m45-s-combined.md`](../research/m45-s-combined.md) §2.3; #2374 is the size rule that would
+bring it back). A candidate's operator application takes the certificate's split above
 (#1828), and the update of its residue and combination once the reduction's multiples are known
 is split into contiguous blocks of their entries; the multiples are a forward substitution cut
 into panels, each solved on the calling thread and then subtracted from the later ones on the

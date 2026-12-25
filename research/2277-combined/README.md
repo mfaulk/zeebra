@@ -8,6 +8,9 @@ on the S tree; this reads the tree that carries their verdicts together, with no
   removed), #2334 (F1 `support_term_sort` and R1 `bilinear_conventional` on), #2335 (the opt-in
   `ranked_on_bilinear`), #2330 and #2331 (P1, P3, P4, P5 on, P2 removed), #2336 and #2340.
   `build-candidate.json` holds its `m34_matrix` SHA-256.
+- **Final tree:** `1d0cf1e0` (tag `measured/m45-final-tree`): `main` after #2376 (P5 back to
+  opt-in) and #2378 (`ranked_on_bilinear` on), the two changes this read made, and fourteen
+  other merges. `build-final.json` holds its `m34_matrix` SHA-256, `3ae82ea4…2101`.
 - **Z0:** `7c194615` (tag `measured/2161-final`), `m34_matrix` SHA-256 `15273c65…aa5a`.
 - **Build:** `build.sh`, the recipe of `research/2161-integration/build.sh`: an archive of the
   commit, an empty target directory, `RUSTC_WRAPPER="" CARGO_INCREMENTAL=0`,
@@ -138,9 +141,10 @@ rows. Never the guards or the nine-pair 4×12 cells.
 
 | File | What |
 |---|---|
-| `build.sh`, `build-candidate.json` | the build recipe and what it produced |
+| `build.sh`, `build-candidate.json`, `build-final.json` | the build recipe and what it produced |
 | `plan.py` | every job as declared |
 | `routes.py`, `routes.tsv` | the route census on the candidate binary |
+| `routes-final.tsv` | the same census on the final binary (`routes.py --final`), checked against the first with `--check-final` |
 | `jobs/` | the manifests as staged, named with their job id at submit |
 | `run.sh` | the attended chain with the budget check |
 | `tables.py` | `extract`, `ledger`, `tables` |
@@ -169,4 +173,25 @@ python3 research/2277-combined/tables.py tables research/2277-combined/records.j
 
 ## Ledger
 
-Filled in as the jobs end.
+| Job | Id | Mode | Attempts | Complete and unflagged | Child wall (s) | Hours |
+|---|---|---|--:|--:|--:|--:|
+| `guards` | `cbe0317103c4` | publication | 432 | 392 | 2763 | 0.77 |
+| `guards-reread` | `67540eba27da` | publication | 42 | 42 | 418 | 0.12 |
+| `guards-near` | `1276a9fd8d58` | publication | 14 | 14 | 49 | 0.01 |
+| `small9` | `38bee9b1c40b` | publication | 477 | 465 | 559 | 0.16 |
+| `bisect-kb` | `ce3cbbb59f22` | publication | 288 | 288 | 191 | 0.05 |
+| `h412` | `c26f21fea876` | publication | 54 | 54 | 1237 | 0.34 |
+| `claims` | `1cc484d24d55` | publication | 282 | 271 | 2196 | 0.61 |
+| `sparse` | `dfad8cbbd8ed` | publication | 114 | 114 | 1280 | 0.36 |
+| `b8x8` | `83ac97ab52f2` | publication | 2 | 2 | 2831 | 0.79 |
+| `confirm-4x12` | `1f44195a2a49` | publication | 36 | 35 | 757 | 0.21 |
+| `confirm-4x12` | `e1c4139a4a7d` | publication | 4 | 4 | 84 | 0.02 |
+| `confirm-point` | `4366484a2260` | publication | 252 | 249 | 404 | 0.11 |
+| `confirm` | `4fce5415b438` | publication | 144 | 144 | 597 | 0.17 |
+| `confirm-near` | `92ceb14ede6a` | publication | 54 | 54 | 211 | 0.06 |
+| `long` | `14022a97920a` | publication | 24 | 24 | 3650 | 1.01 |
+| `confirm-wide` | `d9caf47455b7` | publication | 288 | 281 | 2161 | 0.60 |
+| `confirm-short` | `3bc38eb24567` | publication | 30 | 30 | 18 | 0.01 |
+| **total** | | | 2537 | 2463 | 19404 | 5.39 |
+
+The cap was 21,600 s. Four staged jobs were cancelled with no attempt and are not in the table: `long` twice (`d61e76ba685a`, `735f902aed78`) and `confirm-wide` once (`5c89caccc7fd`); their manifests are kept as `jobs/*-cancelled-*.json`. Results: [`docs/research/m45-s-combined.md`](../../docs/research/m45-s-combined.md).
