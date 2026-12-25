@@ -435,6 +435,31 @@ mod tests {
         assert_eq!(a.left_kernel(), matrix![f(1), f(1), f(540)]);
     }
 
+    /// The only nonzero row is the last one, so elimination has to bring it to the top.
+    #[test]
+    fn test_zero_rows_above_the_only_nonzero_row() {
+        type F = Zp541;
+        let f = F::new;
+        let a: Matrix<F> = matrix![
+            f(0), f(0), f(0), f(0), f(0);
+            f(0), f(0), f(0), f(0), f(0);
+            f(0), f(2), f(4), f(6), f(8)
+        ];
+        check_subspaces(&a);
+        assert_eq!(a.rank_profile(), vec![1]);
+        assert_eq!(a.row_space(), matrix![f(0), f(1), f(2), f(3), f(4)]);
+        assert_eq!(a.column_space(), matrix![f(0), f(0), f(1)]);
+        assert_eq!(
+            a.left_kernel(),
+            matrix![
+                f(1), f(0), f(0);
+                f(0), f(1), f(0)
+            ]
+        );
+        check_solution(&a, &matrix![f(0); f(0); f(2)]);
+        check_solution(&a, &matrix![f(1); f(0); f(2)]);
+    }
+
     #[test]
     fn test_solve_by_hand() {
         type F = Zp541;
@@ -528,6 +553,11 @@ mod tests {
             no_columns.solve(&Vector::new(&[F::new(0), F::new(1), F::new(0)])),
             Ok(LinearSolution::Inconsistent)
         );
+
+        let nothing = Matrix::<F>::zero(0, 0);
+        check_subspaces(&nothing);
+        check_solution(&nothing, &nothing);
+        check_solution(&no_rows, &Matrix::zero(0, 1));
 
         // No right-hand sides at all: vacuously consistent.
         assert_eq!(
