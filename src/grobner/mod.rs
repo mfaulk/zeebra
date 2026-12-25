@@ -20,6 +20,7 @@ mod monomial_probe;
 pub mod pairs;
 pub mod planning;
 pub mod probabilistic;
+pub mod radical;
 pub mod record;
 pub mod reference;
 mod resource_policy;
@@ -113,6 +114,9 @@ pub use planning::{
 pub use probabilistic::{
     randomized_output_check, OutputCheckOutcome, OutputCheckReport, ProbabilisticBasis,
     ProbabilisticGuarantee, ProbabilisticRoute, SeedSource,
+};
+pub use radical::{
+    is_radical_zero_dimensional, radical_zero_dimensional, RadicalError, RadicalOptions,
 };
 pub use resource_policy::{parse_memory_size, ExhaustedResource, ResourcePolicy};
 pub use s_polynomial::s_polynomial;
