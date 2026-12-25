@@ -58,7 +58,16 @@ def test_agrees_with_the_rust_api(case):
     assert zeebra.one_solution(*arguments) in points
 
 
-IDEAL_CASES = ["line-and-point", "unit", "gf2", "twisted-cubic", "goldilocks", "bn254-points"]
+IDEAL_CASES = [
+    "line-and-point",
+    "unit",
+    "gf2",
+    "fat-point",
+    "twisted-cubic",
+    "double-points",
+    "goldilocks",
+    "bn254-points",
+]
 
 
 def ideal_case(case):
@@ -69,7 +78,8 @@ def ideal_case(case):
         name, _, value = line.partition(": ")
         arguments[name] = value.split(", ")
     answers = {}
-    for line in (AGREEMENT / f"{case}.answer").read_text().strip().split("\n"):
+    # A row may end in an empty value, so only the newline is taken off.
+    for line in (AGREEMENT / f"{case}.answer").read_text().rstrip("\n").split("\n"):
         name, _, value = line.partition(": ")
         answers[name] = value
     return names.split(","), int(field), arguments, answers
@@ -90,8 +100,8 @@ def test_ideal_operations_agree_with_the_rust_api(case):
     ring = variables, field
     ideal, (by,), (polynomial,) = arguments["ideal"], arguments["by"], arguments["polynomial"]
 
-    def shown(basis):
-        return ", ".join(sorted(render(g, variables) for g in basis))
+    def shown(basis, variables=variables):
+        return ", ".join(sorted(render(g, variables) for g in basis)) or "0"
 
     assert shown(zeebra.saturate(*ring, ideal, by)) == answers["saturate"]
     assert shown(zeebra.ideal_quotient(*ring, ideal, by)) == answers["ideal_quotient"]
@@ -121,6 +131,207 @@ def test_ideal_operations_agree_with_the_rust_api(case):
     assert remainder(basis) == answers["normal_form_by_basis"]
     assert zeebra.is_groebner_basis(*ring, ideal) == (answers["is_groebner_basis"] == "true")
     assert zeebra.is_groebner_basis(*ring, basis)
+
+    def flag(name):
+        return answers[name] == "true"
+
+    second, exponent = arguments["second"], int(arguments["exponent"][0])
+    remaining, kept = zeebra.eliminate(*ring, ideal, arguments["eliminate"])
+    assert remaining == [v for v in variables if v not in arguments["eliminate"]]
+    assert shown(kept, remaining) == answers["eliminate"]
+    assert zeebra.ideal_contains(*ring, ideal, polynomial) == flag("ideal_contains")
+    assert zeebra.radical_contains(*ring, ideal, by) == flag("radical_contains")
+    assert zeebra.is_subideal(*ring, ideal, second) == flag("is_subideal")
+    assert zeebra.ideals_equal(*ring, ideal, second) == flag("ideals_equal")
+    assert zeebra.is_proper(*ring, ideal) == flag("is_proper")
+    assert shown(zeebra.ideal_sum(*ring, ideal, second)) == answers["ideal_sum"]
+    assert shown(zeebra.ideal_product(*ring, ideal, second)) == answers["ideal_product"]
+    assert shown(zeebra.ideal_power(*ring, ideal, exponent)) == answers["ideal_power"]
+    if answers["radical"] == "positive_dimensional":
+        assert answers["is_radical"] == "positive_dimensional"
+        for function in (zeebra.radical, zeebra.is_radical):
+            with pytest.raises(zeebra.PositiveDimensionalError):
+                function(*ring, ideal)
+    else:
+        assert shown(zeebra.radical(*ring, ideal)) == answers["radical"]
+        assert zeebra.is_radical(*ring, ideal) == flag("is_radical")
+
+    affine = zeebra.hilbert_series(*ring, ideal, affine=True)
+    assert str(affine) == answers["affine_hilbert_series"]
+    assert affine.numerator == integers(answers["affine_hilbert_numerator"])
+    assert affine.variables == int(answers["affine_hilbert_variables"]) == len(variables) + 1
+    assert affine.values(8) == integers(answers["affine_hilbert_values"])
+    assert affine.dimension() == optional(answers["affine_hilbert_dimension"])
+    assert affine.degree() == int(answers["affine_hilbert_degree"])
+    coefficients = [Fraction(c) for c in answers["affine_hilbert_polynomial"].split(",") if c]
+    assert affine.hilbert_polynomial() == coefficients
+
+
+def test_elimination_returns_the_ring_that_remains():
+    # The curve (t^2, t^3): its image is the cusp.
+    ring = ["t", "x", "y"], 32003
+    curve = ["x - t^2", "y - t^3"]
+    assert zeebra.eliminate(*ring, curve, ["t"]) == (
+        ["x", "y"],
+        [[(1, (3, 0)), (32002, (0, 2))]],
+    )
+    # The variables that remain keep their order, whatever order the others are named in.
+    remaining, basis = zeebra.eliminate(*ring, curve, ["y", "t"])
+    assert (remaining, basis) == (["x"], [])
+    assert zeebra.eliminate(*ring, curve, ["t", "y"]) == (remaining, basis)
+    # Eliminating nothing is the Gröbner basis, and the answer is one the other functions take.
+    assert zeebra.eliminate(*ring, curve, []) == (ring[0], zeebra.groebner_basis(*ring, curve))
+    remaining, cusp = zeebra.eliminate(*ring, curve, ["t"])
+    assert zeebra.krull_dimension(remaining, 32003, cusp) == 1
+    # Eliminating everything leaves the constants: 1 for the unit ideal and nothing otherwise.
+    assert zeebra.eliminate(*ring, curve, ["t", "x", "y"]) == ([], [])
+    assert zeebra.eliminate(*ring, curve + ["t", "x - 1"], ["t", "x", "y"]) == ([], [[(1, ())]])
+    # Over a wide field: y^2 - 2*y - 3, the eliminant in the ring of y alone.
+    p = zeebra.FIELDS["BN254"]
+    points = ["x", "y"], "BN254", ["x^2 - 4", "y - x - 1"]
+    assert zeebra.eliminate(*points, ["x"]) == (["y"], [[(1, (2,)), (p - 2, (1,)), (p - 3, (0,))]])
+    assert [(c, (0, e)) for c, (e,) in zeebra.eliminate(*points, ["x"])[1][0]] == zeebra.eliminant(
+        *points
+    )
+    for eliminated in (["z"], ["t", "t"]):
+        with pytest.raises(zeebra.InputError):
+            zeebra.eliminate(*ring, curve, eliminated)
+    with pytest.raises(TypeError):
+        zeebra.eliminate(*ring, curve, "t")
+
+
+def test_membership_and_the_arithmetic_of_ideals():
+    ring = ["x", "y"], 32003
+    ideal = ["x*y - 1", "y^2 - 1"]
+    # x - y = y*(x*y - 1) - x*(y^2 - 1), which no generator's leading term shows.
+    assert zeebra.ideal_contains(*ring, ideal, "x - y")
+    assert not zeebra.ideal_contains(*ring, ideal, "x")
+    assert zeebra.ideal_contains(*ring, ideal, [])
+    # (x + y)^4 is in <x^2, y^3> and x + y is not.
+    squares = ["x^2", "y^3"]
+    assert zeebra.radical_contains(*ring, squares, "x + y")
+    assert not zeebra.ideal_contains(*ring, squares, "x + y")
+    assert zeebra.ideal_contains(*ring, squares, "x^4 + 4*x^3*y + 6*x^2*y^2 + 4*x*y^3 + y^4")
+    assert not zeebra.radical_contains(*ring, squares, "x + 1")
+    assert zeebra.is_subideal(*ring, squares, ["x", "y"])
+    assert not zeebra.is_subideal(*ring, ["x", "y"], squares)
+    assert zeebra.ideals_equal(*ring, ideal, ["x - y", "y^2 - 1"])
+    assert zeebra.ideals_equal(*ring, ideal, zeebra.groebner_basis(*ring, ideal))
+    assert not zeebra.ideals_equal(*ring, ideal, squares)
+    assert zeebra.is_proper(*ring, ideal)
+    assert zeebra.is_proper(*ring, ["0"])
+    assert not zeebra.is_proper(*ring, ideal + ["x"])
+
+    x, y = [(1, (1, 0))], [(1, (0, 1))]
+    assert zeebra.ideal_sum(*ring, ["x"], ["y"]) == [y, x]
+    assert zeebra.ideal_product(*ring, ["x", "y"], ["x"]) == [[(1, (1, 1))], [(1, (2, 0))]]
+    # The product is inside the intersection, which here is larger: it is <x>.
+    assert zeebra.intersect(*ring, ["x", "y"], ["x"]) == [x]
+    assert zeebra.ideal_power(*ring, ["x", "y"], 2) == [
+        [(1, (0, 2))],
+        [(1, (1, 1))],
+        [(1, (2, 0))],
+    ]
+    assert zeebra.ideal_power(*ring, ideal, 1) == zeebra.groebner_basis(*ring, ideal)
+    assert zeebra.ideal_power(*ring, ideal, 0) == [[(1, (0, 0))]]
+    assert zeebra.ideal_power(*ring, ["0"], 0) == [[(1, (0, 0))]]
+    assert zeebra.ideal_power(*ring, ["0"], 3) == []
+    cube = zeebra.ideal_power(*ring, ideal, 3)
+    square = zeebra.ideal_power(*ring, ideal, 2)
+    assert zeebra.ideals_equal(*ring, cube, zeebra.ideal_product(*ring, square, ideal))
+    assert zeebra.is_subideal(*ring, cube, square)
+    for exponent in (-1, 2**32):
+        with pytest.raises(zeebra.InputError):
+            zeebra.ideal_power(*ring, ideal, exponent)
+    with pytest.raises(TypeError):
+        zeebra.ideal_power(*ring, ideal, 1.5)
+    with pytest.raises(zeebra.InputError):
+        zeebra.ideal_sum(*ring, ideal, [])
+    with pytest.raises(TypeError):
+        zeebra.is_subideal(*ring, ideal, "x")
+
+
+def test_the_radical_of_a_zero_dimensional_ideal():
+    # Over GF(2), x^2 + 1 = (x + 1)^2 has derivative zero, and y^2 + x = (y + 1)^2 on x = 1.
+    ring = ["x", "y"], 2
+    fat = ["x^2 + 1", "y^2 + x"]
+    assert zeebra.radical(*ring, fat) == [[(1, (0, 1)), (1, (0, 0))], [(1, (1, 0)), (1, (0, 0))]]
+    assert not zeebra.is_radical(*ring, fat)
+    assert zeebra.is_radical(*ring, zeebra.radical(*ring, fat))
+    # Two simple points, and then one of them doubled.
+    ring = ["x", "y"], "Goldilocks"
+    simple, doubled = ["x^2 - 1", "y - x"], ["x^2 - 1", "y^2 - 2*x*y + x^2"]
+    assert zeebra.is_radical(*ring, simple)
+    assert zeebra.radical(*ring, simple) == zeebra.groebner_basis(*ring, simple)
+    assert not zeebra.is_radical(*ring, doubled)
+    assert zeebra.radical(*ring, doubled) == zeebra.groebner_basis(*ring, simple)
+    # The radical is what radical membership tests, and has one dimension for each point.
+    assert zeebra.radical_contains(*ring, doubled, "y - x")
+    assert not zeebra.ideal_contains(*ring, doubled, "y - x")
+    assert zeebra.hilbert_series(*ring, doubled).degree() == 4
+    assert zeebra.hilbert_series(*ring, zeebra.radical(*ring, doubled)).degree() == 2
+    # The unit ideal is its own radical.
+    assert zeebra.radical(*ring, ["1"]) == [[(1, (0, 0))]]
+    assert zeebra.is_radical(*ring, ["x", "x - 1"])
+    for system in (["x*y"], ["0"]):
+        for function in (zeebra.radical, zeebra.is_radical):
+            with pytest.raises(zeebra.PositiveDimensionalError):
+                function(*ring, system)
+
+
+def test_the_radical_takes_its_limits():
+    ring = ["x", "y"], 101
+    doubled = ["x^2 - 1", "y^2 - 2*x*y + x^2"]
+    for function in (zeebra.radical, zeebra.is_radical):
+        # Four dimensions: two points, each doubled.
+        with pytest.raises(zeebra.BudgetExceeded) as stopped:
+            function(*ring, doubled, max_quotient_dimension=3)
+        assert stopped.value.limit == "max_quotient_dimension"
+        function(*ring, doubled, max_quotient_dimension=4)
+        for name in ("max_workspace_bytes", "max_work_units"):
+            with pytest.raises(zeebra.BudgetExceeded) as stopped:
+                function(*ring, doubled, **{name: 1})
+            assert stopped.value.limit == name
+            with pytest.raises(zeebra.InputError):
+                function(*ring, doubled, **{name: 0})
+        with pytest.raises(zeebra.BudgetExceeded) as stopped:
+            function(*katsura(8, M31), max_matrix_rows=20)
+        assert stopped.value.limit == "max_matrix_rows"
+        with pytest.raises(zeebra.BudgetExceeded) as stopped:
+            function(*katsura(8, M31), time_limit=1e-4)
+        assert stopped.value.limit == "time_limit"
+    # 2^6 simple points: within the default of 128, and over a limit of 63.
+    assert zeebra.is_radical(*katsura(6, 32003), threads=1)
+    with pytest.raises(zeebra.BudgetExceeded):
+        zeebra.is_radical(*katsura(6, 32003), max_quotient_dimension=63)
+    # The other functions do not take the radical's limits.
+    with pytest.raises(TypeError):
+        zeebra.is_proper(*ring, doubled, max_quotient_dimension=4)
+
+
+def test_the_affine_hilbert_series_counts_up_to_a_degree():
+    # Six points: y is a cube root of one and x a square root of y.
+    ring = ["x", "y"], 32003
+    points = ["x^2 - y", "y^3 - 1"]
+    affine = zeebra.hilbert_series(*ring, points, affine=True)
+    assert affine.variables == 3
+    assert affine.values(4) == [1, 3, 5, 6, 6]
+    assert affine.hilbert_polynomial() == [6]
+    assert affine.degree() == 6
+    # The affine dimension, 0, plus one.
+    assert affine.dimension() == 1
+    # It is the running sum of the series of the leading terms.
+    graded = zeebra.hilbert_series(*ring, points)
+    assert graded == zeebra.hilbert_series(*ring, points, affine=False)
+    running = [sum(graded.values(4)[: d + 1]) for d in range(5)]
+    assert affine.values(4) == running
+    # A line in the plane: degree 1, and a Hilbert polynomial of degree 1.
+    line = zeebra.hilbert_series(*ring, ["x - y - 1"], affine=True)
+    assert (line.dimension(), line.degree(), line.hilbert_polynomial()) == (2, 1, [1, 1])
+    assert zeebra.hilbert_series(*ring, ["1"], affine=True).dimension() is None
+    with pytest.raises(zeebra.BudgetExceeded) as stopped:
+        zeebra.hilbert_series(*katsura(8, M31), affine=True, time_limit=1e-4)
+    assert stopped.value.limit == "time_limit"
 
 
 def test_ideal_operations_on_one_system():
@@ -229,6 +440,29 @@ def test_ideal_operations_refuse_what_they_do_not_serve():
     assert zeebra.saturate([f"x{i}" for i in range(14)], 7, ["x0*x1"], "x1") == [
         [(1, (1,) + (0,) * 13)]
     ]
+    # The widest ring of each kind, and one variable more.
+    for count, field in ((14, 7), (10, "BLS12-381")):
+        names = [f"x{i}" for i in range(count)]
+        assert zeebra.eliminate(names, field, ["x0 - x1", "x1^2"], names[1:]) == (
+            ["x0"],
+            [[(1, (2,))]],
+        )
+        assert zeebra.radical_contains(names, field, ["x0^2", "x1"], "x0")
+        assert zeebra.radical(names, field, [f"{names[0]}^2"] + names[1:]) == [
+            [(1, tuple(int(i == j) for j in range(count)))] for i in reversed(range(count))
+        ]
+        wider = names + ["y"]
+        for refused in (
+            lambda: zeebra.eliminate(wider, field, ["x0"], ["y"]),
+            lambda: zeebra.ideal_contains(wider, field, ["x0"], "y"),
+            lambda: zeebra.ideal_power(wider, field, ["x0"], 2),
+            lambda: zeebra.is_radical(wider, field, wider),
+        ):
+            with pytest.raises(zeebra.UnsupportedError):
+                refused()
+    # A 64-bit prime the solving tasks serve at fixed widths.
+    with pytest.raises(zeebra.UnsupportedError):
+        zeebra.is_proper([f"x{i}" for i in range(4)], 2**64 - 59, ["x0"])
     for arguments in (
         (["x"], 15, ["x"], "x"),
         (["x"], 7, ["x"], ""),

@@ -4,3 +4,5 @@ ideal: x*y, x^2-x
 by: x
 second: y, x-1
 polynomial: x^3*y+x^2+y+5
+eliminate: x
+exponent: 2
