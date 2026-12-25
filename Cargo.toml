@@ -557,6 +557,10 @@ name = "matrix_generator"
 test = true
 
 [[example]]
+name = "fglm_operator_export"
+test = true
+
+[[example]]
 name = "shoup_scatter_gate"
 required-features = ["external-runners"]
 
