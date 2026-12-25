@@ -1,4 +1,8 @@
 //! M45 P1 (#2329): the propagation probe as the opening step of every one-point entry point.
+//!
+//! Over 2^31 - 1 in two and three variables, rings the other solve tests already put through
+//! the pipeline: the optimized test harness compiles at the CI runner's memory limit, and each
+//! new (variables, field) pair is another copy of F4 and FGLM in it.
 
 use std::{
     sync::atomic::AtomicBool,
@@ -13,7 +17,7 @@ use super::{
     SolveStatistics, SolveStrategy,
 };
 use crate::{
-    fields::Zp13 as F,
+    fields::Zp2147483647 as F,
     grobner::{first_point::Stop, transform::satisfies, FglmControl},
     FiniteField, MultivariatePolynomial,
 };
@@ -28,7 +32,7 @@ fn parse<const N: usize>(rows: &[&str], vars: [&str; N]) -> Vec<MultivariatePoly
 }
 
 /// A chain in the AIR chain's shape: each generator has one unknown once the ones before it are
-/// solved, and the point is (2, 8, 3).
+/// solved, and the point is (2, 8, 16).
 fn chain() -> Vec<MultivariatePolynomial<3, F>> {
     parse(&["y - x^3", "x - 2", "z - x*y"], ["x", "y", "z"])
 }
@@ -162,7 +166,8 @@ fn the_probe_never_reports_absence() {
             &["x - 2", "x*y - 6", "y - 4"][..],
             SolveOutcome::Inconsistent,
         ),
-        (&["x - 2", "y^2 - x"][..], SolveOutcome::NoBaseFieldPoint),
+        // 3 is not a square modulo 2^31 - 1.
+        (&["x - 3", "y^2 - x"][..], SolveOutcome::NoBaseFieldPoint),
     ] {
         let system = parse(rows, ["x", "y"]);
         for strategy in STRATEGIES {
@@ -177,9 +182,9 @@ fn the_probe_never_reports_absence() {
 /// The documented change of answer: a system that is not zero-dimensional and has one base-field point the probe reaches returns that point by default, and `PositiveDimensional` from the complete route alone.
 #[test]
 fn a_positive_dimensional_system_with_a_forced_point_returns_it() {
-    // x (x^2 - 2) and (x^2 - 2)(y - 3): 2 is not a square mod 13, so x = 0 and then y = 3 over
-    // the base field, while y is free on x^2 = 2 over the closure.
-    let system = parse(&["x^3 - 2*x", "x^2*y - 3*x^2 - 2*y + 6"], ["x", "y"]);
+    // x (x^2 - 3) and (x^2 - 3)(y - 3): 3 is not a square modulo 2^31 - 1, so x = 0 and then
+    // y = 3 over the base field, while y is free on x^2 = 3 over the closure.
+    let system = parse(&["x^3 - 3*x", "x^2*y - 3*x^2 - 3*y + 9"], ["x", "y"]);
     for strategy in STRATEGIES {
         let options = SolveOptions::with_strategy(strategy);
         let (outcome, statistics) = run(&system, &options, 2);
