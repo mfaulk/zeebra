@@ -156,6 +156,9 @@ D = diagonal_matrix(F541, [2, 2, 5])
 row("charpoly, minpoly", lambda: A.charpoly().list() == [539, 536, 1] and A.minpoly() == A.charpoly() and D.minpoly().list() == [10, 534, 1])
 row("eigenvalues in the field", lambda: A.eigenvalues(extend=False) == [] and sorted(set(D.eigenvalues(extend=False))) == [2, 5])
 row("is_diagonalizable", lambda: D.is_diagonalizable() and not A.is_diagonalizable())
+row("rational_form", lambda: D.rational_form() == matrix(F541, [[2, 0, 0], [0, 0, 531], [0, 1, 7]]))
+row("rational_form invariants", lambda: D.rational_form(format="invariants") == [[539, 1], [10, 534, 1]])
+row("is_similar", lambda: D.is_similar(D.rational_form()) and not D.is_similar(diagonal_matrix(F541, [2, 5, 5])))
 row("sparse matrix", lambda: matrix(F541, 2, 3, sparse=True).is_sparse())
 
 # ---- Ideals ----
