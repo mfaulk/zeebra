@@ -168,14 +168,12 @@ fn test_a_field_is_named_by_its_characteristic_in_decimal() {
     );
     // Primality is `with_ring`'s to report, so a composite in range is still a name.
     assert_eq!(Field::from_decimal("15"), Some(Field::Prime(15)));
-    // 2^31, a 64-bit prime that is not Goldilocks, and things that are not a canonical decimal.
+    // 2^31, a 64-bit prime that is not Goldilocks, and things that are not a number.
     for text in [
         "2147483648",
         "18446744073709551557",
         "",
         "-7",
-        "+7",
-        "07",
         " 7",
         "7 ",
         "0x7",

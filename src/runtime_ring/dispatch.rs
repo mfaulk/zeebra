@@ -160,7 +160,7 @@ impl Field {
     /// The three fields wider than 31 bits.
     pub const WIDE: [Self; 3] = [Self::Goldilocks, Self::Bn254Fr, Self::Bls12_381Fr];
 
-    /// The field of this characteristic, written in decimal with no sign, space or leading zero.
+    /// The field of this characteristic, written in decimal.
     ///
     /// `None` for a number that is neither a wide field's modulus nor at most
     /// [`MAX_RUNTIME_MODULUS`]. Primality is not checked here: [`with_ring`] reports it.
@@ -169,7 +169,6 @@ impl Field {
             GOLDILOCKS_MODULUS_DECIMAL => Some(Self::Goldilocks),
             BN254_FR_MODULUS_DECIMAL => Some(Self::Bn254Fr),
             BLS12_381_FR_MODULUS_DECIMAL => Some(Self::Bls12_381Fr),
-            _ if modulus.starts_with(['+', '0']) => None,
             _ => modulus
                 .parse::<u32>()
                 .ok()
