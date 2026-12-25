@@ -15,7 +15,7 @@ use crate::{
 use rand::{CryptoRng, RngCore};
 
 /// `A v`, for the `n x n` matrix whose row-major elements are `a`.
-fn apply<F: FiniteField>(a: &[F], n: usize, v: &[F]) -> Vec<F> {
+pub(super) fn apply<F: FiniteField>(a: &[F], n: usize, v: &[F]) -> Vec<F> {
     (0..n)
         .map(|i| {
             a[i * n..(i + 1) * n]
@@ -104,21 +104,22 @@ fn hessenberg_characteristic_polynomial<F: FiniteField>(h: &[F], n: usize) -> Ve
 }
 
 /// A subspace of `F^n`, grown one vector at a time, as rows in echelon form.
-struct Span<F: FiniteField> {
+#[derive(Clone)]
+pub(super) struct Span<F: FiniteField> {
     /// `rows[pivot_row[c]]` has its first nonzero entry, a one, in column `c`.
     pivot_row: Vec<Option<usize>>,
     rows: Vec<Vec<F>>,
 }
 
 impl<F: FiniteField> Span<F> {
-    fn new(n: usize) -> Self {
+    pub(super) fn new(n: usize) -> Self {
         Self {
             pivot_row: vec![None; n],
             rows: Vec::new(),
         }
     }
 
-    fn dimension(&self) -> usize {
+    pub(super) fn dimension(&self) -> usize {
         self.rows.len()
     }
 
@@ -139,11 +140,11 @@ impl<F: FiniteField> Span<F> {
         v
     }
 
-    fn contains(&self, v: &[F]) -> bool {
+    pub(super) fn contains(&self, v: &[F]) -> bool {
         self.reduce(v.to_vec()).iter().all(|x| x.is_zero())
     }
 
-    fn insert(&mut self, v: &[F]) {
+    pub(super) fn insert(&mut self, v: &[F]) {
         let mut reduced = self.reduce(v.to_vec());
         if let Some(c) = reduced.iter().position(|x| !x.is_zero()) {
             let inverse = F::ONE / reduced[c];
@@ -211,7 +212,7 @@ fn krylov_annihilator<F: FiniteField>(
 
 impl<F: FiniteField> Matrix<F> {
     /// The dimension of a square matrix, or `NotSquare`.
-    fn square_dimension(&self) -> Result<usize, Error> {
+    pub(super) fn square_dimension(&self) -> Result<usize, Error> {
         if self.is_square() {
             Ok(self.num_rows)
         } else {
@@ -318,7 +319,7 @@ impl<F: KnownOrder> Matrix<F> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::{krylov_annihilator, Span};
     use crate::{
         berlekamp_massey,
@@ -331,7 +332,7 @@ mod tests {
 
     const MAX_DIMENSION: usize = 6;
 
-    fn matrix_of<F: FiniteField + Arbitrary + 'static>(
+    pub(in crate::linalg::matrix) fn matrix_of<F: FiniteField + Arbitrary + 'static>(
         num_rows: usize,
         num_columns: usize,
     ) -> BoxedStrategy<Matrix<F>> {
@@ -384,7 +385,8 @@ mod tests {
             .boxed()
     }
 
-    fn any_square<F: FiniteField + Arbitrary + 'static>() -> BoxedStrategy<Matrix<F>> {
+    pub(in crate::linalg::matrix) fn any_square<F: FiniteField + Arbitrary + 'static>(
+    ) -> BoxedStrategy<Matrix<F>> {
         prop_oneof![
             arbitrary_square::<F>(),
             low_rank_square::<F>(),
