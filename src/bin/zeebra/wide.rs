@@ -6,7 +6,9 @@
 
 use zeebra::fields::{BLS12_381_FR_MODULUS_DECIMAL, BN254_FR_MODULUS_DECIMAL};
 use zeebra::grobner::external::{Limits, Measurement, RunStatus, Task, ZeebraSolver};
-use zeebra::runtime_ring::{with_ring, Field, RingJob, GOLDILOCKS_MODULUS_DECIMAL, MAX_WIDE_WIDTH};
+use zeebra::runtime_ring::{
+    with_ring, Field, RingError, RingJob, GOLDILOCKS_MODULUS_DECIMAL, MAX_WIDE_WIDTH,
+};
 use zeebra::{KnownOrder, MonomialOrder};
 
 /// The most variables a wide field is served at.
@@ -51,6 +53,21 @@ impl RingJob for Solve<'_> {
     }
 }
 
+/// Solve over `field` at the width of the problem, through the library's one dispatch.
+pub fn run_in(
+    field: Field,
+    solver: &ZeebraSolver,
+    problem: &Problem,
+    limits: &Limits,
+) -> Result<(RunStatus, Measurement), RingError> {
+    let job = Solve {
+        solver,
+        problem,
+        limits,
+    };
+    with_ring(field, problem.variables.len(), job)
+}
+
 /// Solve over the wide field of this `modulus`, or `None` if the pair is not compiled.
 pub fn run(
     solver: &ZeebraSolver,
@@ -59,10 +76,5 @@ pub fn run(
     limits: &Limits,
 ) -> Option<(RunStatus, Measurement)> {
     let field = Field::from_decimal(modulus).filter(|field| Field::WIDE.contains(field))?;
-    let job = Solve {
-        solver,
-        problem,
-        limits,
-    };
-    with_ring(field, problem.variables.len(), job).ok()
+    run_in(field, solver, problem, limits).ok()
 }

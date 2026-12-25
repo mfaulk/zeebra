@@ -136,13 +136,21 @@ fn test_each_list_of_widths_is_its_own_function() {
     assert!(at_wide_width::<zeebra::fields::Bn254Fr, _>(10, Whereabouts).is_some());
     assert!(at_wide_width::<zeebra::fields::Bn254Fr, _>(11, Whereabouts).is_none());
     assert!(at_wide_width::<zeebra::fields::Bn254Fr, _>(0, Whereabouts).is_none());
-    // `at_width` takes no lock and reads no modulus: this job makes no element.
-    assert_eq!(
-        at_width::<RuntimePrimeField, _>(14, Whereabouts).map(|(n, m, _)| (n, m)),
-        Some((14, 15))
-    );
-    assert!(at_width::<RuntimePrimeField, _>(15, Whereabouts).is_none());
-    assert!(at_width::<RuntimePrimeField, _>(0, Whereabouts).is_none());
+    // `at_width` takes no lock and sets no modulus, so over `RuntimePrimeField` it is for a job
+    // that asks the field nothing, or a process that set its modulus itself. This test may be
+    // the only one in its process, with no modulus in force.
+    struct Widths;
+    impl RingJob for Widths {
+        type Output = (usize, usize);
+
+        fn run<const N: usize, const M: usize, F: KnownOrder>(self) -> (usize, usize) {
+            (N, M)
+        }
+    }
+    assert_eq!(at_width::<RuntimePrimeField, _>(14, Widths), Some((14, 15)));
+    assert_eq!(at_width::<RuntimePrimeField, _>(1, Widths), Some((1, 2)));
+    assert!(at_width::<RuntimePrimeField, _>(15, Widths).is_none());
+    assert!(at_width::<RuntimePrimeField, _>(0, Widths).is_none());
 }
 
 #[test]

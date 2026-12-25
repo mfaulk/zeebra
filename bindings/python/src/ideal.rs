@@ -5,10 +5,6 @@
 
 use pyo3::prelude::*;
 use rand::rngs::OsRng;
-use zeebra::fields::{
-    Bls12_381Fr, Bn254Fr, RuntimePrimeField, Zp18446744069414584321, BLS12_381_FR_MODULUS_DECIMAL,
-    BN254_FR_MODULUS_DECIMAL, MAX_RUNTIME_MODULUS,
-};
 use zeebra::grobner::differential::polynomial_to_string;
 use zeebra::grobner::{
     affine_hilbert_series, classify_ideal, f4_with_options, ideal_contains, ideal_power,
@@ -19,6 +15,7 @@ use zeebra::grobner::{
     IdealOperationError, PrimaryError, PrimaryOptions, RadicalError, RadicalOptions, SpectralError,
     StopKind,
 };
+use zeebra::runtime_ring::{with_ring, Field, RingError, RingJob};
 use zeebra::{BlockOrder, BlockOrderKind, KnownOrder, MonomialOrder, MultivariatePolynomial};
 
 const GREVLEX: MonomialOrder = MonomialOrder::GradedReverseLexicographic;
@@ -394,52 +391,15 @@ fn eliminate<const N: usize, F: KnownOrder>(
     ))
 }
 
-/// [`run`] at the width of the request, or `None` past the last width listed.
-macro_rules! widths {
-    ($field:ty, $request:expr, $(($n:literal, $m:literal)),+) => {
-        match $request.variables.len() {
-            $( $n => Some(run::<$n, $m, $field>($request)), )+
-            _ => None,
-        }
-    };
-}
+/// [`run`] at the width and field the library's dispatch picks.
+struct Run<'a>(&'a Request<'a>);
 
-fn run_runtime(request: &Request) -> Option<Result<Answer, Failure>> {
-    widths!(
-        RuntimePrimeField,
-        request,
-        (1, 2),
-        (2, 3),
-        (3, 4),
-        (4, 5),
-        (5, 6),
-        (6, 7),
-        (7, 8),
-        (8, 9),
-        (9, 10),
-        (10, 11),
-        (11, 12),
-        (12, 13),
-        (13, 14),
-        (14, 15)
-    )
-}
+impl RingJob for Run<'_> {
+    type Output = Result<Answer, Failure>;
 
-fn run_wide<F: KnownOrder>(request: &Request) -> Option<Result<Answer, Failure>> {
-    widths!(
-        F,
-        request,
-        (1, 2),
-        (2, 3),
-        (3, 4),
-        (4, 5),
-        (5, 6),
-        (6, 7),
-        (7, 8),
-        (8, 9),
-        (9, 10),
-        (10, 11)
-    )
+    fn run<const N: usize, const M: usize, F: KnownOrder>(self) -> Self::Output {
+        run::<N, M, F>(self.0)
+    }
 }
 
 /// Run `request` over `GF(modulus)`, the modulus in canonical decimal.
@@ -453,23 +413,12 @@ pub fn dispatch(modulus: &str, request: &Request) -> Result<Answer, Failure> {
             request.variables.len()
         ))
     };
-    let goldilocks = crate::wide::FIELDS[0].1;
-    let answer = if modulus == goldilocks {
-        run_wide::<Zp18446744069414584321>(request)
-    } else if modulus == BN254_FR_MODULUS_DECIMAL {
-        run_wide::<Bn254Fr>(request)
-    } else if modulus == BLS12_381_FR_MODULUS_DECIMAL {
-        run_wide::<Bls12_381Fr>(request)
-    } else {
-        let p = modulus
-            .parse::<u64>()
-            .ok()
-            .filter(|p| *p <= u64::from(MAX_RUNTIME_MODULUS))
-            .ok_or_else(unsupported)?;
-        crate::with_modulus(p, || run_runtime(request))
-            .map_err(|error| Failure::Input(error.to_string()))?
-    };
-    answer.ok_or_else(unsupported)?
+    let field = Field::from_decimal(modulus).ok_or_else(unsupported)?;
+    match with_ring(field, request.variables.len(), Run(request)) {
+        Ok(answer) => answer,
+        Err(RingError::Width { .. }) => Err(unsupported()),
+        Err(RingError::Modulus(error)) => Err(Failure::Input(error.to_string())),
+    }
 }
 
 /// The Hilbert series of a graded quotient ring, `numerator(t) / (1 - t)^variables`.
