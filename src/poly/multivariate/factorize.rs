@@ -1540,8 +1540,10 @@ mod tests {
         );
     }
 
-    /// Degree four over GF(2), where the divisors of degree two are still few.
+    /// Degree four over GF(2), where the divisors of degree two are still few. A minute in a
+    /// debug build, so it runs with the optimized tests.
     #[test]
+    #[cfg_attr(debug_assertions, ignore = "slow without optimization")]
     fn test_every_bivariate_polynomial_of_degree_four_over_gf2() {
         assert_eq!(assert_exhaustive::<2, Zp2>(4), (32767, 0));
     }
