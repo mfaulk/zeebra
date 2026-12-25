@@ -1,9 +1,10 @@
 use super::{
     computational_datum, draws_are_park_miller, eliminant_answer, failure_from_log,
-    host_rand_is_park_miller, input_file, leading_monomial, parse_basis, parse_lex_basis,
-    parse_list, parse_parametrization, parse_stages, render_eliminant, unknown_identifier,
-    unverified_configuration, MsolveSolver, Parametrization, MAX_CHARACTERISTIC,
-    MAX_CHARACTERISTIC_ELIMINANT, MAX_CHARACTERISTIC_LEX, MAX_STAGES, MIN_CHARACTERISTIC_ELIMINANT,
+    host_rand_is_park_miller, input_file, leading_monomial, parse_basis, parse_boolean_basis,
+    parse_lex_basis, parse_list, parse_parametrization, parse_stages, render_eliminant,
+    ring_input_file, unknown_identifier, unverified_configuration, MsolveSolver, Parametrization,
+    MAX_CHARACTERISTIC, MAX_CHARACTERISTIC_ELIMINANT, MAX_CHARACTERISTIC_LEX, MAX_STAGES,
+    MIN_CHARACTERISTIC_ELIMINANT,
 };
 use crate::{
     fields::PrimeFieldElement64,
@@ -1321,20 +1322,52 @@ fn test_the_eliminant_ceiling_is_lower_than_the_basis_ceiling() {
         .is_supported());
 }
 
-/// An extension field is unsupported: msolve reads GF(16) and GF(256) in a byte encoding this
-/// adapter does not write.
+/// An extension msolve has no field line for is unsupported, and one it reads under another
+/// modulus is refused by name: `Gf256Mq`'s 0x11D is not msolve's GF(256).
 #[test]
-fn test_an_extension_field_is_unsupported() {
+fn test_an_extension_msolve_does_not_read_is_refused_by_name() {
     let solver = solver("msolve", "ext");
-    let mut extension = pair(2);
-    extension.field = FieldSpec::extension(2, 8, "t^8+t^4+t^3+t+1");
-    assert!(matches!(
-        solver.supports(&extension, Task::ReducedGrobnerBasis),
-        Support::No(Unsupported::ExtensionField {
-            extension_degree: 8,
-            ..
-        })
-    ));
+    let over = |field: FieldSpec| {
+        let mut extension = pair(2);
+        extension.field = field;
+        solver.supports(&extension, Task::ReducedGrobnerBasis)
+    };
+    for (field, degree) in [
+        (FieldSpec::extension(2, 5, "t^5+t^2+1"), 5),
+        (FieldSpec::extension(13, 2, "t^2+2"), 2),
+        (FieldSpec::extension(2, 16, "t^16+t^5+t^3+t+1"), 16),
+    ] {
+        assert!(
+            matches!(
+                over(field.clone()),
+                Support::No(Unsupported::ExtensionField { extension_degree, .. })
+                    if extension_degree == degree
+            ),
+            "{field:?}"
+        );
+    }
+    match over(FieldSpec::extension(2, 8, "t^8+t^4+t^3+t^2+1")) {
+        Support::No(Unsupported::Representation { detail }) => {
+            assert!(detail.contains("0x11d"), "{detail}");
+            assert!(detail.contains("0x11b"), "{detail}");
+        }
+        other => panic!("expected a named refusal, got {other:?}"),
+    }
+    for field in [
+        FieldSpec::extension(2, 4, "t^4+t^3+1"),
+        FieldSpec {
+            defining_polynomial: None,
+            ..FieldSpec::extension(2, 8, "")
+        },
+    ] {
+        assert!(
+            matches!(
+                over(field.clone()),
+                Support::No(Unsupported::Representation { .. })
+            ),
+            "{field:?}"
+        );
+    }
 }
 
 /// Characteristic zero is unsupported: on line 2 of msolve's input file it means Q.
@@ -2627,4 +2660,600 @@ fn test_a_real_msolve_l42_at_mersenne31_agrees_with_zeebra_or_is_refused() {
     let ours = zeebra_oracle(&instance).expect("katsura-5 has an oracle");
     assert!(ours.overlap(&answer.invariants) >= 2);
     assert_eq!(ours.agree(&answer.invariants), vec![]);
+}
+
+// ---------------------------------------------------------------------------------------
+// msolve 0.12.0's binary field lines: `2`, `2^4`, `2^8` and `boolean` (#2259)
+
+fn gf16() -> FieldSpec {
+    FieldSpec::extension(2, 4, "t^4+t+1")
+}
+
+fn gf256() -> FieldSpec {
+    FieldSpec::extension(2, 8, "t^8+t^4+t^3+t+1")
+}
+
+fn over(field: FieldSpec, variables: &[&str], system: &[&str]) -> Instance {
+    let mut posed = instance("binary", 2, variables, system);
+    posed.field = field;
+    posed
+}
+
+/// The GF(256) system the fixtures below were taken on, in the contract's text: a coefficient
+/// is the decimal of its bit pattern.
+fn gf256_triple() -> Instance {
+    over(
+        gf256(),
+        &["x1", "x2", "x3"],
+        &["27*x1^2+3*x2*x3+x1+1", "x1*x2+255*x3^2+2", "x2^2+x3+87*x1"],
+    )
+}
+
+/// `x1*x2 + x3` with the three field equations: the boolean fixtures' instance.
+fn boolean_triple() -> Instance {
+    instance(
+        "boolean-triple",
+        2,
+        &["x1", "x2", "x3"],
+        &["x1*x2+x3", "x1^2+x1", "x2^2+x2", "x3^2+x3"],
+    )
+}
+
+/// msolve 0.12.0 `-g 2` on `ring_input_file(&gf256_triple(), false)`, 2026-12-24, verbatim.
+const GF256_BASIS: &str = "\
+#Reduced Groebner basis data
+#---
+#field characteristic: 2^8 -> GF(256), coefficient byte encoding via: @^8 + @^4 + @^3 + @ + 1
+#variable order:       x1, x2, x3
+#monomial order:       graded reverse lexicographical
+#length of basis:      6 elements sorted by increasing leading monomials
+#---
+[0x1*x2^2+0x57*x1^1+0x1*x3^1,
+0x1*x1^1*x2^1+0xff*x3^2+0x2,
+0x1*x1^2+0x4f*x2^1*x3^1+0xcc*x1^1+0xcc,
+0x1*x2^1*x3^2+0x1c*x1^1*x3^1+0x3d*x2^1*x3^1+0xe2*x1^1+0x38*x2^1+0xe2,
+0x1*x1^1*x3^2+0x3d*x1^1*x3^1+0x39*x3^2+0x38*x1^1+0x53*x2^1+0xa6,
+0x1*x3^4+0x3d*x3^3+0x5a*x1^1*x3^1+0x20*x2^1*x3^1+0xbf*x1^1+0xd3*x2^1+0x51*x3^1+0xde]:
+";
+
+/// msolve 0.12.0 `-g 2` on `ring_input_file(&boolean_triple(), true)`, 2026-12-24, verbatim.
+const BOOLEAN_BASIS: &str = "\
+#Reduced Groebner basis data
+#---
+#field characteristic: 2
+#boolean ring:         x^2 = x for all variables x
+#variable order:       x1, x2, x3
+#monomial order:       graded reverse lexicographical
+#length of basis:      3 elements sorted by increasing leading monomials
+#---
+[1*x2^1*x3^1+1*x3^1,
+1*x1^1*x3^1+1*x3^1,
+1*x1^1*x2^1+1*x3^1]:
+";
+
+/// The `-v 1` lines of the same boolean run that the parser cross-checks.
+const BOOLEAN_LOG: &str = "\
+--------------- INPUT DATA ---------------
+#variables                       3
+#equations                       1
+#invalid equations               0
+field characteristic             2
+boolean ring (x^2 = x)         yes
+------------------------------------------
+---------- COMPUTATIONAL DATA -----------
+size of basis                     3
+-----------------------------------------
+";
+
+/// A basis's text as polynomials over `F`, rendered by Zeebra's printer and sorted.
+fn rendered<const N: usize, F: FiniteField>(basis: &[String], names: [&str; N]) -> Vec<String> {
+    let mut rendered: Vec<String> = basis
+        .iter()
+        .map(|element| {
+            let parsed = MultivariatePolynomial::<N, F>::parse(element, names)
+                .unwrap_or_else(|e| panic!("{element:?} does not parse: {e}"));
+            crate::grobner::differential::polynomial_to_string(&parsed, &names, GREVLEX)
+        })
+        .collect();
+    rendered.sort_unstable();
+    rendered
+}
+
+/// Zeebra's reduced grevlex basis of an instance's text over `F`, rendered and sorted.
+fn zeebra_basis<const N: usize, F: FiniteField>(posed: &Instance) -> Vec<String> {
+    let names: [&str; N] = posed.variable_refs().try_into().expect("N variables");
+    let system: Vec<MultivariatePolynomial<N, F>> = posed
+        .system
+        .iter()
+        .map(|g| MultivariatePolynomial::<N, F>::parse(g, names).expect("the contract's text"))
+        .collect();
+    let mut ours: Vec<String> = f4(&system, GREVLEX)
+        .expect("Zeebra computes the basis")
+        .iter()
+        .map(|p| crate::grobner::differential::polynomial_to_string(p, &names, GREVLEX))
+        .collect();
+    ours.sort_unstable();
+    ours
+}
+
+/// GF(2) on line 2, and GF(16) and GF(256) under msolve's own moduli, are served for the
+/// grevlex basis. Over an extension msolve has no `-x` and no default mode.
+#[test]
+fn test_the_binary_field_lines_are_capabilities_for_the_basis_alone() {
+    let solver = solver("msolve", "binary-caps");
+    assert_eq!(super::GF16_MODULUS, 0b1_0011);
+    assert_eq!(super::GF256_MODULUS, 0x11B);
+    assert!(solver
+        .supports(&pair(2), Task::ReducedGrobnerBasis)
+        .is_supported());
+    for field in [
+        gf16(),
+        gf256(),
+        FieldSpec::extension(2, 8, "1 + a + a^3 + a^4 + a^8"),
+    ] {
+        let posed = over(field.clone(), &["x1", "x2"], &["x1^2+x2", "x2^2+3"]);
+        assert!(
+            solver
+                .supports(&posed, Task::ReducedGrobnerBasis)
+                .is_supported(),
+            "{field:?}"
+        );
+        for task in [
+            Task::UnivariateEliminant,
+            Task::LexBasisByConversion,
+            Task::LexBasis,
+        ] {
+            let mut posed = posed.clone();
+            if task == Task::LexBasis {
+                posed.order = MonomialOrder::Lexicographic;
+            }
+            assert_eq!(
+                solver.supports(&posed, task),
+                Support::No(Unsupported::Task { task }),
+                "{field:?}"
+            );
+        }
+    }
+}
+
+/// Line 2 names the field as msolve spells it and every coefficient is a hexadecimal byte: a
+/// decimal integer there would be read modulo 2.
+#[test]
+fn test_an_extension_input_file_writes_the_field_line_and_hexadecimal_bytes() {
+    let text = ring_input_file(&gf256_triple(), false).expect("GF(256) is written");
+    assert_eq!(
+        text,
+        "x1,x2,x3\n2^8\n0x1+0x1*x1+0x1b*x1^2+0x3*x2*x3,\n0x2+0x1*x1*x2+0xff*x3^2,\n\
+         0x57*x1+0x1*x2^2+0x1*x3\n"
+    );
+    let text = ring_input_file(
+        &over(gf16(), &["x", "y"], &["9*x^2 - 13*y + 1", "2*9*x*y+5*x*y"]),
+        false,
+    )
+    .expect("GF(16) is written");
+    // 2 * 9 = t * (t^3 + 1) = 1 modulo t^4 + t + 1, and 1 + 5 = 4.
+    assert_eq!(text, "x,y\n2^4\n0x1+0x9*x^2+0xd*y,\n0x4*x*y\n");
+    // A prime field is written as it always was.
+    assert_eq!(
+        ring_input_file(&pair(P30), false).as_deref(),
+        Ok(input_file(&pair(P30)).as_str())
+    );
+    assert_eq!(
+        ring_input_file(&pair(2), false).as_deref(),
+        Ok("x1,x2\n2\nx1^2+x2,\nx2^2-1\n")
+    );
+}
+
+/// A coefficient that is not a reduced element, and a generator that vanishes in the field, are
+/// refused before msolve reads them.
+#[test]
+fn test_an_unreduced_or_vanishing_extension_generator_is_unrepresentable() {
+    let solver = solver("msolve", "binary-unrepresentable");
+    for (field, system, words) in [
+        (gf16(), ["16*x+y", "x*y+1"], "16"),
+        (gf256(), ["300*x+y", "x*y+1"], "300"),
+        (gf256(), ["7*x+7*x", "x*y+1"], "zero"),
+    ] {
+        let posed = over(field, &["x", "y"], &system);
+        match solver.supports(&posed, Task::ReducedGrobnerBasis) {
+            Support::No(Unsupported::Representation { detail }) => {
+                assert!(detail.contains(words), "{detail}")
+            }
+            other => panic!("{system:?}: {other:?}"),
+        }
+        assert!(ring_input_file(&posed, false).is_err());
+    }
+}
+
+/// A GF(256) basis is read back as decimal bit patterns, and the recorded one is the basis
+/// Zeebra computes over `Gf256`, coefficient for coefficient.
+#[test]
+fn test_a_recorded_gf256_basis_agrees_with_zeebras() {
+    use crate::fields::Gf256;
+    let posed = gf256_triple();
+    let answer = parse_basis(GF256_BASIS, &posed, "").expect("the fixture parses");
+    let basis = answer.basis.clone().expect("a basis");
+    assert_eq!(basis[0], "1*x2^2+87*x1^1+1*x3^1");
+    assert_eq!(basis[1], "1*x1^1*x2^1+255*x3^2+2");
+    assert_eq!(
+        answer.invariants.leading_monomials.as_deref(),
+        Some(
+            &[
+                "x1*x2".to_string(),
+                "x1*x3^2".to_string(),
+                "x1^2".to_string(),
+                "x2*x3^2".to_string(),
+                "x2^2".to_string(),
+                "x3^4".to_string(),
+            ][..]
+        )
+    );
+    assert_eq!(
+        rendered::<3, Gf256>(&basis, ["x1", "x2", "x3"]),
+        zeebra_basis::<3, Gf256>(&posed)
+    );
+    // The same bytes under the other GF(256) modulus are a different ideal's basis.
+    assert_ne!(
+        rendered::<3, crate::fields::Gf256Mq>(&basis, ["x1", "x2", "x3"]),
+        zeebra_basis::<3, crate::fields::Gf256Mq>(&posed)
+    );
+}
+
+/// The header states the field msolve computed in, and it is checked: another modulus, the prime
+/// subfield, or a coefficient outside the field is msolve contradicting its input file.
+#[test]
+fn test_an_extension_header_or_byte_that_disagrees_is_self_inconsistent() {
+    let posed = gf256_triple();
+    for edited in [
+        GF256_BASIS.replace("@^8 + @^4 + @^3 + @ + 1", "@^8 + @^4 + @^3 + @^2 + 1"),
+        GF256_BASIS.replace(
+            "2^8 -> GF(256), coefficient byte encoding via: @^8 + @^4 + @^3 + @ + 1",
+            "2",
+        ),
+        GF256_BASIS.replace(
+            "2^8 -> GF(256), coefficient byte encoding via: @^8 + @^4 + @^3 + @ + 1",
+            "2^4 -> GF(16), coefficient byte encoding via: @^4 + @ + 1",
+        ),
+        GF256_BASIS.replace("0x57", "0x157"),
+        GF256_BASIS.replace("0x57", "87"),
+    ] {
+        assert!(
+            matches!(
+                parse_basis(&edited, &posed, ""),
+                Err(RunFailure::SelfInconsistent { .. })
+            ),
+            "{edited}"
+        );
+    }
+    // And a GF(256) header on a run posed over GF(2) is the same contradiction.
+    let mut prime = posed.clone();
+    prime.field = FieldSpec::prime(2);
+    assert!(matches!(
+        parse_basis(GF256_BASIS, &prime, ""),
+        Err(RunFailure::SelfInconsistent { .. })
+    ));
+}
+
+/// The boolean ring is a GF(2) instance that carries `x^2 + x` for every variable, posed to a
+/// solver switched to msolve's boolean F4, and only for the basis.
+#[test]
+fn test_the_boolean_ring_needs_gf2_and_every_field_equation() {
+    let boolean = solver("msolve", "boolean-caps").in_boolean_ring();
+    let posed = boolean_triple();
+    assert!(boolean
+        .supports(&posed, Task::ReducedGrobnerBasis)
+        .is_supported());
+    // Any spelling of a field equation counts.
+    let respelled = instance(
+        "respelled",
+        2,
+        &["x1", "x2", "x3"],
+        &["x1*x2+x3", "x1 - x1^2", "x2^2 + x2", "x3+x3^2"],
+    );
+    assert!(boolean
+        .supports(&respelled, Task::ReducedGrobnerBasis)
+        .is_supported());
+    for task in [Task::UnivariateEliminant, Task::LexBasisByConversion] {
+        assert_eq!(
+            boolean.supports(&posed, task),
+            Support::No(Unsupported::Task { task })
+        );
+    }
+    // One field equation short: msolve would answer for an ideal the instance does not pose.
+    let mut short = posed.clone();
+    short.system.pop();
+    match boolean.supports(&short, Task::ReducedGrobnerBasis) {
+        Support::No(Unsupported::Representation { detail }) => {
+            assert!(detail.contains("x3^2+x3"), "{detail}")
+        }
+        other => panic!("{other:?}"),
+    }
+    // No other field has a boolean ring.
+    for field in [FieldSpec::prime(3), gf16()] {
+        let mut other = posed.clone();
+        other.field = field;
+        assert!(!boolean
+            .supports(&other, Task::ReducedGrobnerBasis)
+            .is_supported());
+    }
+    // Nothing but field equations is the zero ideal of the boolean ring, which msolve has no
+    // generator for.
+    let mut empty = posed.clone();
+    empty.system.remove(0);
+    assert!(matches!(
+        boolean.supports(&empty, Task::ReducedGrobnerBasis),
+        Support::No(Unsupported::Representation { .. })
+    ));
+    // A solver that was not switched serves the same instance over GF(2), as before.
+    assert!(solver("msolve", "boolean-plain")
+        .supports(&posed, Task::ReducedGrobnerBasis)
+        .is_supported());
+}
+
+/// The boolean input file says `boolean` on line 2 and leaves the field equations out, since the
+/// ring carries them.
+#[test]
+fn test_the_boolean_input_file_names_the_ring_and_drops_the_field_equations() {
+    assert_eq!(
+        ring_input_file(&boolean_triple(), true).as_deref(),
+        Ok("x1,x2,x3\nboolean\nx1*x2+x3\n")
+    );
+    assert_eq!(
+        ring_input_file(&boolean_triple(), false).as_deref(),
+        Ok("x1,x2,x3\n2\nx1*x2+x3,\nx1^2+x1,\nx2^2+x2,\nx3^2+x3\n")
+    );
+}
+
+/// msolve prints the boolean basis without the field equations. The answer puts back the ones
+/// the reduced basis of the posed ideal contains, and is then the basis Zeebra computes.
+#[test]
+fn test_a_recorded_boolean_basis_is_completed_to_the_posed_ideals_basis() {
+    use crate::fields::Zp2;
+    let posed = boolean_triple();
+    let answer =
+        parse_boolean_basis(BOOLEAN_BASIS, &posed, BOOLEAN_LOG).expect("the fixture parses");
+    let basis = answer.basis.clone().expect("a basis");
+    assert_eq!(basis.len(), 6);
+    assert_eq!(answer.invariants.basis_cardinality, Some(6));
+    assert!(basis.contains(&"1*x3^2+1*x3^1".to_string()));
+    assert_eq!(
+        rendered::<3, Zp2>(&basis, ["x1", "x2", "x3"]),
+        zeebra_basis::<3, Zp2>(&posed)
+    );
+
+    // Where a variable is itself a leading monomial its field equation is not in the basis.
+    let pinned = instance(
+        "boolean-pinned",
+        2,
+        &["x1", "x2", "x3"],
+        &["x1*x2+x3+1", "x2*x3+x1", "x1^2+x1", "x2^2+x2", "x3^2+x3"],
+    );
+    let output = BOOLEAN_BASIS
+        .replace(
+            "[1*x2^1*x3^1+1*x3^1,\n1*x1^1*x3^1+1*x3^1,\n1*x1^1*x2^1+1*x3^1]:",
+            "[1*x3^1+1,\n1*x2^1,\n1*x1^1]:",
+        )
+        .to_string();
+    let answer = parse_boolean_basis(&output, &pinned, "").expect("the edited fixture parses");
+    let basis = answer.basis.clone().expect("a basis");
+    assert_eq!(basis, ["1*x3^1+1", "1*x2^1", "1*x1^1"]);
+    assert_eq!(
+        rendered::<3, Zp2>(&basis, ["x1", "x2", "x3"]),
+        zeebra_basis::<3, Zp2>(&pinned)
+    );
+}
+
+/// The `#boolean ring:` header is what says which ring msolve computed in, so it is required of
+/// a boolean run and forbidden on any other: `--boolean` as a tool cap changes the ideal.
+#[test]
+fn test_a_boolean_header_must_match_the_ring_that_was_posed() {
+    let posed = boolean_triple();
+    assert!(matches!(
+        parse_basis(BOOLEAN_BASIS, &posed, ""),
+        Err(RunFailure::SelfInconsistent { .. })
+    ));
+    let plain = BOOLEAN_BASIS.replace("#boolean ring:         x^2 = x for all variables x\n", "");
+    assert!(matches!(
+        parse_boolean_basis(&plain, &posed, ""),
+        Err(RunFailure::SelfInconsistent { .. })
+    ));
+    // The equation count msolve read is the instance's less its field equations.
+    let miscounted = BOOLEAN_LOG.replace("#equations                       1", "#equations   4");
+    assert!(matches!(
+        parse_boolean_basis(BOOLEAN_BASIS, &posed, &miscounted),
+        Err(RunFailure::SelfInconsistent { .. })
+    ));
+}
+
+/// The two extension lines and `boolean` exist from 0.12.0: a solver whose probe found an older
+/// msolve refuses them, and still serves GF(2).
+#[test]
+fn test_a_probed_msolve_older_than_0_12_refuses_the_new_field_lines() {
+    use crate::grobner::external::ToolVersion;
+    assert_eq!(super::MIN_VERSION_BINARY_FIELDS, "0.12.0");
+    let extension = over(gf256(), &["x1", "x2"], &["x1^2+x2", "x2^2+3"]);
+    for (version, served) in [
+        ("0.11.0", false),
+        ("0.9.4", false),
+        ("0.12.0", true),
+        ("0.12.1", true),
+        ("1.0.0", true),
+        ("unreadable", true),
+    ] {
+        let mut probed = solver("msolve", "binary-version");
+        probed.version = Some(ToolVersion::new("msolve", version));
+        assert_eq!(
+            probed
+                .supports(&extension, Task::ReducedGrobnerBasis)
+                .is_supported(),
+            served,
+            "{version}"
+        );
+        assert_eq!(
+            probed
+                .clone()
+                .in_boolean_ring()
+                .supports(&boolean_triple(), Task::ReducedGrobnerBasis)
+                .is_supported(),
+            served,
+            "{version}"
+        );
+        assert!(probed
+            .supports(&pair(2), Task::ReducedGrobnerBasis)
+            .is_supported());
+        if !served {
+            match probed.supports(&extension, Task::ReducedGrobnerBasis) {
+                Support::No(Unsupported::Representation { detail }) => {
+                    assert!(detail.contains(version) && detail.contains("0.12.0"))
+                }
+                other => panic!("{other:?}"),
+            }
+        }
+    }
+}
+
+/// A seeded dense quadratic system, `m` equations in `N` variables with every coefficient drawn
+/// from the whole field, in the contract's text.
+fn random_quadratics<const N: usize, F: crate::KnownOrder>(
+    seed: u64,
+    m: usize,
+    field: FieldSpec,
+) -> Instance {
+    use crate::Monomial;
+    use rand::{prelude::StdRng, Rng, SeedableRng};
+    let mut rng = StdRng::seed_from_u64(seed);
+    let order = F::order_u128().expect("a small field");
+    let names: Vec<String> = (1..=N).map(|i| format!("x{i}")).collect();
+    let refs: Vec<&str> = names.iter().map(String::as_str).collect();
+    let mut monomials: Vec<[u32; N]> = vec![[0; N]];
+    for i in 0..N {
+        let mut linear = [0u32; N];
+        linear[i] = 1;
+        monomials.push(linear);
+        for j in i..N {
+            let mut quadratic = [0u32; N];
+            quadratic[i] += 1;
+            quadratic[j] += 1;
+            monomials.push(quadratic);
+        }
+    }
+    let system: Vec<String> = (0..m)
+        .map(|_| {
+            let terms: Vec<(Monomial<N>, F)> = monomials
+                .iter()
+                .map(|e| {
+                    (
+                        Monomial::new(e),
+                        F::element_at(rng.gen_range(0..order)).unwrap(),
+                    )
+                })
+                .collect();
+            crate::grobner::differential::polynomial_to_string(
+                &MultivariatePolynomial::<N, F>::new(&terms),
+                &refs,
+                GREVLEX,
+            )
+        })
+        .collect();
+    Instance::new("mq-random", "mq", field, names, system, GREVLEX)
+}
+
+fn live_basis(solver: &mut MsolveSolver, posed: &Instance) -> Vec<String> {
+    let report = solver.run(
+        posed,
+        Task::ReducedGrobnerBasis,
+        &Limits::wall(Duration::from_secs(120)),
+    );
+    match report.status {
+        RunStatus::Complete(answer) => answer.basis.expect("a basis"),
+        other => panic!("msolve did not complete {}: {:?}", posed.name, other),
+    }
+}
+
+/// Live: random dense quadratics over GF(2), GF(16) and GF(256) through the adapter, each basis
+/// compared with Zeebra's F4 over `Zp2`, `Gf16` and `Gf256` coefficient for coefficient.
+#[test]
+fn test_a_real_msolve_agrees_with_zeebra_over_gf2_gf16_and_gf256() {
+    use crate::fields::{Gf16, Gf256, Gf256Mq, Zp2};
+    let Some(binary) = installed_binary() else {
+        return;
+    };
+    let dir = std::env::temp_dir().join(format!("zeebra-msolve-live-gf2k-{}", std::process::id()));
+    let mut solver = MsolveSolver::new(&binary, &dir);
+    solver.probe_version().expect("msolve reports its version");
+    let names = ["x1", "x2", "x3", "x4"];
+
+    let gf2 = random_quadratics::<4, Zp2>(2259, 4, FieldSpec::prime(2));
+    let theirs = live_basis(&mut solver, &gf2);
+    assert!(theirs.len() > 4, "{theirs:?}");
+    assert_eq!(
+        rendered::<4, Zp2>(&theirs, names),
+        zeebra_basis::<4, Zp2>(&gf2)
+    );
+
+    let small = random_quadratics::<4, Gf16>(2259, 4, gf16());
+    let theirs = live_basis(&mut solver, &small);
+    assert!(theirs.len() > 4, "{theirs:?}");
+    assert_eq!(
+        rendered::<4, Gf16>(&theirs, names),
+        zeebra_basis::<4, Gf16>(&small)
+    );
+
+    let byte = random_quadratics::<4, Gf256>(2259, 4, gf256());
+    let theirs = live_basis(&mut solver, &byte);
+    assert!(theirs.len() > 4, "{theirs:?}");
+    assert_eq!(
+        rendered::<4, Gf256>(&theirs, names),
+        zeebra_basis::<4, Gf256>(&byte)
+    );
+    // The presentation is what agrees: the same text over 0x11D is another ideal.
+    assert_ne!(
+        rendered::<4, Gf256Mq>(&theirs, names),
+        zeebra_basis::<4, Gf256Mq>(&byte)
+    );
+
+    // Coefficients in GF(2) posed over GF(256): msolve computes over GF(2) and prints over
+    // GF(256), and the basis is still Zeebra's over `Gf256`.
+    let mut subfield = gf2.clone();
+    subfield.field = gf256();
+    let theirs = live_basis(&mut solver, &subfield);
+    assert_eq!(
+        rendered::<4, Gf256>(&theirs, names),
+        zeebra_basis::<4, Gf256>(&subfield)
+    );
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// Live: msolve's boolean F4 on random quadratics with the field equations, completed by the
+/// adapter, is the reduced basis Zeebra computes with the field equations as generators, and the
+/// one msolve computes over GF(2) from the same generators.
+#[test]
+fn test_a_real_msolve_boolean_ring_agrees_with_zeebra_and_with_field_equations() {
+    use crate::fields::Zp2;
+    let Some(binary) = installed_binary() else {
+        return;
+    };
+    let dir = std::env::temp_dir().join(format!("zeebra-msolve-live-bool-{}", std::process::id()));
+    let names = ["x1", "x2", "x3", "x4", "x5", "x6"];
+    for (seed, m) in [(2259, 2), (2260, 3), (2261, 6)] {
+        let mut posed = random_quadratics::<6, Zp2>(seed, m, FieldSpec::prime(2));
+        posed
+            .system
+            .extend(names.iter().map(|x| format!("{x}^2+{x}")));
+        let posed = posed.transformed("field equations added");
+        let mut plain = MsolveSolver::new(&binary, &dir);
+        let mut boolean = MsolveSolver::new(&binary, &dir).in_boolean_ring();
+        let in_ring = rendered::<6, Zp2>(&live_basis(&mut boolean, &posed), names);
+        // msolve's own statement that it computed in the ring, from the run just made.
+        let log = dir.join(format!("msolve-{}-1.log", std::process::id()));
+        let log = std::fs::read_to_string(&log).expect("the run's log");
+        assert!(log.contains("boolean ring (x^2 = x)"), "{log}");
+        assert_eq!(in_ring, zeebra_basis::<6, Zp2>(&posed), "seed {seed}");
+        assert_eq!(
+            in_ring,
+            rendered::<6, Zp2>(&live_basis(&mut plain, &posed), names),
+            "seed {seed}"
+        );
+    }
+    let _ = std::fs::remove_dir_all(dir);
 }

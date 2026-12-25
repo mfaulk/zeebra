@@ -1,6 +1,7 @@
 //! Multivariate polynomials over finite fields.
 
 mod dense_index;
+mod factorize;
 #[cfg(feature = "research-work")]
 pub mod gcd_profile;
 mod heap_division;
@@ -20,6 +21,7 @@ mod sparse_multivariate_polynomial_conversions;
 mod term;
 mod term_arithmetic;
 
+pub use factorize::{FactorizeBudget, MultivariateFactorization, MultivariateFactorizeError};
 pub use kronecker::{
     kronecker_selected, multiply_bivariate, try_multiply_kronecker, KRONECKER_CROSSOVER,
 };

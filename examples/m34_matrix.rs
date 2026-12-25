@@ -158,7 +158,7 @@
 //! `claim_promoted_ns`.
 //!
 //! `--ranked-on-bilinear` and `--no-ranked-on-bilinear` (#2277) set and clear
-//! `SignatureTuning::ranked_on_bilinear`, off by default: on `adaptive` the dispatcher sets the
+//! `SignatureTuning::ranked_on_bilinear`, on by default since M45: on `adaptive` the dispatcher sets the
 //! ranked cascade for a bilinear input it keeps on the signature route, and `--route-only`
 //! reports whether it fired as `ranked_on_bilinear`. No effect on the `sig` arm.
 //! `--ranked-cascade` (#2156) sets `SigF4Options::ranked_cascade` on the `sig` arm and
@@ -296,8 +296,8 @@
 //! spawns the team per product as before. `--no-moment-certificate` certifies the conversion by
 //! forward evaluation, as before M45; `--moment-certificate` is accepted and changes nothing.
 //! `--dependence-workers N` sets `FglmOptions::dependence_workers`, the same for the classical
-//! walk's dependence stage; the library's default (16) without it, and `--no-dependence-team`
-//! is 1, the serial walk.
+//! walk's dependence stage; the library's default (1, the serial walk) without it, which
+//! `--no-dependence-team` also names.
 //! `--border-ceiling SIZE` (#1778, opt-in) then replaces the border batch's limits with those
 //! `ResourcePolicy::border_batch` derives from `SIZE`: a quarter of it for the closures live at
 //! once, each closure's caps, and closures built as `ClosureRows::Multipliers`.
@@ -432,7 +432,7 @@ struct Args {
     /// `crate::grobner::sigf4::SignatureTuning::ranked_cascade`; `None` keeps the library default.
     ranked_cascade: Option<bool>,
     /// `--ranked-on-bilinear` or `--no-ranked-on-bilinear` (#2277):
-    /// `SignatureTuning::ranked_on_bilinear`; `None` keeps the library default, off.
+    /// `SignatureTuning::ranked_on_bilinear`; `None` keeps the library default, on.
     ranked_on_bilinear: Option<bool>,
     /// `--band-width 4|8`: `crate::grobner::sigf4::SignatureTuning::band_width` on both arms;
     /// `None` keeps the library default.
@@ -3407,16 +3407,16 @@ mod tests {
     use super::fixtures::*;
     use super::*;
 
-    /// #2329: the conversion's M45 defaults are the library's (the moment certificate, the team
-    /// parked at 25,000 cells a member, a dependence team of 16), and each has a flag that
-    /// restores the earlier behaviour.
+    /// #2329, #2277: the conversion's M45 defaults are the library's (the moment certificate, the
+    /// team parked at 25,000 cells a member, a serial dependence stage), and each has a flag
+    /// that sets the other behaviour.
     #[test]
     fn the_conversion_defaults_are_on_and_each_has_an_escape() {
         let default = args(&[]).unwrap();
         assert_eq!(default.parked_products, Some(25000));
         assert!(default.moment_certificate);
-        assert_eq!(default.dependence_workers, 16);
-        assert_eq!(fglm_options(&default).dependence_workers, 16);
+        assert_eq!(default.dependence_workers, 1);
+        assert_eq!(fglm_options(&default).dependence_workers, 1);
         assert_eq!(
             args(&["--parked-products", "50000"])
                 .unwrap()
@@ -4137,9 +4137,9 @@ mod tests {
         assert_eq!(get("status").as_deref(), Some("\"route\""));
         assert_eq!(get("route").as_deref(), Some("\"Shipping(Small)\""));
         assert_eq!(get("ranked_on_bilinear").as_deref(), Some("false"));
-        let ranked = args(&["--engine", "adaptive", "--ranked-on-bilinear"]).unwrap();
-        assert!(options(&ranked).signature.ranked_on_bilinear);
-        assert!(!options(&a).signature.ranked_on_bilinear);
+        let cleared = args(&["--engine", "adaptive", "--no-ranked-on-bilinear"]).unwrap();
+        assert!(!options(&cleared).signature.ranked_on_bilinear);
+        assert!(options(&a).signature.ranked_on_bilinear);
         let features: String = get("features").unwrap().split_whitespace().collect();
         assert!(features.contains("\"linear_generators\":0"), "{features}");
         assert_eq!(get("basis_sha256"), None);

@@ -8,6 +8,9 @@ New to Zeebra? Start with [finite fields](finite-fields.md), then
 [solving polynomial systems](solving-systems.md). Together they cover what the root
 [README](../../README.md) quickstart does, in more depth.
 
+Coming from Sage, Magma or Singular? [The Rosetta page](rosetta.md) maps their calls to Zeebra's,
+one table per area, and says what Zeebra does not do yet.
+
 ## Arithmetic
 
 | Guide | Covers |

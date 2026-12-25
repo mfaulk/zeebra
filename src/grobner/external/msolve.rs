@@ -22,16 +22,36 @@
 //! | prime, 1515531528 ≤ p < 2^31 | yes | yes | exit 1, `Prime <p> is too large.` |
 //! | prime, 2^31 ≤ p < 2^62 | yes | exit 255 | exit 255 |
 //! | p ≥ 2^62 | exit 1 | exit 1 | exit 1 |
-//! | `GF(16)`, `GF(256)` (`2^4`, `2^8` on line 2) | msolve: yes; this adapter: no | exit 255 | exit 255 |
-//! | boolean ring (`boolean` on line 2, or `--boolean`) | msolve: yes; no [`Instance`] poses it | exit 255 | exit 255 |
+//! | `GF(16)`, `GF(256)` (`2^4`, `2^8` on line 2) | yes, under msolve's moduli | exit 255 | exit 255 |
+//! | boolean ring (`boolean` on line 2) | yes, from [`MsolveSolver::in_boolean_ring`] | exit 255 | exit 255 |
 //!
 //! A `file.c:line` reference further down this file is to the 0.11.0 tarball, where the behaviour
 //! it documents was first read; the behaviour itself was re-run on 0.12.0.
 //!
-//! `GF(16)` and `GF(256)` are read under msolve's own moduli (`t^4+t+1`, `t^8+t^4+t^3+t+1`) with
-//! coefficients written as hexadecimal bytes. This adapter does not translate an [`Instance`]'s
-//! extension elements into that encoding, so an extension field stays
-//! [`Unsupported::ExtensionField`]: an adapter gap, no longer a gap in msolve's input format.
+//! # The binary field lines (#2259)
+//!
+//! `GF(16)` and `GF(256)` are read under msolve's own moduli, `t^4+t+1` ([`GF16_MODULUS`]) and
+//! `t^8+t^4+t^3+t+1` ([`GF256_MODULUS`], AES's, [`Gf256`](crate::fields::Gf256)). An instance
+//! that states one of them is served for the grevlex basis; one that states another modulus
+//! (`Gf256Mq`'s `0x11D`, which Singular and M4GB use) is [`Unsupported::Representation`], and
+//! any other extension [`Unsupported::ExtensionField`]. There is no isomorphism in the adapter:
+//! the two sides compute in the same presentation or the instance is refused.
+//!
+//! The contract writes an extension coefficient as the decimal of its bit pattern. msolve reads a
+//! decimal integer **modulo 2** over these fields (`2*x` is zero, `15*x` is `x`, exit 0), so
+//! [`ring_input_file`] writes every coefficient as a hexadecimal byte, and the basis is read back
+//! from hexadecimal bytes into the contract's decimal. The header's
+//! `coefficient byte encoding via: @^8 + @^4 + @^3 + @ + 1` is checked against the instance's
+//! modulus. When every coefficient lies in GF(2), msolve computes over GF(2) and prints over
+//! the field named.
+//!
+//! The boolean ring is not a [`FieldSpec`]. It is a `GF(2)` instance that carries `x^2 + x` for
+//! every variable, handed to a solver switched with [`MsolveSolver::in_boolean_ring`]: line 2
+//! reads `boolean`, the field equations are left out of the file, and the answer puts back the
+//! ones the reduced basis contains. `--boolean` as a tool cap is not a way in: msolve would
+//! then report the boolean ring for an instance that was not posed in it, and the header check
+//! makes that [`RunFailure::SelfInconsistent`].
+//!
 //! msolve does not check that the characteristic is prime (`4` and `15` on line 2 both run).
 //!
 //! # Three silent failure modes, and what each one is routed to
@@ -97,10 +117,11 @@
 use std::{path::PathBuf, time::Duration};
 
 use super::{
+    binary,
     contract::{
-        order_is_unsupported_externally, Answer, ExternalSolver, Instance, Invariants, LimitStop,
-        Limits, Measurement, RunFailure, RunReport, RunStatus, Support, Task, ToolVersion,
-        Unsupported,
+        canonical_generator, order_is_unsupported_externally, Answer, ExternalSolver, FieldSpec,
+        Instance, Invariants, LimitStop, Limits, Measurement, RunFailure, RunReport, RunStatus,
+        Support, Task, ToolVersion, Unsupported,
     },
     process::{read_output, CpuBasis, Invocation, Supervisor},
 };
@@ -266,6 +287,284 @@ pub const MIN_CHARACTERISTIC: u64 = 2;
 /// handling: the same input returns its degree-15 eliminant.
 pub const MIN_CHARACTERISTIC_ELIMINANT: u64 = 2;
 
+/// msolve's GF(16) modulus as a bit pattern: t^4 + t + 1, which is
+/// [`Gf16`](crate::fields::Gf16)'s.
+pub const GF16_MODULUS: u64 = 0b1_0011;
+
+/// msolve's GF(256) modulus as a bit pattern: t^8 + t^4 + t^3 + t + 1 (`0x11B`, AES's), which is
+/// [`Gf256`](crate::fields::Gf256)'s and **not** [`Gf256Mq`](crate::fields::Gf256Mq)'s `0x11D`,
+/// the one Singular and M4GB reduce by.
+///
+/// The modulus is msolve's, not a parameter: `2^8` on line 2 selects it, and the basis header
+/// names it back (`coefficient byte encoding via: @^8 + @^4 + @^3 + @ + 1`), which the parser
+/// checks. A basis over one GF(256) modulus compared with one over the other disagrees for no
+/// mathematical reason, so an instance stating any other modulus is refused by name.
+pub const GF256_MODULUS: u64 = 0x11B;
+
+/// The first msolve release that reads `2^4`, `2^8` and `boolean` on line 2.
+///
+/// A solver whose [`ExternalSolver::probe_version`] found an older release refuses those three
+/// rings. One that was never probed relies on the basis header, which an older msolve cannot
+/// write: 0.11.0 has no extension syntax at all (`16` there is ℤ/16).
+pub const MIN_VERSION_BINARY_FIELDS: &str = "0.12.0";
+
+/// The ring an instance is handed to msolve in, which is what line 2 of the input file says.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Ring {
+    /// A prime field: its characteristic.
+    Prime(u64),
+    /// GF(16) or GF(256) under msolve's modulus, `2^4` or `2^8`.
+    Extension { modulus: u64 },
+    /// GF(2)\[x\] / (x^2 + x for every variable x): `boolean`.
+    Boolean,
+}
+
+impl Ring {
+    /// The ring `field` is posed in, or why msolve has no line 2 for it.
+    fn of(field: &FieldSpec, boolean: bool) -> Result<Self, Unsupported> {
+        if boolean {
+            return if field.is_prime_field() && field.characteristic == 2 {
+                Ok(Self::Boolean)
+            } else {
+                Err(Unsupported::Representation {
+                    detail: format!(
+                        "msolve's boolean ring is GF(2)[x]/(x^2+x), and the instance is over {}",
+                        field.name
+                    ),
+                })
+            };
+        }
+        if field.is_prime_field() {
+            return Ok(Self::Prime(field.characteristic));
+        }
+        if field.characteristic != 2 || !matches!(field.extension_degree, 4 | 8) {
+            return Err(Unsupported::ExtensionField {
+                characteristic: field.characteristic,
+                extension_degree: field.extension_degree,
+            });
+        }
+        let modulus = binary::stated_modulus(field)?;
+        if modulus != GF16_MODULUS && modulus != GF256_MODULUS {
+            return Err(Unsupported::Representation {
+                detail: format!(
+                    "the defining polynomial {} ({modulus:#x}) is not the modulus msolve reduces \
+                     by: its GF(16) is t^4+t+1 (0x13) and its GF(256) is t^8+t^4+t^3+t+1 (0x11b, \
+                     Gf256)",
+                    field.defining_polynomial.as_deref().unwrap_or_default()
+                ),
+            });
+        }
+        Ok(Self::Extension { modulus })
+    }
+
+    /// Line 2 of the input file.
+    fn line(self) -> String {
+        match self {
+            Self::Prime(characteristic) => characteristic.to_string(),
+            Self::Extension { modulus } => format!("2^{}", modulus.ilog2()),
+            Self::Boolean => "boolean".to_string(),
+        }
+    }
+
+    /// Whether this ring's line 2 is one only 0.12.0 and later read.
+    fn needs_binary_fields(self) -> bool {
+        !matches!(self, Self::Prime(_))
+    }
+}
+
+/// Whether `version` is a dotted release older than [`MIN_VERSION_BINARY_FIELDS`]. A version
+/// that does not read as numbers is not called older: the basis header decides then.
+fn predates_binary_fields(version: &str) -> bool {
+    let numbers = |text: &str| -> Option<Vec<u64>> {
+        text.trim()
+            .split('.')
+            .map(|part| part.parse().ok())
+            .collect()
+    };
+    match (numbers(version), numbers(MIN_VERSION_BINARY_FIELDS)) {
+        (Some(found), Some(needed)) => found < needed,
+        _ => false,
+    }
+}
+
+/// The field equation of `variable`, as the boolean route writes and recognises it.
+fn field_equation(variable: &str) -> String {
+    format!("{variable}^2+{variable}")
+}
+
+/// Which of `instance`'s generators are field equations `x^2 + x`, in any spelling of the two
+/// terms, or the first variable that has none.
+///
+/// The boolean ring carries every field equation, so an instance posed there must carry them
+/// too: without one, msolve's answer is the basis of a larger ideal than the instance's.
+fn field_equation_mask(instance: &Instance) -> Result<Vec<bool>, Unsupported> {
+    let canonical: Vec<String> = instance
+        .system
+        .iter()
+        .map(|generator| canonical_generator(generator, 2))
+        .collect();
+    let mut mask = vec![false; instance.system.len()];
+    for variable in &instance.variables {
+        let equation = canonical_generator(&field_equation(variable), 2);
+        let mut found = false;
+        for (index, generator) in canonical.iter().enumerate() {
+            if *generator == equation {
+                mask[index] = true;
+                found = true;
+            }
+        }
+        if !found {
+            return Err(Unsupported::Representation {
+                detail: format!(
+                    "the boolean ring has x^2+x for every variable and the instance carries no \
+                     {}, so msolve would answer for another ideal",
+                    field_equation(variable)
+                ),
+            });
+        }
+    }
+    Ok(mask)
+}
+
+/// One generator over GF(2)\[t\] / (`modulus`) as msolve reads it: every coefficient a
+/// hexadecimal byte.
+///
+/// msolve takes a **decimal** integer modulo 2 over these fields (`2*x` is zero and `15*x` is
+/// `x`), so the contract's decimal bit patterns cannot be passed through. Terms on one monomial
+/// are merged and numeric factors multiplied in the field first
+/// ([`binary::canonical_generator`]).
+fn hexadecimal_generator(generator: &str, modulus: u64) -> Result<String, Unsupported> {
+    let order = 1u64 << modulus.ilog2();
+    // A digit run that does not follow `^` is a coefficient, and must be a reduced element.
+    let bytes = generator.as_bytes();
+    let is_word = |c: u8| c.is_ascii_alphanumeric() || c == b'_';
+    let mut i = 0;
+    while i < bytes.len() {
+        if !is_word(bytes[i]) {
+            i += 1;
+            continue;
+        }
+        let start = i;
+        while i < bytes.len() && is_word(bytes[i]) {
+            i += 1;
+        }
+        let token = &generator[start..i];
+        let exponent = generator[..start].trim_end().ends_with('^');
+        if !exponent && token.as_bytes()[0].is_ascii_digit() {
+            match token.parse::<u64>() {
+                Ok(value) if value < order => {}
+                _ => {
+                    return Err(Unsupported::Representation {
+                        detail: format!(
+                            "the coefficient {token} is not an element of GF({order}): a \
+                             coefficient is the decimal of a bit pattern below {order}"
+                        ),
+                    })
+                }
+            }
+        }
+    }
+    let canonical = binary::canonical_generator(generator, modulus);
+    if canonical.is_empty() {
+        return Err(Unsupported::Representation {
+            detail: format!("the generator {generator:?} is zero in GF({order})"),
+        });
+    }
+    let terms: Option<Vec<String>> = canonical
+        .split('+')
+        .map(|term| {
+            let (coefficient, monomial) = term.split_once('*')?;
+            let coefficient: u64 = coefficient.parse().ok()?;
+            Some(if monomial == "1" {
+                format!("{coefficient:#x}")
+            } else {
+                format!("{coefficient:#x}*{monomial}")
+            })
+        })
+        .collect();
+    terms
+        .map(|terms| terms.join("+"))
+        .ok_or_else(|| Unsupported::Representation {
+            detail: format!("cannot read the generator {generator:?} over GF({order})"),
+        })
+}
+
+/// The instance as an msolve input file in the ring it is posed in.
+///
+/// A prime field is [`input_file`], unchanged. GF(16) and GF(256) under msolve's moduli
+/// ([`GF16_MODULUS`], [`GF256_MODULUS`]) get `2^4` or `2^8` on line 2 and hexadecimal
+/// coefficients. With `boolean_ring`, a GF(2) instance that carries `x^2 + x` for every variable
+/// gets `boolean` on line 2 and its field equations left out, since the ring has them.
+///
+/// # Errors
+/// The reason msolve has no line 2 for the field, or no spelling for a generator.
+pub fn ring_input_file(instance: &Instance, boolean_ring: bool) -> Result<String, Unsupported> {
+    let ring = Ring::of(&instance.field, boolean_ring)?;
+    let generators: Vec<String> = match ring {
+        Ring::Prime(_) => return Ok(input_file(instance)),
+        Ring::Extension { modulus } => instance
+            .system
+            .iter()
+            .map(|generator| hexadecimal_generator(generator, modulus))
+            .collect::<Result<_, _>>()?,
+        Ring::Boolean => {
+            let mask = field_equation_mask(instance)?;
+            let kept: Vec<String> = instance
+                .system
+                .iter()
+                .zip(&mask)
+                .filter(|(_, is_field_equation)| !**is_field_equation)
+                .map(|(generator, _)| generator.clone())
+                .collect();
+            if kept.is_empty() {
+                return Err(Unsupported::Representation {
+                    detail: "the instance has no generator besides field equations, which is \
+                             the zero ideal of the boolean ring"
+                        .to_string(),
+                });
+            }
+            kept
+        }
+    };
+    Ok(format!(
+        "{}\n{}\n{}\n",
+        instance.variables.join(","),
+        ring.line(),
+        generators.join(",\n")
+    ))
+}
+
+/// One printed element over GF(2)\[t\] / (`modulus`) in the contract's text: each hexadecimal
+/// byte as the decimal of its bit pattern.
+fn decimal_element(element: &str, modulus: u64) -> Result<String, RunFailure> {
+    let order = 1u64 << modulus.ilog2();
+    let terms: Result<Vec<String>, RunFailure> = element
+        .split('+')
+        .map(|term| {
+            let term = term.trim();
+            let (coefficient, monomial) = match term.split_once('*') {
+                Some((coefficient, monomial)) => (coefficient, Some(monomial)),
+                None => (term, None),
+            };
+            let value = coefficient
+                .strip_prefix("0x")
+                .and_then(|digits| u64::from_str_radix(digits, 16).ok())
+                .filter(|value| (1..order).contains(value))
+                .ok_or_else(|| RunFailure::SelfInconsistent {
+                    detail: format!(
+                        "msolve printed the coefficient {coefficient:?} in {term:?}, which is \
+                         not a nonzero hexadecimal byte of GF({order})"
+                    ),
+                })?;
+            Ok(match monomial {
+                Some(monomial) => format!("{value}*{monomial}"),
+                None => value.to_string(),
+            })
+        })
+        .collect();
+    Ok(terms?.join("+"))
+}
+
 /// The monomial order `-g` computes in.
 ///
 /// `-g` prints a reduced basis under grevlex and prints that order back, so a
@@ -295,6 +594,7 @@ pub struct MsolveSolver {
     work_dir: PathBuf,
     version: Option<ToolVersion>,
     runs: u64,
+    boolean_ring: bool,
 }
 
 impl MsolveSolver {
@@ -310,7 +610,27 @@ impl MsolveSolver {
             work_dir: work_dir.into(),
             version: None,
             runs: 0,
+            boolean_ring: false,
         }
+    }
+
+    /// The same solver computing in the boolean ring GF(2)\[x\] / (x^2 + x), msolve 0.12.0's
+    /// `boolean` field line.
+    ///
+    /// It serves [`Task::ReducedGrobnerBasis`] on a GF(2) instance that carries `x^2 + x` for
+    /// every variable, and refuses any other instance: the ring has the field equations whether
+    /// or not the instance does. msolve prints the basis without them, so the answer puts back
+    /// `x^2 + x` for each variable that is not itself a leading monomial. That is the reduced
+    /// basis of the instance's ideal in GF(2)\[x\], the one an unswitched solver returns from
+    /// the same instance.
+    pub fn in_boolean_ring(mut self) -> Self {
+        self.boolean_ring = true;
+        self
+    }
+
+    /// Whether this solver computes in the boolean ring ([`Self::in_boolean_ring`]).
+    pub fn is_in_boolean_ring(&self) -> bool {
+        self.boolean_ring
     }
 
     /// The binary this solver drives.
@@ -619,6 +939,24 @@ pub(super) fn parse_basis(
     parse_basis_under(
         output,
         instance,
+        false,
+        GREVLEX_HEADER,
+        computational_datum(log, "size of basis"),
+        log,
+    )
+}
+
+/// `-g` output of a run posed in the boolean ring ([`MsolveSolver::in_boolean_ring`]), completed
+/// with the field equations the reduced basis of the instance's ideal contains.
+pub(super) fn parse_boolean_basis(
+    output: &str,
+    instance: &Instance,
+    log: &str,
+) -> Result<Answer, RunFailure> {
+    parse_basis_under(
+        output,
+        instance,
+        true,
         GREVLEX_HEADER,
         computational_datum(log, "size of basis"),
         log,
@@ -634,6 +972,7 @@ pub(super) fn parse_lex_basis(
     parse_basis_under(
         output,
         instance,
+        false,
         LEX_HEADER,
         last_computational_datum(log, "size of basis"),
         log,
@@ -645,22 +984,66 @@ pub(super) fn parse_lex_basis(
 fn parse_basis_under(
     output: &str,
     instance: &Instance,
+    boolean_ring: bool,
     order_header: &str,
     logged_size: Option<u64>,
     log: &str,
 ) -> Result<Answer, RunFailure> {
     let inconsistent = |detail: String| RunFailure::SelfInconsistent { detail };
+    let ring = Ring::of(&instance.field, boolean_ring).map_err(|reason| {
+        inconsistent(format!(
+            "msolve was run on a ring it has no line for: {reason}"
+        ))
+    })?;
 
     let characteristic = header(output, "field characteristic").ok_or({
         RunFailure::MissingMarker {
             marker: "#field characteristic".to_string(),
         }
     })?;
-    if characteristic != instance.field.characteristic.to_string() {
-        return Err(inconsistent(format!(
-            "the input file declared characteristic {} and msolve's output reports {}",
-            instance.field.characteristic, characteristic
-        )));
+    match ring {
+        Ring::Prime(_) | Ring::Boolean => {
+            if characteristic != instance.field.characteristic.to_string() {
+                return Err(inconsistent(format!(
+                    "the input file declared characteristic {} and msolve's output reports {}",
+                    instance.field.characteristic, characteristic
+                )));
+            }
+        }
+        // `2^8 -> GF(256), coefficient byte encoding via: @^8 + @^4 + @^3 + @ + 1`: the field
+        // and the modulus msolve reduced by, which is the one thing that makes its bytes the
+        // instance's elements.
+        Ring::Extension { modulus } => {
+            let degree = modulus.ilog2();
+            let prefix = format!(
+                "2^{degree} -> GF({}), coefficient byte encoding via:",
+                1u64 << degree
+            );
+            let stated = characteristic
+                .strip_prefix(&prefix)
+                .and_then(|polynomial| binary::defining_bits(&polynomial.replace('@', "t")));
+            if stated != Some(modulus) {
+                return Err(inconsistent(format!(
+                    "the input file declared GF(2^{degree}) modulo {modulus:#x} and msolve's \
+                     output reports {characteristic}"
+                )));
+            }
+        }
+    }
+    // msolve states the boolean ring in its header whichever way it was selected, line 2 or
+    // `--boolean`. A basis there is of the ideal with every field equation added, so the line is
+    // required of a boolean run and a contradiction on any other.
+    let reported_boolean = header(output, "boolean ring").is_some();
+    if reported_boolean != (ring == Ring::Boolean) {
+        return Err(inconsistent(
+            if reported_boolean {
+                "msolve reports the boolean ring (x^2 = x) for an instance that was not posed \
+                 in it; pose it with MsolveSolver::in_boolean_ring, not a --boolean tool cap"
+            } else {
+                "the input file declared the boolean ring and msolve's output does not report it"
+            }
+            .to_string(),
+        ));
     }
 
     // The check the whole workstream turns on. msolve echoes the order it used, comma-space
@@ -711,9 +1094,21 @@ fn parse_basis_under(
     // msolve's `-v 1` INPUT DATA block echoes what it decided it read (`meta_data.c`'s
     // `print_initial_statistics`). Weaker than the `-g` header but free, and `#invalid equations`
     // is the only place msolve reports having discarded a generator.
+    // In the boolean ring the file carries the instance's generators less its field equations.
+    let field_equations = match ring {
+        Ring::Boolean => field_equation_mask(instance)
+            .map_err(|reason| inconsistent(reason.to_string()))?
+            .iter()
+            .filter(|is_field_equation| **is_field_equation)
+            .count(),
+        _ => 0,
+    };
     for (label, expected) in [
         ("#variables", instance.variables.len() as u64),
-        ("#equations", instance.system.len() as u64),
+        (
+            "#equations",
+            (instance.system.len() - field_equations) as u64,
+        ),
         ("#invalid equations", 0),
     ] {
         if let Some(reported) = computational_datum(log, label) {
@@ -728,7 +1123,13 @@ fn parse_basis_under(
         }
     }
 
-    let basis = parse_list(output)?;
+    let mut basis = parse_list(output)?;
+    if let Ring::Extension { modulus } = ring {
+        basis = basis
+            .iter()
+            .map(|element| decimal_element(element, modulus))
+            .collect::<Result<_, _>>()?;
+    }
     if basis.len() != declared {
         return Err(inconsistent(format!(
             "msolve's header declares {} basis elements and its list carries {}",
@@ -749,7 +1150,19 @@ fn parse_basis_under(
         }
     }
 
-    let leading: Vec<String> = basis.iter().map(|e| leading_monomial(e)).collect();
+    let mut leading: Vec<String> = basis.iter().map(|e| leading_monomial(e)).collect();
+    // msolve's boolean basis is the reduced basis of the ideal with the field equations added,
+    // printed without them (msolve #400). Its elements are squarefree, so `x^2 + x` is in the
+    // reduced basis over GF(2)[x] exactly when `x` is not a leading monomial, and the basis is
+    // not the unit ideal's. They are appended in variable order, after msolve's elements.
+    if ring == Ring::Boolean && !leading.iter().any(|monomial| monomial == "1") {
+        for variable in &instance.variables {
+            if !leading.contains(variable) {
+                basis.push(format!("1*{variable}^2+1*{variable}^1"));
+                leading.push(format!("{variable}^2"));
+            }
+        }
+    }
     Ok(
         Answer::from_invariants(Invariants::none().with_leading_monomials(leading))
             .with_basis(basis),
@@ -1321,14 +1734,30 @@ impl ExternalSolver for MsolveSolver {
         }
 
         // msolve 0.12.0 reads GF(16) and GF(256) (`2^4`, `2^8` on line 2) under its own moduli,
-        // with coefficients as hexadecimal bytes, and no other extension. This adapter writes
-        // line 2 as an integer and the generators verbatim, so it has no route to either: an
-        // extension handed over as its characteristic would be answered over the prime subfield.
-        if !instance.field.is_prime_field() {
-            return Support::No(Unsupported::ExtensionField {
-                characteristic: instance.field.characteristic,
-                extension_degree: instance.field.extension_degree,
-            });
+        // with coefficients as hexadecimal bytes, and the boolean ring (`boolean`); no other
+        // extension. Over all three it computes `-g` and nothing else.
+        let ring = match Ring::of(&instance.field, self.boolean_ring) {
+            Ok(ring) => ring,
+            Err(reason) => return Support::No(reason),
+        };
+        if ring.needs_binary_fields() {
+            if task != Task::ReducedGrobnerBasis {
+                return Support::No(Unsupported::Task { task });
+            }
+            if let Some(version) = self
+                .version
+                .as_ref()
+                .filter(|probed| predates_binary_fields(&probed.version))
+            {
+                return Support::No(Unsupported::Representation {
+                    detail: format!(
+                        "msolve {} has no {} field line; it is read from {} on",
+                        version.version,
+                        ring.line(),
+                        MIN_VERSION_BINARY_FIELDS
+                    ),
+                });
+            }
         }
         // Each mode has its own ceiling, and the one named is the one in the way: `-g` to 2^62,
         // `-x` to 2^31, the parametrization to 1515531528. Checked here rather than discovered
@@ -1338,7 +1767,9 @@ impl ExternalSolver for MsolveSolver {
             Task::UnivariateEliminant => MAX_CHARACTERISTIC_ELIMINANT,
             _ => MAX_CHARACTERISTIC_LEX,
         };
-        if instance.field.characteristic >= supported_below {
+        if ring.needs_binary_fields() {
+            // Neither ceiling applies: the field is one of three msolve names on line 2.
+        } else if instance.field.characteristic >= supported_below {
             return Support::No(Unsupported::Characteristic {
                 characteristic: instance.field.characteristic,
                 supported_below,
@@ -1413,6 +1844,14 @@ impl ExternalSolver for MsolveSolver {
             }
         }
 
+        // The extension and boolean files are rewritten from the instance's text, and a
+        // generator with no spelling there is refused here, before anything runs.
+        if ring.needs_binary_fields() {
+            if let Err(reason) = ring_input_file(instance, self.boolean_ring) {
+                return Support::No(reason);
+            }
+        }
+
         Support::Yes
     }
 
@@ -1420,6 +1859,7 @@ impl ExternalSolver for MsolveSolver {
         // Cloned out of `self` before the closure exists, so that `paths` can still take
         // `&mut self` to number this run's scratch files.
         let known_version = self.version.clone();
+        let boolean_ring = self.boolean_ring;
         let finish = |status: RunStatus,
                       measurement: Measurement,
                       command: Option<String>,
@@ -1517,7 +1957,19 @@ impl ExternalSolver for MsolveSolver {
                 None,
             );
         }
-        if let Err(e) = std::fs::write(&input_path, input_file(instance)) {
+        let input = match ring_input_file(instance, self.boolean_ring) {
+            Ok(input) => input,
+            // `supports` passed above, so this is unreachable short of a racing mutation.
+            Err(reason) => {
+                return finish(
+                    RunStatus::Unsupported(reason),
+                    Measurement::unmeasured(),
+                    None,
+                    None,
+                )
+            }
+        };
+        if let Err(e) = std::fs::write(&input_path, input) {
             return finish(
                 RunStatus::Failed(RunFailure::Harness {
                     detail: format!("{}: {}", input_path.display(), e),
@@ -1608,6 +2060,9 @@ impl ExternalSolver for MsolveSolver {
 
         let output = read_output(&output_path);
         let answer = match task {
+            Task::ReducedGrobnerBasis if boolean_ring => {
+                parse_boolean_basis(&output, instance, &log)
+            }
             Task::ReducedGrobnerBasis => parse_basis(&output, instance, &log),
             Task::UnivariateEliminant => match parse_parametrization(&output) {
                 Ok(parametrization) => eliminant_answer(parametrization, instance, &log),

@@ -88,6 +88,148 @@ polynomial coefficient: `Ring` has no fallible operations, and only *square* mat
 that wants a `SquareMatrix<T>` type carrying the invariant rather than a runtime check inside
 `mul`. [#132](https://github.com/mfaulk/zeebra/issues/132) has the discussion.
 
+## Kernels, images and linear systems
+
+Over a `FiniteField`, `Matrix` returns subspaces and solves rectangular systems
+(`src/linalg/matrix/solve.rs`). A subspace comes back as a `Matrix` whose rows are a basis in
+reduced row echelon form. That form is unique for a subspace, so two bases of the same subspace
+compare equal with `==`, and they equal what Sage's `right_kernel_matrix`, `left_kernel_matrix`,
+`row_space` and `column_space` return.
+
+| Method | Returns | Shape |
+|---|---|---|
+| `rank_profile()` | the pivot columns, ascending (Sage's `pivots()`) | `rank` entries |
+| `row_space()` | a basis of the span of the rows | `rank x num_columns` |
+| `column_space()` | a basis of the span of the columns, as rows | `rank x num_rows` |
+| `right_kernel()` | a basis of the `x` with `A x = 0` | `(num_columns - rank) x num_columns` |
+| `left_kernel()` | a basis of the `y` with `y A = 0` | `(num_rows - rank) x num_rows` |
+| `solve(&b)` | `Result<LinearSolution<F, B>, Error>` | see below |
+
+`solve` takes `b` as a `Vector` or as a `Matrix` with one right-hand side per column, and answers
+in the same type. The result is `Unique(x)` when the columns of `A` are independent,
+`Affine { particular, kernel }` when there are free variables, and `Inconsistent` exactly when
+`rank([A|b]) > rank(A)`. In the affine case `particular` is zero at the non-pivot columns and
+`kernel` is `right_kernel()`: every solution is `particular` plus a combination of the kernel's
+rows. A matrix of right-hand sides is inconsistent as soon as one column is. A `b` with the wrong
+number of rows is `Err(IncompatibleShapes)`; a vector's orientation is ignored.
+
+```rust
+use zeebra::{
+    fields::Zp541,
+    linalg::{LinearSolution, Matrix, Vector},
+    matrix, FiniteField,
+};
+
+type F = Zp541;
+let f = F::new;
+
+// Row 3 is the sum of rows 1 and 2, and column 2 is twice column 1.
+let a: Matrix<F> = matrix![
+    f(1), f(2), f(0), f(3);
+    f(0), f(0), f(1), f(4);
+    f(1), f(2), f(1), f(7)
+];
+assert_eq!(a.rank_profile(), vec![0, 2]);
+assert_eq!(a.row_space(), matrix![f(1), f(2), f(0), f(3); f(0), f(0), f(1), f(4)]);
+assert_eq!(a.left_kernel(), matrix![f(1), f(1), f(540)]);
+
+let kernel = a.right_kernel();
+assert_eq!(kernel.shape(), (2, 4)); // rank + nullity == columns
+assert_eq!(&a * &kernel.transpose(), Matrix::zero(3, 2));
+
+let b = Vector::new(&[f(3), f(4), f(7)]);
+match a.solve(&b).unwrap() {
+    LinearSolution::Affine { particular, kernel: directions } => {
+        assert_eq!(particular, Vector::new(&[f(3), f(0), f(4), f(0)]));
+        assert_eq!(&a * &particular, b);
+        assert_eq!(directions, kernel);
+    }
+    other => panic!("expected an affine family, got {other:?}"),
+}
+
+// 3 + 4 != 8, so this right-hand side is outside the column space.
+let outside = Vector::new(&[f(3), f(4), f(8)]);
+assert_eq!(a.solve(&outside), Ok(LinearSolution::Inconsistent));
+```
+
+Each call runs `gauss_jordan_elimination` on a dense copy, cubic in the dimension, and nothing is
+cached between calls: a caller that wants the kernel and a solution takes both from one `solve`.
+These are the textbook operations on a dense `Matrix`. They are not the sparse elimination kernels
+the Gröbner engines run on, and they are not tuned.
+
+## Characteristic and minimal polynomial, eigenvalues
+
+A square `Matrix` over a `FiniteField` has its similarity invariants
+(`src/linalg/matrix/invariants.rs`). Each call returns `Err(NotSquare)` for a matrix that is not
+square, and every answer is exact.
+
+| Method | Returns |
+|---|---|
+| `characteristic_polynomial()` | `det(x I - A)`, monic of degree `n` (Sage's `charpoly()`) |
+| `minimal_polynomial()` | the monic `mu` of least degree with `mu(A) = 0` (Sage's `minpoly()`) |
+| `eigenvalues(&mut rng)` | the distinct eigenvalues that lie in the field, in no fixed order |
+| `is_diagonalizable_over_base(&mut rng)` | whether `P^-1 A P` is diagonal for some `P` over the field |
+
+The characteristic polynomial reduces the matrix to upper Hessenberg form by a similarity and
+reads the polynomial off that form. It is cubic in `n`, and its only divisions are one inversion
+per pivot, so it holds in every characteristic.
+
+The minimal polynomial draws no random vector. For a start vector `v` it finds the monic `mu_v`
+of least degree with `mu_v(A) v = 0`: Berlekamp–Massey on one coordinate of `v, A v, A^2 v, ...`
+gives a divisor `g` of `mu_v`, and while `g(A) v` is not zero the step repeats on that vector and
+multiplies its result into `g`. The answer is the least common multiple of `mu_v` over standard
+basis vectors, taken until their Krylov spaces span the whole space. That span is what makes the
+multiple annihilate every vector, so the result is the minimal polynomial itself and not a
+divisor of it, over GF(2) as over a large field. A start vector costs `O(n^3)` operations. One is
+enough when the first basis vector is cyclic; at most `n` are used.
+
+The last two calls need a field of known order (`KnownOrder`) and go through `roots`, which takes
+the random number generator. Root finding is Las Vegas: the generator affects the running time and
+the order of the eigenvalues, never the set. An eigenvalue that lies only in an extension field is
+not reported, and a matrix is diagonalizable over the base field exactly when its minimal
+polynomial has as many roots there as its degree.
+
+```rust
+use rand::{rngs::StdRng, SeedableRng};
+use zeebra::{fields::Zp541, linalg::Matrix, matrix, FiniteField, UnivariatePolynomial};
+
+type F = Zp541;
+let f = F::new;
+let polynomial = |coefficients: &[u64]| {
+    UnivariatePolynomial::new(&coefficients.iter().map(|c| f(*c)).collect::<Vec<F>>())
+};
+let mut rng = StdRng::seed_from_u64(0);
+
+// Two Jordan blocks on the eigenvalue 3, of sizes 2 and 1.
+let a: Matrix<F> = matrix![
+    f(3), f(1), f(0);
+    f(0), f(3), f(0);
+    f(0), f(0), f(3)
+];
+// (x - 3)^3 = x^3 - 9x^2 + 27x - 27, and (x - 3)^2 = x^2 - 6x + 9.
+assert_eq!(a.characteristic_polynomial(), Ok(polynomial(&[514, 27, 532, 1])));
+assert_eq!(a.minimal_polynomial(), Ok(polynomial(&[9, 535, 1])));
+assert_eq!(a.eigenvalues(&mut rng), Ok(vec![f(3)]));
+assert_eq!(a.is_diagonalizable_over_base(&mut rng), Ok(false));
+
+// x^2 - 5x - 2 has discriminant 33, not a square modulo 541: no eigenvalue in the field.
+let b: Matrix<F> = matrix![f(1), f(2); f(3), f(4)];
+assert_eq!(b.minimal_polynomial(), Ok(polynomial(&[539, 536, 1])));
+assert_eq!(b.eigenvalues(&mut rng), Ok(vec![]));
+assert_eq!(b.is_diagonalizable_over_base(&mut rng), Ok(false));
+
+// A diagonal matrix with a repeated entry: the minimal polynomial drops the repeat.
+let c = Matrix::from_diag(&[f(2), f(2), f(5)]);
+assert_eq!(c.minimal_polynomial(), Ok(polynomial(&[10, 534, 1]))); // (x - 2)(x - 5)
+assert_eq!(c.is_diagonalizable_over_base(&mut rng), Ok(true));
+```
+
+The Frobenius (rational canonical) form and its transform are not provided. The multiplication
+operators of a quotient algebra have their own budgeted calls,
+`QuotientAlgebra::variable_minimal_polynomial` and `variable_characteristic_polynomial`
+([Gröbner bases](grobner-bases.md)), which agree with these on the operator written out as a
+dense matrix.
+
 ## Bit-packed GF(2)
 
 `linalg::gf2::BitMatrix` stores a `GF(2)` matrix at one bit per coefficient, rows packed into `u64`

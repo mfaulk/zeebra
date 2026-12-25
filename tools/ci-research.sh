@@ -28,6 +28,7 @@ case "$1" in
         cargo test --example public_corpus
         cargo test --example elimination_kernel_study
         cargo test --example row_merge_study
+        cargo test --example cold_warm_batch
         cargo test --test stage_refinements
         # The artifact checks below replay committed records and build nothing.
         python3 tools/test/wide-corpus-test.py
@@ -63,6 +64,9 @@ case "$1" in
         python3 research/1964-block-wiedemann/count.py --self-test
         python3 research/1964-block-wiedemann/run.py --self-test
         python3 research/1964-block-wiedemann/count.py tables research/1964-block-wiedemann/records.jsonl.gz | diff - research/1964-block-wiedemann/tables.md
+        python3 research/2003-linbox-block-krylov/run.py --self-test
+        python3 research/2003-linbox-block-krylov/tables.py --self-test
+        python3 research/2003-linbox-block-krylov/tables.py tables research/2003-linbox-block-krylov/records.jsonl.gz | diff - research/2003-linbox-block-krylov/tables.md
         python3 research/1946-bounded-race/race_test.py
         python3 research/1946-bounded-race/tables.py --self-test
         python3 research/1946-bounded-race/tables.py tables research/1946-bounded-race/records.jsonl.gz | diff - research/1946-bounded-race/tables.md
@@ -71,6 +75,12 @@ case "$1" in
         python3 research/1963-conversion-ladder/tables.py --self-test
         python3 research/1963-conversion-ladder/tables.py tables research/1963-conversion-ladder/records.jsonl.gz | diff - research/1963-conversion-ladder/tables.md
         python3 research/1963-conversion-ladder/tables.py tables research/1963-conversion-ladder/records-comparand-frozen.jsonl.gz | diff - research/1963-conversion-ladder/tables-comparand-frozen.md
+        python3 research/1991-cold-warm/run.py --self-test
+        python3 research/1991-cold-warm/tables.py --self-test
+        python3 research/1991-cold-warm/tables.py tables research/1991-cold-warm/records.jsonl.gz | diff - research/1991-cold-warm/tables.md
+        python3 research/2259-binary-fields/run.py --self-test
+        python3 research/2259-binary-fields/tables.py --self-test
+        python3 research/2259-binary-fields/tables.py tables research/2259-binary-fields/records.jsonl.gz | diff - research/2259-binary-fields/tables.md
         python3 tools/test/grobx-trajectory-test.py
         python3 tools/test/grobx-work-study-test.py
         python3 tools/test/pivot-discovery-study-test.py

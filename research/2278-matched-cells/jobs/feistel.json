@@ -1,0 +1,100 @@
+{
+ "schema": "bench-job-manifest-v1",
+ "mode": "publication",
+ "context": {
+  "issue": 2278,
+  "agent": "agent-a134e39b23a365247@worktree-agent-a134e39b23a365247",
+  "job": "m45-l-feistel"
+ },
+ "arms": [
+  {
+   "name": "grobx-lex-selected",
+   "commit": "e1933dcf2c1db772011e83e2c65398bfe288e16f",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/63bfe971bd0c44ca70385ac93c57ee34a80422401effff7544cb01f7872360c5/lex_arm.py",
+   "sha256": "63bfe971bd0c44ca70385ac93c57ee34a80422401effff7544cb01f7872360c5",
+   "contract": "T-GB-conv",
+   "instances": [
+    "w59/feistel-mimc-r10"
+   ],
+   "workers": [
+    32
+   ],
+   "library": "grobx",
+   "library_version": "0.202.2",
+   "configuration": "selected",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16, -C target-cpu=x86-64-v3 (the driver)",
+    "recipe": "git archive e1933dcf2c1db772011e83e2c65398bfe288e16f research/2278-matched-cells/lex_arm.py | tar -x",
+    "comparand": "grobx 0.202.2 (4062aef6), the scored driver of #2304 (tools/external/grobx-driver/README.md) at /buildcache/bench-jobs/pinned/sha256/eba286ec3b996d40e28fb56b6161af3541eee61775be2321a63306b8d36e456d/grobx-driver, sha256 eba286ec3b996d40e28fb56b6161af3541eee61775be2321a63306b8d36e456d, supervised by lex_arm.py of e1933dcf2c1db772011e83e2c65398bfe288e16f"
+   },
+   "pinned": {
+    "grobx": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/eba286ec3b996d40e28fb56b6161af3541eee61775be2321a63306b8d36e456d/grobx-driver",
+     "sha256": "eba286ec3b996d40e28fb56b6161af3541eee61775be2321a63306b8d36e456d"
+    }
+   },
+   "argv": [
+    "--request",
+    "{inputs[grobx_lex]}",
+    "--driver",
+    "{pinned[grobx]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--wall-s",
+    "13920",
+    "--output-grace-s",
+    "450",
+    "--rss-bytes",
+    "274877906944",
+    "--tier",
+    "selected",
+    "--work-dir",
+    "/buildcache/bench-jobs/work-2278/kept/feistel/{instance}-{workers}-{rep}"
+   ]
+  }
+ ],
+ "instances": [
+  {
+   "name": "w59/feistel-mimc-r10",
+   "params": {
+    "id": "feistel-mimc-r10@w59"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/work-2278/inputs/feistel/w59/feistel-mimc-r10/record.json",
+     "sha256": "94c7adaede21ddbb6bb349e2f5dce4beb4b84e2f02ce371473db861f3d3d11e5"
+    },
+    "grobx_lex": {
+     "path": "/buildcache/bench-jobs/work-2278/inputs/feistel/w59/feistel-mimc-r10/grobx_lex_t32.json",
+     "sha256": "ac72090dc0498ba99f6bc4c83e21e89804a1252d779a023fce78ab39b9fca4a4"
+    }
+   }
+  }
+ ],
+ "run": {
+  "workers": [
+   32
+  ],
+  "cpus": "8-39",
+  "placement": "whole-ccd",
+  "repetitions": 1,
+  "interleave": "rotate",
+  "seeds": [
+   0
+  ],
+  "retries": 0,
+  "mode_wait_seconds": 3600,
+  "limits": {
+   "wall_seconds": 14400,
+   "rss_bytes": 274877906944,
+   "memory_max_bytes": 292057776128,
+   "kill_after_seconds": 60,
+   "live_bytes": null,
+   "aggregate_wall_seconds": 15060,
+   "output_bytes": 1073741824
+  }
+ }
+}

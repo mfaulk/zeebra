@@ -13,8 +13,9 @@ pub use multilinear::{
 pub(crate) use multivariate::PreparedDivisors;
 pub use multivariate::{
     kronecker_selected, multiply_bivariate, try_multiply_kronecker, BlockOrder, BlockOrderError,
-    BlockOrderKind, BuildMonomialHasher, CrossCallRepeats, DivisionRoute, GcdError, GcdRoute,
-    Monomial, MonomialHasher, MonomialMap, MonomialOrder, MonomialSet, MultivariatePolynomial,
+    BlockOrderKind, BuildMonomialHasher, CrossCallRepeats, DivisionRoute, FactorizeBudget,
+    GcdError, GcdRoute, Monomial, MonomialHasher, MonomialMap, MonomialOrder, MonomialSet,
+    MultivariateFactorization, MultivariateFactorizeError, MultivariatePolynomial,
     NormalFormCounts, NormalFormError, SquarefreeError, WeightedOrder, WeightedOrderError,
     WeightedTieBreak, KRONECKER_CROSSOVER,
 };
@@ -28,6 +29,12 @@ pub use univariate::{
     resultant, resultant_at_formal_degrees, resultant_from_coefficients, roots, xgcd, GraeffeError,
     GraeffeStats, ModularComposer, Polynomial, PolynomialParams, PowerPermutation, RootStream,
     RootStreamCounters, RootStreamError, SubgroupRoute, UnivariatePolynomial, Xgcd,
+};
+pub use univariate::{
+    conway_polynomial, conway_polynomial_coefficients, count_irreducibles,
+    cyclotomic_factor_pattern, cyclotomic_polynomial, first_irreducible, is_primitive_polynomial,
+    random_irreducible, random_primitive, CyclotomicError, CyclotomicFactorPattern,
+    PolynomialSearchError,
 };
 /// Measurement and differential-testing hooks, not API: the union of the submodules' lists.
 #[doc(hidden)]

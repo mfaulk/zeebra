@@ -5,11 +5,14 @@ mod binary_field;
 mod binary_tower;
 mod binomial_extension;
 mod budgeted_generator;
+mod discrete_log;
+mod element_algebra;
 mod extension_field;
 mod finite_field;
 mod irreducible_polynomials;
 mod montgomery_256;
 mod montgomery_384;
+mod nth_root;
 mod prime_field_256;
 mod prime_field_32;
 mod prime_field_384;
@@ -29,12 +32,19 @@ pub use binomial_extension::{
     power_limbs as binomial_power_limbs, BinomialExtension, BinomialModulus,
 };
 pub use budgeted_generator::{try_primitive_element_with_budget, GeneratorSearchError};
+pub use discrete_log::{discrete_log, DiscreteLog, DiscreteLogBudget};
+pub use element_algebra::{
+    absolute_norm, absolute_trace, conjugates, degree_over_prime_field, extension_degree,
+    frobenius, in_subfield, is_primitive, minimal_polynomial, minimal_polynomial_in,
+    multiplicative_order, prime_subfield_element, MultiplicativeOrderError, PrimeSubfieldError,
+};
 pub use extension_field::{ExtensionFieldElement, IrreduciblePolynomial};
 pub use finite_field::{
     trim_limbs, ConcurrentJob, FiniteField, KnownOrder, ParseFieldElementError, PreparedFactor,
     RootOfUnityError,
 };
 pub use irreducible_polynomials::{Modulus13Pow4, X4_X_1, X5_X2_1, X8_X4_X3_X2_1, X8_X4_X3_X_1};
+pub use nth_root::{all_nth_roots, is_nth_power, nth_root, NthRootError};
 pub use prime_field_256::{
     Bls12_377Fr, Bls12_377FrModulus, Bls12_381Fr, Bls12_381FrModulus, Bn254Fq, Bn254FqModulus,
     Bn254Fr, Bn254FrModulus, Curve25519Fq, Curve25519FqModulus, Curve25519Fr, Curve25519FrModulus,

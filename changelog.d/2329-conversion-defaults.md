@@ -4,9 +4,6 @@
   transpose moments and parks one product team at `PARKED_CELLS_PER_WORKER` (25,000) cells a
   member. Breaking: none; `without_moment_certificate()` and `without_parked_products()`
   restore the earlier behaviour.
-- `FglmOptions::recommended().dependence_workers` is 16 (#2329): the classical walk's dependence
-  stage runs on a team. Breaking: none; `with_dependence_workers(1)` is the serial walk. The
-  basis and every counter are unchanged.
 
 ### Removed
 

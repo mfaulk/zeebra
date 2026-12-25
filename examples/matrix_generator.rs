@@ -92,7 +92,6 @@ impl<F: Element> Generator<F> {
     }
 
     /// The generator evaluated at `point`, row-major.
-    #[cfg(test)]
     fn evaluate(&self, point: F) -> Vec<F> {
         let w = self.width;
         let mut out = vec![F::zero(); w * w];
@@ -709,7 +708,6 @@ impl<F: Element> Planted<F> {
     }
 
     /// The planted matrix evaluated at `point`, row-major.
-    #[cfg(test)]
     fn evaluate(&self, point: F) -> Vec<F> {
         let w = self.width;
         let mut out = vec![F::zero(); w * w];
@@ -726,6 +724,84 @@ impl<F: Element> Planted<F> {
     }
 }
 
+/// The determinant of a `w x w` row-major matrix.
+fn determinant<F: Element>(mut matrix: Vec<F>, w: usize) -> F {
+    let mut det = F::one();
+    for col in 0..w {
+        let Some(pivot) = (col..w).find(|r| !matrix[r * w + col].is_zero()) else {
+            return F::zero();
+        };
+        if pivot != col {
+            for c in 0..w {
+                matrix.swap(col * w + c, pivot * w + c);
+            }
+            det = -det;
+        }
+        det *= matrix[col * w + col];
+        let inverse = matrix[col * w + col].inverse();
+        for r in col + 1..w {
+            let factor = matrix[r * w + col] * inverse;
+            for c in col..w {
+                let above = matrix[col * w + c];
+                matrix[r * w + c] -= factor * above;
+            }
+        }
+    }
+    det
+}
+
+/// The points [`dump_text`] evaluates determinants at.
+const DUMP_POINTS: [u64; 3] = [2, 3, 5];
+
+/// `--dump` (#2003): the sequence a cell generated from, Zeebra's generator's row degrees, and
+/// the determinants of that generator and of the planted matrix at [`DUMP_POINTS`], as the
+/// `zeebra-matrix-sequence v1` file `tools/external/linbox-driver planted` reads. Another
+/// engine's generator of the first `length` terms has the same determinant up to a constant.
+fn dump_text<F: Element>(
+    modulus: &str,
+    dimension: usize,
+    length: usize,
+    sequence: &Sequence<F>,
+    generator: &Generator<F>,
+    planted: &Planted<F>,
+) -> String {
+    use std::fmt::Write as _;
+    let w = sequence.width;
+    let join = |values: &mut dyn Iterator<Item = String>| values.collect::<Vec<_>>().join(" ");
+    let mut out = String::new();
+    writeln!(out, "zeebra-matrix-sequence v1").unwrap();
+    writeln!(out, "modulus {modulus}").unwrap();
+    writeln!(out, "width {w}").unwrap();
+    writeln!(out, "dimension {dimension}").unwrap();
+    writeln!(out, "length {length}").unwrap();
+    writeln!(out, "slack {}", sequence.len() - length).unwrap();
+    writeln!(out, "terms").unwrap();
+    for k in 0..sequence.len() {
+        writeln!(
+            out,
+            "{}",
+            join(&mut sequence.term(k).iter().map(ToString::to_string))
+        )
+        .unwrap();
+    }
+    writeln!(out, "degrees").unwrap();
+    writeln!(
+        out,
+        "{}",
+        join(&mut generator.degrees.iter().map(ToString::to_string))
+    )
+    .unwrap();
+    writeln!(out, "determinants {}", DUMP_POINTS.len()).unwrap();
+    for point in DUMP_POINTS {
+        let x = F::new(point);
+        let ours = determinant(generator.evaluate(x), w);
+        let theirs = determinant(planted.evaluate(x), w);
+        writeln!(out, "{x} {ours} {theirs}").unwrap();
+    }
+    writeln!(out, "end").unwrap();
+    out
+}
+
 /// One measured cell as a JSON line.
 #[allow(clippy::too_many_arguments)]
 fn measure<F: Element>(
@@ -737,6 +813,7 @@ fn measure<F: Element>(
     arm: Arm,
     taps: usize,
     seed: u64,
+    dump: Option<(&str, &str)>,
 ) -> bool {
     let mut rng = StdRng::seed_from_u64(seed);
     let planted = Planted::<F>::new(width, dimension, taps, &mut rng);
@@ -747,6 +824,13 @@ fn measure<F: Element>(
     let start = Instant::now();
     let generator = generate(&sequence, length, threads, arm);
     let seconds = start.elapsed().as_secs_f64();
+    if let Some((modulus, path)) = dump {
+        let text = dump_text(modulus, dimension, length, &sequence, &generator, &planted);
+        if let Err(error) = std::fs::write(path, text) {
+            eprintln!("matrix_generator: cannot write {path}: {error}");
+            return false;
+        }
+    }
     let found = generator.determinant_degree();
     let held = generator.annihilates(&sequence, length);
     let (name, base) = match arm {
@@ -792,7 +876,7 @@ fn usage() -> ExitCode {
     eprintln!(
         "usage: matrix_generator --field goldilocks|wide353|m31|f65537 --dimension D --width W \
          [--arm quadratic|divided|scalar] [--base N] [--threads T] [--slack S] [--taps K] \
-         [--seed N]"
+         [--seed N] [--dump FILE]"
     );
     ExitCode::from(2)
 }
@@ -833,6 +917,13 @@ fn main() -> ExitCode {
         "scalar" => None,
         _ => return usage(),
     };
+    let modulus = match field {
+        "goldilocks" => "18446744069414584321",
+        "wide353" => "18446744073709551263",
+        "m31" => "2147483647",
+        "f65537" => "65537",
+        _ => return usage(),
+    };
     macro_rules! run {
         ($f:ty) => {
             match arm {
@@ -845,6 +936,7 @@ fn main() -> ExitCode {
                     arm,
                     taps,
                     seed as u64,
+                    value("--dump").map(|path| (modulus, path)),
                 ),
                 None => measure_scalar::<$f>(field, dimension, taps, seed as u64),
             }
@@ -867,8 +959,8 @@ fn main() -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::{
-        accumulate, determined, divided, generate, quadratic, rank, Arm, Element, Generator,
-        Goldilocks, Mersenne31, Planted, Sequence, Undetermined, Wide353,
+        accumulate, determinant, determined, divided, dump_text, generate, quadratic, rank, Arm,
+        Element, Generator, Goldilocks, Mersenne31, Planted, Sequence, Undetermined, Wide353,
     };
     use rand::{rngs::StdRng, SeedableRng};
     use zeebra::{berlekamp_massey, fields::Zp13, FiniteField};
@@ -892,31 +984,6 @@ mod tests {
         rank(&mut matrix, side, side)
     }
 
-    fn determinant<F: Element>(mut matrix: Vec<F>, w: usize) -> F {
-        let mut det = F::one();
-        for col in 0..w {
-            let Some(pivot) = (col..w).find(|r| !matrix[r * w + col].is_zero()) else {
-                return F::zero();
-            };
-            if pivot != col {
-                for c in 0..w {
-                    matrix.swap(col * w + c, pivot * w + c);
-                }
-                det = -det;
-            }
-            det *= matrix[col * w + col];
-            let inverse = matrix[col * w + col].inverse();
-            for r in col + 1..w {
-                let factor = matrix[r * w + col] * inverse;
-                for c in col..w {
-                    let above = matrix[col * w + c];
-                    matrix[r * w + c] -= factor * above;
-                }
-            }
-        }
-        det
-    }
-
     /// Every check a planted case owes: the generator annihilates the sequence and its held-out
     /// tail, is row reduced with determinant degree `D`, and has the planted determinant up to a
     /// constant at two random points.
@@ -934,6 +1001,67 @@ mod tests {
             let theirs = |x| determinant(planted.evaluate(x), width);
             assert!(!theirs(a).is_zero() && !theirs(b).is_zero());
             assert_eq!(ours(a) * theirs(b), ours(b) * theirs(a), "{arm:?}");
+        }
+    }
+
+    /// #2003: the dump carries every term the cell generated from, and determinants of Zeebra's
+    /// generator and of the planted matrix that differ by one constant at the three points.
+    #[test]
+    fn the_dump_is_the_sequence_and_proportional_determinants() {
+        let (width, dimension, slack) = (3, 20, 4);
+        let mut rng = StdRng::seed_from_u64(2003);
+        let planted = Planted::<Goldilocks>::new(width, dimension, 3, &mut rng);
+        let length = 2 * dimension.div_ceil(width);
+        let sequence = planted.random_sequence(length + slack, &mut rng);
+        let generator = generate(&sequence, length, 1, Arm::Quadratic);
+        let text = dump_text(
+            "18446744069414584321",
+            dimension,
+            length,
+            &sequence,
+            &generator,
+            &planted,
+        );
+        let lines: Vec<&str> = text.lines().collect();
+        assert_eq!(
+            &lines[..7],
+            &[
+                "zeebra-matrix-sequence v1",
+                "modulus 18446744069414584321",
+                "width 3",
+                "dimension 20",
+                "length 14",
+                "slack 4",
+                "terms"
+            ]
+        );
+        let terms = &lines[7..7 + length + slack];
+        for (k, line) in terms.iter().enumerate() {
+            let row: Vec<String> = sequence.term(k).iter().map(ToString::to_string).collect();
+            assert_eq!(*line, row.join(" "));
+        }
+        let rest = &lines[7 + length + slack..];
+        assert_eq!(rest[0], "degrees");
+        let mut degrees: Vec<usize> = rest[1].split(' ').map(|d| d.parse().unwrap()).collect();
+        degrees.sort_unstable();
+        assert_eq!(degrees, vec![6, 7, 7]);
+        assert_eq!((rest[2], rest[6]), ("determinants 3", "end"));
+        assert!(text.ends_with("end\n"));
+        let values: Vec<Vec<Goldilocks>> = rest[3..6]
+            .iter()
+            .map(|l| {
+                l.split(' ')
+                    .map(|v| Goldilocks::from_str(v).unwrap())
+                    .collect()
+            })
+            .collect();
+        for (row, point) in values.iter().zip([2u64, 3, 5]) {
+            let x = Goldilocks::new(point);
+            assert_eq!(row[0], x);
+            assert_eq!(row[1], determinant(generator.evaluate(x), width));
+            assert_eq!(row[2], determinant(planted.evaluate(x), width));
+            assert!(row[2] != Goldilocks::new(0));
+            assert_eq!(row[1] * values[0][2], values[0][1] * row[2]);
         }
     }
 

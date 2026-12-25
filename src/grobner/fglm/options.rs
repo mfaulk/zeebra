@@ -269,10 +269,11 @@ pub struct FglmOptions {
 
     /// Threads the classical walk's dependence stage shares each candidate's two dense products
     /// across, capped at the process's available parallelism. Zero and one both mean the calling
-    /// thread alone (#1779). Sixteen in [`Self::recommended`] since the M45 read
-    /// (`docs/research/m45-s-point.md` §5), where the team takes Katsura-13's forced walk to 0.36
-    /// of the serial walk's call and leaves a conversion that takes the Wiedemann route as it
-    /// was; one in the two classical presets. `with_dependence_workers(1)` is the serial walk.
+    /// thread alone (#1779). One in every preset. A team of sixteen takes Katsura-13's forced walk
+    /// to 0.36 of the serial walk's call (`docs/research/m45-s-point.md` §5) and costs 7–9% of
+    /// the point call on the KoalaBear Poseidon2 R_P = 2 rows, whose walk takes a quarter of a
+    /// second (#2277), so it is opt-in:
+    /// `with_dependence_workers(16)`.
     ///
     /// A candidate costs one operator application and one reduction against the echelon rows
     /// accepted so far. The reduction's multiples are a forward substitution and stay on the
@@ -426,7 +427,7 @@ impl FglmOptions {
             operator_storage: OperatorStorage::Adaptive,
             border_batch: BorderBatch::recommended(),
             wiedemann_workers: 16,
-            dependence_workers: 16,
+            dependence_workers: 1,
             dense_operator_rule: DenseOperatorRule::OperationCount,
             memory_ceiling: None,
         }
@@ -613,15 +614,15 @@ mod tests {
         assert_eq!(FglmOptions::baseline().wiedemann_workers, 1);
     }
 
-    /// The recommended options run the classical walk's dependence stage on a team of sixteen (M45 P5), the two classical presets keep one thread, and `with_dependence_workers(1)` restores the serial walk.
+    /// Every preset keeps the classical walk's dependence stage on the calling thread (the M45 combined read sent P5 back to opt-in), and `with_dependence_workers` asks for a team.
     #[test]
-    fn test_the_recommended_options_put_the_dependence_stage_on_a_team_of_sixteen() {
-        assert_eq!(FglmOptions::recommended().dependence_workers, 16);
-        assert_eq!(FglmOptions::default().dependence_workers, 16);
+    fn test_every_preset_keeps_the_dependence_stage_on_one_thread() {
+        assert_eq!(FglmOptions::recommended().dependence_workers, 1);
+        assert_eq!(FglmOptions::default().dependence_workers, 1);
         assert_eq!(FglmOptions::unbounded().dependence_workers, 1);
         assert_eq!(FglmOptions::baseline().dependence_workers, 1);
-        let serial = FglmOptions::recommended().with_dependence_workers(1);
-        assert_eq!(serial.dependence_workers, 1);
+        let team = FglmOptions::recommended().with_dependence_workers(16);
+        assert_eq!(team.dependence_workers, 16);
     }
 
     /// The baseline still names M17's strategies, so a figure quoted against it keeps its meaning.

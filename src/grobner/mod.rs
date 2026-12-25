@@ -20,6 +20,7 @@ mod monomial_probe;
 pub mod pairs;
 pub mod planning;
 pub mod probabilistic;
+pub mod radical;
 pub mod record;
 pub mod reference;
 mod resource_policy;
@@ -93,12 +94,14 @@ pub use gf2_points::{
     CrossbredStatistics, Gf2Method, Gf2PointError, Gf2PointOptions, Gf2PointReport,
 };
 pub use hilbert::{
-    is_homogeneous, leading_generators_by_degree, monomials_of_degree, top_forms,
-    BigradedHilbertSeries, DegreeAgreement, HilbertComparison, HilbertError, HilbertSeries,
-    SemiregularSeries,
+    affine_hilbert_series, is_homogeneous, leading_generators_by_degree, monomials_of_degree,
+    top_forms, AffineHilbertError, BigradedHilbertSeries, DegreeAgreement, HilbertComparison,
+    HilbertError, HilbertPolynomial, HilbertSeries, ReducedHilbertSeries, SemiregularSeries,
 };
 pub use ideal_operations::{
-    ideal_quotient, intersect, saturate, saturate_by_variable, IdealOperationError,
+    eliminate, ideal_contains, ideal_power, ideal_product, ideal_quotient, ideal_sum, ideals_equal,
+    intersect, is_proper, is_subideal, radical_contains, saturate, saturate_by_variable,
+    IdealOperationError,
 };
 pub use pairs::{
     CriterionCounts, CriticalPair, PairCriteria, PairQueue, PairQueueFootprint, PairSchedule,
@@ -111,6 +114,9 @@ pub use planning::{
 pub use probabilistic::{
     randomized_output_check, OutputCheckOutcome, OutputCheckReport, ProbabilisticBasis,
     ProbabilisticGuarantee, ProbabilisticRoute, SeedSource,
+};
+pub use radical::{
+    is_radical_zero_dimensional, radical_zero_dimensional, RadicalError, RadicalOptions,
 };
 pub use resource_policy::{parse_memory_size, ExhaustedResource, ResourcePolicy};
 pub use s_polynomial::s_polynomial;

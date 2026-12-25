@@ -17,9 +17,11 @@ mod arithmetic_ops;
 mod concat;
 mod error;
 mod indexing;
+mod invariants;
 mod iterating;
 mod matrix_scalar_ops;
 mod matrix_vector_ops;
+mod solve;
 mod special;
 
 use crate::linalg::{
@@ -27,6 +29,7 @@ use crate::linalg::{
     matrix::iterating::{RowIteratorMut, RowsIteratorMut},
 };
 pub use error::*;
+pub use solve::{LinearSolution, RightHandSide};
 pub use special::*;
 
 /// A Dense matrix.
