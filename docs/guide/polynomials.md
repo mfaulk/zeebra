@@ -629,6 +629,103 @@ crate's own computation of a mathematical definition, under the crate's licence.
 where that computation stopped being cheap.
 
 
+## Arithmetic modulo a polynomial: inverse, Chinese remainder, reconstruction, discriminant
+Five operations that a reader looks for by name. Each is a few lines over a kernel that was
+already here, so it has that kernel's dispatch and cost, and none takes a budget:
+
+| Call | What it returns | The kernel it calls |
+|---|---|---|
+| `inverse_mod(&a, &m)` | `b` with `a * b = 1` modulo `m`, `deg b < deg m` | `xgcd(a mod m, m)`: the cofactor of `a` |
+| `crt(&[(r1, m1), (r2, m2), ..])` | the polynomial with every residue, reduced modulo the lcm of the moduli | `xgcd`, once at each node of a balanced product tree of the moduli |
+| `rational_reconstruct(&g, &m, k)` | `(n, d)` with `g = n/d` modulo `m`, `deg n <= k`, `deg d <= deg m - 1 - k` | `partial_bezout(m, g mod m, k + 1)`, then `gcd(n, d)` |
+| `discriminant(&f)` | `a^(2n-2) * prod_{i<j} (r_i - r_j)^2` over the roots of `f` | `resultant_at_formal_degrees(f, f', n, n - 1)` |
+| `is_squarefree(&f)` | whether no square of a nonconstant polynomial divides `f` | `gcd(f, f')` |
+
+`xgcd`, `partial_bezout` and `gcd` take half-GCD above their crossovers and classical Euclid below;
+the resultant is the classical remainder sequence. What can fail is the input, and that is a
+`PolynomialModularError`, not a panic.
+
+```rust
+use zeebra::{
+    crt, discriminant, fields::Zp13, inverse_mod, is_squarefree, rational_reconstruct,
+    FiniteField, Polynomial, PolynomialModularError, UnivariatePolynomial,
+};
+
+type P = UnivariatePolynomial<Zp13>;
+let poly = |text: &str| P::try_from(text).unwrap();
+
+// x + 1 is a unit modulo x^2 + 1, and a zero divisor modulo x^2 - 1.
+let (a, m) = (poly("x + 1"), poly("x^2 + 1"));
+let inverse = inverse_mod(&a, &m).unwrap();
+assert_eq!(inverse, poly("6*x + 7"));
+assert!((&(&a * &inverse) % &m).is_one());
+assert_eq!(inverse_mod(&a, &poly("x^2 + 12")), Err(PolynomialModularError::NotInvertible));
+
+// One polynomial from its residues. x^2 and x^3 share a factor: 1 and x disagree modulo it.
+let system = [(poly("x"), poly("x^2 + x + 1")), (poly("1"), poly("x^3"))];
+let solution = crt(&system).unwrap();
+assert_eq!(solution, poly("x^4 + 12*x^3 + 1"));
+assert!(system.iter().all(|(residue, modulus)| &(&solution % modulus) == residue));
+let clash = [(poly("x"), poly("x^2")), (poly("1"), poly("x^3"))];
+assert_eq!(crt(&clash), Err(PolynomialModularError::NoSolution));
+
+// Padé: the series 1 + x + 2x^2 + 3x^3 + 5x^4 + O(x^5) is 1/(1 - x - x^2), which with a monic
+// denominator is -1/(x^2 + x - 1).
+let (g, x5) = (poly("5*x^4 + 3*x^3 + 2*x^2 + x + 1"), poly("x^5"));
+assert_eq!(rational_reconstruct(&g, &x5, 2), Ok((poly("12"), poly("x^2 + x + 12"))));
+
+// b^2 - 4ac, and zero exactly at a repeated root.
+assert_eq!(discriminant(&poly("5*x^2 + 3*x + 2")), Zp13::new(9 + 13 * 4 - 40));
+let repeated = poly("x^3 + x^2");
+assert_eq!(discriminant(&repeated), Zp13::new(0));
+assert!(!is_squarefree(&repeated) && is_squarefree(&poly("x^2 + 12")));
+// x^13 + 1 = (x + 1)^13: the derivative vanishes, and the test still says no.
+assert!(!is_squarefree(&poly("x^13 + 1")));
+```
+
+**`inverse_mod`** returns `Err(NotInvertible)` when `gcd(a, m)` is not 1, which includes `a = 0`,
+and `Err(ZeroModulus)` for `m = 0`. `a` need not be reduced. Modulo a nonzero constant the
+quotient is the zero ring and the answer is `Ok(0)`, as in Sage.
+
+**`crt` does not need coprime moduli.** Where two moduli share a factor the system is solvable
+exactly when their residues agree modulo it; then it is solved, and otherwise the answer is
+`Err(NoSolution)`. Sage's `crt` behaves the same way. The solution is the one reduced modulo the
+least common multiple, so one congruence returns its residue reduced, and no congruences return
+`0`. The moduli are multiplied up a balanced tree and two halves `(r1, M1)`, `(r2, M2)` are joined
+by one `xgcd`: with `g = u*M1 + v*M2`, the join is `r1 + M1 * (u * (r2 - r1)/g mod M2/g)`. The tree
+is `crt`'s own, since the one under `multipoint_evaluate` and `lagrange_interpolate` has the
+linear leaves `x - a` only. Over such moduli `crt` is interpolation, and `lagrange_interpolate`
+is the faster way to it.
+
+**`rational_reconstruct` returns a fraction in lowest terms or an error.** The two degree bounds
+sum to `deg m - 1`, which makes the answer unique: it is the first row of the extended Euclidean
+sequence of `(m, g)` whose remainder has degree at most `k`, scaled so that `d` is monic. That row
+always satisfies `n = d * g` modulo `m`. It is the fraction `g = n/d`, with `d` invertible modulo
+`m`, exactly when `gcd(n, d) = 1`, and when it is not, no such fraction exists (von zur Gathen and
+Gerhard, *Modern Computer Algebra*, Theorem 5.16) and the answer is `Err(NoReconstruction)`. This
+is where it differs from Sage: `g.rational_reconstruction(m, k, deg m - 1 - k)` returns the row
+without the test, so `x^3 + x^2` modulo `x^4` with `k = 1` is `(0, x^2)` there and an error here.
+`partial_bezout(&m, &g, k + 1)` gives that row, as `(d, n)` unscaled, to a caller who wants it.
+With `m = x^k` the result is a Padé approximant; with `m = prod (x - a_i)` and `g` the interpolant
+it is Cauchy interpolation. `k >= deg m` is `Err(NumeratorDegreeTooLarge)`.
+
+**The discriminant follows Sage's `f.discriminant()`**, edges included: 1 for a linear polynomial
+and 0 for a constant. It is `(-1)^(n(n-1)/2) * Res(f, f') / lc(f)`, and the resultant has to be the
+Sylvester determinant at the formal degrees `n` and `n - 1`. When the characteristic divides `n`
+the formal derivative has degree below `n - 1`, and the resultant at its true degree is off by a
+power of the leading coefficient; `resultant_at_formal_degrees` supplies it. When `f'` is zero the
+discriminant is 0.
+
+**`is_squarefree` is exact in characteristic `p`.** A polynomial in `x^p` has derivative zero, and
+over a finite field it is a `p`-th power, because the field is perfect. `gcd(f, 0) = f` then
+reports it as not squarefree, which is right. A nonzero constant is squarefree. The zero
+polynomial is not, where Sage answers `True`. The multivariate `squarefree_part` and
+`squarefree_decomposition` are [above](#gcd-content-and-squarefree-decomposition).
+
+Sage 10.10 computed the reference values in `tests/fixtures/poly/2351-modular.txt`
+(`tools/reference/2351-modular.sage`) over GF(2), GF(13), Goldilocks, BN254's scalar field,
+GF(2^8) and GF(13^4).
+
 ## Factoring Multivariate Polynomials
 `MultivariatePolynomial::factorize` returns the irreducible factors of a polynomial in any number
 of variables over a finite field, with multiplicities, as a `MultivariateFactorization`: a unit

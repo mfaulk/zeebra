@@ -337,7 +337,7 @@ mod tests {
 
     #[test]
     fn test_crt_solves_coprime_and_shared_moduli() {
-        let h = poly("x^9 + 3*x^5 + 7*x + 2");
+        let h = poly("x^8 + 3*x^5 + 7*x + 2");
         let moduli = ["x^2 + 1", "x^3 + 2", "x + 4", "x^2 + x + 5", "x"].map(poly);
         let system: Vec<_> = moduli.iter().map(|m| (&h % m, m.clone())).collect();
         assert_eq!(crt(&system), Ok(h.clone()));
