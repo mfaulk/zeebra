@@ -106,6 +106,11 @@ rows. Never the guards or the nine-pair 4×12 cells.
   it takes 584 ms against Z0's 535 ms. By the bisection rule: one arm an escape flag on those two
   rows, nine pairs, each on `--point-route complete` so the reply carries `grevlex_ns` and
   `fglm_ns` beside Z0's.
+- **`long` without its forced-walk arms.** `bisect-kb` put the loss on P5, the dependence team of
+  16: `--dependence-workers 1` alone returns both rows to 0.991–0.998 of Z0, and the conversion
+  goes from 240 ms to 288–305 ms with the team. P5 goes back to opt-in in its own pull request, so
+  `k13walk`, which reads that default where it gains, was dropped: `long` as first staged
+  (`d61e76ba685a`) was cancelled with no attempt and staged again without those two arms.
 
 ## Files
 
