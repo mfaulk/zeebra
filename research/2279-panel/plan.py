@@ -206,7 +206,7 @@ def comparand_arm(m, name, job):
     return dict(
         name=name, commit=RUNNER[0], binary=runner, sha256=RUNNER[1], contract='T-GB', library=name.split('-')[0],
         library_version='0.202.2' if name == G else '0.12.0',
-        configuration={G: 'grevlex-exact-reduction', MS: 'default (signature F4)', MF: '--signature-f4 0'}[name],
+        configuration={G: 'grevlex-exact-reduction', MS: 'default', MF: 'no-signature-f4'}[name],
         build=dict(profile='release', flags='thin LTO, codegen-units 16 (Cargo.toml)',
                    recipe=f'git archive {RUNNER[0]} | tar -x; RUSTC_WRAPPER="" CARGO_INCREMENTAL=0 cargo build '
                           '--release --locked --example comparand_arm',

@@ -1,0 +1,167 @@
+{
+ "schema": "bench-job-manifest-v1",
+ "mode": "publication",
+ "context": {
+  "issue": 2279,
+  "agent": "agent-aa9d68c295bc33f01@worktree-agent-aa9d68c295bc33f01",
+  "job": "m45-l-panel-air-point"
+ },
+ "arms": [
+  {
+   "name": "zeebra-point",
+   "commit": "1d0cf1e03a3961b9b8013c3313f8d113527fd61f",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/3ae82ea448738f915695e319daed966a384858237e6b829058d36d68e6452101/m34_matrix",
+   "sha256": "3ae82ea448738f915695e319daed966a384858237e6b829058d36d68e6452101",
+   "library": "zeebra",
+   "configuration": "dispatcher",
+   "contract": "T-PT1",
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--task",
+    "point",
+    "--engine",
+    "adaptive",
+    "--wall-s",
+    "120",
+    "--live-budget-mb",
+    "68720",
+    "--matrix-side",
+    "100000000",
+    "--conversion-mb",
+    "68720",
+    "--conversion-dimension",
+    "40000"
+   ],
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 1d0cf1e03a3961b9b8013c3313f8d113527fd61f | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix (research/2277-combined/build.sh)"
+   },
+   "instances": [
+    "babybear/poseidon2-air-chain-1",
+    "babybear/poseidon2-air-chain-2"
+   ]
+  },
+  {
+   "name": "grobx-lex-w8",
+   "commit": "4062aef6b7e226675071e2732f1f9d59ed50969d",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/eba286ec3b996d40e28fb56b6161af3541eee61775be2321a63306b8d36e456d/grobx-driver",
+   "sha256": "eba286ec3b996d40e28fb56b6161af3541eee61775be2321a63306b8d36e456d",
+   "library": "grobx",
+   "library_version": "0.202.2",
+   "configuration": "lex-exact-reduction",
+   "workers": [
+    8
+   ],
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16, -C target-cpu=x86-64-v3",
+    "recipe": "grobx 0.202.2 (4062aef6), the scored driver of #2304 (tools/external/grobx-driver/README.md)",
+    "comparand": "grobx 0.202.2 (4062aef6), the scored driver of #2304 (tools/external/grobx-driver/README.md)"
+   },
+   "argv": [
+    "{inputs[grobx_lex_t8]}"
+   ],
+   "instances": [
+    "babybear/poseidon2-air-chain-1",
+    "babybear/poseidon2-air-chain-2"
+   ]
+  },
+  {
+   "name": "grobx-lex-w32",
+   "commit": "4062aef6b7e226675071e2732f1f9d59ed50969d",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/eba286ec3b996d40e28fb56b6161af3541eee61775be2321a63306b8d36e456d/grobx-driver",
+   "sha256": "eba286ec3b996d40e28fb56b6161af3541eee61775be2321a63306b8d36e456d",
+   "library": "grobx",
+   "library_version": "0.202.2",
+   "configuration": "lex-exact-reduction",
+   "workers": [
+    32
+   ],
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16, -C target-cpu=x86-64-v3",
+    "recipe": "grobx 0.202.2 (4062aef6), the scored driver of #2304 (tools/external/grobx-driver/README.md)",
+    "comparand": "grobx 0.202.2 (4062aef6), the scored driver of #2304 (tools/external/grobx-driver/README.md)"
+   },
+   "argv": [
+    "{inputs[grobx_lex_t32]}"
+   ],
+   "instances": [
+    "babybear/poseidon2-air-chain-1",
+    "babybear/poseidon2-air-chain-2"
+   ]
+  }
+ ],
+ "instances": [
+  {
+   "name": "babybear/poseidon2-air-chain-1",
+   "params": {
+    "id": "poseidon2-air-chain-1@babybear"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/eb421da82beeb02b4dad399b06780084c0331201345abb2c8c3bfdbbca48426c/babybear__poseidon2-air-chain-1.record.json",
+     "sha256": "eb421da82beeb02b4dad399b06780084c0331201345abb2c8c3bfdbbca48426c"
+    },
+    "grobx_lex_t32": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/38b81e8de053f31ea4aaa605005bf15656fe833112715bdcf62ca73d887401bc/babybear__poseidon2-air-chain-1.grobx_lex_t32.json",
+     "sha256": "38b81e8de053f31ea4aaa605005bf15656fe833112715bdcf62ca73d887401bc"
+    },
+    "grobx_lex_t8": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/57e0cb7ca622923187c3fb12aad49b7401938fad4ffccb35ea879779adabdf8f/babybear__poseidon2-air-chain-1.grobx_lex_t8.json",
+     "sha256": "57e0cb7ca622923187c3fb12aad49b7401938fad4ffccb35ea879779adabdf8f"
+    }
+   }
+  },
+  {
+   "name": "babybear/poseidon2-air-chain-2",
+   "params": {
+    "id": "poseidon2-air-chain-2@babybear"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/33fcca7ff98087a8a369819591fc8ff3ba0c900242d1b5299cae6448e461972b/babybear__poseidon2-air-chain-2.record.json",
+     "sha256": "33fcca7ff98087a8a369819591fc8ff3ba0c900242d1b5299cae6448e461972b"
+    },
+    "grobx_lex_t32": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/2b1e2ded1932740b19f71c6ce1f9e86be2c066763c2443eac25c6e4467e19d1d/babybear__poseidon2-air-chain-2.grobx_lex_t32.json",
+     "sha256": "2b1e2ded1932740b19f71c6ce1f9e86be2c066763c2443eac25c6e4467e19d1d"
+    },
+    "grobx_lex_t8": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/8bc4be99513a397140fea605903b2cb4b2b264ea0a67e211ba85d880bce1701d/babybear__poseidon2-air-chain-2.grobx_lex_t8.json",
+     "sha256": "8bc4be99513a397140fea605903b2cb4b2b264ea0a67e211ba85d880bce1701d"
+    }
+   }
+  }
+ ],
+ "run": {
+  "workers": [
+   8,
+   32
+  ],
+  "cpus": "8-39",
+  "placement": "whole-ccd",
+  "repetitions": 9,
+  "interleave": "rotate",
+  "seeds": [
+   0
+  ],
+  "retries": 0,
+  "mode_wait_seconds": 3600,
+  "limits": {
+   "wall_seconds": 180,
+   "kill_after_seconds": 60,
+   "live_bytes": null,
+   "rss_bytes": 68719476736,
+   "memory_max_bytes": 73014444032,
+   "output_bytes": 1073741824,
+   "aggregate_wall_seconds": 640
+  }
+ }
+}
