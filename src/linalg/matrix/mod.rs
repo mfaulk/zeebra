@@ -16,6 +16,7 @@ use std::fmt::{Debug, Display, Formatter};
 mod arithmetic_ops;
 mod concat;
 mod error;
+mod frobenius;
 mod indexing;
 mod invariants;
 mod iterating;
@@ -29,6 +30,7 @@ use crate::linalg::{
     matrix::iterating::{RowIteratorMut, RowsIteratorMut},
 };
 pub use error::*;
+pub use frobenius::FrobeniusForm;
 pub use solve::{LinearSolution, RightHandSide};
 pub use special::*;
 

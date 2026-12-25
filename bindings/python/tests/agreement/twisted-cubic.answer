@@ -32,3 +32,5 @@ affine_hilbert_values: 1,5,12,22,35,51,70,92,117
 affine_hilbert_dimension: 3
 affine_hilbert_degree: 3
 affine_hilbert_polynomial: 1/1,5/2,3/2
+primary_decomposition: positive_dimensional
+minimal_primes: positive_dimensional
