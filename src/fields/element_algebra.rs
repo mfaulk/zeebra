@@ -18,13 +18,29 @@ use rand::{CryptoRng, RngCore};
 use std::fmt::{Display, Formatter};
 
 use crate::{
-    integers::{big_uint::BigUInt, factor_with_budget, EcmBudget},
-    KnownOrder, UnivariatePolynomial,
+    integers::{big_uint::BigUInt, factor_with_budget, EcmBudget, PartialFactorization},
+    FiniteField, KnownOrder, Polynomial, UnivariatePolynomial,
 };
 
 /// The degree `n` of the field over its prime subfield: the order is `p^n` for characteristic `p`.
 pub fn extension_degree<F: KnownOrder>() -> u32 {
-    todo!()
+    if is_prime_field::<F>() {
+        return 1;
+    }
+    let order = BigUInt::new(F::order_limbs());
+    let characteristic = BigUInt::new(F::characteristic_limbs());
+    let mut power = characteristic.clone();
+    let mut degree = 1;
+    while power < order {
+        power = &power * &characteristic;
+        degree += 1;
+    }
+    degree
+}
+
+/// Whether `F`'s order is its characteristic.
+fn is_prime_field<F: KnownOrder>() -> bool {
+    F::order_limbs() == F::characteristic_limbs()
 }
 
 /// The Frobenius map `a -> a^p`, with `p` the characteristic.
@@ -33,8 +49,11 @@ pub fn extension_degree<F: KnownOrder>() -> u32 {
 /// multiplicative, fixes exactly the prime subfield, and has order [`extension_degree`]. Over a
 /// prime field it is the identity and costs nothing; otherwise it is one exponentiation by `p`.
 pub fn frobenius<F: KnownOrder>(a: &F) -> F {
-    let _ = a;
-    todo!()
+    if is_prime_field::<F>() {
+        *a
+    } else {
+        a.pow_limbs(F::characteristic_limbs())
+    }
 }
 
 /// The distinct conjugates of `a` over the prime subfield: `a, a^p, a^(p^2), ...`, in that order.
@@ -43,15 +62,25 @@ pub fn frobenius<F: KnownOrder>(a: &F) -> F {
 /// them, which divides [`extension_degree`] and is less than it when `a` lies in a proper
 /// subfield. The list is never empty: its first entry is `a`.
 pub fn conjugates<F: KnownOrder>(a: &F) -> Vec<F> {
-    let _ = a;
-    todo!()
+    let mut orbit = vec![*a];
+    let mut image = frobenius(a);
+    while image != *a {
+        orbit.push(image);
+        image = frobenius(&image);
+    }
+    orbit
 }
 
 /// The degree of `a` over the prime subfield: the degree of its minimal polynomial, and the degree
 /// of the smallest subfield that contains it.
 pub fn degree_over_prime_field<F: KnownOrder>(a: &F) -> u32 {
-    let _ = a;
-    todo!()
+    let mut degree = 1;
+    let mut image = frobenius(a);
+    while image != *a {
+        degree += 1;
+        image = frobenius(&image);
+    }
+    degree
 }
 
 /// The absolute trace of `a`: `a + a^p + ... + a^(p^(n-1))` with `n` = [`extension_degree`].
@@ -60,8 +89,11 @@ pub fn degree_over_prime_field<F: KnownOrder>(a: &F) -> u32 {
 /// [`prime_subfield_element`] carries it into a prime field type. The trace is additive, and
 /// linear over the prime subfield.
 pub fn absolute_trace<F: KnownOrder>(a: &F) -> F {
-    let _ = a;
-    todo!()
+    // The n-term sum runs n/d times round the orbit of d conjugates.
+    let orbit = conjugates(a);
+    let laps = extension_degree::<F>() / orbit.len() as u32;
+    let sum = orbit.into_iter().fold(F::zero(), |sum, c| sum + c);
+    sum * <F as FiniteField>::new(u64::from(laps))
 }
 
 /// The absolute norm of `a`: `a * a^p * ... * a^(p^(n-1))` with `n` = [`extension_degree`].
@@ -70,8 +102,10 @@ pub fn absolute_trace<F: KnownOrder>(a: &F) -> F {
 /// [`prime_subfield_element`] carries it into a prime field type. The norm is multiplicative, and
 /// zero only at zero.
 pub fn absolute_norm<F: KnownOrder>(a: &F) -> F {
-    let _ = a;
-    todo!()
+    let orbit = conjugates(a);
+    let laps = extension_degree::<F>() / orbit.len() as u32;
+    let product = orbit.into_iter().fold(F::one(), |product, c| product * c);
+    product.pow(u128::from(laps))
 }
 
 /// Whether `a` lies in the subfield of degree `k` over the prime subfield, `GF(p^k)`.
@@ -80,8 +114,7 @@ pub fn absolute_norm<F: KnownOrder>(a: &F) -> F {
 /// including zero, the answer is `false`. `k = 1` asks about the prime subfield and
 /// `k = extension_degree` is true of every element.
 pub fn in_subfield<F: KnownOrder>(a: &F, k: u32) -> bool {
-    let _ = (a, k);
-    todo!()
+    k != 0 && extension_degree::<F>() % k == 0 && k % degree_over_prime_field(a) == 0
 }
 
 /// The minimal polynomial of `a` over the prime subfield, with its coefficients left in `F`.
@@ -90,8 +123,20 @@ pub fn in_subfield<F: KnownOrder>(a: &F, k: u32) -> bool {
 /// coefficient lies in the prime subfield. This form needs no second field type and cannot fail;
 /// [`minimal_polynomial`] returns the same polynomial over a prime field.
 pub fn minimal_polynomial_in<F: KnownOrder>(a: &F) -> UnivariatePolynomial<F> {
-    let _ = a;
-    todo!()
+    // The product of (x - c) over the conjugates, constant term first.
+    let mut coefficients = vec![F::one()];
+    for c in conjugates(a) {
+        coefficients.push(F::zero());
+        for i in (0..coefficients.len()).rev() {
+            let shifted = if i == 0 {
+                F::zero()
+            } else {
+                coefficients[i - 1]
+            };
+            coefficients[i] = shifted - c * coefficients[i];
+        }
+    }
+    UnivariatePolynomial::new(&coefficients)
 }
 
 /// Why an element of `F` could not be carried into the prime field `P`.
@@ -147,9 +192,47 @@ impl std::error::Error for PrimeSubfieldError {}
 /// # Errors
 /// [`PrimeSubfieldError`]: `P` is not a prime field of `F`'s characteristic, or `c` is outside the
 /// prime subfield.
-pub fn prime_subfield_element<F: KnownOrder, P: KnownOrder>(c: &F) -> Result<P, PrimeSubfieldError> {
-    let _ = c;
-    todo!()
+pub fn prime_subfield_element<F: KnownOrder, P: KnownOrder>(
+    c: &F,
+) -> Result<P, PrimeSubfieldError> {
+    check_prime_field_of::<F, P>()?;
+    if frobenius(c) != *c {
+        return Err(PrimeSubfieldError::NotInPrimeSubfield);
+    }
+
+    // An element of the prime subfield is written as one integer, or as a coefficient list whose
+    // first entry is that integer and whose other entries are zero.
+    let text = c.to_string();
+    let mut integers = text
+        .split(|character: char| !character.is_ascii_digit())
+        .filter(|token| !token.is_empty());
+    let unreadable = PrimeSubfieldError::NoIntegerRepresentation;
+    let first = integers.next().ok_or(unreadable.clone())?;
+    if integers.any(|token| token.bytes().any(|digit| digit != b'0')) {
+        return Err(unreadable);
+    }
+    let value = BigUInt::from_dec_str(first).map_err(|_| unreadable.clone())?;
+    if value >= BigUInt::new(F::characteristic_limbs()) {
+        return Err(unreadable);
+    }
+    if F::characteristic_limbs().len() == 1 {
+        let small = value.as_le_words().first().copied().unwrap_or(0);
+        if <F as FiniteField>::new(small) != *c {
+            return Err(unreadable);
+        }
+    }
+    P::from_str(first).map_err(|_| unreadable)
+}
+
+/// `P` is a prime field, of `F`'s characteristic.
+fn check_prime_field_of<F: KnownOrder, P: KnownOrder>() -> Result<(), PrimeSubfieldError> {
+    if !is_prime_field::<P>() {
+        Err(PrimeSubfieldError::NotAPrimeField)
+    } else if P::characteristic_limbs() != F::characteristic_limbs() {
+        Err(PrimeSubfieldError::CharacteristicMismatch)
+    } else {
+        Ok(())
+    }
 }
 
 /// The minimal polynomial of `a` over the prime subfield, as a polynomial over the prime field `P`.
@@ -166,8 +249,13 @@ pub fn prime_subfield_element<F: KnownOrder, P: KnownOrder>(c: &F) -> Result<P, 
 pub fn minimal_polynomial<F: KnownOrder, P: KnownOrder>(
     a: &F,
 ) -> Result<UnivariatePolynomial<P>, PrimeSubfieldError> {
-    let _ = a;
-    todo!()
+    check_prime_field_of::<F, P>()?;
+    let coefficients = minimal_polynomial_in(a)
+        .coefficients()
+        .iter()
+        .map(prime_subfield_element::<F, P>)
+        .collect::<Result<Vec<P>, _>>()?;
+    Ok(UnivariatePolynomial::new(&coefficients))
 }
 
 /// Why the multiplicative order of an element was not determined.
@@ -224,8 +312,70 @@ pub fn multiplicative_order<F: KnownOrder, R: RngCore + CryptoRng>(
     budget: &EcmBudget,
     rng: &mut R,
 ) -> Result<BigUInt, MultiplicativeOrderError> {
-    let _ = (a, budget, rng);
-    todo!()
+    if a.is_zero() {
+        return Err(MultiplicativeOrderError::Zero);
+    }
+    let group_order = group_order::<F>();
+    let factorization = factor_with_budget(&group_order, budget, rng);
+    order_from_factorization(a, &group_order, &factorization)
+}
+
+/// The order of the nonzero `a`, from a factorization of `group_order = q - 1`.
+fn order_from_factorization<F: KnownOrder>(
+    a: &F,
+    group_order: &BigUInt,
+    factorization: &PartialFactorization,
+) -> Result<BigUInt, MultiplicativeOrderError> {
+    // `order` stays a multiple of the true order throughout.
+    let mut order = group_order.clone();
+    let mut needed = Vec::new();
+    for (cofactor, power) in &factorization.unfactored {
+        let part = prime_power(cofactor, *power);
+        if is_one_at(a, &(group_order / &part)) {
+            order = &order / &part;
+        } else {
+            needed.push(cofactor.clone());
+        }
+    }
+    if !needed.is_empty() {
+        return Err(MultiplicativeOrderError::IncompleteFactorization { unfactored: needed });
+    }
+
+    for (prime, power) in factorization.primes.iter().zip(&factorization.powers) {
+        // `a^(order / r^m)` has order `r^j` for the `j <= m` that is the order's power of `r`.
+        let part = prime_power(prime, *power);
+        order = &order / &part;
+        let mut image = a.pow_limbs(order.as_le_words());
+        while !image.is_one() {
+            image = image.pow_limbs(prime.as_le_words());
+            order = &order * prime;
+        }
+    }
+    Ok(order)
+}
+
+/// `q - 1`, the order of `F`'s multiplicative group.
+fn group_order<F: KnownOrder>() -> BigUInt {
+    &BigUInt::new(F::order_limbs()) - &BigUInt::one()
+}
+
+/// `base^power`.
+fn prime_power(base: &BigUInt, power: u128) -> BigUInt {
+    base.pow(&BigUInt::new_from_u128(power))
+}
+
+/// Whether `a^exponent` is one.
+fn is_one_at<F: KnownOrder>(a: &F, exponent: &BigUInt) -> bool {
+    a.pow_limbs(exponent.as_le_words()).is_one()
+}
+
+/// The unsplit cofactors of a partial factorization, without their multiplicities.
+fn unsplit_cofactors(factorization: &PartialFactorization) -> Vec<BigUInt> {
+    factorization
+        .unfactored
+        .iter()
+        .map(|(cofactor, _power)| cofactor.clone())
+        .collect()
 }
 
 /// Whether `a` is primitive: a generator of the multiplicative group, of order `q - 1`.
@@ -247,8 +397,38 @@ pub fn is_primitive<F: KnownOrder, R: RngCore + CryptoRng>(
     budget: &EcmBudget,
     rng: &mut R,
 ) -> Result<bool, MultiplicativeOrderError> {
-    let _ = (a, budget, rng);
-    todo!()
+    if a.is_zero() {
+        return Ok(false);
+    }
+    let group_order = group_order::<F>();
+    let factorization = factor_with_budget(&group_order, budget, rng);
+    primitivity_from_factorization(a, &group_order, &factorization)
+}
+
+/// Whether the nonzero `a` is primitive, from a factorization of `group_order = q - 1`.
+fn primitivity_from_factorization<F: KnownOrder>(
+    a: &F,
+    group_order: &BigUInt,
+    factorization: &PartialFactorization,
+) -> Result<bool, MultiplicativeOrderError> {
+    let unsplit = unsplit_cofactors(factorization);
+
+    // A non-generator's order divides `(q - 1) / r` for a prime `r`, and then also
+    // `(q - 1) / c` for any divisor `c` of `q - 1` that `r` divides.
+    let refuted = factorization
+        .primes
+        .iter()
+        .chain(&unsplit)
+        .any(|divisor| is_one_at(a, &(group_order / divisor)));
+    if refuted {
+        Ok(false)
+    } else if unsplit.is_empty() {
+        Ok(true)
+    } else {
+        Err(MultiplicativeOrderError::IncompleteFactorization {
+            unfactored: unsplit,
+        })
+    }
 }
 
 #[cfg(test)]
@@ -312,7 +492,9 @@ mod tests {
         expected_cases: usize,
     ) {
         let mut rng = StdRng::seed_from_u64(2348);
-        let group_order = &BigUInt::new(F::order_limbs()) - &BigUInt::one();
+        let group_order = group_order::<F>();
+        // One factorization serves every record; the public entry points factor per call.
+        let factorization = factor_with_budget(&group_order, budget, &mut rng);
         let cases = reference_cases(field);
         assert_eq!(cases.len(), expected_cases, "{field}: record count");
 
@@ -323,12 +505,12 @@ mod tests {
             match &case.order {
                 Some(order) => {
                     assert_eq!(
-                        multiplicative_order(&a, budget, &mut rng).as_ref(),
+                        order_from_factorization(&a, &group_order, &factorization).as_ref(),
                         Ok(order),
                         "{context}: order"
                     );
                     assert_eq!(
-                        is_primitive(&a, budget, &mut rng),
+                        primitivity_from_factorization(&a, &group_order, &factorization),
                         Ok(*order == group_order),
                         "{context}: primitivity"
                     );
@@ -353,7 +535,11 @@ mod tests {
                 Ok(P::from_str(case.norm).unwrap()),
                 "{context}: norm"
             );
-            assert_eq!(degree_over_prime_field(&a), case.degree, "{context}: degree");
+            assert_eq!(
+                degree_over_prime_field(&a),
+                case.degree,
+                "{context}: degree"
+            );
             assert_eq!(conjugates(&a).len(), case.degree as usize, "{context}");
 
             let coefficients: Vec<P> = case
@@ -427,6 +613,38 @@ mod tests {
     #[test]
     fn test_the_babybear_quartic_extension_agrees_with_sage() {
         assert_agrees_with_sage::<BabyBear4, BabyBear>("babybear4", &EcmBudget::for_digits(15), 42);
+    }
+
+    /// The public entry points, which factor `q - 1` themselves, on Sage's first records.
+    #[test]
+    fn test_the_budgeted_entry_points_agree_with_sage() {
+        fn check<F: KnownOrder>(field: &str, budget: &EcmBudget, records: usize) {
+            let mut rng = StdRng::seed_from_u64(2349);
+            let group_order = group_order::<F>();
+            for case in reference_cases(field).iter().take(records) {
+                let a = F::from_str(case.element).unwrap();
+                let Some(order) = &case.order else { continue };
+                assert_eq!(
+                    multiplicative_order(&a, budget, &mut rng).as_ref(),
+                    Ok(order),
+                    "{field} element {}",
+                    case.element
+                );
+                assert_eq!(
+                    is_primitive(&a, budget, &mut rng),
+                    Ok(*order == group_order),
+                    "{field} element {}",
+                    case.element
+                );
+            }
+        }
+        check::<Zp13>("zp13", &EcmBudget::for_digits(10), 13);
+        check::<Goldilocks>("goldilocks", &EcmBudget::for_digits(10), 32);
+        check::<Gf5Pow3>("gf5pow3", &EcmBudget::for_digits(10), 125);
+        check::<Gf13Pow4>("gf13pow4", &EcmBudget::for_digits(10), 40);
+        check::<Gf256>("gf256", &EcmBudget::for_digits(10), 256);
+        check::<BinaryTower16>("binarytower16", &EcmBudget::for_digits(10), 40);
+        check::<BabyBear4>("babybear4", &EcmBudget::for_digits(15), 5);
     }
 
     /// Seeded random elements of `F`, with zero and one always among them.
@@ -543,7 +761,10 @@ mod tests {
         }
         assert!(in_subfield(&in_quadratic, 2));
         assert!(in_subfield(&in_quadratic, 4));
-        assert!(!in_subfield(&in_quadratic, 3), "GF(13^4) has no cubic subfield");
+        assert!(
+            !in_subfield(&in_quadratic, 3),
+            "GF(13^4) has no cubic subfield"
+        );
         assert!(!in_subfield(&in_quadratic, 0));
         assert!(!in_subfield(&in_quadratic, 8));
         assert_eq!(degree_over_prime_field(&in_quadratic), 2);
