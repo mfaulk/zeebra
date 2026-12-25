@@ -895,23 +895,32 @@ assert_eq!(parse("x^2 + y^2 + 1").is_absolutely_irreducible(&mut rng), Ok(true))
 its coefficient field. Zero, a constant and a polynomial that is reducible over `GF(q)` are not. A
 polynomial irreducible over `GF(q)` is the product of `r` conjugate polynomials that are
 irreducible over the closure, so `r` divides its total degree and its degree in each variable, and
-it has `gcd(r, k)` factors over `GF(q^k)`. When those degrees have no common prime factor the
-answer is yes with no further work. Otherwise, for each prime `l` that divides them all, the
-polynomial is factored over `GF(q^k)` for the least multiple `k` of `l` that has a good point, and
-it is absolutely irreducible when each of those factorizations has one factor.
+it has `gcd(r, k)` factors over `GF(q^k)`. `r` also divides the degree of every irreducible factor
+over `GF(q)` of a squarefree univariate image at a point of `GF(q)`, because the Frobenius map
+fixes the point and permutes the conjugates. Up to four such images per main variable are factored
+first (#2400). When all those degrees have no common prime factor the answer is yes with no
+further work: `x^17 + y^17 + 1` over GF(13) is answered this way, since `x^17 + c` has a root in
+GF(13). Otherwise, for each prime `l` that divides them all, the polynomial is factored over
+`GF(q^k)` for the least multiple `k` of `l` that has a good point, and it is absolutely
+irreducible when each of those factorizations has one factor.
 
 - **The extension is private to the factorization.** It is `GF(q)[t]/(m)` for the least monic
   irreducible `m` of degree `k` (`first_irreducible`), built at run time for any coefficient field,
   and no element of it is returned. A field type chosen at run time is not part of the public API.
-- **The degree is at most `FactorizeBudget::MAX_EXTENSION_DEGREE` (16)**, and
+- **The degree is at most `FactorizeBudget::MAX_EXTENSION_DEGREE` (32)**, and
   `FactorizeBudget::with_extension_degree` lowers it; 0 or 1 keeps the factorization inside the
   coefficient field. `factorize` reports `FieldTooSmall` when no extension up to the limit has a
   good point, which with the default budget takes a polynomial of high degree over a small field.
-  `is_absolutely_irreducible` reports `ExtensionDegreeExceeded` when a prime that divides every
-  degree is above the limit, as for `x^17 + y^17 + 1`.
-- **An element of the extension is `MAX_EXTENSION_DEGREE` elements of the coefficient field**,
-  whatever `k` is, and its product is schoolbook. That is sized for the small fields that need the
-  route; over a 256-bit field `is_absolutely_irreducible` is correct and slow.
+  `is_absolutely_irreducible` reports `ExtensionDegreeExceeded` when a prime that the images
+  leave standing is above the limit: a norm from `GF(q^37)`, or `x^3 - 2*y^3` over GF(7) with the
+  limit lowered to 2.
+- **An element of the extension is 8 elements of the coefficient field for `k` up to 8, and 32
+  above**, and its product is schoolbook. Two sizes and not one per degree, because each is
+  another compiled copy of the lifting for every field and variable count a caller factors at.
+- **Over a 256-bit field the images do the work.** On the 18 BN254 `Fr` reference cases an
+  absolutely irreducible polynomial is answered in about 1 ms where the extension took 6 to
+  20 ms, and a norm, which still needs the extension, in 12 to 67 ms as before
+  ([`2400-factorize-extension.md`](../research/2400-factorize-extension.md)).
 
 The 58 polynomials above are checked for irreducible factors by trial division, as is every
 polynomial of total degree at most 4 in two variables over GF(2) in the optimized tests. Singular
