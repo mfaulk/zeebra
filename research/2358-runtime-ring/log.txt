@@ -1,0 +1,28 @@
+# The reads behind docs/research/2358-runtime-ring-rfc.md §3, one line a read, 2026-12-25 UTC.
+# R0, H0: b8a9e3ba. R1, R2, EXT, H1, D0, T1, D2: f09eebe3. R3, T1b, D2b: bb04887c.
+# Artifact sizes in bytes follow the log.
+R0-lib-cold rc=0 real/user/sys=305.08 1260.59 10.08 maxrss_bytes=10623434752 load={ 10.20 12.09 9.06 }
+R0-bin rc=0 real/user/sys=318.57 1721.96 7.73 maxrss_bytes=7604584448 load={ 8.58 8.53 8.19 }
+{"label": "H0", "rc": 0, "cargo_wall_s": 223, "rustc_real_s": 210.83, "rustc_user_s": 484.6, "peak_rss_gib": 18.74, "instantiations": 2549341, "generic_functions": 25714}
+{"label": "H1", "rc": 0, "cargo_wall_s": 226, "rustc_real_s": 225.71, "rustc_user_s": 543.8, "peak_rss_gib": 21.41, "instantiations": 2873972, "generic_functions": 25733}
+{"label": "D0", "rc": 0, "cargo_wall_s": 62, "rustc_real_s": 60.2, "rustc_user_s": 146.58, "peak_rss_gib": 7.73, "instantiations": 900706, "generic_functions": 8574}
+{"label": "T1", "rc": 0, "cargo_wall_s": 119, "rustc_real_s": 58.06, "rustc_user_s": 96.57, "peak_rss_gib": 3.45, "instantiations": 509196, "generic_functions": 3910}
+{"label": "D2", "rc": 0, "cargo_wall_s": 114, "rustc_real_s": 104.21, "rustc_user_s": 251.54, "peak_rss_gib": 11.46, "instantiations": 1447224, "generic_functions": 8667}
+R1-lib rc=0 real/user/sys=216.59 852.60 3.34 maxrss_bytes=10408329216 load={ 4.76 5.10 5.29 }
+R1-bin rc=0 real/user/sys=388.30 2094.87 7.51 maxrss_bytes=8062271488 load={ 7.85 7.30 6.29 }
+EXT rc=0 real/user/sys=486.30 2341.19 19.75 maxrss_bytes=10418585600 load={ 7.15 7.14 6.60 }
+R2-lib rc=0 real/user/sys=278.21 1150.04 10.04 maxrss_bytes=15307636736 load={ 9.22 8.44 7.31 }
+R2-bin rc=0 real/user/sys=174.25 878.86 8.16 maxrss_bytes=9405235200 load={ 10.67 9.76 8.07 }
+R3-lib rc=0 real/user/sys=217.00 700.31 22.22 maxrss_bytes=8938700800 load={ 10.62 9.71 8.47 }
+R3-bin rc=0 real/user/sys=233.98 1202.77 9.93 maxrss_bytes=7375306752 load={ 11.98 10.30 8.98 }
+{"label": "T1b", "rc": 0, "cargo_wall_s": 124, "rustc_real_s": 56.05, "rustc_user_s": 79.86, "peak_rss_gib": 2.92, "instantiations": 408205, "generic_functions": 3911}
+{"label": "D2b", "rc": 0, "cargo_wall_s": 116, "rustc_real_s": 103.96, "rustc_user_s": 223.54, "peak_rss_gib": 10.33, "instantiations": 1344022, "generic_functions": 8668}
+# sizes
+release zeebra  R0=92753216 R1=103690320 R2=89363520 R3=92746768
+release rlib    R0=494241088 R1=495170712 R2=782591840 R3=495178136
+debug harness   H0=2483603024 H1=2901919552
+debug rlib      D0=1359576160 D2=2205391680 D2b=2041523400
+debug test bin  T1=398242544 T1b=322583472
+# tests/proto_runtime_extension.rs, release, f09eebe3
+PROTO-EXT equations=6 basis=39 runtime=0.0049s const_generic=0.0068s ratio=0.71 element_bytes=32/32
+PROTO-EXT equations=7 basis=1 runtime=0.0054s const_generic=0.0078s ratio=0.69 element_bytes=32/32
