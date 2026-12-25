@@ -11,13 +11,12 @@ use std::panic::{catch_unwind, AssertUnwindSafe};
 use rand::{rngs::StdRng, SeedableRng};
 use zeebra::fields::{
     all_nth_roots, discrete_log, is_primitive, legendre_symbol, multiplicative_order, nth_root,
-    try_primitive_element_with_budget, Bls12_381Fr, Bn254Fr, DiscreteLog, DiscreteLogBudget,
-    GeneratorSearchError, MultiplicativeOrderError, NthRootError, RuntimePrimeField,
-    Zp18446744069414584321, BLS12_381_FR_MODULUS_DECIMAL, BN254_FR_MODULUS_DECIMAL,
-    MAX_RUNTIME_MODULUS,
+    try_primitive_element_with_budget, DiscreteLog, DiscreteLogBudget, GeneratorSearchError,
+    MultiplicativeOrderError, NthRootError, MAX_RUNTIME_MODULUS,
 };
 use zeebra::integers::big_uint::BigUInt;
 use zeebra::linalg::{Error as MatrixError, LinearSolution, Matrix};
+use zeebra::runtime_ring::{with_field, Field, FieldJob};
 use zeebra::{
     cyclotomic_polynomial, discriminant, factorize, first_irreducible, gcd, inverse_mod,
     is_irreducible, is_squarefree, lagrange_interpolate, lcm, multipoint_evaluate,
@@ -409,6 +408,20 @@ fn guarded<F: KnownOrder>(operation: &str, arguments: &Arguments) -> Result<Answ
     })
 }
 
+/// [`guarded`] over the field the library's dispatch picks.
+struct Guarded<'a> {
+    operation: &'a str,
+    arguments: &'a Arguments<'a>,
+}
+
+impl FieldJob for Guarded<'_> {
+    type Output = Result<Answer, Failure>;
+
+    fn run<F: KnownOrder>(self) -> Self::Output {
+        guarded::<F>(self.operation, self.arguments)
+    }
+}
+
 /// Run `operation` over `GF(modulus)`, the modulus in canonical decimal: a prime up to
 /// [`MAX_RUNTIME_MODULUS`], or one of the named wide fields.
 pub fn dispatch(
@@ -418,25 +431,15 @@ pub fn dispatch(
     integers: &[String],
 ) -> Result<Answer, Failure> {
     let arguments = Arguments { operands, integers };
-    let goldilocks = crate::wide::FIELDS[0].1;
-    if modulus == goldilocks {
-        guarded::<Zp18446744069414584321>(operation, &arguments)
-    } else if modulus == BN254_FR_MODULUS_DECIMAL {
-        guarded::<Bn254Fr>(operation, &arguments)
-    } else if modulus == BLS12_381_FR_MODULUS_DECIMAL {
-        guarded::<Bls12_381Fr>(operation, &arguments)
-    } else {
-        let p = modulus
-            .parse::<u64>()
-            .ok()
-            .filter(|p| *p <= u64::from(MAX_RUNTIME_MODULUS))
-            .ok_or_else(|| {
-                Failure::Unsupported(format!(
-                    "GF({modulus}) is not served: the field is a prime up to \
-                     {MAX_RUNTIME_MODULUS} or a named field; see docs/guide/python.md"
-                ))
-            })?;
-        crate::with_modulus(p, || guarded::<RuntimePrimeField>(operation, &arguments))
-            .map_err(|error| Failure::Input(error.to_string()))?
-    }
+    let field = Field::from_decimal(modulus).ok_or_else(|| {
+        Failure::Unsupported(format!(
+            "GF({modulus}) is not served: the field is a prime up to \
+             {MAX_RUNTIME_MODULUS} or a named field; see docs/guide/python.md"
+        ))
+    })?;
+    let job = Guarded {
+        operation,
+        arguments: &arguments,
+    };
+    with_field(field, job).map_err(|error| Failure::Input(error.to_string()))?
 }

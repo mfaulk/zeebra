@@ -230,6 +230,9 @@ Why a runtime modulus and not a wider compiled grid: each compiled (prime, width
 copy of F4 and FGLM, which measured about 10 s of release-build CPU and 0.6 MB of binary per pair
 on an M4 Pro (#1315). No grid of compiled primes reaches an arbitrary one.
 
+The widths are picked by the library's one dispatch, which the Python package shares
+([A ring chosen at run time](runtime-ring.md)).
+
 ## Exit status
 
 | Status | Meaning |

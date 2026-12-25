@@ -13,18 +13,18 @@ mod input;
 #[allow(dead_code)]
 mod wide;
 
-use std::sync::RwLock;
 use std::time::Duration;
 
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
-use zeebra::fields::{ModulusError, RuntimePrimeField, MAX_RUNTIME_MODULUS};
+use zeebra::fields::MAX_RUNTIME_MODULUS;
 use zeebra::grobner::external::{
-    ExternalSolver, FieldSpec, Instance, LimitStop, Limits, Measurement, RunFailure, RunStatus,
-    Task, Unsupported, ZeebraSolver,
+    ExternalSolver, FieldSpec, Instance, LimitStop, Limits, RunFailure, RunStatus, Task,
+    Unsupported, ZeebraSolver,
 };
 use zeebra::grobner::{F4Limits, F4Options, ParallelForward, ParallelSymbolic, PrimaryOptions};
 use zeebra::integers::big_uint::BigUInt;
+use zeebra::runtime_ring::{Field as RingField, RingError};
 use zeebra::MonomialOrder;
 
 use input::Field;
@@ -98,53 +98,6 @@ impl From<RunStatus> for Outcome {
     }
 }
 
-/// Held shared while a solve uses [`RuntimePrimeField`], and exclusively to change its modulus.
-///
-/// Solves over one prime run side by side; a solve over another prime waits for them.
-static RUNTIME_MODULUS: RwLock<()> = RwLock::new(());
-
-/// Run `solve` with `p` as the runtime modulus.
-fn with_modulus<T>(p: u64, solve: impl Fn() -> T) -> Result<T, ModulusError> {
-    loop {
-        {
-            let _reading = RUNTIME_MODULUS.read().unwrap_or_else(|e| e.into_inner());
-            if RuntimePrimeField::modulus().map(u64::from) == Some(p) {
-                return Ok(solve());
-            }
-        }
-        let _writing = RUNTIME_MODULUS.write().unwrap_or_else(|e| e.into_inner());
-        // SAFETY: this module is the field's only user in the process, and it uses the field only
-        // under the read lock. With the write lock held no solve is running. No element survives
-        // one, because a solve returns strings and joins its worker threads before it returns.
-        // Every later use takes the read lock, and so is ordered after this call.
-        unsafe { RuntimePrimeField::replace_modulus(p) }?;
-    }
-}
-
-/// `problem` over `GF(p)` for a prime up to [`MAX_RUNTIME_MODULUS`], or `None` at a width outside
-/// the compiled range.
-fn run_runtime(
-    solver: &ZeebraSolver,
-    problem: &wide::Problem,
-    limits: &Limits,
-) -> Option<(RunStatus, Measurement)> {
-    macro_rules! widths {
-        ($($n:literal),+) => {
-            match problem.variables.len() {
-                $( $n => Some(solver.run_over::<$n, RuntimePrimeField>(
-                    problem.variables,
-                    problem.system,
-                    problem.order,
-                    problem.task,
-                    limits,
-                )), )+
-                _ => None,
-            }
-        };
-    }
-    widths!(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14)
-}
-
 fn dispatch(
     solver: &mut ZeebraSolver,
     modulus: &str,
@@ -168,10 +121,13 @@ fn dispatch(
         return unsupported();
     };
     if p <= u64::from(MAX_RUNTIME_MODULUS) {
-        return match with_modulus(p, || run_runtime(solver, problem, limits)) {
-            Ok(Some((status, _))) => status.into(),
-            Ok(None) => unsupported(),
-            Err(error) => Outcome::error("input", error.to_string()),
+        // The library's dispatch owns the runtime modulus: solves over one prime run side by
+        // side, and a solve over another prime waits for them. A solve returns strings and
+        // joins its worker threads before it returns, so no element outlives it.
+        return match wide::run_in(RingField::Prime(p as u32), solver, problem, limits) {
+            Ok((status, _)) => status.into(),
+            Err(RingError::Width { .. }) => unsupported(),
+            Err(RingError::Modulus(error)) => Outcome::error("input", error.to_string()),
         };
     }
     // The other 64-bit primes the library compiles, at their fixed widths.

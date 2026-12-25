@@ -414,6 +414,9 @@ A process can use as many primes as it likes. The modulus of a prime up to `2^31
 state, though, so solves over different ones of those primes do not overlap: one waits for the
 other, while solves over the same prime run side by side. The wide fields never wait.
 
+The package picks the compiled width and field through the library's one dispatch, which the
+command line shares and which holds that lock ([A ring chosen at run time](runtime-ring.md)).
+
 ## Budgets
 
 | Keyword | Bounds |

@@ -28,9 +28,10 @@ use zeebra::grobner::external::{
 use zeebra::grobner::fglm::{ConversionStrategy, FglmOptions};
 use zeebra::grobner::{
     parse_memory_size, F4Limits, F4Options, F4Reduction, F4Verification, GradedEngine,
-    HilbertSeries, MonteCarloZeros, ZeroTestPolicy,
+    HilbertError, HilbertSeries, MonteCarloZeros, ZeroTestPolicy,
 };
-use zeebra::{BlockOrder, BlockOrderKind, Monomial, MonomialOrder};
+use zeebra::runtime_ring::{at_width, RingJob};
+use zeebra::{BlockOrder, BlockOrderKind, KnownOrder, Monomial, MonomialOrder};
 
 use input::Field;
 
@@ -48,7 +49,7 @@ const EXIT_FAILURE: u8 = 4;
 ///
 /// Each width is one more copy of F4 and FGLM over [`RuntimePrimeField`] in this binary, about
 /// 10 s of release-build CPU and 0.6 MB apiece (#1315), so the range stops where the corpus does.
-const MAX_RUNTIME_WIDTH: usize = 14;
+const MAX_RUNTIME_WIDTH: usize = zeebra::runtime_ring::MAX_WIDTH;
 
 /// Serve `GF(p)` at `width` variables through [`RuntimePrimeField`], for a pair the library does
 /// not compile.
@@ -81,15 +82,18 @@ fn serve_at_runtime(solver: ZeebraSolver, p: u64, width: usize) -> Result<Zeebra
         ModulusError::NotPrime(_) => Exit::new(EXIT_BAD_INPUT, error.to_string()),
         _ => Exit::new(EXIT_FAILURE, error.to_string()),
     })?;
-    macro_rules! register {
-        ($($n:literal),+) => {
-            match width {
-                $( $n => solver.with_instantiation::<$n, RuntimePrimeField>(), )+
-                _ => unreachable!("the width was checked against MAX_RUNTIME_WIDTH"),
-            }
-        };
+    struct Register(ZeebraSolver);
+    impl RingJob for Register {
+        type Output = Result<ZeebraSolver, RunFailure>;
+
+        fn run<const N: usize, const M: usize, F: KnownOrder>(self) -> Self::Output {
+            self.0.with_instantiation::<N, F>()
+        }
     }
-    register!(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14)
+    // Not `with_ring`: the solver keeps the instantiation past this call, and this process set
+    // its one modulus above.
+    at_width::<RuntimePrimeField, _>(width, Register(solver))
+        .expect("the width was checked against MAX_RUNTIME_WIDTH")
         .map_err(|failure| Exit::new(EXIT_FAILURE, failure.to_string()))
 }
 
@@ -876,22 +880,27 @@ fn hilbert_numerator(leading: &[String], variables: &[String]) -> Result<Vec<i12
             })?;
         exponents.push(vector);
     }
-    macro_rules! series {
-        ($($n:literal),+) => {
-            match variables.len() {
-                $( $n => HilbertSeries::of_monomial_ideal(
-                    &exponents.iter().map(|e| Monomial::<$n>::new(e)).collect::<Vec<_>>(),
-                ), )+
-                width => {
-                    return Err(Exit::new(
-                        EXIT_UNSUPPORTED,
-                        format!("--task dimension serves 1 to 14 variables, not {}", width),
-                    ))
-                }
-            }
-        };
+    struct Series<'a>(&'a [Vec<u32>]);
+    impl RingJob for Series<'_> {
+        type Output = Result<HilbertSeries, HilbertError>;
+
+        fn run<const N: usize, const M: usize, F: KnownOrder>(self) -> Self::Output {
+            let monomials: Vec<Monomial<N>> = self.0.iter().map(|e| Monomial::new(e)).collect();
+            HilbertSeries::of_monomial_ideal(&monomials)
+        }
     }
-    let series = series!(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14)
+    // A monomial ideal has no coefficient field, and the dispatch wants one named. The job
+    // makes no element of it.
+    let series = at_width::<RuntimePrimeField, _>(variables.len(), Series(&exponents))
+        .ok_or_else(|| {
+            Exit::new(
+                EXIT_UNSUPPORTED,
+                format!(
+                    "--task dimension serves 1 to 14 variables, not {}",
+                    variables.len()
+                ),
+            )
+        })?
         .map_err(|error| Exit::new(EXIT_LIMIT, format!("the Hilbert series: {}", error)))?;
     Ok(series.numerator().to_vec())
 }
