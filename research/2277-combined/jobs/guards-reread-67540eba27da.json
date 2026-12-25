@@ -1,0 +1,202 @@
+{
+ "schema": "bench-job-manifest-v1",
+ "mode": "publication",
+ "context": {
+  "issue": 2277,
+  "agent": "agent-ab1f66271d23d47f5@research/2277-combined",
+  "job": "m45-s-combined-guards-reread"
+ },
+ "arms": [
+  {
+   "name": "guard-z0",
+   "library": "zeebra",
+   "contract": "T-GB",
+   "configuration": "dispatcher",
+   "commit": "7c194615dbc4f5d875fb2a78a1a71ddc3fdb3922",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/15273c653ba9271fd4b7ece9b631dfbfdee45973d9f70e471308a4885489aa5a/m34_matrix",
+   "sha256": "15273c653ba9271fd4b7ece9b631dfbfdee45973d9f70e471308a4885489aa5a",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 7c194615dbc4f5d875fb2a78a1a71ddc3fdb3922 | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix (research/2277-combined/build.sh, the recipe of research/2161-integration/build.sh)"
+   },
+   "workers": [
+    1,
+    8,
+    32
+   ],
+   "instances": [
+    "babybear/eco-12",
+    "babybear/eco-13",
+    "babybear/eco-14",
+    "babybear/gen-chandrasekhar-h-11",
+    "babybear/gen-chandrasekhar-h-12",
+    "babybear/gen-chandrasekhar-h-13",
+    "babybear/gen-chandrasekhar-h-14"
+   ],
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--wall-s",
+    "300",
+    "--engine",
+    "adaptive"
+   ]
+  },
+  {
+   "name": "guard-cand",
+   "library": "zeebra",
+   "contract": "T-GB",
+   "configuration": "dispatcher",
+   "commit": "79ddca4a24607fc6b228c684aa8ef56a0fc6e75d",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/38f41e195fb40560ba7ced76d3d4d49d170d3d5e297879e985901ea3302c62c3/m34_matrix",
+   "sha256": "38f41e195fb40560ba7ced76d3d4d49d170d3d5e297879e985901ea3302c62c3",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 79ddca4a24607fc6b228c684aa8ef56a0fc6e75d | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix (research/2277-combined/build.sh, the recipe of research/2161-integration/build.sh)"
+   },
+   "workers": [
+    1,
+    8,
+    32
+   ],
+   "instances": [
+    "babybear/eco-12",
+    "babybear/eco-13",
+    "babybear/eco-14",
+    "babybear/gen-chandrasekhar-h-11",
+    "babybear/gen-chandrasekhar-h-12",
+    "babybear/gen-chandrasekhar-h-13",
+    "babybear/gen-chandrasekhar-h-14"
+   ],
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--wall-s",
+    "300",
+    "--engine",
+    "adaptive"
+   ]
+  }
+ ],
+ "instances": [
+  {
+   "name": "babybear/eco-12",
+   "params": {
+    "id": "eco-12@babybear"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/84c86dd6004cdf6f74d4cfca0eabdb9efe02dac1459018414d950dd05191f06c/babybear__eco-12.record.record.json",
+     "sha256": "84c86dd6004cdf6f74d4cfca0eabdb9efe02dac1459018414d950dd05191f06c"
+    }
+   }
+  },
+  {
+   "name": "babybear/eco-13",
+   "params": {
+    "id": "eco-13@babybear"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/87054ff23a6163dd8e4e5a84e060cee35b9c7b264223f1e083a6c3bf9fdaaac7/babybear__eco-13.record.record.json",
+     "sha256": "87054ff23a6163dd8e4e5a84e060cee35b9c7b264223f1e083a6c3bf9fdaaac7"
+    }
+   }
+  },
+  {
+   "name": "babybear/eco-14",
+   "params": {
+    "id": "eco-14@babybear"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/d2a7b8eee4a0e45ea747ef60978d7be539cc2106a3506e2aea66f38727948fd0/babybear__eco-14.record.record.json",
+     "sha256": "d2a7b8eee4a0e45ea747ef60978d7be539cc2106a3506e2aea66f38727948fd0"
+    }
+   }
+  },
+  {
+   "name": "babybear/gen-chandrasekhar-h-11",
+   "params": {
+    "id": "gen-chandrasekhar-h-11@babybear"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/5ca4c64873b385b20d8a18f41e1f994a7c5fe52c3d872d063e4bf7e1bc194b02/babybear__gen-chandrasekhar-h-11.record.record.json",
+     "sha256": "5ca4c64873b385b20d8a18f41e1f994a7c5fe52c3d872d063e4bf7e1bc194b02"
+    }
+   }
+  },
+  {
+   "name": "babybear/gen-chandrasekhar-h-12",
+   "params": {
+    "id": "gen-chandrasekhar-h-12@babybear"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/377569225d47ea542732ac7cfd2b22267f127cfd9750f65ffa3f49f1827421d5/babybear__gen-chandrasekhar-h-12.record.record.json",
+     "sha256": "377569225d47ea542732ac7cfd2b22267f127cfd9750f65ffa3f49f1827421d5"
+    }
+   }
+  },
+  {
+   "name": "babybear/gen-chandrasekhar-h-13",
+   "params": {
+    "id": "gen-chandrasekhar-h-13@babybear"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/c28fdb7fb90046d901f3ed66b17405996699b86608119abe51988d73fc37c89a/babybear__gen-chandrasekhar-h-13.record.record.json",
+     "sha256": "c28fdb7fb90046d901f3ed66b17405996699b86608119abe51988d73fc37c89a"
+    }
+   }
+  },
+  {
+   "name": "babybear/gen-chandrasekhar-h-14",
+   "params": {
+    "id": "gen-chandrasekhar-h-14@babybear"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/8db99a36456a50ef6e702e44264bf7fbf01f61bf70b516a60db7a501ce206134/babybear__gen-chandrasekhar-h-14.record.record.json",
+     "sha256": "8db99a36456a50ef6e702e44264bf7fbf01f61bf70b516a60db7a501ce206134"
+    }
+   }
+  }
+ ],
+ "run": {
+  "workers": [
+   1,
+   8,
+   32
+  ],
+  "cpus": "8-39",
+  "placement": "whole-ccd",
+  "repetitions": 1,
+  "interleave": "rotate",
+  "seeds": [
+   0
+  ],
+  "retries": 0,
+  "mode_wait_seconds": 1800,
+  "limits": {
+   "wall_seconds": 330,
+   "kill_after_seconds": 30,
+   "rss_bytes": 68719476736,
+   "memory_max_bytes": 73014444032,
+   "live_bytes": null,
+   "output_bytes": 1073741824,
+   "aggregate_wall_seconds": 810
+  }
+ }
+}

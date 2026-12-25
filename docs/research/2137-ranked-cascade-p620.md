@@ -1,22 +1,6 @@
 # M44 C: the ranked cascade against Z0 on the P620, bilinear 4×12, 8×8 and 9×9 (#2137)
 
-**Verdict:** pending: passes on 4×12 and waits on the guards. With `ranked_cascade` on, bilinear 4×12 T32/T8 is
-0.55 at BabyBear and 0.49 at Goldilocks, past the plan's 0.60. At 32 workers the call takes
-0.48× Z0 at BabyBear and 0.45× at Goldilocks, and the switch alone accounts for 0.64× and 0.52×.
-Peaks hold (median on ÷ Z0 at most 1.021, every attempt at most 1.037), and the three arms return
-one basis digest per row. The default stays **off**: no guard row has been read with the switch on,
-so plan §4's 1.02× guard gate has no evidence (#2242). Five pairs on a development row are
-descriptive, not a speed claim. On 8×8 at 32 workers (one attempt per arm, §7) the switch cuts
-the wall by 54% against Z0 at Goldilocks (5,811 s → 2,677 s), past the 25% target, and by 72% at
-BabyBear (2,898 s → 822 s). Peaks are within 1.01 of Z0 and digests agree. **The 9×9 goal is not
-met: BabyBear 9×9 stops at the 4-hour cap even with the switch on** (job `1e9ebd9a3940`, §8). It
-gets one batch further than M43 F's attempt and finishes degree 10, which M43 F left open, but it
-stops with degree 11 open at 196 GiB. The call is no longer bound by a serial stage: 30.2 of 32
-cores are busy on average, against 23.4 in M43 F. A model of the remaining work (§8.3, a model,
-not a measurement) puts a completion at roughly 13–16 h at 32 workers. A user-mode profile of the
-degree-10 batch (§9) puts 89.7% of user cycles in the band kernel's sparse scatter
-(`apply_band`). Synchronisation and pair bookkeeping are each under 0.5%, so the next lever is
-that kernel (#2250).
+**Verdict:** adopted in part: on bilinear inputs the ranked cascade is the default, through `SignatureTuning::ranked_on_bilinear` (#2378), after M45's combined read ([`m45-s-combined.md`](m45-s-combined.md) §4): 0.569 and 0.524 of the kept cascade's call on the held-out BabyBear 4×12 row at 8 and 32 workers, nine pairs. The unconditioned `ranked_cascade` stays opt-in; its blocking row is BabyBear Eco-14 at 8 workers, 1.036 [1.032, 1.040] ([`m45-s-signature.md`](m45-s-signature.md) §4). T32 ÷ T8 on that row is 0.673 with the rule, not the 0.60 of M45's Successful tier. When written: Passes on 4×12 and waits on the guards. With `ranked_cascade` on, bilinear 4×12 T32/T8 is 0.55 at BabyBear and 0.49 at Goldilocks, past the plan's 0.60. At 32 workers the call takes 0.48× Z0 at BabyBear and 0.45× at Goldilocks, and the switch alone accounts for 0.64× and 0.52×. Peaks hold (median on ÷ Z0 at most 1.021, every attempt at most 1.037), and the three arms return one basis digest per row. The default stays **off**: no guard row has been read with the switch on, so plan §4's 1.02× guard gate has no evidence (#2242). Five pairs on a development row are descriptive, not a speed claim. On 8×8 at 32 workers (one attempt per arm, §7) the switch cuts the wall by 54% against Z0 at Goldilocks (5,811 s → 2,677 s), past the 25% target, and by 72% at BabyBear (2,898 s → 822 s). Peaks are within 1.01 of Z0 and digests agree. **The 9×9 goal is not met: BabyBear 9×9 stops at the 4-hour cap even with the switch on** (job `1e9ebd9a3940`, §8). It gets one batch further than M43 F's attempt and finishes degree 10, which M43 F left open, but it stops with degree 11 open at 196 GiB. The call is no longer bound by a serial stage: 30.2 of 32 cores are busy on average, against 23.4 in M43 F. A model of the remaining work (§8.3, a model, not a measurement) puts a completion at roughly 13–16 h at 32 workers. A user-mode profile of the degree-10 batch (§9) puts 89.7% of user cycles in the band kernel's sparse scatter (`apply_band`). Synchronisation and pair bookkeeping are each under 0.5%, so the next lever is that kernel (#2250).
 **Status:** 4×12 read 2026-12-17, 00:54–01:44 UTC, 60 of 60 attempts clean; 8×8 read 2026-12-17,
 18:34–23:58 UTC, 6 of 6 clean; 9×9 read 2026-12-18, 00:38–04:37 UTC, one attempt, timeout at the cap.
 **Measured at:** Zeebra `7e10f19d521df8a9479452d8543fb29b8d94b5f5` (`main`, contains #2189 `d56f9c23`;

@@ -1,6 +1,6 @@
 # Can conventional F4 update pairs against a frozen basis? (#1955)
 
-**Verdict:** pending. Measure the two AIR chains and Cyclic-8 at 32 workers first. At eight workers the pair update and selection took 21–31% on those rows and under 0.4% on the other two.
+**Verdict:** reference: a census or count, not a switch ([`m45-a-baseline.md`](m45-a-baseline.md) §4). Measure the two AIR chains and Cyclic-8 at 32 workers first. At eight workers the pair update and selection took 21–31% on those rows and under 0.4% on the other two.
 
 **Measured at:** `0a01386ff78f8f482323c10ce9f3573ce59db2fa`, 2026-12-13.
 Apple M4 Pro, macOS 15.7.3, rustc 1.95.0. Release with LTO off and

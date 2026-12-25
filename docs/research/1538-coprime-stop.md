@@ -1,6 +1,6 @@
 # Stopping once the minimal leads are pairwise coprime (#1538)
 
-**Verdict:** pending — exact and as large as #946 counted; a pinned bench-host read decides the default
+**Verdict:** rejected as a default: `coprime_stop` stays opt-in after M45's pinned read ([`m45-s-signature.md`](m45-s-signature.md) §4; final table in [`m45-s-combined.md`](m45-s-combined.md) §5). Blocking row: against Z0 only, BabyBear Chandrasekhar-H 13 at one worker, 1.026, and Katsura-12 at 8, 1.023. When written: Exact and as large as #946 counted; a pinned bench-host read decides the default
 
 **Status:** laptop prototype, 2026-12-09. `SignatureTuning::coprime_stop`, off at every preset.
 With it on, the basis digest is unchanged on all 14 rows. The stop fires on all 8 planted

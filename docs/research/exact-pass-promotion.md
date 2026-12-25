@@ -1,6 +1,6 @@
 # Promotion in the exact structured pass (#1423)
 
-**Verdict:** pending. The opt-in prototype met its work-count gate, and a pinned read is needed for default adoption.
+**Verdict:** rejected as a default: `promote_first` stays opt-in after M45's pinned read ([`m45-s-conventional.md`](m45-s-conventional.md) §2; final table in [`m45-s-combined.md`](m45-s-combined.md) §5). Blocking row: Poseidon2 R_P = 3 at 8 workers, 1.026 of off on two pairs (#2325). When written: The opt-in prototype met its work-count gate, and a pinned read is needed for default adoption.
 
 **Status:** Step 1 answered, census taken, gate met on two families, prototype added behind
 `F4Options::promote_first` (off at every preset). The deciding wall read is the bench host's.

@@ -1,6 +1,6 @@
 # How often does the signature engine launch workers? (#1961)
 
-**Verdict:** pending. At eight workers the caller spent at most 0.61% of each large solve inside thread creation. Keep the current teams pending the 32-worker measurement.
+**Verdict:** reference: a census or count, not a switch ([`m45-a-baseline.md`](m45-a-baseline.md) §4). At eight workers the caller spent at most 0.61% of each large solve inside thread creation. Keep the current teams pending the 32-worker measurement.
 
 **Measured at:** `210871a29184f3bdf7d8620fee489ba18da00c85`, 2026-12-13.
 Apple M4 Pro, macOS 15.7.3, rustc 1.95.0, release with LTO off and

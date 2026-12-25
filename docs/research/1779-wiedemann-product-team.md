@@ -1,6 +1,6 @@
 # The Wiedemann scalar sequence's product on a team (#1779)
 
-**Verdict:** pending: built behind a switch, off by default; adoption waits for M42's frozen baseline (plan §6, S's adoption). Each transpose product of the scalar sequence is split into contiguous column blocks of about equal work, one per team member, at 50,000 operator cells a member; the sequence, the lex basis and every counter are the serial path's.
+**Verdict:** adopted: `wiedemann_workers = 16` is the default ([`m42-s-adoption.md`](m42-s-adoption.md)). When written: built behind a switch, off by default; adoption waits for M42's frozen baseline (plan §6, S's adoption). Each transpose product of the scalar sequence is split into contiguous column blocks of about equal work, one per team member, at 50,000 operator cells a member; the sequence, the lex basis and every counter are the serial path's.
 
 **Status:** laptop stage done, 2026-12-09. Poseidon2 R_F = 2, R_P = 2 at Goldilocks: the sequence goes from 3.8 s on one worker to 0.84–1.2 s on 4–14, lex digest and product count unchanged. The R_P = 3 read on the bench host (the issue's done-when) is not taken here.
 
