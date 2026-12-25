@@ -1,7 +1,8 @@
 //! Error-correcting codes over finite fields.
 //!
-//! One code so far: [`ReedSolomon`], in evaluation form over a caller-supplied
-//! [`FFTDomain`](crate::FFTDomain).
+//! [`ReedSolomon`], in evaluation form over a caller-supplied [`FFTDomain`](crate::FFTDomain);
+//! [`LinearCode`], from a generator or a parity-check matrix; and [`BchCode`], over a prime field
+//! with its roots in an extension. The two sections below are about [`ReedSolomon`].
 //!
 //! # The bound the decoder works to, and what it does past it
 //!

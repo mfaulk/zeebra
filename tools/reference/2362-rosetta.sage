@@ -228,7 +228,23 @@ row("decode_to_code, decode_to_message", lambda: C.decode_to_code(received) == w
 row("ErrorErasure decoder", lambda: C.decoder("ErrorErasure") is not None)
 row("syndrome, membership", lambda: C.syndrome(word).is_zero() and received not in C)
 row("LinearCode", lambda: codes.LinearCode(C.generator_matrix()).dimension() == 10)
-row("BCHCode", lambda: codes.BCHCode(GF(2), 15, 5).length() == 15)
+
+# The [5, 2] binary code and the BCH code of the page's second codes block.
+Gl = matrix(GF(2), [[1, 0, 1, 1, 0], [0, 1, 0, 1, 1]])
+L = codes.LinearCode(Gl)
+row("generator, parity check, dual", lambda: (L.generator_matrix() * L.parity_check_matrix().transpose()).is_zero() and L.dual_code().dimension() == 3)
+row("from_parity_check_matrix", lambda: codes.from_parity_check_matrix(L.parity_check_matrix()) == L)
+row("systematic_generator_matrix, standard_form", lambda: L.systematic_generator_matrix() == Gl and L.standard_form()[0].generator_matrix() == Gl)
+row("linear code minimum_distance", lambda: L.minimum_distance() == 3)
+row("weight_distribution", lambda: L.weight_distribution() == [1, 0, 0, 2, 1, 0])
+row("Syndrome decoder", lambda: (lambda w: L.decoder("Syndrome").decode_to_code(w + vector(GF(2), [0, 0, 0, 0, 1])) == w)(vector(GF(2), [1, 1]) * Gl))
+row("covering radius", lambda: L.decoder("Syndrome").maximum_error_weight() == 2)
+row("HammingCode, its dual, a repetition code", lambda: (codes.HammingCode(GF(2), 3).dimension(), codes.HammingCode(GF(2), 3).dual_code().dimension(), codes.LinearCode(ones_matrix(GF(2), 1, 5)).minimum_distance()) == (4, 3, 5))
+row("CyclicCode", lambda: (lambda x: codes.CyclicCode(generator_pol=x^3 + x + 1, length=7).dimension() == 4)(polygen(GF(2))))
+F16 = GF(16, "a", modulus=polygen(GF(2))^4 + polygen(GF(2)) + 1)
+B = codes.BCHCode(GF(2), 15, 5, offset=1, primitive_root=F16.gen())
+row("BCHCode", lambda: (B.length(), B.dimension()) == (15, 7))
+row("BCH decode_to_code", lambda: (lambda w, e: B.decode_to_code(w + e) == w)(vector(GF(2), [1, 0, 1, 1, 0, 0, 1]) * B.generator_matrix(), vector(GF(2), [0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0])))
 
 # ---- Not planned ----
 row("characteristic 0", lambda: PolynomialRing(QQ, "x, y, z").characteristic() == 0)
