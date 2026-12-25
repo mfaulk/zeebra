@@ -187,8 +187,35 @@ fn squarefree_parts_of_repeated_eliminants<const N: usize, F: KnownOrder>(
         IdealClass::PositiveDimensional => return Err(RadicalError::PositiveDimensional),
         IdealClass::ZeroDimensional => {}
     }
-    let _ = (&options.fglm, &options.spectral);
-    Ok(Vec::new())
+    let algebra = QuotientAlgebra::new(basis, GREVLEX, &options.fglm)?;
+    let mut parts = Vec::new();
+    for variable in 0..N {
+        let (minimal, _) = algebra.variable_minimal_polynomial(variable, &options.spectral)?;
+        let powers = (0u32..).zip(minimal.coefficients().iter().copied());
+        let eliminant = in_variable::<1, F>(powers, 0);
+        let squarefree = eliminant
+            .squarefree_part()
+            .expect("a minimal polynomial is not zero");
+        if squarefree.degree() < eliminant.degree() {
+            let powers = squarefree
+                .terms()
+                .iter()
+                .map(|(m, c)| (m.exponents()[0], *c));
+            parts.push(in_variable(powers, variable));
+        }
+    }
+    Ok(parts)
+}
+
+/// The polynomial in `x_variable` alone with these `(power, coefficient)` terms.
+fn in_variable<const N: usize, F: KnownOrder>(
+    powers: impl Iterator<Item = (u32, F)>,
+    variable: usize,
+) -> MultivariatePolynomial<N, F> {
+    let terms: Vec<(Monomial<N>, F)> = powers
+        .map(|(power, c)| (Monomial::univariate(variable, power), c))
+        .collect();
+    MultivariatePolynomial::new(&terms)
 }
 
 #[cfg(test)]
