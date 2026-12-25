@@ -220,10 +220,11 @@ root, and `degree`, `eval` and `compose` come from the `Polynomial` trait.
 | Transform on roots of unity | — | — | — | `evaluate(&f, &domain)`, `interpolate(&values, &domain)` over an `FFTDomain` |
 | Minimal recurrence of a sequence | `berlekamp_massey(s)`, from `sage.matrix.berlekamp_massey` | `BerlekampMassey(s)` | — | `berlekamp_massey(&s)` |
 | Derivative | `f.derivative()` | `Derivative(f)` | `diff(f, x)` | — (multivariate: `f.derivative(i)`) |
-| Discriminant | `f.discriminant()` | `Discriminant(f)` | — | not yet ([#2351](https://github.com/mfaulk/zeebra/issues/2351)) |
-| Inverse modulo `h` | `f.inverse_mod(h)` | — | — | not yet ([#2351](https://github.com/mfaulk/zeebra/issues/2351)); `xgcd` gives the cofactor |
-| Chinese remainder | `crt([a, b], [m, n])` | — | — | not yet ([#2351](https://github.com/mfaulk/zeebra/issues/2351)) |
-| Rational function reconstruction | `f.rational_reconstruction(m, n, d)` | — | — | not yet ([#2351](https://github.com/mfaulk/zeebra/issues/2351)); `partial_bezout(&m, &f, bound)` is the halted Euclid under it |
+| Discriminant | `f.discriminant()` | `Discriminant(f)` | — | `discriminant(&f)` |
+| Squarefree test | `f.is_squarefree()` | — | — | `is_squarefree(&f)`; `false` for the zero polynomial, where Sage answers `True` |
+| Inverse modulo `h` | `f.inverse_mod(h)` | — | — | `inverse_mod(&f, &h)`, `Err` if they share a factor |
+| Chinese remainder | `crt([a, b], [m, n])` | — | — | `crt(&[(a, m), (b, n)])`, reduced modulo the lcm; the moduli need not be coprime |
+| Rational function reconstruction | `f.rational_reconstruction(m, n, d)` | — | — | `rational_reconstruct(&f, &m, n)`, with `d = deg m - 1 - n`; `Err` unless the fraction is in lowest terms, where Sage returns the row of `partial_bezout(&m, &f, n + 1)` |
 | An irreducible polynomial of degree `n` | `R.irreducible_element(n)`, `R.irreducible_element(n, algorithm='first_lexicographic')` | `IrreduciblePolynomial(F, n)`, `RandomIrreduciblePolynomial(F, n)` | — | `first_irreducible::<F>(n)`, the lexicographically least; `random_irreducible::<F, _>(n, &mut rng)` |
 | How many irreducible polynomials of degree `n` | `pari.ffnbirred(q, n)` | `NumberOfPrimePolynomials(q, n)` | — | `count_irreducibles(&q, n)`, a `BigUInt` |
 | A primitive polynomial | `R.irreducible_element(n, algorithm='primitive')` | `PrimitivePolynomial(F, n)` | — | `random_primitive::<F, _>(n, &budget, &mut rng)` |
@@ -236,14 +237,15 @@ root, and `degree`, `eval` and `compose` come from the `Polynomial` trait.
 use rand::{prelude::StdRng, SeedableRng};
 use zeebra::{
     berlekamp_massey, compose_mod, conway_polynomial, conway_polynomial_coefficients,
-    count_irreducibles, cyclotomic_factor_pattern, cyclotomic_polynomial, evaluate, factorize,
+    count_irreducibles, crt, cyclotomic_factor_pattern, cyclotomic_polynomial, discriminant,
+    evaluate, factorize,
     fields::Zp13,
     first_irreducible, gcd,
     integers::{big_uint::BigUInt, EcmBudget},
-    interpolate, is_irreducible, is_primitive_polynomial, lagrange_interpolate, lcm,
-    multipoint_evaluate, partial_bezout, pow_mod, random_irreducible, random_primitive, resultant,
-    roots, xgcd, FFTDomain, FiniteField, KnownOrder, ModularComposer, One, Polynomial,
-    UnivariatePolynomial, Zero,
+    interpolate, inverse_mod, is_irreducible, is_primitive_polynomial, is_squarefree,
+    lagrange_interpolate, lcm, multipoint_evaluate, partial_bezout, pow_mod, random_irreducible,
+    random_primitive, rational_reconstruct, resultant, roots, xgcd, FFTDomain, FiniteField,
+    KnownOrder, ModularComposer, One, Polynomial, UnivariatePolynomial, Zero,
 };
 
 type F = Zp13;
@@ -274,6 +276,21 @@ assert_eq!(resultant(&f, &g), F::zero());
 let x4 = poly(&[0, 0, 0, 0, 1]);
 let (v, r) = partial_bezout(&x4, &g, 1);
 assert_eq!((&(&v * &g) % &x4, r.degree()), (r.clone(), 0));
+
+// The discriminant of x^2 - 1 is b^2 - 4ac = 4, and a square is not squarefree.
+assert_eq!(discriminant(&f), F::new(4));
+assert!(is_squarefree(&g) && !is_squarefree(&f.pow(2)));
+// g is a unit modulo h = x^3 + 2, and shares x + 1 with f.
+let h = poly(&[2, 0, 0, 1]);
+assert!((&(&g * &inverse_mod(&g, &h).unwrap()) % &h).is_one());
+assert!(inverse_mod(&g, &f).is_err());
+// 1 modulo x and 2 modulo x + 1: that is 1 - x.
+let system = [(poly(&[1]), poly(&[0, 1])), (poly(&[2]), x_plus_1.clone())];
+assert_eq!(crt(&system), Ok(poly(&[1, 12])));
+// x^3 + x^2 is x^2 / (1 - x) modulo x^4, written with a monic denominator.
+let series = poly(&[0, 0, 1, 1]);
+assert_eq!(rational_reconstruct(&series, &x4, 2), Ok((poly(&[0, 0, 12]), poly(&[12, 1]))));
+assert!(rational_reconstruct(&series, &x4, 1).is_err());
 
 let x = poly(&[0, 1]);
 assert_eq!(f.compose(&x_plus_1), poly(&[0, 2, 1])); // (x + 1)^2 - 1

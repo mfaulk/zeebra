@@ -75,6 +75,9 @@ pub use poly::{
     random_irreducible, random_primitive, CyclotomicError, CyclotomicFactorPattern,
     PolynomialSearchError,
 };
+pub use poly::{
+    crt, discriminant, inverse_mod, is_squarefree, rational_reconstruct, PolynomialModularError,
+};
 pub use rings::Ring;
 // Measurement and differential-testing hooks, not API. Each module keeps its own list in its
 // `unstable` submodule, so a new hook needs no edit here.

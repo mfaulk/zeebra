@@ -26,6 +26,14 @@ def row(name, check):
         print(f"FAIL  {name}")
 
 
+def raises(call):
+    try:
+        call()
+    except Exception:
+        return True
+    return False
+
+
 # ---- Finite fields ----
 F = GF(13)
 a = F(5)
@@ -86,9 +94,12 @@ row("lagrange_polynomial", lambda: R.lagrange_polynomial(points) == f)
 row("berlekamp_massey", lambda: berlekamp_massey(fib) == x^2 - x - 1)
 row("derivative", lambda: f.derivative() == 2*x)
 row("discriminant", lambda: f.discriminant() == 4)
-row("inverse_mod", lambda: (g2.inverse_mod(h) * g2) % h == 1)
-row("crt", lambda: crt([R(1), R(2)], [x, x + 1]) % x == 1)
-row("rational_reconstruction", lambda: (lambda n, d: (n - d * (x + 1)) % x^4 == 0)(*(x + 1).rational_reconstruction(x^4, 2, 1)))
+row("is_squarefree", lambda: g2.is_squarefree() and not (f^2).is_squarefree() and R(0).is_squarefree())
+row("inverse_mod", lambda: (g2.inverse_mod(h) * g2) % h == 1 and raises(lambda: g2.inverse_mod(f)))
+row("crt", lambda: crt([R(1), R(2)], [x, x + 1]) == 1 - x)
+row("rational_reconstruction", lambda: (x^3 + x^2).rational_reconstruction(x^4, 2, 1) == (-x^2, x - 1))
+# Sage returns the Euclidean row whether or not it is a fraction in lowest terms.
+row("rational_reconstruction, not reduced", lambda: (x^3 + x^2).rational_reconstruction(x^4, 1, 2) == (0, x^2))
 row("irreducible_element", lambda: R.irreducible_element(5).is_irreducible())
 row("first_lexicographic", lambda: R.irreducible_element(5, algorithm="first_lexicographic") == x^5 + 4*x + 2)
 row("ffnbirred", lambda: pari.ffnbirred(13, 5) == 74256)
@@ -191,14 +202,6 @@ x, y = Rs.gens()
 S = Rs.ideal([x^2 - 4, y - x])
 Rb = PolynomialRing(GF(2), "x, y")
 xb, yb = Rb.gens()
-
-
-def raises(call):
-    try:
-        call()
-    except Exception:
-        return True
-    return False
 
 
 row("variety", lambda: len(S.variety()) == 2 and S.variety()[0][x] in GF(2147483647))
