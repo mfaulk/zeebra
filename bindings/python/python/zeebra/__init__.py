@@ -10,11 +10,13 @@ polynomial is the empty list. A polynomial in that form is accepted wherever a s
 
 Every function that computes a basis takes the budgets as keyword arguments: ``time_limit``
 (seconds), ``threads``, ``max_live_bytes``, ``max_live_nonzeros``, ``max_matrix_rows`` and
-``max_matrix_columns``. :func:`radical` and :func:`is_radical` take three more.
+``max_matrix_columns``. :func:`radical` and :func:`is_radical` take three more, and
+:func:`primary_decomposition` and :func:`minimal_primes` those and two of their own.
 """
 
 import math
 import operator
+from typing import NamedTuple
 
 from . import _native
 from ._native import HilbertSeries, __version__
@@ -46,6 +48,9 @@ __all__ = [
     "ideal_power",
     "radical",
     "is_radical",
+    "primary_decomposition",
+    "minimal_primes",
+    "PrimaryComponent",
     "parse_msolve",
     "GF",
     "FieldElement",
@@ -211,9 +216,12 @@ def _run(task, variables, field, system, **budgets):
     return variables, _answer(_native.solve(task, variables, str(field), system, *budgets))
 
 
-def _operate(operation, variables, field, system, other=(), argument=None, limits=(), **budgets):
+def _operate(
+    operation, variables, field, system, other=(), argument=None, limits=(), checked=(), **budgets
+):
     """An ideal operation. ``other`` is its second argument as polynomials; ``argument`` is one
-    that is not a polynomial, already as strings; ``limits`` are budgets beyond the common ones."""
+    that is not a polynomial, already as strings; ``limits`` are budgets beyond the common ones,
+    and ``checked`` are more of those, already validated."""
     variables, field = _ring(variables, field)
     system = _generators(system, variables, field)
     if argument is None:
@@ -222,6 +230,7 @@ def _operate(operation, variables, field, system, other=(), argument=None, limit
             raise InputError("a polynomial is empty")
     time_limit, threads, budgets = _budgets(**budgets)
     budgets += [(name, _positive(name, v)) for name, v in limits if v is not None]
+    budgets += checked
     outcome = _native.operate(
         operation, variables, str(field), system, argument, time_limit, threads, budgets
     )
@@ -281,8 +290,12 @@ def one_solution(variables, field, system, **budgets):
     return tuple(map(int, points[0])) if points else None
 
 
+def _sorted(variables, basis):
+    return sorted((_polynomial(g, variables) for g in basis), key=_grevlex)
+
+
 def _basis(variables, outcome):
-    return sorted((_polynomial(g, variables) for g in outcome["basis"]), key=_grevlex)
+    return _sorted(variables, outcome["basis"])
 
 
 def saturate(variables, field, system, by, **budgets):
@@ -472,6 +485,122 @@ def is_radical(
         ("max_work_units", max_work_units),
     ]
     return _operate("is_radical", variables, field, system, limits=limits, **budgets)[1]["value"]
+
+
+class PrimaryComponent(NamedTuple):
+    """One primary component ``Q`` of a zero-dimensional ideal, with its prime ``P``, the radical
+    of ``Q``. A tuple ``(primary, prime, multiplicity, residue_degree)`` with named fields."""
+
+    #: The reduced grevlex basis of ``Q``.
+    primary: list
+    #: The reduced grevlex basis of ``P``, a maximal ideal.
+    prime: list
+    #: The dimension of the quotient by ``Q``: the points of ``V(Q)`` over the algebraic closure,
+    #: each counted with its multiplicity.
+    multiplicity: int
+    #: The degree of the residue field over ``GF(p)``, the dimension of the quotient by ``P``:
+    #: the number of points of ``V(Q)`` over the algebraic closure, which are conjugate. It
+    #: divides ``multiplicity``.
+    residue_degree: int
+
+
+def _primary_limits(
+    max_quotient_dimension, max_workspace_bytes, max_work_units, max_form_draws, max_element_draws
+):
+    limits = [
+        ("max_quotient_dimension", max_quotient_dimension),
+        ("max_workspace_bytes", max_workspace_bytes),
+        ("max_work_units", max_work_units),
+    ]
+    limits = [(name, _positive(name, value)) for name, value in limits if value is not None]
+    # Zero draws is a choice, not a missing budget.
+    draws = (("max_form_draws", max_form_draws), ("max_element_draws", max_element_draws))
+    for name, value in draws:
+        if value is not None:
+            value = operator.index(value)
+            if value < 0:
+                raise InputError(f"{name} must not be negative, not {value}")
+            limits.append((name, value))
+    return limits
+
+
+def primary_decomposition(
+    variables,
+    field,
+    system,
+    *,
+    max_quotient_dimension=None,
+    max_workspace_bytes=None,
+    max_work_units=None,
+    max_form_draws=None,
+    max_element_draws=None,
+    **budgets,
+):
+    """The primary decomposition of a zero-dimensional ideal: a list of
+    :class:`PrimaryComponent`, one for each associated prime, whose primary ideals intersect in
+    the ideal. Their multiplicities sum to the dimension of the quotient ring.
+
+    The decomposition is unique, and the components come sorted by residue degree and then by
+    their primes. The unit ideal has none. Raises :class:`PositiveDimensionalError` for an ideal
+    with infinitely many points, the zero ideal included.
+
+    The elements the ideal is split on are drawn at random, from the operating system and with no
+    seed: the draws change the route and the time and never the answer, because every component is
+    certified primary before it is returned. ``max_form_draws`` (default 4) is how many linear
+    forms are tried for one that separates every component, before the ideal is split
+    recursively; 0 splits recursively at once. ``max_element_draws`` (default 64) is how many
+    random elements are tried on one piece the variables do not split; running out raises
+    :class:`BudgetExceeded`, never a partial answer, and 0 refuses such a piece at once. The
+    other three limits are :func:`radical`'s, applied to each minimal polynomial.
+    """
+    limits = _primary_limits(
+        max_quotient_dimension,
+        max_workspace_bytes,
+        max_work_units,
+        max_form_draws,
+        max_element_draws,
+    )
+    variables, outcome = _operate(
+        "primary_decomposition", variables, field, system, checked=limits, **budgets
+    )
+    return [
+        PrimaryComponent(
+            _sorted(variables, primary), _sorted(variables, prime), multiplicity, residue_degree
+        )
+        for primary, prime, multiplicity, residue_degree in outcome["value"]
+    ]
+
+
+def minimal_primes(
+    variables,
+    field,
+    system,
+    *,
+    max_quotient_dimension=None,
+    max_workspace_bytes=None,
+    max_work_units=None,
+    max_form_draws=None,
+    max_element_draws=None,
+    **budgets,
+):
+    """The minimal primes of a zero-dimensional ideal, each a maximal ideal as its reduced grevlex
+    basis. They are the associated primes, and their intersection is the radical.
+
+    They come in the order of :func:`primary_decomposition`'s components, and are those
+    components' primes, computed from the radical. Takes what :func:`primary_decomposition` takes,
+    and raises as it does.
+    """
+    limits = _primary_limits(
+        max_quotient_dimension,
+        max_workspace_bytes,
+        max_work_units,
+        max_form_draws,
+        max_element_draws,
+    )
+    variables, outcome = _operate(
+        "minimal_primes", variables, field, system, checked=limits, **budgets
+    )
+    return [_sorted(variables, prime) for prime in outcome["value"]]
 
 
 def parse_msolve(text):

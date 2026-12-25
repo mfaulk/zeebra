@@ -32,3 +32,5 @@ affine_hilbert_values: 0,0,0,0,0,0,0,0,0
 affine_hilbert_dimension: none
 affine_hilbert_degree: 0
 affine_hilbert_polynomial: 
+primary_decomposition: none
+minimal_primes: none

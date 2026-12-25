@@ -110,6 +110,8 @@ Each takes the variables and the field as the solving tasks do. Everything is un
 | `ideal_power(variables, field, system, exponent)` | The reduced basis of `I^exponent`. `I^0` is the unit ideal |
 | `radical(variables, field, system)` | The reduced basis of the radical of a zero-dimensional ideal |
 | `is_radical(variables, field, system)` | Whether a zero-dimensional ideal is its own radical |
+| `primary_decomposition(variables, field, system)` | The primary components of a zero-dimensional ideal, a list of `PrimaryComponent` |
+| `minimal_primes(variables, field, system)` | The minimal primes of a zero-dimensional ideal, each as its reduced basis |
 
 `by` is one polynomial. All but `normal_form` and `is_groebner_basis` compute a Gröbner basis and
 take the [budgets](#budgets). Those two use the polynomials as given and take no
@@ -119,8 +121,10 @@ empty exactly for a member; against any other divisors it depends on their order
 
 These are the Rust functions of the same names ([grobner-bases.md](grobner-bases.md)), with a Gröbner basis
 computed first where the Rust function takes one. `radical` and `is_radical` are
-`radical_zero_dimensional` and `is_radical_zero_dimensional`. `saturate_by_variable` has no Python
-name: `saturate` by that variable is the same ideal.
+`radical_zero_dimensional` and `is_radical_zero_dimensional`, and `primary_decomposition` and
+`minimal_primes` are `primary_decomposition_zero_dimensional` and
+`minimal_primes_zero_dimensional`. `saturate_by_variable` has no Python name: `saturate` by that
+variable is the same ideal.
 
 ### Elimination
 
@@ -177,6 +181,55 @@ Both functions take the [budgets](#budgets) and three limits of their own:
 The cost grows as the square of that dimension in memory and its cube in time, for each variable.
 Each minimal polynomial also has the `time_limit`, or 30 seconds where none is given. A limit that
 runs out raises `BudgetExceeded` with `limit` set to its keyword.
+
+### Primary decomposition and minimal primes
+
+```python
+ring = ["x", "y"], 32003
+ideal = ["x^3 - x^2", "y^2 - x"]     # the origin four times over, and the points (1, 1), (1, -1)
+for c in zeebra.primary_decomposition(*ring, ideal):
+    print(c.prime, c.multiplicity, c.residue_degree)
+# [[(1, (0, 1))], [(1, (1, 0))]] 4 1                                       <y, x>
+# [[(1, (0, 1)), (1, (0, 0))], [(1, (1, 0)), (32002, (0, 0))]] 1 1         <y + 1, x - 1>
+# [[(1, (0, 1)), (32002, (0, 0))], [(1, (1, 0)), (32002, (0, 0))]] 1 1     <y - 1, x - 1>
+zeebra.minimal_primes(*ring, ideal)  # those three primes, in that order
+```
+
+`primary_decomposition` writes a **zero-dimensional** ideal as the intersection of primary ideals,
+one for each of its associated primes. It returns a list of `PrimaryComponent`, a named tuple:
+
+| Field | |
+|---|---|
+| `primary` | The reduced basis of the primary ideal `Q` |
+| `prime` | The reduced basis of its prime `P`, the radical of `Q`, which is a maximal ideal |
+| `multiplicity` | The dimension of the quotient by `Q`: the points of `V(Q)` over the algebraic closure, counted with multiplicity. Over the components these sum to `hilbert_series(...).degree()` |
+| `residue_degree` | The degree of the residue field over `GF(p)`, the dimension of the quotient by `P`: the number of points of `V(Q)` over the algebraic closure, which are conjugate. It divides `multiplicity` |
+
+`minimal_primes` returns the primes alone, computed from the radical. For a zero-dimensional ideal
+they are the associated primes: there is no embedded one, and the decomposition is unique. Both
+answers are sorted by residue degree and then by the primes, and `minimal_primes` lists the primes
+of the components in the components' order. The unit ideal has no component. Any other ideal that
+is not zero-dimensional, the zero ideal included, raises `PositiveDimensionalError`.
+
+**The answer does not depend on chance, and no seed is taken.** The ideal is split on elements
+drawn at random, from the operating system's source: first linear forms, in search of one whose
+minimal polynomial has one irreducible factor for each prime, and then, over a small field where
+no form need separate the points, variables and random elements of the quotient ring. Every
+component is certified primary before it is returned, so the draws change the route and the time
+and never the components. The route itself (`PrimaryRoute` in Rust) is not returned: it is the one
+part of the Rust answer that differs from call to call. The field is never extended.
+
+Both functions take the [budgets](#budgets), [the radical's three limits](#the-radical), which
+apply to each piece's minimal polynomials, and two of their own:
+
+| Keyword | Bounds |
+|---|---|
+| `max_form_draws` | The linear forms tried before the ideal is split recursively. Default 4. `0` splits recursively at once |
+| `max_element_draws` | The random elements tried on one piece that no variable splits. Default 64. `0` refuses such a piece at once |
+
+Each element draw splits such a piece at least half the time, so running out of
+`max_element_draws` means the limit was set low. It raises `BudgetExceeded` with `limit` set to
+`"max_element_draws"`, and no partial decomposition is returned. `max_form_draws` never raises.
 
 ### Hilbert series
 
@@ -372,7 +425,9 @@ other, while solves over the same prime run side by side. The wide fields never 
 
 The defaults are `F4Limits::default()` ([f4.md](f4.md)). `time_limit` does not bound the order
 conversion or root finding that follow the basis. An ideal operation that computes two bases gives
-each the whole `time_limit`. `radical` and `is_radical` take [three more](#the-radical).
+each the whole `time_limit`. `radical` and `is_radical` take [three more](#the-radical), and
+`primary_decomposition` and `minimal_primes` those and
+[two of their own](#primary-decomposition-and-minimal-primes).
 
 The GIL is released during a solve. **Ctrl-C does not interrupt one**: the engine has no
 cancellation point, so `KeyboardInterrupt` is raised when the solve returns. Set `time_limit` on
@@ -384,7 +439,7 @@ anything that might run long.
 |---|---|
 | `InputError` (a `ValueError`) | A malformed system, or a characteristic that is not prime |
 | `UnsupportedError` | The field is not served at this number of variables, or a Hilbert value does not fit 128 bits |
-| `PositiveDimensionalError` (an `UnsupportedError`) | The task, or the radical, needs finitely many points |
+| `PositiveDimensionalError` (an `UnsupportedError`) | The task, the radical or the primary decomposition needs finitely many points |
 | `BudgetExceeded` | A budget ran out. `limit` is its keyword, or `None` for a limit that no keyword raises, such as one of the order conversion. Says nothing about the ideal |
 | `InternalError` | The engine failed. Please report it with the system |
 
