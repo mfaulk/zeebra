@@ -88,6 +88,75 @@ polynomial coefficient: `Ring` has no fallible operations, and only *square* mat
 that wants a `SquareMatrix<T>` type carrying the invariant rather than a runtime check inside
 `mul`. [#132](https://github.com/mfaulk/zeebra/issues/132) has the discussion.
 
+## Kernels, images and linear systems
+
+Over a `FiniteField`, `Matrix` returns subspaces and solves rectangular systems
+(`src/linalg/matrix/solve.rs`). A subspace comes back as a `Matrix` whose rows are a basis in
+reduced row echelon form. That form is unique for a subspace, so two bases of the same subspace
+compare equal with `==`, and they equal what Sage's `right_kernel_matrix`, `left_kernel_matrix`,
+`row_space` and `column_space` return.
+
+| Method | Returns | Shape |
+|---|---|---|
+| `rank_profile()` | the pivot columns, ascending (Sage's `pivots()`) | `rank` entries |
+| `row_space()` | a basis of the span of the rows | `rank x num_columns` |
+| `column_space()` | a basis of the span of the columns, as rows | `rank x num_rows` |
+| `right_kernel()` | a basis of the `x` with `A x = 0` | `(num_columns - rank) x num_columns` |
+| `left_kernel()` | a basis of the `y` with `y A = 0` | `(num_rows - rank) x num_rows` |
+| `solve(&b)` | `Result<LinearSolution<F, B>, Error>` | see below |
+
+`solve` takes `b` as a `Vector` or as a `Matrix` with one right-hand side per column, and answers
+in the same type. The result is `Unique(x)` when the columns of `A` are independent,
+`Affine { particular, kernel }` when there are free variables, and `Inconsistent` exactly when
+`rank([A|b]) > rank(A)`. In the affine case `particular` is zero at the non-pivot columns and
+`kernel` is `right_kernel()`: every solution is `particular` plus a combination of the kernel's
+rows. A matrix of right-hand sides is inconsistent as soon as one column is. A `b` with the wrong
+number of rows is `Err(IncompatibleShapes)`; a vector's orientation is ignored.
+
+```rust
+use zeebra::{
+    fields::Zp541,
+    linalg::{LinearSolution, Matrix, Vector},
+    matrix, FiniteField,
+};
+
+type F = Zp541;
+let f = F::new;
+
+// Row 3 is the sum of rows 1 and 2, and column 2 is twice column 1.
+let a: Matrix<F> = matrix![
+    f(1), f(2), f(0), f(3);
+    f(0), f(0), f(1), f(4);
+    f(1), f(2), f(1), f(7)
+];
+assert_eq!(a.rank_profile(), vec![0, 2]);
+assert_eq!(a.row_space(), matrix![f(1), f(2), f(0), f(3); f(0), f(0), f(1), f(4)]);
+assert_eq!(a.left_kernel(), matrix![f(1), f(1), f(540)]);
+
+let kernel = a.right_kernel();
+assert_eq!(kernel.shape(), (2, 4)); // rank + nullity == columns
+assert_eq!(&a * &kernel.transpose(), Matrix::zero(3, 2));
+
+let b = Vector::new(&[f(3), f(4), f(7)]);
+match a.solve(&b).unwrap() {
+    LinearSolution::Affine { particular, kernel: directions } => {
+        assert_eq!(particular, Vector::new(&[f(3), f(0), f(4), f(0)]));
+        assert_eq!(&a * &particular, b);
+        assert_eq!(directions, kernel);
+    }
+    other => panic!("expected an affine family, got {other:?}"),
+}
+
+// 3 + 4 != 8, so this right-hand side is outside the column space.
+let outside = Vector::new(&[f(3), f(4), f(8)]);
+assert_eq!(a.solve(&outside), Ok(LinearSolution::Inconsistent));
+```
+
+Each call runs `gauss_jordan_elimination` on a dense copy, cubic in the dimension, and nothing is
+cached between calls: a caller that wants the kernel and a solution takes both from one `solve`.
+These are the textbook operations on a dense `Matrix`. They are not the sparse elimination kernels
+the Gröbner engines run on, and they are not tuned.
+
 ## Bit-packed GF(2)
 
 `linalg::gf2::BitMatrix` stores a `GF(2)` matrix at one bit per coefficient, rows packed into `u64`
