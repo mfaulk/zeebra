@@ -130,6 +130,9 @@ rows. Never the guards or the nine-pair 4×12 cells.
   workers read 1.026 [1.015, 1.026] of Z0 on three pairs: over 1.02, the interval reaching it. By
   the rule it is re-read to nine pairs, with `eco-12` (1.015) and `katsura-12` (1.013), and with
   the candidate as a third arm so the table says whether the final tree differs from it.
+- **`confirm-short`, added after `confirm-wide` was scored.** Bench-clock flags left five of the
+  final tree's guard cells at 32 workers with one or two pairs (none over 1.02). Three more
+  repetitions of those five cells, pooled with the first.
 
 ## Files
 

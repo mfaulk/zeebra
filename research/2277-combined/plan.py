@@ -179,12 +179,17 @@ JOBS = {
     # say whether the final tree differs from it.
     'confirm-near': (6, 600, 330, [('guard', GUARD, [8], Z0_FINAL + [('cand', 'cand', [])],
                                     lambda: ['babybear/eco-14', 'babybear/eco-12', 'babybear/katsura-12'])]),
+    # Added after `confirm-wide` was scored: bench-clock flags left five of its cells at 32 workers
+    # with one or two pairs. Three more repetitions of those cells.
+    'confirm-short': (3, 30, 330, [('guard', GUARD, [32], Z0_FINAL, lambda: [
+        'babybear/katsura-12', 'w59/katsura-12', 'babybear/gen-chandrasekhar-h-11', 'w59/gen-chandrasekhar-h-11',
+        'babybear/eco-12'])]),
     'confirm-point': (9, 500, 1800, [
         ('ctl', point_argv('point', None, False), [8, 32], Z0_FINAL, lambda: CONTROLS),
         ('d2401', point_argv('point', None, True), [16, 32], Z0_FINAL, lambda: [point_name(POINT.D2401)])]),
     'confirm-4x12': (9, 900, 270, [('wide', WIDE, [8, 32], Z0_FINAL, lambda: [BB])]),
 }
-ORDER = ['guards', 'guards-reread', 'guards-near', 'small9', 'bisect-kb', 'h412', 'claims', 'long', 'sparse', 'b8x8', 'confirm', 'confirm-point', 'confirm-4x12', 'confirm-near', 'confirm-wide']
+ORDER = ['guards', 'guards-reread', 'guards-near', 'small9', 'bisect-kb', 'h412', 'claims', 'long', 'sparse', 'b8x8', 'confirm', 'confirm-point', 'confirm-4x12', 'confirm-near', 'confirm-wide', 'confirm-short']
 
 
 def manifest(name, agent, mode, only=None, reps=None):
