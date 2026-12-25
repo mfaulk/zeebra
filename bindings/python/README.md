@@ -10,6 +10,8 @@ zeebra.solutions(["x", "y"], 13, ["x + y", "x*y - 1"])       # [(5, 8), (8, 5)]
 zeebra.groebner_basis(["x", "y"], "BN254", ["x^2 - y", "x*y - 1"], time_limit=60)
 zeebra.saturate(["x", "y"], 32003, ["x*y", "x^2 - x"], "x")    # [y, x - 1] as term lists
 zeebra.hilbert_series(["x", "y"], 7, ["x^2", "y^2"]).degree()  # 4
+zeebra.eliminate(["t", "x", "y"], 7, ["x - t^2", "y - t^3"], ["t"])  # (['x', 'y'], [x^3 - y^2])
+zeebra.radical(["x", "y"], 2, ["x^2 + 1", "y^2 + x"])          # [y + 1, x + 1]
 ```
 
 Tasks, ideal operations, budgets, exceptions and the fields served are in

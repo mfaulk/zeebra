@@ -205,9 +205,6 @@ fn run<const N: usize, const M: usize, F: KnownOrder>(
     let shown =
         |basis: Vec<MultivariatePolynomial<N, F>>| Answer::Basis(basis.iter().map(show).collect());
     let options = &request.radical.f4;
-    if let Operation::Eliminate(eliminated) = request.operation {
-        return eliminate::<N, F>(request.system, names, eliminated, options);
-    }
     let system = parsed(request.system)?;
     let basis = || Ok::<_, Failure>(f4_with_options(&system, GREVLEX, options)?.0);
 
@@ -245,7 +242,9 @@ fn run<const N: usize, const M: usize, F: KnownOrder>(
             Answer::Polynomial(show(&parse(polynomial)?.normal_form(&divisors, GREVLEX)))
         }
         Operation::IsGroebnerBasis => Answer::Flag(is_grobner_basis(&system, GREVLEX)),
-        Operation::Eliminate(_) => unreachable!("answered above"),
+        Operation::Eliminate(eliminated) => {
+            eliminate::<N, F>(request.system, names, eliminated, options)?
+        }
         Operation::Contains(polynomial) => {
             Answer::Flag(ideal_contains(&system, &parse(polynomial)?, options)?)
         }

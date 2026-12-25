@@ -1,4 +1,4 @@
-"""The ideal operations against Sage's own answers. Needs Sage, and the `zeebra` package built into
+"""The ideal operations (#2360, #2384) against Sage's own answers. Needs Sage, and the `zeebra` package built into
 its Python:
 
     sage -python bindings/python/tests/sage_agreement.py
@@ -21,11 +21,15 @@ M31 = 2**31 - 1
 
 
 def case(name):
-    """`<name>.ideal` as a Sage ring and its `ideal`, `by`, `second` and `polynomial` lines."""
+    """`<name>.ideal` as a Sage ring and the arguments of `check`, from its lines."""
     names, field, *lines = (AGREEMENT / f"{name}.ideal").read_text().strip().split("\n")
     ring = PolynomialRing(GF(int(field)), names.split(","), order="degrevlex")
-    arguments = dict(line.split(": ") for line in lines)
-    return ring, {key: [ring(g) for g in value.split(", ")] for key, value in arguments.items()}
+    lines = dict(line.split(": ") for line in lines)
+    ideal, (by,), second, (polynomial,), eliminated = (
+        [ring(g) for g in lines[key].split(", ")]
+        for key in ("ideal", "by", "second", "polynomial", "eliminate")
+    )
+    return ring, (ideal, by, second, polynomial, eliminated, int(lines["exponent"]))
 
 
 def system(ring):
@@ -46,6 +50,24 @@ def leading_ideal(ideal):
     return ideal.ring().ideal([g.lm() for g in ideal.groebner_basis()])
 
 
+def radical(ideal):
+    """The radical of a Sage ideal, which Singular computes only below 2^29.
+
+    Above that, and only for a zero-dimensional ideal, it is the ideal with the squarefree part of
+    each variable's elimination polynomial adjoined (Seidenberg), from Sage's own elimination and
+    univariate arithmetic.
+    """
+    ring = ideal.ring()
+    if ring.characteristic() < 2**29 or ideal.is_one():
+        return ideal.radical()
+    variables = ring.gens()
+    parts = []
+    for x in variables:
+        (eliminant,) = ideal.elimination_ideal([y for y in variables if y != x]).gens()
+        parts.append(ring(eliminant.univariate_polynomial().radical()(x)))
+    return ideal + ring.ideal(parts)
+
+
 class Agreement(unittest.TestCase):
     def assert_basis_of(self, ours, theirs):
         """`ours` is the reduced Gröbner basis of the Sage ideal `theirs`."""
@@ -56,7 +78,7 @@ class Agreement(unittest.TestCase):
         reduced = [g for g in theirs.groebner_basis() if g != 0]
         self.assertEqual(set(ours), set(reduced))
 
-    def check(self, ring, ideal, by, second, polynomial):
+    def check(self, ring, ideal, by, second, polynomial, eliminated, exponent):
         arguments = system(ring)
         I, J = ring.ideal(ideal), ring.ideal(second)
         with self.subTest("saturate"):
@@ -89,6 +111,59 @@ class Agreement(unittest.TestCase):
                     zeebra.is_groebner_basis(*arguments, text(polynomials)),
                     ring.ideal(polynomials).basis_is_groebner(),
                 )
+        with self.subTest("eliminate"):
+            names = text(eliminated)
+            remaining, ours = zeebra.eliminate(*arguments, text(ideal), names)
+            self.assertEqual(remaining, [name for name in arguments[0] if name not in names])
+            # Sage answers in the whole ring, so each exponent goes back to its own variable.
+            at = [arguments[0].index(name) for name in remaining]
+            widened = [
+                [(c, tuple(dict(zip(at, e)).get(i, 0) for i in range(ring.ngens()))) for c, e in g]
+                for g in ours
+            ]
+            self.assert_basis_of(widened, I.elimination_ideal(eliminated) if eliminated else I)
+        with self.subTest("membership"):
+            candidates = [polynomial, by, by * polynomial, ideal[0] * by + ideal[-1]] + second
+            for f in candidates:
+                self.assertEqual(zeebra.ideal_contains(*arguments, text(ideal), str(f)), f in I)
+                # f is in the radical exactly when saturating by it leaves the whole ring.
+                theirs = I.saturation(ring.ideal([f]))[0].is_one()
+                self.assertEqual(zeebra.radical_contains(*arguments, text(ideal), str(f)), theirs)
+                if ring.characteristic() < 2**29:
+                    self.assertEqual(theirs, f in I.radical())
+            for first, other in ((ideal, second), (second, ideal), (list((I * J).gens()), ideal)):
+                theirs = all(f in ring.ideal(other) for f in ring.ideal(first).gens())
+                ours = zeebra.is_subideal(*arguments, text(first), text(other))
+                self.assertEqual(ours, theirs)
+            self.assertEqual(zeebra.ideals_equal(*arguments, text(ideal), text(second)), I == J)
+            basis = text(I.groebner_basis()) or ["0"]
+            self.assertTrue(zeebra.ideals_equal(*arguments, text(ideal), basis))
+            self.assertEqual(zeebra.is_proper(*arguments, text(ideal)), not I.is_one())
+        with self.subTest("arithmetic"):
+            self.assert_basis_of(zeebra.ideal_sum(*arguments, text(ideal), text(second)), I + J)
+            self.assert_basis_of(zeebra.ideal_product(*arguments, text(ideal), text(second)), I * J)
+            self.assert_basis_of(zeebra.ideal_power(*arguments, text(ideal), exponent), I**exponent)
+            self.assert_basis_of(zeebra.ideal_power(*arguments, text(ideal), 0), ring.ideal(1))
+        with self.subTest("radical"):
+            if I.is_one() or I.dimension() == 0:
+                theirs = radical(I)
+                self.assert_basis_of(zeebra.radical(*arguments, text(ideal)), theirs)
+                self.assertEqual(zeebra.is_radical(*arguments, text(ideal)), theirs == I)
+                self.assertTrue(zeebra.is_radical(*arguments, text(theirs.gens())))
+            else:
+                for function in (zeebra.radical, zeebra.is_radical):
+                    with self.assertRaises(zeebra.PositiveDimensionalError):
+                        function(*arguments, text(ideal))
+        with self.subTest("affine_hilbert_series"):
+            # The affine series is the series of the homogenization, which a basis under a degree
+            # order generates when each element is homogenized.
+            names = [str(x) for x in ring.gens()] + ["h_"]
+            projective = PolynomialRing(ring.base_ring(), names, order="degrevlex")
+            h = projective.gens()[-1]
+            closure = projective.ideal([projective(g).homogenize(h) for g in I.groebner_basis()])
+            ours = zeebra.hilbert_series(*arguments, text(ideal), affine=True)
+            self.assertEqual(ours.variables, ring.ngens() + 1)
+            self.check_hilbert_series(ours, closure)
 
     def check_hilbert_series(self, ours, ideal):
         """`ours` against the series of the leading ideal, which is the ideal's when homogeneous."""
@@ -120,13 +195,7 @@ class Agreement(unittest.TestCase):
         for name in sorted(path.stem for path in AGREEMENT.glob("*.ideal")):
             ring, arguments = case(name)
             with self.subTest(name):
-                self.check(
-                    ring,
-                    arguments["ideal"],
-                    arguments["by"][0],
-                    arguments["second"],
-                    arguments["polynomial"][0],
-                )
+                self.check(ring, *arguments)
 
     def test_katsura_and_cyclic(self):
         for p in (2, 101, M31):
@@ -140,6 +209,8 @@ class Agreement(unittest.TestCase):
                         x[0] * x[1] - x[2],
                         [x[0] ** 2 - x[1], x[2] * x[3]],
                         x[0] ** 3 * x[3] + x[1] ** 2 * x[2] ** 2 + 1,
+                        [x[2], x[0]],
+                        2,
                     )
 
     def test_a_homogeneous_ideal_with_embedded_components(self):
@@ -151,7 +222,24 @@ class Agreement(unittest.TestCase):
             x * y,
             [x * w, y**2 - z * w],
             x**4 * y + z**3 * w**2,
+            [y, w],
+            2,
         )
+
+    def test_radicals_in_small_characteristic(self):
+        """Where the derivative of a repeated factor vanishes, and where a p-th root is taken."""
+        for p, generators in (
+            (2, ["x^2 + 1", "y^2 + x", "z^2 + y*z"]),
+            (3, ["x^3 - y", "y^3 - 1", "z^2 - x"]),
+            (5, ["x^5 - 2", "y^2 - x*y", "z^10 + z^5"]),
+            (M31, ["x^2 - 1", "(y - x)^2", "z^3*(z - 1)^2"]),
+            (2**64 - 2**32 + 1, ["x^2 - 1", "(y - x)^2", "z^3*(z - 1)^2"]),
+        ):
+            ring = PolynomialRing(GF(p), "x, y, z", order="degrevlex")
+            x, y, z = ring.gens()
+            ideal = [ring(g) for g in generators]
+            with self.subTest(p=p):
+                self.check(ring, ideal, x - y, [x - 1, y * z], x * y - z, [y], 2)
 
 
 if __name__ == "__main__":

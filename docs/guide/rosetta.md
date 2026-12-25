@@ -25,9 +25,11 @@ in process, [`sage-zeebra`](sage.md) takes a Sage ideal and returns Sage objects
 only today ([#2361](https://github.com/mfaulk/zeebra/issues/2361) adds them to Python).
 
 The Python package also reaches these rows of [Ideals and Gröbner bases](#ideals-and-gröbner-bases):
-is this a Gröbner basis, normal form, intersection, quotient, saturation, Krull dimension,
-zero-dimensional or not, Hilbert series, and Hilbert polynomial and degree
-([Ideal operations](python.md#ideal-operations)).
+is this a Gröbner basis, normal form, membership, radical membership, inclusion and equality, is a
+proper ideal, sum, product and power, intersection, quotient, saturation, elimination ideal, Krull
+dimension, zero-dimensional or not, Hilbert series, Hilbert polynomial and degree (the affine
+series too), radical, and is a radical ideal ([Ideal operations](python.md#ideal-operations)). The
+rows on `R/I` and the primary decomposition and minimal primes rows are Rust only today.
 
 ## What is different in Zeebra
 
