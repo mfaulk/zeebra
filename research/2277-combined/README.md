@@ -100,6 +100,12 @@ rows. Never the guards or the nine-pair 4×12 cells.
   `gen-chandrasekhar-h-12@babybear` at one worker has two pairs, 0.977 and 1.106 (median 1.041),
   the only cell of 72 over 1.02; the next is 1.009. By the rule above it is re-read: seven more
   repetitions of that cell, which pool with `guards` and `guards-reread` to ten pairs.
+- **`bisect-kb`, added after `small9` was scored.** The two KoalaBear Poseidon2 R_P = 2 point
+  controls fail: `cand ÷ z0` 1.067 and 1.070 at 8 workers, 1.091 and 1.092 at 32, nine pairs, the
+  interval above 1.02. The probe is not the cost (12 µs, `Inapplicable`); the complete route under
+  it takes 584 ms against Z0's 535 ms. By the bisection rule: one arm an escape flag on those two
+  rows, nine pairs, each on `--point-route complete` so the reply carries `grevlex_ns` and
+  `fglm_ns` beside Z0's.
 
 ## Files
 

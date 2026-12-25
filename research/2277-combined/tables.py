@@ -35,7 +35,7 @@ POINT = ('point', 'point_route', 'point_outcome', 'point_reason', 'point_returne
          'ranked_on_bilinear')
 PAIRS = [('cand', 'z0'), ('ranked', 'cand'), ('ranked', 'z0'), ('final', 'z0')]
 TITLES = dict(
-    guard="Guards: M40's 24 rows", ctl="#2276's six point controls", named="#2018's four conventional guards (forced `--engine f4`)",
+    guard="Guards: M40's 24 rows", ctl="#2276's six point controls", kb='Bisection: the KoalaBear Poseidon2 R_P = 2 point controls, one escape flag an arm', named="#2018's four conventional guards (forced `--engine f4`)",
     d2401='P3, P4: the D = 2,401 point', phos='`gen-phosphorylation-7`', wide='Bilinear 4×12',
     air='F1: AIR chain heights 1–4, basis', airpt='P1: AIR chain heights 1 and 2, point',
     ks='R1: nine Kipnis–Shamir rows', ksslow='R1: the four Kipnis–Shamir rows Z0 does not finish in 120 s (candidate alone)',
@@ -124,7 +124,8 @@ def block(records, group):
     summary = collections.defaultdict(list)
     for (inst, w), cells in sorted(by.items()):
         done = False
-        for num, den in PAIRS:
+        others = sorted(set(cells) - {'z0', 'cand', 'ranked', 'final'})
+        for num, den in PAIRS + [(o, d) for o in others for d in ('z0', 'cand')]:
             t, p = pair(cells, num, den, f'{group} {inst} {w} {num} {den}')
             if t is None:
                 continue

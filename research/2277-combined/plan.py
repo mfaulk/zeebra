@@ -37,6 +37,7 @@ SIG, F4, DISPATCH, POINT = (load(d) for d in ('2273-signature-switches', '2274-f
                                               '2275-dispatch-rules', '2276-point-switches'))
 Z0 = SIG.BINARIES['z0']
 RANKED = ['--ranked-on-bilinear']
+COMPLETE = ['--point-route', 'complete']
 WALK = POINT.WALK
 RECIPE = ('git archive {} | tar -x; RUSTC_WRAPPER="" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 '
           '--example m34_matrix (research/2277-combined/build.sh, the recipe of research/2161-integration/build.sh)')
@@ -159,12 +160,24 @@ JOBS = {
     'guards-reread': (1, 450, 330, [('guard', GUARD, [1, 8, 32], Z0_CAND, lambda: guard_rows()[:7])]),
     # Added after `guards` was scored: the one cell over 1.02, on two pairs (0.977 and 1.106), to nine.
     'guards-near': (7, 60, 330, [('guard', GUARD, [1], Z0_CAND, lambda: ['babybear/gen-chandrasekhar-h-12'])]),
+    # Added after `small9` was scored: the two KoalaBear point controls fail at 8 and 32 workers
+    # (1.067-1.092, nine pairs). One escape flag an arm, on the complete route so the harness's
+    # stage clocks are in the reply; `alloff` passes every escape.
+    'bisect-kb': (9, 250, 1800, [('kb', point_argv('point', None, False), [8, 32], Z0_CAND + [
+        ('complete', 'cand', COMPLETE),
+        ('nosort', 'cand', COMPLETE + ['--no-support-term-sort']),
+        ('nomoment', 'cand', COMPLETE + ['--no-moment-certificate']),
+        ('noparked', 'cand', COMPLETE + ['--no-parked-products']),
+        ('dw1', 'cand', COMPLETE + ['--dependence-workers', '1']),
+        ('alloff', 'cand', COMPLETE + ['--no-support-term-sort', '--no-moment-certificate', '--no-parked-products',
+                                       '--dependence-workers', '1', '--no-bilinear-conventional'])],
+                                  lambda: [point_name(POINT.KB_POINT), point_name(POINT.KB_NONE)])]),
     # Only if the ranked rule is adopted: the final tree with no flag.
     'confirm': (3, 700, 330, [('guard', GUARD, [8], [('z0', 'z0', []), ('final', 'final', [])], guard_rows)]),
     'confirm-4x12': (9, 900, 270, [('wide', WIDE, [8, 32], [('z0', 'z0', []), ('final', 'final', [])],
                                     lambda: [BB])]),
 }
-ORDER = ['guards', 'guards-reread', 'guards-near', 'small9', 'h412', 'claims', 'long', 'sparse', 'b8x8', 'confirm', 'confirm-4x12']
+ORDER = ['guards', 'guards-reread', 'guards-near', 'small9', 'bisect-kb', 'h412', 'claims', 'long', 'sparse', 'b8x8', 'confirm', 'confirm-4x12']
 
 
 def manifest(name, agent, mode, only=None, reps=None):
@@ -187,7 +200,7 @@ def manifest(name, agent, mode, only=None, reps=None):
     for n in used:
         row = table[n]
         # A point row is called by its campaign id; the same file serves a basis row of that name.
-        point = any(a['name'].split('-')[0] in ('ctl', 'd2401', 'airpt', 'd16807', 'k13', 'k13walk')
+        point = any(a['name'].split('-')[0] in ('ctl', 'kb', 'd2401', 'airpt', 'd16807', 'k13', 'k13walk')
                     and n in a['instances'] for a in arms)
         instances.append(dict(name=n, params=dict(id=row['point_id'] if point else row['params']['id']),
                               inputs=row['inputs']))
@@ -215,7 +228,7 @@ def main():
             print(f'{name}: {reps} repetitions, estimate {estimate} s ({estimate / 3600:.2f} h), attempt cap {cap} s; '
                   + '; '.join(f"{g[0]}: {', '.join(x[0] for x in g[3])} on {len(g[4]())} rows at {g[2]}"
                               for g in groups))
-        first = ORDER[:9]
+        first = ORDER[:10]
         print(f"the read ({', '.join(first)}): {sum(JOBS[n][1] for n in first)} s of {BUDGET} s")
         return
     print(json.dumps(manifest(a.job, a.agent, a.mode, a.only.split(',') if a.only else None, a.repetitions),
