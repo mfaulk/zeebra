@@ -1,0 +1,17 @@
+sweeps=10 live_ns=4087948519 live_products=733109968 live_ns_per_product=5.5762
+arm=warm pass=0 threads=32 wall_ns=647045257 thread_ns=14743764603 products=23459518976 steps=12715507968 ns_per_product=0.6285 ns_per_step=1.1595 digest=1bf271511a8879c5
+arm=block0 pass=0 threads=32 wall_ns=630801483 thread_ns=15781419035 products=23459518976 steps=12715507968 ns_per_product=0.6727 ns_per_step=1.2411 digest=1bf271511a8879c5
+arm=block16384 pass=0 threads=32 wall_ns=504110136 thread_ns=14900674844 products=23459518976 steps=12715507968 ns_per_product=0.6352 ns_per_step=1.1719 digest=1bf271511a8879c5
+arm=dense4096 pass=0 threads=32 wall_ns=506290823 thread_ns=14012706685 products=23459518976 steps=12715507968 ns_per_product=0.5973 ns_per_step=1.1020 digest=1bf271511a8879c5
+arm=dense16384 pass=0 threads=32 wall_ns=481943382 thread_ns=14002593202 products=23459518976 steps=12715507968 ns_per_product=0.5969 ns_per_step=1.1012 digest=1bf271511a8879c5
+arm=dense65536 pass=0 threads=32 wall_ns=514890048 thread_ns=14319223381 products=23459518976 steps=12715507968 ns_per_product=0.6104 ns_per_step=1.1261 digest=1bf271511a8879c5
+arm=block16384 pass=1 threads=32 wall_ns=545266558 thread_ns=14160357988 products=23459518976 steps=12715507968 ns_per_product=0.6036 ns_per_step=1.1136 digest=1bf271511a8879c5
+arm=dense4096 pass=1 threads=32 wall_ns=536461574 thread_ns=15003941396 products=23459518976 steps=12715507968 ns_per_product=0.6396 ns_per_step=1.1800 digest=1bf271511a8879c5
+arm=dense16384 pass=1 threads=32 wall_ns=571349454 thread_ns=15269397637 products=23459518976 steps=12715507968 ns_per_product=0.6509 ns_per_step=1.2008 digest=1bf271511a8879c5
+arm=dense65536 pass=1 threads=32 wall_ns=487911107 thread_ns=13621793206 products=23459518976 steps=12715507968 ns_per_product=0.5807 ns_per_step=1.0713 digest=1bf271511a8879c5
+arm=block0 pass=1 threads=32 wall_ns=455858343 thread_ns=13483220424 products=23459518976 steps=12715507968 ns_per_product=0.5747 ns_per_step=1.0604 digest=1bf271511a8879c5
+arm=dense4096 pass=2 threads=32 wall_ns=483610648 thread_ns=14493173398 products=23459518976 steps=12715507968 ns_per_product=0.6178 ns_per_step=1.1398 digest=1bf271511a8879c5
+arm=dense16384 pass=2 threads=32 wall_ns=441840954 thread_ns=13179206315 products=23459518976 steps=12715507968 ns_per_product=0.5618 ns_per_step=1.0365 digest=1bf271511a8879c5
+arm=dense65536 pass=2 threads=32 wall_ns=441075305 thread_ns=13158810405 products=23459518976 steps=12715507968 ns_per_product=0.5609 ns_per_step=1.0349 digest=1bf271511a8879c5
+arm=block0 pass=2 threads=32 wall_ns=445992312 thread_ns=13445323224 products=23459518976 steps=12715507968 ns_per_product=0.5731 ns_per_step=1.0574 digest=1bf271511a8879c5
+arm=block16384 pass=2 threads=32 wall_ns=514005844 thread_ns=14668253144 products=23459518976 steps=12715507968 ns_per_product=0.6253 ns_per_step=1.1536 digest=1bf271511a8879c5

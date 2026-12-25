@@ -1,0 +1,14 @@
+modulus=2013265921
+sweep=0 index=32 width=4 columns=318393 rows=4 row_entries=100634 offers=28198 pivots=7051 dense_pivots=0 steps=138975184 lines=71025385 span=1083284798 products=555748490 live_ns=175537795
+sweep=1 index=51 width=4 columns=318393 rows=4 row_entries=99818 offers=27382 pivots=6847 dense_pivots=0 steps=133998850 lines=68494771 span=1028460503 products=535898216 live_ns=162259586
+sweep=2 index=81 width=4 columns=318393 rows=4 row_entries=99382 offers=26946 pivots=6738 dense_pivots=0 steps=132239154 lines=67603451 span=1001595273 products=528860086 live_ns=165029538
+sweep=3 index=129 width=4 columns=318393 rows=4 row_entries=101058 offers=36530 pivots=9134 dense_pivots=0 steps=176795952 lines=89345748 span=1407880141 products=707030440 live_ns=194445537
+sweep=4 index=206 width=4 columns=318393 rows=4 row_entries=99826 offers=35298 pivots=8826 dense_pivots=0 steps=170216319 lines=86031460 span=1326577274 products=680769142 live_ns=182046122
+sweep=5 index=329 width=4 columns=318393 rows=4 row_entries=99654 offers=21902 pivots=5477 dense_pivots=0 steps=113898918 lines=59228671 span=889880298 products=455444428 live_ns=179360479
+sweep=6 index=526 width=4 columns=318393 rows=4 row_entries=100874 offers=59674 pivots=14920 dense_pivots=0 steps=275098309 lines=138180850 span=2448173450 products=1100236778 live_ns=293985106
+sweep=7 index=841 width=4 columns=318393 rows=4 row_entries=97542 offers=25106 pivots=6278 dense_pivots=0 steps=124943784 lines=63907421 span=888521723 products=499681366 live_ns=155156042
+sweep=8 index=1345 width=4 columns=318393 rows=4 row_entries=100262 offers=109458 pivots=27366 dense_pivots=106 steps=455031968 lines=228526366 span=4787468979 products=1819485970 live_ns=572036438
+sweep=9 index=2152 width=4 columns=318393 rows=4 row_entries=101654 offers=104926 pivots=26233 dense_pivots=18 steps=346334632 lines=174766210 span=4102882364 products=1384446596 live_ns=378100915
+sweep=10 index=3443 width=4 columns=318393 rows=4 row_entries=98754 offers=31214 pivots=7805 dense_pivots=0 steps=141669837 lines=75512665 span=1347198004 products=566588548 live_ns=202382187
+sweep=11 index=5508 width=4 columns=318393 rows=4 row_entries=100598 offers=88294 pivots=22075 dense_pivots=205 steps=340074002 lines=170547390 span=2953389913 products=1357926100 live_ns=397367577
+file sweeps=12 file_pivots=69680 pivot_bytes=8876154208 offers=594928 pivots=148750 steps=2549276909 lines=1293170388 span=23265312720 products=10192116160 live_ns=3057707322 dense_pivots=329
