@@ -14,6 +14,14 @@
 //! Two variables are the case of one `y`. More variables take the same path: the grading by total
 //! degree lifts in all of them together, which is a dense lifting.
 //!
+//! That is [`FactorizeRoute::UnivariateImage`], the reference. The default,
+//! [`FactorizeRoute::BivariateImage`], differs in two places. It takes no squarefree
+//! decomposition when an image in some variable keeps its degree and is squarefree, which shows
+//! the factors that variable occurs in to be distinct and separable. And with three or more
+//! variables it first factors the image in `x` and one other variable, by the same lifting and
+//! subset search, and lifts the products of the univariate factors that the bivariate factors
+//! group together; that is the `bivariate` module.
+//!
 //! A small field can have no such point. The polynomial is then factored over an extension of the
 //! field, which has more points, and the factors found there are multiplied back into factors
 //! over the field; that is the `extension` module.
@@ -23,6 +31,7 @@
 //!   combination)
 //! * Algorithms for Computer Algebra by Geddes, Czapor and Labahn, 6.8 and 8.7
 
+mod bivariate;
 mod extension;
 
 use rand::{CryptoRng, RngCore};
@@ -84,13 +93,40 @@ impl<const N: usize, F: FiniteField> MultivariateFactorization<N, F> {
     }
 }
 
+/// The route a factorization takes, for [`FactorizeBudget::with_route`].
+///
+/// Both routes return the same factors.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum FactorizeRoute {
+    /// Take the squarefree decomposition, then lift every factor of a univariate image of each
+    /// squarefree part in all the other variables together, and search the subsets of the lifted
+    /// factors for the true factors. The reference the other route is checked against.
+    UnivariateImage,
+
+    /// The default. It differs from [`Self::UnivariateImage`] in two places.
+    ///
+    /// The squarefree decomposition, which takes multivariate GCDs, is skipped when an image of
+    /// the polynomial in some variable keeps its degree and is squarefree: the factors that
+    /// variable occurs in are then distinct and of multiplicity one.
+    ///
+    /// With three or more variables, the image in the main variable and one other is factored
+    /// first, which groups the factors of the univariate image, and one product per group is
+    /// lifted. The bivariate image of an irreducible polynomial is irreducible at most points,
+    /// so the groups are usually the true factors: fewer factors are lifted, and the subset
+    /// search over truncated multivariate products happens only where an image has more factors
+    /// than the polynomial. The subset search on the bivariate image remains.
+    #[default]
+    BivariateImage,
+}
+
 /// How much work [`MultivariatePolynomial::factorize_with_budget`](SparseMultiPoly::factorize_with_budget)
-/// may spend on the two searches whose length depends on the input.
+/// may spend on the two searches whose length depends on the input, and the route it takes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FactorizeBudget {
     evaluation_points: u64,
     recombinations: u64,
     extension_degree: u32,
+    route: FactorizeRoute,
 }
 
 impl FactorizeBudget {
@@ -134,6 +170,12 @@ impl FactorizeBudget {
         self
     }
 
+    /// The route the factorization takes. [`FactorizeRoute::BivariateImage`] unless set.
+    pub fn with_route(mut self, route: FactorizeRoute) -> Self {
+        self.route = route;
+        self
+    }
+
     /// The limit [`Self::with_evaluation_points`] set.
     pub fn evaluation_points(&self) -> u64 {
         self.evaluation_points
@@ -148,6 +190,11 @@ impl FactorizeBudget {
     pub fn extension_degree(&self) -> u32 {
         self.extension_degree
     }
+
+    /// The route [`Self::with_route`] set.
+    pub fn route(&self) -> FactorizeRoute {
+        self.route
+    }
 }
 
 impl Default for FactorizeBudget {
@@ -156,6 +203,7 @@ impl Default for FactorizeBudget {
             evaluation_points: Self::DEFAULT_EVALUATION_POINTS,
             recombinations: Self::DEFAULT_RECOMBINATIONS,
             extension_degree: Self::MAX_EXTENSION_DEGREE,
+            route: FactorizeRoute::default(),
         }
     }
 }
@@ -299,19 +347,10 @@ impl<const N: usize, F: KnownOrder> SparseMultiPoly<N, F> {
             return Err(MultivariateFactorizeError::Zero);
         }
         let unit = self.leading_coefficient(MonomialOrder::Lexicographic);
-        let decomposition = self
-            .squarefree_decomposition()
-            .map_err(|_| MultivariateFactorizeError::Zero)?;
-
         let mut factors = Vec::new();
-        for (squarefree, multiplicity) in &decomposition {
-            let mut irreducibles = Vec::new();
-            factor_squarefree(squarefree, budget, rng, &mut irreducibles)?;
-            factors.extend(
-                irreducibles
-                    .iter()
-                    .map(|factor| (lex_monic(factor), *multiplicity)),
-            );
+        match budget.route {
+            FactorizeRoute::UnivariateImage => factor_decomposed(self, budget, rng, &mut factors)?,
+            FactorizeRoute::BivariateImage => factor_certified(self, budget, rng, &mut factors)?,
         }
 
         let mut rest = self.clone();
@@ -464,6 +503,113 @@ fn characteristic_exceeds<F: KnownOrder>(degree: u32) -> bool {
     F::characteristic_u128().is_none_or(|characteristic| characteristic > u128::from(degree))
 }
 
+/// How many evaluation points per main variable [`separable_variable`] tries.
+const CERTIFICATE_POINTS: u64 = 4;
+
+/// The irreducible factors of a nonzero `f`, normalized and with their multiplicities, appended
+/// to `out`: the squarefree decomposition, and then the factors of each squarefree part.
+fn factor_decomposed<const N: usize, F: KnownOrder, R: RngCore + CryptoRng>(
+    f: &Poly<N, F>,
+    budget: &FactorizeBudget,
+    rng: &mut R,
+    out: &mut Vec<(Poly<N, F>, u32)>,
+) -> Result<(), MultivariateFactorizeError> {
+    let decomposition = f
+        .squarefree_decomposition()
+        .map_err(|_| MultivariateFactorizeError::Zero)?;
+    for (squarefree, multiplicity) in &decomposition {
+        let mut irreducibles = Vec::new();
+        factor_squarefree(squarefree, budget, rng, &mut irreducibles)?;
+        out.extend(
+            irreducibles
+                .iter()
+                .map(|factor| (lex_monic(factor), *multiplicity)),
+        );
+    }
+    Ok(())
+}
+
+/// As [`factor_decomposed`], without the squarefree decomposition where an image shows it is not
+/// needed.
+///
+/// When an image of `f` in a variable `x` keeps its degree and is squarefree, the factors of `f`
+/// that `x` occurs in are distinct, of multiplicity one and separable in `x`. They are the
+/// factors of the primitive part of `f` in `x`, and what is left is the content, in fewer
+/// variables. A polynomial with a repeated factor in every variable has no such image and is
+/// decomposed.
+fn factor_certified<const N: usize, F: KnownOrder, R: RngCore + CryptoRng>(
+    f: &Poly<N, F>,
+    budget: &FactorizeBudget,
+    rng: &mut R,
+    out: &mut Vec<(Poly<N, F>, u32)>,
+) -> Result<(), MultivariateFactorizeError> {
+    let mut pending = f.clone();
+    while !pending.is_constant() {
+        let Some(x) = separable_variable(&pending, budget, rng) else {
+            break;
+        };
+        let content = pending.content(x);
+        let primitive = pending
+            .exact_div(&content)
+            .expect("the content divides the polynomial");
+        match factor_separable(&primitive, x, budget, rng) {
+            Ok(found) => out.extend(found.iter().map(|factor| (lex_monic(factor), 1))),
+            // The point that certified it was not drawn again: the general path.
+            Err(MultivariateFactorizeError::FieldTooSmall { .. }) => break,
+            Err(error) => return Err(error),
+        }
+        pending = content;
+    }
+    if pending.is_constant() {
+        return Ok(());
+    }
+    factor_decomposed(&pending, budget, rng, out)
+}
+
+/// A variable `x` with a point at which the image of `f` in `x` keeps its degree and is
+/// squarefree, among the first [`CERTIFICATE_POINTS`] points of each variable.
+fn separable_variable<const N: usize, F: KnownOrder, R: RngCore + CryptoRng>(
+    f: &Poly<N, F>,
+    budget: &FactorizeBudget,
+    rng: &mut R,
+) -> Option<usize> {
+    let few = FactorizeBudget::default()
+        .with_evaluation_points(budget.evaluation_points.min(CERTIFICATE_POINTS));
+    main_variables(f).into_iter().find(|&x| {
+        let degree = f.degree_in(x) as usize;
+        let derivative = f.derivative(x);
+        let others: Vec<usize> = (0..N).filter(|&i| i != x && f.degree_in(i) > 0).collect();
+        let mut points = Points::<N, F>::new(x, &others, &few);
+        while let Some(point) = points.next(rng) {
+            let at_point = image(f, x, &point);
+            if !at_point.is_zero()
+                && at_point.degree() as usize == degree
+                && crate::gcd(&at_point, &image(&derivative, x, &point)).is_one()
+            {
+                return true;
+            }
+        }
+        false
+    })
+}
+
+/// The variables `f` has a nonzero derivative in, those with a constant leading coefficient
+/// first and then by degree: the order in which a lift in them is cheaper.
+fn main_variables<const N: usize, F: FiniteField>(f: &Poly<N, F>) -> Vec<usize> {
+    let mut candidates: Vec<(bool, u32, usize)> = (0..N)
+        .filter(|&i| !f.derivative(i).is_zero())
+        .map(|i| {
+            let leading_is_constant = f
+                .coefficients_in(i)
+                .last()
+                .is_some_and(|leading| leading.is_constant());
+            (!leading_is_constant, f.degree_in(i), i)
+        })
+        .collect();
+    candidates.sort_unstable();
+    candidates.into_iter().map(|(_, _, i)| i).collect()
+}
+
 /// The irreducible factors of a squarefree `g`, appended to `out` up to units.
 fn factor_squarefree<const N: usize, F: KnownOrder, R: RngCore + CryptoRng>(
     g: &Poly<N, F>,
@@ -473,20 +619,9 @@ fn factor_squarefree<const N: usize, F: KnownOrder, R: RngCore + CryptoRng>(
 ) -> Result<(), MultivariateFactorizeError> {
     let mut pending = g.clone();
     while !pending.is_constant() {
-        // A squarefree polynomial is no p-th power, so some derivative is nonzero. The variables
-        // are tried with a constant leading coefficient first and then by degree, the cheaper
-        // lifts; a later one is reached only when an earlier one had no evaluation point.
-        let mut candidates: Vec<(bool, u32, usize)> = (0..N)
-            .filter(|&i| !pending.derivative(i).is_zero())
-            .map(|i| {
-                let leading_is_constant = pending
-                    .coefficients_in(i)
-                    .last()
-                    .is_some_and(|leading| leading.is_constant());
-                (!leading_is_constant, pending.degree_in(i), i)
-            })
-            .collect();
-        candidates.sort_unstable();
+        // A squarefree polynomial is no p-th power, so some derivative is nonzero. A later
+        // variable is reached only when an earlier one had no evaluation point.
+        let candidates = main_variables(&pending);
         assert!(
             !candidates.is_empty(),
             "a squarefree polynomial has a nonzero derivative"
@@ -496,7 +631,8 @@ fn factor_squarefree<const N: usize, F: KnownOrder, R: RngCore + CryptoRng>(
         let mut next = None;
         // The main variables that were refused, each with its separable and inseparable parts.
         let mut refused = Vec::new();
-        for &(_, degree, x) in &candidates {
+        for &x in &candidates {
+            let degree = pending.degree_in(x);
             // The factors with a zero derivative in x. Above the characteristic those are the
             // ones free of x, which is the content.
             let inseparable = if characteristic_exceeds::<F>(degree) {
@@ -757,11 +893,18 @@ fn factor_separable<const N: usize, F: KnownOrder, R: RngCore + CryptoRng>(
             best = Some((point, factors));
         }
     }
-    let Some((point, univariate)) = best else {
+    let Some((point, mut univariate)) = best else {
         return Err(points.refusal());
     };
 
     let shifted = translate(g, &others, &point, false);
+    if budget.route == FactorizeRoute::BivariateImage && others.len() >= 2 {
+        univariate = bivariate::grouped_images(&shifted, x, &others, &univariate, budget)?;
+        let degrees: Vec<usize> = univariate.iter().map(|f| f.degree() as usize).collect();
+        for (slot, reachable) in possible.iter_mut().zip(subset_sums(&degrees)) {
+            *slot &= reachable;
+        }
+    }
     let lift = Lift::new(&shifted, x, &univariate);
     let found = lift.recombine(&shifted, &possible, budget)?;
     Ok(found
@@ -1026,7 +1169,9 @@ impl<const N: usize, F: FiniteField> Lift<N, F> {
 mod tests {
     use rand::{prelude::StdRng, Rng, SeedableRng};
 
-    use super::{FactorizeBudget, MultivariateFactorization, MultivariateFactorizeError};
+    use super::{
+        FactorizeBudget, FactorizeRoute, MultivariateFactorization, MultivariateFactorizeError,
+    };
     use crate::{
         fields::{
             Bn254Fr, Gf13Pow4, Gf256, PrimeFieldElement32, Zp13, Zp18446744069414584321, Zp2,
@@ -1048,7 +1193,7 @@ mod tests {
 
     /// A polynomial from an expression in `x`, `y`, `z` and `w` with integers, `+`, `-`, `*`, `^`
     /// and parentheses, which `SparseMultiPoly::parse` does not take.
-    fn parse<const N: usize, F: FiniteField>(s: &str) -> SparseMultiPoly<N, F> {
+    pub(super) fn parse<const N: usize, F: FiniteField>(s: &str) -> SparseMultiPoly<N, F> {
         let text: Vec<u8> = s.bytes().filter(|b| !b.is_ascii_whitespace()).collect();
         let mut at = 0;
         let p = sum(&text, &mut at);
@@ -1177,9 +1322,42 @@ mod tests {
                 .all(|(factor, multiplicity)| found.contains(&(monic(factor), *multiplicity)))
     }
 
+    /// The factorization of `f` by [`FactorizeRoute::UnivariateImage`], the reference, after
+    /// checking that [`FactorizeRoute::BivariateImage`] returns the same factors or refuses for
+    /// the same reason.
+    fn factorize_by_both_routes<const N: usize, F: KnownOrder>(
+        f: &SparseMultiPoly<N, F>,
+        budget: &FactorizeBudget,
+        rng: &mut StdRng,
+    ) -> Result<MultivariateFactorization<N, F>, MultivariateFactorizeError> {
+        let reference =
+            f.factorize_with_budget(&budget.with_route(FactorizeRoute::UnivariateImage), rng);
+        let grouped =
+            f.factorize_with_budget(&budget.with_route(FactorizeRoute::BivariateImage), rng);
+        match (&reference, &grouped) {
+            (Ok(reference), Ok(grouped)) => {
+                assert_eq!(reference.unit(), grouped.unit(), "{f}");
+                assert!(
+                    same_factors(grouped.factors(), reference.factors()),
+                    "{f} factored into {:?} through a bivariate image, and into {:?}",
+                    grouped.factors(),
+                    reference.factors()
+                );
+            }
+            (Err(reference), Err(grouped)) => assert_eq!(
+                std::mem::discriminant(reference),
+                std::mem::discriminant(grouped),
+                "{f}"
+            ),
+            _ => panic!("{f}: the routes disagree, {reference:?} against {grouped:?}"),
+        }
+        reference
+    }
+
     fn assert_factors<const N: usize, F: KnownOrder>(f: &str, expected: &[(&str, u32)]) {
         let f: SparseMultiPoly<N, F> = parse(f);
-        let factorization = f.factorize(&mut rng()).unwrap();
+        let factorization =
+            factorize_by_both_routes(&f, &FactorizeBudget::default(), &mut rng()).unwrap();
         assert_contract(&f, &factorization);
         let expected: Vec<(SparseMultiPoly<N, F>, u32)> =
             expected.iter().map(|(g, m)| (parse(g), *m)).collect();
@@ -1467,6 +1645,78 @@ mod tests {
     }
 
     #[test]
+    fn test_the_route_defaults_to_the_bivariate_image() {
+        assert_eq!(
+            FactorizeBudget::default().route(),
+            FactorizeRoute::BivariateImage
+        );
+        let reference = FactorizeBudget::default().with_route(FactorizeRoute::UnivariateImage);
+        assert_eq!(reference.route(), FactorizeRoute::UnivariateImage);
+    }
+
+    /// Irreducible factors whose univariate images split, in three and four variables: the
+    /// groups of the bivariate image are the factors.
+    #[test]
+    fn test_factors_whose_univariate_images_split_through_a_bivariate_image() {
+        assert_factors::<3, Zp32003>(
+            "(x^4 - 2*(2*(y + z) + 1)*x^2 + 1)*(x^4 - 2*(2*(y + z^2 + 3) + 1)*x^2 + 1)",
+            &[
+                ("x^4 - 2*(2*(y + z) + 1)*x^2 + 1", 1),
+                ("x^4 - 2*(2*(y + z^2 + 3) + 1)*x^2 + 1", 1),
+            ],
+        );
+        assert_factors::<4, Zp32003>(
+            "(x^4 - 2*(2*(y + z*w) + 1)*x^2 + 1)*(w*x + y + z)^2",
+            &[("x^4 - 2*(2*(y + z*w) + 1)*x^2 + 1", 1), ("w*x + y + z", 2)],
+        );
+    }
+
+    /// Over GF(3), `z^3 - z` vanishes at every `z`, so the image in `x` and `y` of
+    /// `x^2 - y^4 - (z^3 - z)*y` is `(x - y^2)*(x + y^2)` wherever it is taken, while the
+    /// polynomial is irreducible: the subset search on the lifted groups is what finds that.
+    #[test]
+    fn test_a_bivariate_image_with_more_factors_than_the_polynomial() {
+        assert_factors::<3, Zp3>("x^2 - y^4 - (z^3 - z)*y", &[("x^2 - y^4 - (z^3 - z)*y", 1)]);
+        assert_factors::<3, Zp3>(
+            "(x^2 - y^4 - (z^3 - z)*y)*(x^2 + y^4 + z + 1)",
+            &[("x^2 - y^4 - (z^3 - z)*y", 1), ("x^2 + y^4 + z + 1", 1)],
+        );
+    }
+
+    /// An image certifies the factors a variable occurs in, and a repeated factor in every
+    /// variable leaves none.
+    #[test]
+    fn test_a_squarefree_image_names_a_variable_to_factor_in() {
+        let budget = FactorizeBudget::default();
+        let variable =
+            |f: &str| super::separable_variable(&parse::<3, Zp13>(f), &budget, &mut rng());
+        assert_eq!(variable("(x^2 + y)*(x + z + 1)"), Some(0));
+        assert_eq!(variable("(x + y)^2"), None);
+        assert_eq!(variable("(x + y)^2*(x + z)^3"), None);
+        // Only z sees no repeated factor.
+        assert_eq!(variable("(x + y)^2*(z^2 + x)"), Some(2));
+        assert_eq!(variable("5"), None);
+        let none = budget.with_evaluation_points(0);
+        assert_eq!(
+            super::separable_variable(&parse::<3, Zp13>("x + y"), &none, &mut rng()),
+            None
+        );
+    }
+
+    /// Repeated factors in the content of the variable whose image is squarefree, and under it.
+    #[test]
+    fn test_repeated_factors_beside_a_squarefree_image() {
+        assert_factors::<3, Zp13>(
+            "(x + y)^2*(z^2 + x)*y^3",
+            &[("x + y", 2), ("z^2 + x", 1), ("y", 3)],
+        );
+        assert_factors::<3, Zp3>(
+            "(x + y)^3*(z^2 + x*z + y)*(x^3 + y)",
+            &[("x + y", 3), ("z^2 + x*z + y", 1), ("x^3 + y", 1)],
+        );
+    }
+
+    #[test]
     fn test_the_recombination_budget_is_a_typed_refusal() {
         let f: SparseMultiPoly<2, Zp13> = parse("x^4 - 2*(2*y + 1)*x^2 + 1");
         let none = FactorizeBudget::default().with_recombinations(0);
@@ -1510,7 +1760,7 @@ mod tests {
             if f.is_zero() {
                 continue;
             }
-            match f.factorize_with_budget(budget, &mut rng) {
+            match factorize_by_both_routes(&f, budget, &mut rng) {
                 Ok(factorization) => {
                     factored += 1;
                     assert_contract(&f, &factorization);
@@ -1740,7 +1990,7 @@ mod tests {
                     Err(error) => panic!("{g}: {error}"),
                 }
             }
-            match f.factorize(&mut rng) {
+            match factorize_by_both_routes(&f, &FactorizeBudget::default(), &mut rng) {
                 Ok(factorization) => {
                     assert_contract(&f, &factorization);
                     if !refused {
@@ -1871,7 +2121,7 @@ mod tests {
                             .pow(u128::from(*m))
                     });
                     tally.cases += 1;
-                    match f.factorize(&mut rng) {
+                    match factorize_by_both_routes(&f, &FactorizeBudget::default(), &mut rng) {
                         Ok(factorization) => {
                             assert_contract(&f, &factorization);
                             assert_eq!(factorization.unit(), reference_unit, "{context}");

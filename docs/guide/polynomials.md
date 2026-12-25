@@ -755,8 +755,11 @@ let budget = FactorizeBudget::default().with_recombinations(1_000);
 assert!(f.factorize_with_budget(&budget, &mut rng).is_ok());
 ```
 
-The squarefree decomposition comes first, so every characteristic is handled, including the one
-that divides a multiplicity. A squarefree part is then split by a main variable `x` into the
+There are two routes, which return the same factors. This is the one kept as the reference,
+`FactorizeRoute::UnivariateImage`; the default is described
+[below](#the-route-through-a-bivariate-image) by what it does differently. The squarefree
+decomposition comes first, so every characteristic is handled, including the one that divides a
+multiplicity. A squarefree part is then split by a main variable `x` into the
 factors with a nonzero derivative in `x` and the rest, which go to another main variable: `x^3 + y`
 over GF(3) is factored with `y` as the main variable. The first part is separable in `x`, so at a
 good point `a` for the other variables (the leading coefficient survives and the image
@@ -776,10 +779,13 @@ The limits:
   univariate images have many, such as `x^4 - 2*(2*y + 1)*x^2 + 1`, which is irreducible while
   every image of it splits, costs one candidate per subset. The search stops with
   `RecombinationBudgetExceeded` after `FactorizeBudget::DEFAULT_RECOMBINATIONS` (100 000)
-  candidates.
+  candidates. With three or more variables the default route,
+  [below](#the-route-through-a-bivariate-image), runs that search on a bivariate image.
 - **The lifting is dense.** With more than two variables the lift runs in all the other variables
   together, to the total degree of the polynomial in them, and a nonzero evaluation point fills a
-  sparse polynomial in. There is no sparse lifting and no reduction through a bivariate image.
+  sparse polynomial in. There is no sparse lifting.
+- **The squarefree decomposition can cost more than the factoring**, because it takes
+  multivariate GCDs. The default route skips it where an image shows there is no repeated factor.
 - The rng drives the univariate factorizations and the random evaluation points, and the factors
   come back in no specified order.
 
@@ -788,6 +794,59 @@ over GF(2), GF(3), GF(7), GF(32003), GF(13^4) and GF(2^8). Neither tool factors 
 polynomials over a prime field above 2^29, so over Goldilocks and BN254 `Fr` the reference cases
 are products of factors that Sage certifies irreducible through a univariate image
 (`tools/reference/2352-multivariate-factor.py`).
+
+### The route through a bivariate image
+`FactorizeBudget::with_route` chooses between two routes that return the same factors.
+`FactorizeRoute::UnivariateImage` is the one described above, and is kept as the reference.
+`FactorizeRoute::BivariateImage`, the default, differs in two places:
+
+- **No squarefree decomposition where an image shows there is nothing to decompose.** If an image
+  of the polynomial in a variable `x`, at one of a few points, keeps its degree and is squarefree,
+  then the factors `x` occurs in are distinct, of multiplicity one and separable in `x`. They are
+  the factors of the primitive part in `x`, and the content in `x` is factored the same way in
+  fewer variables. A polynomial with a repeated factor in every variable has no such image and
+  is decomposed as before.
+- **The subset search runs on a bivariate image.** With three or more variables, the image in `x`
+  and one other variable is factored first, by the lifting and subset search above. Each of its
+  factors is the image of a product of true factors, so the univariate factors are multiplied
+  together by bivariate factor before they are lifted, and the subsets of the lifted groups are
+  searched. The bivariate image of an irreducible polynomial is irreducible at most points, so
+  there is usually one group per true factor and nothing to search. Where an image has more
+  factors than the polynomial, as that of `x^2 - y^4 - (z^3 - z)*y` over GF(3) does at every `z`,
+  the search over the groups is what keeps the answer exact.
+
+```rust
+use rand::{prelude::StdRng, SeedableRng};
+use zeebra::{fields::Zp32003, FactorizeBudget, FactorizeRoute, MultivariatePolynomial};
+
+let mut rng = StdRng::seed_from_u64(0);
+let parse = |s| MultivariatePolynomial::<3, Zp32003>::parse(s, ["x", "y", "z"]).unwrap();
+
+// x^4 - 2*(2*h + 1)*x^2 + 1 at h = y + z and at h = y*z + 2. Each is irreducible, and every
+// univariate image of each has two factors or four.
+let first = parse("x^4 - 4*x^2*y - 4*x^2*z - 2*x^2 + 1");
+let second = parse("x^4 - 4*x^2*y*z - 10*x^2 + 1");
+let f = &first * &second;
+
+let univariate = FactorizeBudget::default().with_route(FactorizeRoute::UnivariateImage);
+let bivariate = FactorizeBudget::default().with_route(FactorizeRoute::BivariateImage);
+let reference = f.factorize_with_budget(&univariate, &mut rng).unwrap();
+let grouped = f.factorize_with_budget(&bivariate, &mut rng).unwrap();
+assert_eq!(grouped.factors().len(), 2);
+assert!(grouped.factors().iter().all(|factor| reference.factors().contains(factor)));
+```
+
+What it does not change: the lifting is still dense and linear, the search on the bivariate image
+is still by subsets, so `x^4 - 2*(2*y + 1)*x^2 + 1` itself costs what it did, and a polynomial
+with a repeated factor in every variable still pays for its squarefree decomposition. The
+measurements and what would follow are in
+[`docs/research/2371-bivariate-image-route.md`](../research/2371-bivariate-image-route.md).
+
+The two routes are compared on every polynomial the unit tests factor, and on 104 polynomials in
+three and four variables over GF(2), GF(3), GF(7), GF(32003), Goldilocks, BN254 `Fr`, GF(13^4) and
+GF(2^8), where both agree with Singular 4.4.1's `factorize` through SageMath 10.10
+(`tools/reference/2371-bivariate-image.py`; over the two large primes the factors are certified
+as in #2352).
 
 ### Small fields and absolute irreducibility
 The good points are the complement of a hypersurface, and a small field can lie inside it: over
