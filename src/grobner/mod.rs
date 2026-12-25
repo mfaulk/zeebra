@@ -93,9 +93,9 @@ pub use gf2_points::{
     CrossbredStatistics, Gf2Method, Gf2PointError, Gf2PointOptions, Gf2PointReport,
 };
 pub use hilbert::{
-    is_homogeneous, leading_generators_by_degree, monomials_of_degree, top_forms,
-    BigradedHilbertSeries, DegreeAgreement, HilbertComparison, HilbertError, HilbertSeries,
-    SemiregularSeries,
+    affine_hilbert_series, is_homogeneous, leading_generators_by_degree, monomials_of_degree,
+    top_forms, AffineHilbertError, BigradedHilbertSeries, DegreeAgreement, HilbertComparison,
+    HilbertError, HilbertPolynomial, HilbertSeries, ReducedHilbertSeries, SemiregularSeries,
 };
 pub use ideal_operations::{
     eliminate, ideal_contains, ideal_power, ideal_product, ideal_quotient, ideal_sum, ideals_equal,

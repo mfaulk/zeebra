@@ -1,0 +1,81 @@
+// Singular's own `hilb`, `dim` and `mult` on the fixed list of tools/reference/2356-hilbert.sage
+// (#2356), over the fields its front end can name: a small prime, GF(2), GF(2^8) and GF(13^4).
+//
+//     Singular -q < tools/reference/2356-hilbert.sing
+//
+// Prints the first nine columns of `src/grobner/hilbert/invariants_reference.txt` for those
+// fields, in the same order, so
+//
+//     Singular -q < tools/reference/2356-hilbert.sing | diff - \
+//         <(grep -v -e '^18446744069414584321' -e '^bn254' \
+//             src/grobner/hilbert/invariants_reference.txt | cut -d'|' -f1-9)
+//
+// is empty when the two agree. Last run with Singular 4.4.1.
+
+// `hilb` ends its vector with an entry that is not a coefficient. Untyped: a bigintvec in 4.4.
+proc integers(v)
+{
+  int n = size(v) - 1;
+  while (n > 1) { if (v[n] != 0) { break; } n--; }
+  string s = string(v[1]);
+  int i;
+  for (i = 2; i <= n; i++) { s = s + " " + string(v[i]); }
+  return (s);
+}
+
+// In a ring with the case's variables, and `h` after them for an affine case.
+proc row(string tag, string kind, string name, int n, string generators)
+{
+  execute("ideal I = " + generators + ";");
+  ideal G = std(I);
+  ideal T = G;
+  int d = dim(G);
+  if (kind == "affine")
+  {
+    // `h` is free in G, and is not counted in the dimension of the ideal as given.
+    if (d >= 0) { d = d - 1; }
+    T = std(homog(G, h));
+  }
+  print(tag + "|" + kind + "|" + name + "|" + string(n) + "|" + generators + "|"
+        + integers(hilb(T, 1)) + "|" + integers(hilb(T, 2)) + "|" + string(d) + "|"
+        + string(mult(T)));
+}
+
+list fields = list(list("32003", "32003"), list("2", "2"), list("2^8", "(2^8,a)"),
+                   list("13^4", "(13^4,a)"));
+list letters = "x", "x,y", "x,y,z", "x,y,z,w", "x,y,z,w,u", "x,y,z,w,u,v";
+list cases =
+  list("graded", "twisted-cubic", 4, "x*z - y^2, y*w - z^2, x*w - y*z"),
+  list("graded", "fat-point-on-a-line", 2, "x^2, x*y"),
+  list("graded", "two-quadrics", 4, "x^2 + y^2 + z^2 + w^2, x*y + z*w"),
+  list("graded", "pure-powers", 3, "x^2, y^3, z^2"),
+  list("graded", "plane-and-embedded-point", 3, "x^2, x*y, x*z"),
+  list("graded", "cubic-curve", 3, "x^3 + y^3 + z^3"),
+  list("graded", "square-in-characteristic-2", 3,
+       "x^2 + y^2 + z^2, x^2 + y^2 + z^2 + 2*x*y + 2*x*z + 2*y*z"),
+  list("graded", "thirteen", 3, "13*x^2 + y*z, x*y + 13*z^2, 13*x*z + 13*y^2 + z^2"),
+  list("graded", "segre", 6, "x*v - y*u, x*w - z*u, y*w - z*v"),
+  list("affine", "twisted-cubic", 3, "y - x^2, z - x^3"),
+  list("affine", "six-points", 2, "x^2 - y, y^3 - 1"),
+  list("affine", "parabola", 2, "x^2 + y + 1"),
+  list("affine", "line-and-point", 2, "x*y, x^2 - x"),
+  list("affine", "unit", 2, "x, x - 1"),
+  list("affine", "katsura-3", 3,
+       "x + 2*y + 2*z - 1, x^2 + 2*y^2 + 2*z^2 - x, 2*x*y + 2*y*z - y"),
+  list("affine", "cyclic-4", 4,
+       "x + y + z + w, x*y + y*z + z*w + w*x, x*y*z + y*z*w + z*w*x + w*x*y, x*y*z*w - 1");
+
+int f, c;
+string these;
+for (f = 1; f <= size(fields); f++)
+{
+  for (c = 1; c <= size(cases); c++)
+  {
+    these = letters[cases[c][3]];
+    if (cases[c][1] == "affine") { these = these + ",h"; }
+    execute("ring r = " + fields[f][2] + ",(" + these + "),dp;");
+    row(fields[f][1], cases[c][1], cases[c][2], cases[c][3], cases[c][4]);
+    kill r;
+  }
+}
+quit;
