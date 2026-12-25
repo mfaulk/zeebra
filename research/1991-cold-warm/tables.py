@@ -3,6 +3,7 @@
 
     tables.py pack JOURNAL --out records.jsonl.gz --commit C --binary-sha256 H --machine TEXT
     tables.py tables records.jsonl.gz
+    tables.py estimate records.jsonl.gz --plan bench [--factor F]
     tables.py --self-test
 
 A record is one child of `run.py` (its docstring names the arms): its cell, its wall on the
@@ -23,6 +24,9 @@ How the tables read them:
 - **Break-even.** With L the wall of `warm` at N = 1, a the slope of `warm` between N = 1 and the
   largest N, and c the median `cold` process, a warm batch is ahead from the smallest N with
   L + (N - 1) a < N c. Against `cold-one` the same with that arm's own intercept and slope.
+- **`estimate`** prices a plan of `run.py` from these records: a `cold` child at the median cold
+  process, a `warm` batch at L + (N - 1) a, the controls at their own measured rates, each cell at
+  the nearest measured worker count at or below its own, times `--factor` for another machine.
 - **A divergence** is an apply that fell back. Its cost is its basis clock (the abandoned replay
   and the full run) less the median basis clock of an apply that did not.
 """
@@ -42,6 +46,7 @@ sys.path.insert(0, str(ROOT / 'tools'))
 from research_records import iter_jsonl  # noqa: E402
 
 BAR = 0.5
+BAR_N = 100
 STAGES = ('basis_ms', 'operators_ms', 'sequence_ms', 'dependence_ms', 'extraction_ms',
           'verify_ms')
 MIB = 1 << 20
@@ -69,13 +74,23 @@ def pack(args):
     header = dict(kind='header', issue=1991, commit=args.commit,
                   binary_sha256=args.binary_sha256, machine=args.machine,
                   profile='release', children=len(children))
+    last = {}
+    for at, c in enumerate(children):
+        last[cell_key(c)] = at
     with gzip.GzipFile(args.out, 'wb', mtime=0) as stream:
         stream.write((json.dumps(header, sort_keys=True) + '\n').encode())
-        for c in children:
+        for at, c in enumerate(children):
+            # A cell run again because a build ran beside it: the earlier line is kept, marked.
+            if last[cell_key(c)] != at:
+                c['discarded'] = True
             if 'instances' in c:
                 c['instances'] = [slim(i) for i in c['instances']]
             stream.write((json.dumps(c, sort_keys=True) + '\n').encode())
     print(f'{len(children)} children', file=sys.stderr)
+
+
+def cell_key(record):
+    return tuple(record[k] for k in ('shape', 'workers', 'arm', 'n', 'rep', 'index'))
 
 
 def median(values):
@@ -232,8 +247,12 @@ def worker_tables(cell, workers, out):
     top = max(n for n in cell.sizes if cell.totals('warm', n) and cell.totals('cold', n))
     at_bar = cell.ratios('warm', 'cold', top)
     verdict = 'meets' if median(at_bar) <= BAR else 'misses'
-    out.append(f'- **warm({top}) ÷ cold({top}) = {spread(at_bar)}**, which {verdict} the bar of '
-               f'{BAR} at N = {top}.')
+    if top >= BAR_N:
+        out.append(f'- **warm({top}) ÷ cold({top}) = {spread(at_bar)}**, which {verdict} the bar '
+                   f'of {BAR} at N = {BAR_N}.')
+    else:
+        out.append(f'- **warm({top}) ÷ cold({top}) = {spread(at_bar)}**. N = {BAR_N} was not '
+                   f'run in this cell; the bar of {BAR} is read against the extrapolation below.')
 
     # Break-even from the arms' own intercepts and slopes.
     learn = median(cell.totals('warm', 1))
@@ -250,6 +269,11 @@ def worker_tables(cell, workers, out):
                    f' (learning process {learn:.3f} s, {1e3 * slope:.1f} ms a further warm '
                    f'instance, {1e3 * rate:.1f} ms a further {name} instance; the ratio tends to '
                    f'{limit}).')
+    if top < BAR_N:
+        model = (learn + (BAR_N - 1) * slope) / (BAR_N * cold)
+        out.append(f'- Extrapolated, not measured: warm({BAR_N}) ÷ cold({BAR_N}) = {model:.3f} '
+                   f'from that intercept and those slopes, which '
+                   f"{'meets' if model <= BAR else 'misses'} the bar.")
     out.append('')
 
     # Per instance, in-process.
@@ -269,7 +293,8 @@ def worker_tables(cell, workers, out):
     def stage_row(name, by_seed):
         cells = []
         for field in ('total_ms',) + STAGES:
-            cells.append(f'{median([median([i[field] for i in lines]) for lines in by_seed.values()]):.1f}')
+            per_seed = [median([i[field] for i in lines]) for lines in by_seed.values()]
+            cells.append(f'{median(per_seed):.1f}')
         out.append(f'| {name} | {len(by_seed)} | ' + ' | '.join(cells) + ' |')
 
     stage_row('cold', cell.instances('cold', 'cold'))
@@ -335,13 +360,19 @@ def worker_tables(cell, workers, out):
     out.append(f'- Peak RSS, the largest process at N = {top}: ' + ', '.join(rss) + '.')
 
     # Controls.
-    for arm, against, what in (('cold-adaptive', 'cold-one', 'the default engine ÷ conventional F4, one process'),
-                               ('warm-exact', 'warm', 'the exact certificate ÷ the randomized check')):
-        for n in sorted({c['n'] for c in cell.by[arm]}):
-            mine, theirs = cell.totals(arm, n), cell.totals(against, n)
-            if mine and theirs:
-                out.append(f'- Control, {what}, N = {n}: {seconds(mine)} s against '
-                           f'{seconds(theirs)} s, {median(mine) / median(theirs):.3f}×.')
+    for n in sorted({c['n'] for c in cell.by['cold-adaptive']}):
+        mine, one, warm = (cell.totals(arm, n) for arm in ('cold-adaptive', 'cold-one', 'warm'))
+        if mine and one and warm:
+            out.append(f'- Control, the default engine cold in one process, N = {n}: '
+                       f'{seconds(mine)} s, {median(mine) / median(one):.3f}× conventional F4 '
+                       f'in one process. **warm({n}) ÷ that = '
+                       f'{median(warm) / median(mine):.3f}.**')
+    for n in sorted({c['n'] for c in cell.by['warm-exact']}):
+        mine, warm = cell.totals('warm-exact', n), cell.totals('warm', n)
+        if mine and warm:
+            out.append(f'- Control, warm under the exact certificate, N = {n}: {seconds(mine)} s '
+                       f'against {seconds(warm)} s under the randomized check, '
+                       f'{median(mine) / median(warm):.1f}×.')
     loads = [c['load1'] for arm in cell.by for c in cell.by[arm]]
     builds = sum(1 for arm in cell.by for c in cell.by[arm] if c['rustc'] or c['rustc_after'])
     children = sum(len(v) for v in cell.by.values())
@@ -351,13 +382,81 @@ def worker_tables(cell, workers, out):
     out.append('')
 
 
+def rates(cell):
+    """What one more instance costs in each arm, in seconds, from a cell's records."""
+    top = max(n for n in cell.sizes if cell.totals('warm', n) and cell.totals('cold-one', n))
+    learn = median(cell.totals('warm', 1))
+    out = {
+        'cold': median([c['wall_s'] for c in cell.by['cold']]),
+        'learn': learn,
+        'warm': (median(cell.totals('warm', top)) - learn) / (top - 1) if top > 1 else learn,
+        'cold-one': median(cell.totals('cold-one', top)) / top,
+    }
+    for arm, base in (('cold-adaptive', 0.0), ('warm-exact', learn), ('warm-attributed', learn)):
+        sizes = sorted({c['n'] for c in cell.by[arm]})
+        if sizes:
+            n = sizes[-1]
+            out[arm] = (median(cell.totals(arm, n)) - base) / (n - 1 if base else n)
+    return out
+
+
+def price(cell_rates, arm, n):
+    """Seconds one child of `arm` over a batch of `n` takes at these rates, or `None`."""
+    r = cell_rates
+    if arm == 'cold':
+        return r['cold']
+    if arm == 'trace-bytes':
+        return r['learn']
+    if arm == 'cold-one':
+        return n * r['cold-one']
+    if arm == 'warm':
+        return r['learn'] + (n - 1) * r['warm']
+    if arm not in r:
+        return None
+    if arm == 'cold-adaptive':
+        return n * r[arm]
+    return r['learn'] + (n - 1) * r[arm]
+
+
+def estimate(path, plan, factor):
+    sys.path.insert(0, str(HERE))
+    import run
+    children = [r for r in iter_jsonl(path) if r['kind'] == 'child' and not r.get('discarded')]
+    measured = {}
+    for shape in {c['shape'] for c in children}:
+        for workers in {c['workers'] for c in children if c['shape'] == shape}:
+            cell = Cell([c for c in children if (c['shape'], c['workers']) == (shape, workers)])
+            if cell.by['warm'] and cell.by['cold']:
+                measured[shape, workers] = rates(cell)
+    totals, unpriced = collections.Counter(), collections.Counter()
+    for shape, workers, arm, n, _, _ in run.cells(plan):
+        near = [w for (s, w) in measured if s == shape and w <= workers]
+        cost = price(measured[shape, max(near)], arm, n) if near else None
+        if cost is None:
+            unpriced[shape, workers, arm] += 1
+        else:
+            totals[shape, workers] += cost
+    out = [f'| Cell | laptop seconds | × {factor:g}, hours |', '|---|--:|--:|']
+    for (shape, workers), cost in totals.items():
+        plural = 's' if workers > 1 else ''
+        out.append(f'| {shape}, {workers} worker{plural} | {cost:,.0f} | '
+                   f'{cost * factor / 3600:.1f} |')
+    whole = sum(totals.values())
+    out.append(f'| all | {whole:,.0f} | {whole * factor / 3600:.1f} |')
+    for (shape, workers, arm), count in unpriced.items():
+        out.append(f'\nNot priced: {count} `{arm}` children of {shape} at {workers} workers.')
+    return '\n'.join(out) + '\n'
+
+
 def tables(path):
     records = list(iter_jsonl(path))
     header = next(r for r in records if r['kind'] == 'header')
-    children = [r for r in records if r['kind'] == 'child']
+    every = [r for r in records if r['kind'] == 'child']
+    children = [r for r in every if not r.get('discarded')]
     out = ['# #1991: cold against warm to a verified point, laptop stage\n',
            f"Generated by `tables.py tables` from `{pathlib.Path(path).name}` "
-           f"({len(children):,} children). Zeebra `{header['commit']}`, `--release`. "
+           f"({len(children):,} children, and {len(every) - len(children)} discarded because a "
+           f"`rustc` ran beside them and run again). Zeebra `{header['commit']}`, `--release`. "
            f"{header['machine']} **Development figures, unpinned, laptop.**\n"]
     for shape in sorted({c['shape'] for c in children}):
         shape_tables(shape, [c for c in children if c['shape'] == shape], out)
@@ -365,7 +464,6 @@ def tables(path):
 
 
 def self_test():
-    assert break_even(1.0, 0.5, 1.0, 1.0) is None or True
     # A learning run of 1.5 cold solves and applies at half: ahead from the third instance.
     assert break_even(1.5, 0.5, 1.0, 1.0) == 3
     assert 1.5 + 2 * 0.5 < 3 * 1.0 and not 1.5 + 0.5 < 2 * 1.0
@@ -437,7 +535,9 @@ def self_test():
     assert '5 with a base-field point, 5 with none' in text, text
     assert 'The batch of 10: 5 with a point, 5 without.' in text
     assert '| 10 | 2/2/2 | 1.00 (1.00–1.00) | 0.95 (0.95–0.95) | 0.46 (0.46–0.46) |' in text, text
-    assert '**warm(10) ÷ cold(10) = 0.464 (0.464–0.464)**, which meets the bar of 0.5' in text
+    assert '**warm(10) ÷ cold(10) = 0.464 (0.464–0.464)**. N = 100 was not run' in text
+    # (0.140 + 99 x 0.036) / (100 x 0.100)
+    assert 'warm(100) ÷ cold(100) = 0.370 from that intercept' in text and 'meets the bar' in text
     # 0.140 + (N-1) 0.036 < 0.100 N from N = 2.
     assert 'Break-even against cold: N = 2 ' in text, text
     assert 'the ratio tends to 0.360' in text
@@ -446,7 +546,11 @@ def self_test():
     assert 'apply ÷ cold, the basis alone (check included): median 0.250' in text
     assert '25.0% of the apply\'s basis clock' in text and '20.0% of its coefficient' in text
     assert '136.0 ms against 96.0 ms' in text and '1.500×' in text
-    assert 'the exact certificate ÷ the randomized check, N = 10: 0.93 s against' in text
+    assert ('warm under the exact certificate, N = 10: 0.93 s against 0.46 (0.46–0.46) s under '
+            'the randomized check, 2.0×.') in text, text
+    # 1.908 s for the default engine against 0.954 s conventional in one process and 0.464 s warm.
+    assert ('the default engine cold in one process, N = 10: 1.91 s, 2.000× conventional F4 in '
+            'one process. **warm(10) ÷ that = 0.243.**') in text, text
     assert '1,000 heap bytes' in text and '30 of 40 rows zero' in text
 
     out = []
@@ -455,6 +559,15 @@ def self_test():
     assert 'Divergences: 1 of 18 applies fell back.' in text, text
     assert 'seed 4: `Pivot { round: 1 }`, basis clock 84.0 ms against 20.0 ms' in text, text
     assert '(+64.0 ms)' in text
+
+    r = rates(Cell(study()))
+    assert abs(r['cold'] - 0.1) < 1e-9 and abs(r['learn'] - 0.14) < 1e-9
+    assert abs(r['warm'] - 0.036) < 1e-9 and abs(r['cold-one'] - 0.0954) < 1e-9
+    assert abs(r['cold-adaptive'] - 0.1908) < 1e-9
+    assert abs(price(r, 'warm', 100) - (0.14 + 99 * 0.036)) < 1e-9
+    assert price(r, 'cold', 100) == r['cold'] and price(r, 'trace-bytes', 1) == r['learn']
+    assert abs(price(r, 'warm-exact', 10) - 0.928) < 1e-9
+    assert price({k: v for k, v in r.items() if k != 'warm-exact'}, 'warm-exact', 10) is None
 
     out = []
     shape_tables('toy', study(wrong=True), out)
@@ -476,6 +589,10 @@ def main():
     p.add_argument('--machine', required=True)
     p = sub.add_parser('tables')
     p.add_argument('records')
+    p = sub.add_parser('estimate')
+    p.add_argument('records')
+    p.add_argument('--plan', required=True)
+    p.add_argument('--factor', type=float, default=1.0)
     args = parser.parse_args()
     if args.self_test:
         self_test()
@@ -483,6 +600,8 @@ def main():
         pack(args)
     elif args.command == 'tables':
         sys.stdout.write(tables(args.records))
+    elif args.command == 'estimate':
+        sys.stdout.write(estimate(args.records, args.plan, args.factor))
     else:
         parser.print_usage(sys.stderr)
         return 2

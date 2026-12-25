@@ -28,6 +28,11 @@ rusage (peak RSS, user and system time), the one-minute load and whether a `rust
 was running at its start and end, and what it printed. A child is started, bounded by `--wall-s`,
 killed and reaped by its pid alone. A cell already in the journal is skipped, so a stopped run
 resumes.
+
+A build of another session is the load this can see. `run` waits for one to end before each child
+(`--quiet-s`, then exit 2 and nothing run), and a child that still started or ended beside a
+`rustc` is run once more: its first line stays in the journal, and `tables.py pack` marks it
+discarded.
 """
 import argparse
 import hashlib
@@ -51,28 +56,30 @@ SHAPES = {
 }
 BATCH_ARMS = ('cold-one', 'warm')
 CONTROL_ARMS = ('cold-adaptive', 'warm-exact', 'warm-attributed')
-# (shape, workers, {batch size: repetitions}, the N the controls run at, their repetitions), in
-# run order. The laptop plan is what two hours bought: N = 100 once on gl-rp2 and not at all on
-# kb-rp3, whose instance is 22 s at one worker.
+ADAPTIVE, EXACT, CHECK = CONTROL_ARMS
+# (shape, workers, {batch size: repetitions}, the controls as (arm, N), once each), in run order.
+# The laptop plan is what two hours bought: on gl-rp2, N = 100 once and at 8 workers only (an
+# instance is 8 s at one); none on kb-rp3 (22 s at one); and the exact certificate on kb-rp2
+# alone, where ten instances under it took 307 s at one worker.
 PLANS = {
     'laptop': [
-        ('kb-rp2', 1, {1: 3, 10: 3, 100: 3}, 10, 1),
-        ('kb-rp2', 8, {1: 3, 10: 3, 100: 3}, 10, 1),
-        ('gl-rp2', 8, {1: 3, 10: 3, 100: 1}, 10, 1),
-        ('gl-rp2', 1, {1: 3, 10: 3, 100: 1}, 10, 1),
-        ('kb-rp3', 8, {1: 3, 10: 3}, 10, 1),
-        ('kb-rp3', 1, {1: 1, 10: 1}, 10, 1),
+        ('kb-rp2', 1, {1: 3, 10: 3, 100: 3}, ((ADAPTIVE, 10), (EXACT, 10), (CHECK, 10), (ADAPTIVE, 100))),
+        ('kb-rp2', 8, {1: 3, 10: 3, 100: 3}, ((ADAPTIVE, 10), (EXACT, 10), (CHECK, 10), (ADAPTIVE, 100))),
+        ('gl-rp2', 8, {1: 3, 10: 3, 100: 1}, ((ADAPTIVE, 10), (CHECK, 10), (ADAPTIVE, 100))),
+        ('gl-rp2', 1, {1: 3, 10: 3}, ((ADAPTIVE, 10), (CHECK, 10))),
+        ('kb-rp3', 8, {1: 3, 10: 3}, ((ADAPTIVE, 10), (CHECK, 10))),
+        ('kb-rp3', 1, {1: 1, 10: 1}, ((ADAPTIVE, 10), (CHECK, 10))),
     ],
     'bench': [
-        ('kb-rp2', 1, {1: 5, 10: 5, 100: 5}, 100, 1),
-        ('kb-rp2', 8, {1: 5, 10: 5, 100: 5, 1000: 1}, 100, 1),
-        ('kb-rp2', 32, {1: 5, 10: 5, 100: 5, 1000: 1}, 100, 1),
-        ('gl-rp2', 1, {1: 5, 10: 5, 100: 3}, 100, 1),
-        ('gl-rp2', 8, {1: 5, 10: 5, 100: 5}, 100, 1),
-        ('gl-rp2', 32, {1: 5, 10: 5, 100: 5}, 100, 1),
-        ('kb-rp3', 1, {1: 3, 10: 3, 100: 1}, 10, 1),
-        ('kb-rp3', 8, {1: 5, 10: 5, 100: 3}, 100, 1),
-        ('kb-rp3', 32, {1: 5, 10: 5, 100: 3}, 100, 1),
+        ('kb-rp2', 1, {1: 5, 10: 5, 100: 5}, ((ADAPTIVE, 100), (CHECK, 100), (EXACT, 10))),
+        ('kb-rp2', 8, {1: 5, 10: 5, 100: 5, 1000: 1}, ((ADAPTIVE, 100), (CHECK, 100), (EXACT, 10))),
+        ('kb-rp2', 32, {1: 5, 10: 5, 100: 5, 1000: 1}, ((ADAPTIVE, 100), (CHECK, 100), (EXACT, 10))),
+        ('gl-rp2', 1, {1: 5, 10: 5, 100: 3}, ((ADAPTIVE, 100), (CHECK, 100))),
+        ('gl-rp2', 8, {1: 5, 10: 5, 100: 5}, ((ADAPTIVE, 100), (CHECK, 100))),
+        ('gl-rp2', 32, {1: 5, 10: 5, 100: 5}, ((ADAPTIVE, 100), (CHECK, 100))),
+        ('kb-rp3', 1, {1: 3, 10: 3, 100: 1}, ((ADAPTIVE, 10), (CHECK, 10))),
+        ('kb-rp3', 8, {1: 5, 10: 5, 100: 3}, ((ADAPTIVE, 100), (CHECK, 100))),
+        ('kb-rp3', 32, {1: 5, 10: 5, 100: 3}, ((ADAPTIVE, 100), (CHECK, 100))),
     ],
 }
 
@@ -84,7 +91,7 @@ def cells(plan):
     largest N that repetition runs. Blocks and the arms inside one rotate a place a repetition.
     """
     out, traced = [], set()
-    for shape, workers, sizes, control_n, control_reps in PLANS[plan]:
+    for shape, workers, sizes, controls in PLANS[plan]:
         if shape not in traced:
             traced.add(shape)
             out.append((shape, workers, 'trace-bytes', 1, 0, 0))
@@ -99,8 +106,7 @@ def cells(plan):
                 if block[0][2] != 'cold':
                     block = block[rep % len(block):] + block[:rep % len(block)]
                 out.extend(block)
-        for rep in range(control_reps):
-            out.extend((shape, workers, arm, control_n, rep, 0) for arm in CONTROL_ARMS)
+        out.extend((shape, workers, arm, n, 0, 0) for arm, n in controls)
     return out
 
 
@@ -226,36 +232,63 @@ def key(record):
     return tuple(record[k] for k in ('shape', 'workers', 'arm', 'n', 'rep', 'index'))
 
 
+def flagged(record):
+    """Whether a `rustc` was running at the child's start or end."""
+    return bool(record.get('rustc') or record.get('rustc_after'))
+
+
+def settled(records):
+    """The cells that need no further run: one clean line, or two lines of any kind."""
+    lines = {}
+    for record in records:
+        lines.setdefault(key(record), []).append(record)
+    return {k for k, v in lines.items() if len(v) > 1 or not flagged(v[-1])}
+
+
 def run(args):
     journal = pathlib.Path(args.journal)
-    done = set()
+    lines = []
     if journal.exists():
-        done = {key(json.loads(line)) for line in journal.read_text().splitlines() if line}
+        lines = [json.loads(line) for line in journal.read_text().splitlines() if line]
+    done = settled(lines)
     inputs = {}
     todo = [c for c in cells(args.plan) if c not in done
             and (not args.only or args.only in f'{c[0]}/w{c[1]}/{c[2]}')]
-    print(f'{len(todo)} children to run, {len(done)} in the journal', file=sys.stderr)
-    for count, cell in enumerate(todo, 1):
+    print(f'{len(todo)} children to run, {len(done)} settled in the journal', file=sys.stderr)
+    # Cells that have had their one further run.
+    seen = {k for k in map(key, lines) if sum(key(r) == k for r in lines if flagged(r)) > 0
+            and sum(key(r) == k for r in lines) > 1}
+    count = 0
+    while count < len(todo):
+        cell = todo[count]
+        count += 1
         shape, workers, arm, n, rep, index = cell
         if shape not in inputs:
             inputs[shape] = read_inputs(pathlib.Path(args.inputs), shape)
         header, lines = inputs[shape]
         text = '\n'.join([header] + [lines[seed] for seed in seeds_of(arm, n, index)]) + '\n'
         waited = time.perf_counter()
-        # A build of any session is the one load this can see coming; give it ten minutes.
-        while rustc_running() and time.perf_counter() - waited < 600:
+        while rustc_running():
+            if time.perf_counter() - waited > args.quiet_s:
+                print(f'a rustc has run for {args.quiet_s:.0f} s; stopping before {cell}',
+                      file=sys.stderr)
+                return 2
             time.sleep(5)
         before = dict(load1=round(os.getloadavg()[0], 2), rustc=rustc_running(),
                       waited_s=round(time.perf_counter() - waited, 1), at=int(time.time()))
         result = child(command(args.bin, arm, workers), text, args.wall_s)
         record = record_of(cell, args.plan, result)
-        record.update(before, rustc_after=rustc_running())
+        record.update(before, rustc_after=rustc_running(),
+                      load1_after=round(os.getloadavg()[0], 2))
         with journal.open('a') as stream:
             stream.write(json.dumps(record, sort_keys=True) + '\n')
         if record['exit'] != 0:
             print(f'FAILED {cell}: exit {record["exit"]}, killed {record["killed"]}',
                   file=sys.stderr)
             return 1
+        if flagged(record) and cell not in seen:
+            seen.add(cell)
+            todo.append(cell)
         if arm != 'cold' or index % 25 == 0:
             print(f'[{count}/{len(todo)}] {shape} w{workers} {arm} n={n} rep={rep} '
                   f'index={index}: {record["wall_s"]:.2f} s', file=sys.stderr)
@@ -266,7 +299,7 @@ def self_test():
     for plan, spec in PLANS.items():
         listed = cells(plan)
         assert len(listed) == len(set(listed)), plan
-        for shape, workers, sizes, control_n, control_reps in spec:
+        for shape, workers, sizes, controls in spec:
             mine = [c for c in listed if c[:2] == (shape, workers)]
             for rep in range(max(sizes.values())):
                 largest = max(n for n in sizes if sizes[n] > rep)
@@ -276,9 +309,8 @@ def self_test():
                 got = sorted((c[3], c[4]) for c in mine if c[2] == arm)
                 want = sorted((n, r) for n in sizes for r in range(sizes[n]))
                 assert set(want) <= set(got), (plan, shape, workers, arm)
-            for arm in CONTROL_ARMS:
-                got = {(c[3], c[4]) for c in mine if c[2] == arm}
-                assert {(control_n, r) for r in range(control_reps)} <= got, arm
+            got = [(c[2], c[3]) for c in mine if c[2] in CONTROL_ARMS]
+            assert got == list(controls) and all(c[0] in CONTROL_ARMS for c in controls)
         for shape in {entry[0] for entry in spec}:
             assert sum(c[0] == shape and c[2] == 'trace-bytes' for c in listed) == 1
     # The first arm of a batch block moves with the repetition.
@@ -310,6 +342,15 @@ def self_test():
     result = child([sys.executable, '-c', 'import sys; sys.exit(3)'], '', 30)
     assert record_of(('kb-rp2', 1, 'warm', 3, 0, 0), 'laptop', result)['exit'] == 3
 
+    # A child beside a build is run once more, and only once.
+    clean = dict(shape='s', workers=1, arm='warm', n=1, rep=0, index=0, rustc=False,
+                 rustc_after=False)
+    beside = dict(clean, rep=1, rustc_after=True)
+    assert not flagged(clean) and flagged(beside) and flagged(dict(clean, rustc=True))
+    assert settled([clean, beside]) == {key(clean)}
+    assert settled([clean, beside, beside]) == {key(clean), key(beside)}
+    assert settled([beside, dict(beside, rustc_after=False)]) == {key(beside)}
+
     # Seeds of one shape share a ring and differ; seed 0 is the corpus row itself.
     dims, first = generate('kb-rp2', 0)
     assert dims == (2130706433, 20)
@@ -335,6 +376,7 @@ def main():
     p.add_argument('--plan', choices=sorted(PLANS), required=True)
     p.add_argument('--only')
     p.add_argument('--wall-s', type=float, default=1800)
+    p.add_argument('--quiet-s', type=float, default=3600)
     args = parser.parse_args()
     if args.self_test:
         self_test()
