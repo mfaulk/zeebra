@@ -386,7 +386,8 @@ first name is the greatest variable.
 | Exact division | `f // g` | `ExactQuotient(f, g)` | `f / g` | `f.exact_div(&g)`, an `Option` |
 | Content in a variable | `f.polynomial(y).content_ideal().gen(0)` | — | — | `f.content(1)`, `f.primitive_part(1)` |
 | Squarefree decomposition | — | `SquarefreeFactorization(f)` | `sqrfree(f)` | `f.squarefree_decomposition()`, `f.squarefree_part()` |
-| Factor | `f.factor()` | `Factorization(f)` | `factorize(f)` | `f.factorize(&mut rng)`, a `Result`: a small field can refuse ([polynomials](polynomials.md#factoring-multivariate-polynomials)) |
+| Factor | `f.factor()` | `Factorization(f)` | `factorize(f)` | `f.factorize(&mut rng)`, a `Result`; a small field is factored through an extension ([polynomials](polynomials.md#factoring-multivariate-polynomials)) |
+| Absolute irreducibility | `len(f.change_ring(GF(q^d)).factor()) == 1` for `f` irreducible of degree `d` | `IsAbsolutelyIrreducible(f)` | — | `f.is_absolutely_irreducible(&mut rng)`, a `Result` ([polynomials](polynomials.md#small-fields-and-absolute-irreducibility)) |
 | Division by several polynomials | `f.reduce([g1, g2])` | — | `reduce(f, ideal(g1, g2))`, `division(f, ideal(g1, g2))` | `f.normal_form(&[g1, g2], order)`, `f.multi_div_rem(&[g1, g2], order)` |
 | S-polynomial | — | `SPolynomial(f, g)` | `spoly(f, g)` (`teachstd.lib`) | `grobner::s_polynomial(&f, &g, order)` |
 | Named variables, arity chosen at run time | `PolynomialRing(F, names)` | `PolynomialRing(F, n)` | `ring r = p,(x(1..n)),dp;` | not yet ([#2358](https://github.com/mfaulk/zeebra/issues/2358)) |
@@ -497,6 +498,9 @@ side in its name.
 | Minimal polynomial | `A.minpoly()` | `MinimalPolynomial(A)` | — | `A.minimal_polynomial()`, exact and deterministic |
 | Eigenvalues in the field | `A.eigenvalues(extend=False)` | `Eigenvalues(A)` | — | `A.eigenvalues(&mut rng)`, each once, in no fixed order |
 | Diagonalizable over the field | `A.is_diagonalizable()` | `IsDiagonalizable(A)` | — | `A.is_diagonalizable_over_base(&mut rng)` |
+| Frobenius (rational canonical) form | `A.rational_form()` | `RationalForm(A)` | — | `A.frobenius_form()`: `form()`, `transform()`, `invariant_factors()`; Sage's block order and `format='right'` |
+| Invariant factors | `A.rational_form(format='invariants')` | `InvariantFactors(A)` | — | `A.invariant_factors()`, each dividing the next |
+| Similar matrices | `A.is_similar(B)` | `IsSimilar(A, B)` | — | `A.is_similar(&B)` |
 | Sparse matrix | `matrix(F, m, n, sparse=True)` | `SparseMatrix(F, m, n)` | — | `linalg::sparse::SparseMatrix`, and `linalg::gf2::BitMatrix` over GF(2) |
 
 ```rust
@@ -567,6 +571,15 @@ let d = Matrix::from_diag(&[f(2), f(2), f(5)]);
 assert_eq!(d.minimal_polynomial(), Ok(UnivariatePolynomial::new(&[f(10), f(534), f(1)])));
 assert_eq!(d.eigenvalues(&mut rng).unwrap().len(), 2);
 assert_eq!(d.is_diagonalizable_over_base(&mut rng), Ok(true));
+// Its invariant factors are x - 2 and (x - 2)(x - 5), and the form is their companion blocks.
+let frobenius = d.frobenius_form().unwrap();
+let linear = UnivariatePolynomial::new(&[f(539), f(1)]);
+assert_eq!(frobenius.invariant_factors(), [linear, d.minimal_polynomial().unwrap()]);
+assert_eq!(frobenius.form(), &matrix![f(2), f(0), f(0); f(0), f(0), f(531); f(0), f(1), f(7)]);
+let p = frobenius.transform();
+assert_eq!(&d * p, p * frobenius.form());
+assert_eq!(d.is_similar(frobenius.form()), Ok(true));
+assert_eq!(d.is_similar(&Matrix::from_diag(&[f(2), f(5), f(5)])), Ok(false));
 
 // Sparse rows are (column, value) pairs, and over GF(2) they pack to one bit an entry.
 let one = Zp2::one();
