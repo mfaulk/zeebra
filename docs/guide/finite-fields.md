@@ -668,6 +668,8 @@ type and the traits are unchanged (#2348).
 | `minimal_polynomial_in(&a)` | the minimal polynomial over `GF(p)`, coefficients left in `F` |
 | `minimal_polynomial::<F, P>(&a)` | the same, over the prime field type `P` |
 | `prime_subfield_element::<F, P>(&c)` | an element of `F`'s prime subfield, as a `P` |
+| `a.prime_subfield_residue()` | the integer in `0..p` that `a` is the image of, as limbs; `None` outside `GF(p)` |
+| `integer_image::<F>(&limbs)` | the image in `F` of an integer of any width |
 | `multiplicative_order(&a, &budget, rng)` | the least `e >= 1` with `a^e = 1`, as a `BigUInt` |
 | `is_primitive(&a, &budget, rng)` | whether that order is `q - 1` |
 
@@ -696,6 +698,9 @@ assert_eq!(conjugates(&x).len(), 8);
 // lie in GF(2); they come back as elements of the field, and `prime_subfield_element` carries
 // one into the prime field type.
 assert_eq!(prime_subfield_element::<_, Zp2>(&absolute_trace(&x)), Ok(Zp2::new(0)));
+// The integer behind it is a typed coordinate: the norm is 1, and x is outside GF(2).
+assert_eq!(absolute_norm(&x).prime_subfield_residue(), Some(vec![1]));
+assert_eq!(x.prime_subfield_residue(), None);
 assert_eq!(absolute_norm(&x), Gf256::new(1));
 
 // x has order 51, so it is not primitive; x + 1 is. x^17 has order 3 and lies in GF(4).
@@ -733,10 +738,13 @@ refutes.
 
 **The prime field is a type the caller names.** A field type does not say which type its prime
 subfield is, so `minimal_polynomial::<F, P>` and `prime_subfield_element::<F, P>` take it as `P`
-and return `PrimeSubfieldError` if `P` is not a prime field of `F`'s characteristic. The traits
-have no coordinate accessor either: the integer is read from the element's `Display` text, which
-`from_str` is contracted to read back, and is checked against `FiniteField::new` wherever the
-characteristic fits a `u64`.
+and return `PrimeSubfieldError` if `P` is not a prime field of `F`'s characteristic. The integer
+itself is typed: `KnownOrder::prime_subfield_residue` returns it as little-endian 64-bit limbs with
+no trailing zero limb (zero is the empty list), read from the element's stored coordinates, and
+`None` for an element the Frobenius map moves. A prime field returns its residue at any width; an
+extension returns its constant coefficient when the others are zero, through each level of a
+tower. `integer_image` is the way back, and into any other field: `FiniteField::new` for an
+integer wider than a word. Every implementor of `KnownOrder` provides the method.
 
 The functions agree with SageMath 10.10 on 1,031 recorded elements of GF(2), GF(13), Goldilocks,
 BN254 `Fr`, GF(5^3), GF(13^4), GF(2^8), the binary towers of 8, 16 and 32 bits and `BabyBear4`.

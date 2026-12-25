@@ -365,6 +365,15 @@ impl<const P: u64, const N: usize, M: IrreduciblePolynomial<P, N>> KnownOrder
         trim_limbs(&Self::CHARACTERISTIC_LIMBS)
     }
 
+    /// The constant coefficient, when every other coefficient is zero.
+    fn prime_subfield_residue(&self) -> Option<Vec<u64>> {
+        let coefficients = self.coefficients();
+        coefficients[1..]
+            .iter()
+            .all(|c| *c == 0)
+            .then(|| crate::fields::finite_field::residue_limbs(&coefficients[..1]))
+    }
+
     /// The base-P digits of `index` as coefficients, so `0..P^N` covers the field exactly once.
     ///
     /// Overrides the default, which refuses an extension rather than enumerate its prime subfield.
