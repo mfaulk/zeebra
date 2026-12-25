@@ -101,6 +101,12 @@ research-work = []
 # Kept: per-stage thread-seconds for team diagnostics (`m34_matrix --team-idle`), per #1953.
 research-team-idle = ["research-sigf4"]
 
+# #2280's band instrument (`linalg::lane::band_trace`): counts live band sweeps, saves sampled ones
+# under `ZEEBRA_BAND_TRACE_DIR`, replays a saved file (`examples/band_replay.rs`), and reads the
+# blocked sweep's block size from `ZEEBRA_BAND_BLOCK`. Off in every shipping binary.
+# Owner: #2280
+research-band-trace = []
+
 # Owner: #1193
 # Kept: replay of the blocked dense comparison and the external linalg comparands.
 research-blocked = []
@@ -220,6 +226,10 @@ required-features = ["external-runners"]
 [[example]]
 name = "zdd_normal_forms"
 required-features = ["research-zdd"]
+
+[[example]]
+name = "band_replay"
+required-features = ["research-band-trace"]
 
 [[example]]
 name = "sig_f4_study"
