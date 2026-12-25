@@ -377,7 +377,8 @@ first name is the greatest variable.
 | Exact division | `f // g` | `ExactQuotient(f, g)` | `f / g` | `f.exact_div(&g)`, an `Option` |
 | Content in a variable | `f.polynomial(y).content_ideal().gen(0)` | — | — | `f.content(1)`, `f.primitive_part(1)` |
 | Squarefree decomposition | — | `SquarefreeFactorization(f)` | `sqrfree(f)` | `f.squarefree_decomposition()`, `f.squarefree_part()` |
-| Factor | `f.factor()` | `Factorization(f)` | `factorize(f)` | `f.factorize(&mut rng)`, a `Result`: a small field can refuse ([polynomials](polynomials.md#factoring-multivariate-polynomials)) |
+| Factor | `f.factor()` | `Factorization(f)` | `factorize(f)` | `f.factorize(&mut rng)`, a `Result`; a small field is factored through an extension ([polynomials](polynomials.md#factoring-multivariate-polynomials)) |
+| Absolute irreducibility | `len(f.change_ring(GF(q^d)).factor()) == 1` for `f` irreducible of degree `d` | `IsAbsolutelyIrreducible(f)` | — | `f.is_absolutely_irreducible(&mut rng)`, a `Result` ([polynomials](polynomials.md#small-fields-and-absolute-irreducibility)) |
 | Division by several polynomials | `f.reduce([g1, g2])` | — | `reduce(f, ideal(g1, g2))`, `division(f, ideal(g1, g2))` | `f.normal_form(&[g1, g2], order)`, `f.multi_div_rem(&[g1, g2], order)` |
 | S-polynomial | — | `SPolynomial(f, g)` | `spoly(f, g)` (`teachstd.lib`) | `grobner::s_polynomial(&f, &g, order)` |
 | Named variables, arity chosen at run time | `PolynomialRing(F, names)` | `PolynomialRing(F, n)` | `ring r = p,(x(1..n)),dp;` | not yet ([#2358](https://github.com/mfaulk/zeebra/issues/2358)) |
