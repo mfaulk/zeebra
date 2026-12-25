@@ -11,8 +11,8 @@
 //! [`with_field`] is the same for work that has a field and no ring.
 //!
 //! ```
-//! use zeebra::runtime_ring::{with_ring, Field, RingError, RingJob};
-//! use zeebra::{KnownOrder, Monomial, MultivariatePolynomial, Polynomial};
+//! use zeebra::runtime_ring::{with_ring, Field, RingError, RingJob, ServedField};
+//! use zeebra::{Monomial, MultivariatePolynomial, Polynomial};
 //!
 //! /// The number of terms of `(x_1 + ... + x_N)^2`.
 //! struct SquareOfTheSum;
@@ -20,7 +20,7 @@
 //! impl RingJob for SquareOfTheSum {
 //!     type Output = usize;
 //!
-//!     fn run<const N: usize, const M: usize, F: KnownOrder>(self) -> usize {
+//!     fn run<const N: usize, const M: usize, F: ServedField>(self) -> usize {
 //!         let terms: Vec<(Monomial<N>, F)> = (0..N)
 //!             .map(|i| {
 //!                 let mut exponents = [0u32; N];
@@ -46,10 +46,80 @@
 use std::sync::{Condvar, Mutex};
 
 use crate::fields::{
-    Bls12_381Fr, Bn254Fr, ModulusError, RuntimePrimeField, Zp18446744069414584321,
-    BLS12_381_FR_MODULUS_DECIMAL, BN254_FR_MODULUS_DECIMAL, MAX_RUNTIME_MODULUS,
+    integer_image, Bls12_381Fr, Bn254Fr, ExtensionFieldError, ModulusError, RuntimeExtensionField,
+    RuntimePrimeField, Zp18446744069414584321, BLS12_381_FR_MODULUS_DECIMAL,
+    BN254_FR_MODULUS_DECIMAL, MAX_RUNTIME_EXTENSION_DEGREE, MAX_RUNTIME_MODULUS,
 };
 use crate::KnownOrder;
+
+/// A field the dispatch serves: one whose elements cross a job's boundary as plain words.
+///
+/// A job returns no field element ([`with_ring`]), so it needs each element as data and back.
+/// Over a prime field the words are the residue in `[0, p)` as little-endian 64-bit limbs. Over
+/// [`RuntimeExtensionField`] they are the element's coefficients over the generator, constant
+/// term first, each in `[0, p)`. Either way there is no trailing zero word, so zero is the empty
+/// list, and equal elements have equal words.
+pub trait ServedField: KnownOrder {
+    /// The element as words.
+    fn to_words(&self) -> Vec<u64>;
+
+    /// The element `words` name: the inverse of [`Self::to_words`]. A word outside `[0, p)` is
+    /// reduced.
+    ///
+    /// # Panics
+    /// Over an extension, if there are more words than the degree in force.
+    fn from_words(words: &[u64]) -> Self;
+
+    /// The generator the words of an extension are written over, and `None` over a prime field.
+    fn generator() -> Option<Self> {
+        None
+    }
+}
+
+fn trimmed(mut words: Vec<u64>) -> Vec<u64> {
+    while words.last() == Some(&0) {
+        words.pop();
+    }
+    words
+}
+
+macro_rules! served_prime_field {
+    ($($field:ty),+) => {$(
+        impl ServedField for $field {
+            fn to_words(&self) -> Vec<u64> {
+                trimmed(
+                    self.prime_subfield_residue()
+                        .expect("every element of a prime field has a residue"),
+                )
+            }
+
+            fn from_words(words: &[u64]) -> Self {
+                integer_image(words)
+            }
+        }
+    )+};
+}
+
+served_prime_field!(
+    RuntimePrimeField,
+    Zp18446744069414584321,
+    Bn254Fr,
+    Bls12_381Fr
+);
+
+impl ServedField for RuntimeExtensionField {
+    fn to_words(&self) -> Vec<u64> {
+        trimmed(self.coefficients().iter().map(|c| u64::from(*c)).collect())
+    }
+
+    fn from_words(words: &[u64]) -> Self {
+        Self::from_coefficients(words)
+    }
+
+    fn generator() -> Option<Self> {
+        Some(RuntimeExtensionField::generator())
+    }
+}
 
 /// Work to do in the polynomial ring of `N` variables over `F`, with `N` and `F` chosen by the
 /// dispatch.
@@ -61,7 +131,7 @@ pub trait RingJob {
     ///
     /// `M` is `N + 1`, for an operation that adds a variable (saturation, a quotient, an
     /// intersection, radical membership): stable Rust cannot write `N + 1` in a const argument.
-    fn run<const N: usize, const M: usize, F: KnownOrder>(self) -> Self::Output;
+    fn run<const N: usize, const M: usize, F: ServedField>(self) -> Self::Output;
 }
 
 /// Work to do over a field `F` chosen by the dispatch, with no polynomial ring: element,
@@ -89,7 +159,7 @@ pub const MAX_WIDE_WIDTH: usize = 10;
 macro_rules! width_dispatch {
     ($(#[$doc:meta])* $name:ident, $(($n:literal, $m:literal)),+) => {
         $(#[$doc])*
-        pub fn $name<F: KnownOrder, J: RingJob>(width: usize, job: J) -> Option<J::Output> {
+        pub fn $name<F: ServedField, J: RingJob>(width: usize, job: J) -> Option<J::Output> {
             match width {
                 $( $n => Some(job.run::<$n, $m, F>()), )+
                 _ => None,
@@ -125,7 +195,8 @@ width_dispatch!(
 );
 
 width_dispatch!(
-    /// `job` at `width` variables over a wide field `F`, or `None` outside `1..=MAX_WIDE_WIDTH`.
+    /// `job` at `width` variables over a wide field or an extension field `F`, or `None` outside
+    /// `1..=MAX_WIDE_WIDTH`.
     at_wide_width,
     (1, 2),
     (2, 3),
@@ -154,6 +225,18 @@ pub enum Field {
     Bn254Fr,
     /// The BLS12-381 scalar field.
     Bls12_381Fr,
+    /// `GF(p^k)` through [`RuntimeExtensionField`]: `GF(p)[a] / (m)` for a monic irreducible `m`
+    /// of degree `k`. [`Field::extension`] and [`Field::extension_modulo`] build one;
+    /// [`with_ring`] refuses a `p` that is not a prime in range and an `m` that is reducible.
+    Extension {
+        /// The characteristic.
+        p: u32,
+        /// The degree, `1..=MAX_RUNTIME_EXTENSION_DEGREE`.
+        k: u8,
+        /// The modulus without its leading one: the coefficients of `a^0` to `a^(k - 1)`, and
+        /// zero from there on.
+        modulus: [u32; MAX_RUNTIME_EXTENSION_DEGREE],
+    },
 }
 
 impl Field {
@@ -177,10 +260,65 @@ impl Field {
         }
     }
 
+    /// `GF(p^k)` with the modulus [`RuntimeExtensionField::default_modulus`] gives: the Conway
+    /// polynomial where the crate's table has one, which is the field Sage's `GF(p^k)` is.
+    ///
+    /// # Errors
+    /// [`ExtensionFieldError`] for a `p` that is not a prime in range or a `k` outside
+    /// `1..=MAX_RUNTIME_EXTENSION_DEGREE`.
+    pub fn extension(p: u32, k: usize) -> Result<Self, ExtensionFieldError> {
+        let modulus = RuntimeExtensionField::default_modulus(u64::from(p), k)?;
+        Self::extension_modulo(p, &modulus)
+    }
+
+    /// `GF(p)[a] / (modulus)`, the modulus monic with its constant term first and its leading
+    /// one last, each coefficient in `[0, p)`.
+    ///
+    /// Irreducibility is checked when the field is first used, by [`with_ring`].
+    ///
+    /// # Errors
+    /// [`ExtensionFieldError`] for a modulus of degree outside
+    /// `1..=MAX_RUNTIME_EXTENSION_DEGREE`, one that is not monic, or a coefficient out of range.
+    pub fn extension_modulo(p: u32, modulus: &[u64]) -> Result<Self, ExtensionFieldError> {
+        let k = modulus.len().saturating_sub(1);
+        if !(1..=MAX_RUNTIME_EXTENSION_DEGREE).contains(&k) {
+            return Err(ExtensionFieldError::DegreeOutOfRange(k));
+        }
+        if modulus[k] != 1 {
+            return Err(ExtensionFieldError::NotMonic);
+        }
+        let mut low = [0; MAX_RUNTIME_EXTENSION_DEGREE];
+        for (index, (slot, value)) in low.iter_mut().zip(&modulus[..k]).enumerate() {
+            *slot = u32::try_from(*value).ok().filter(|c| *c < p).ok_or(
+                ExtensionFieldError::CoefficientOutOfRange {
+                    index,
+                    value: *value,
+                },
+            )?;
+        }
+        Ok(Self::Extension {
+            p,
+            k: k as u8,
+            modulus: low,
+        })
+    }
+
+    /// The modulus of an extension, constant term first and ending with its leading one, and
+    /// `None` for a prime field.
+    pub fn extension_modulus(&self) -> Option<Vec<u64>> {
+        let Self::Extension { k, modulus, .. } = self else {
+            return None;
+        };
+        let k = usize::from(*k).min(MAX_RUNTIME_EXTENSION_DEGREE);
+        let mut full: Vec<u64> = modulus[..k].iter().map(|c| u64::from(*c)).collect();
+        full.push(1);
+        Some(full)
+    }
+
     /// The characteristic in decimal.
     pub fn decimal(&self) -> String {
         match self {
-            Self::Prime(p) => p.to_string(),
+            Self::Prime(p) | Self::Extension { p, .. } => p.to_string(),
             Self::Goldilocks => GOLDILOCKS_MODULUS_DECIMAL.into(),
             Self::Bn254Fr => BN254_FR_MODULUS_DECIMAL.into(),
             Self::Bls12_381Fr => BLS12_381_FR_MODULUS_DECIMAL.into(),
@@ -194,6 +332,7 @@ impl Field {
             Self::Goldilocks => "Goldilocks".into(),
             Self::Bn254Fr => "BN254 scalar field".into(),
             Self::Bls12_381Fr => "BLS12-381 scalar field".into(),
+            Self::Extension { p, k, .. } => format!("GF({}^{})", p, k),
         }
     }
 
@@ -218,6 +357,8 @@ pub enum RingError {
     },
     /// The runtime modulus was refused: out of range, or not a prime.
     Modulus(ModulusError),
+    /// The extension field was refused: its characteristic, its degree or its modulus.
+    Extension(ExtensionFieldError),
 }
 
 impl std::fmt::Display for RingError {
@@ -227,6 +368,7 @@ impl std::fmt::Display for RingError {
                 write!(f, "{} variables is outside 1..={}", width, limit)
             }
             Self::Modulus(error) => error.fmt(f),
+            Self::Extension(error) => error.fmt(f),
         }
     }
 }
@@ -272,6 +414,49 @@ impl Drop for RuntimeUser {
     }
 }
 
+/// The number of jobs now running over [`RuntimeExtensionField`], all over one field.
+static EXTENSION_JOBS: Mutex<usize> = Mutex::new(0);
+
+/// Signalled when [`EXTENSION_JOBS`] falls to zero.
+static EXTENSION_IDLE: Condvar = Condvar::new();
+
+/// One running job's share of the runtime extension field, as [`RuntimeUser`] is of the prime.
+struct ExtensionUser;
+
+impl ExtensionUser {
+    /// Wait until `GF(p)[a] / (modulus)` is, or can be made, the field in force, and count one
+    /// more job over it.
+    fn enter(p: u32, modulus: &[u64]) -> Result<Self, ExtensionFieldError> {
+        let mut jobs = EXTENSION_JOBS.lock().unwrap_or_else(|e| e.into_inner());
+        let in_force = || {
+            RuntimeExtensionField::characteristic() == Some(p)
+                && RuntimeExtensionField::modulus() == Some(modulus)
+        };
+        while !in_force() {
+            if *jobs == 0 {
+                // SAFETY: as in `RuntimeUser::enter`. The count is zero and its lock is held, so
+                // no job over the type is running and none can start, and by `with_ring`'s
+                // contract no element made in an earlier job is still in use.
+                unsafe { RuntimeExtensionField::replace_field(u64::from(p), modulus) }?;
+            } else {
+                jobs = EXTENSION_IDLE.wait(jobs).unwrap_or_else(|e| e.into_inner());
+            }
+        }
+        *jobs += 1;
+        Ok(Self)
+    }
+}
+
+impl Drop for ExtensionUser {
+    fn drop(&mut self) {
+        let mut jobs = EXTENSION_JOBS.lock().unwrap_or_else(|e| e.into_inner());
+        *jobs -= 1;
+        if *jobs == 0 {
+            EXTENSION_IDLE.notify_all();
+        }
+    }
+}
+
 /// Run `job` in the ring of `width` variables over `field`.
 ///
 /// This is the owner of [`RuntimePrimeField`]'s modulus for a process that takes its primes at
@@ -289,11 +474,18 @@ impl Drop for RuntimeUser {
 ///
 /// The wide fields are compiled types, need no lock, and are not affected by any of this.
 ///
+/// [`RuntimeExtensionField`] has one field per process too, and a [`Field::Extension`] is under
+/// the same discipline with a count of its own: jobs over one `GF(p)[a] / (m)` run side by side,
+/// a job over another waits, no element outlives its job, and nothing else in the process sets
+/// the field. The two counts are independent, so a job over a prime and a job over an extension
+/// run side by side.
+///
 /// # Errors
 ///
-/// [`RingError::Width`] if `width` is zero or past the field's list, and [`RingError::Modulus`]
-/// if `field` is a [`Field::Prime`] that `RuntimePrimeField` refuses. Neither runs the job or
-/// changes the modulus in force.
+/// [`RingError::Width`] if `width` is zero or past the field's list, [`RingError::Modulus`]
+/// if `field` is a [`Field::Prime`] that `RuntimePrimeField` refuses, and
+/// [`RingError::Extension`] if it is a [`Field::Extension`] that `RuntimeExtensionField`
+/// refuses. None runs the job or changes the field in force.
 pub fn with_ring<J: RingJob>(field: Field, width: usize, job: J) -> Result<J::Output, RingError> {
     let limit = field.max_width();
     if width == 0 || width > limit {
@@ -307,6 +499,11 @@ pub fn with_ring<J: RingJob>(field: Field, width: usize, job: J) -> Result<J::Ou
             let _user = RuntimeUser::enter(p).map_err(RingError::Modulus)?;
             at_width::<RuntimePrimeField, J>(width, job)
         }
+        Field::Extension { p, .. } => {
+            let modulus = field.extension_modulus().expect("an extension");
+            let _user = ExtensionUser::enter(p, &modulus).map_err(RingError::Extension)?;
+            at_wide_width::<RuntimeExtensionField, J>(width, job)
+        }
     };
     Ok(served.expect("the width was checked against the field's list"))
 }
@@ -316,7 +513,8 @@ pub fn with_ring<J: RingJob>(field: Field, width: usize, job: J) -> Result<J::Ou
 ///
 /// # Errors
 ///
-/// [`RingError::Modulus`] if `field` is a [`Field::Prime`] that `RuntimePrimeField` refuses.
+/// [`RingError::Modulus`] if `field` is a [`Field::Prime`] that `RuntimePrimeField` refuses, and
+/// [`RingError::Extension`] if it is a [`Field::Extension`] that `RuntimeExtensionField` refuses.
 pub fn with_field<J: FieldJob>(field: Field, job: J) -> Result<J::Output, RingError> {
     Ok(match field {
         Field::Goldilocks => job.run::<Zp18446744069414584321>(),
@@ -325,6 +523,11 @@ pub fn with_field<J: FieldJob>(field: Field, job: J) -> Result<J::Output, RingEr
         Field::Prime(p) => {
             let _user = RuntimeUser::enter(p).map_err(RingError::Modulus)?;
             job.run::<RuntimePrimeField>()
+        }
+        Field::Extension { p, .. } => {
+            let modulus = field.extension_modulus().expect("an extension");
+            let _user = ExtensionUser::enter(p, &modulus).map_err(RingError::Extension)?;
+            job.run::<RuntimeExtensionField>()
         }
     })
 }

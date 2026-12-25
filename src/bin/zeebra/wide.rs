@@ -7,9 +7,9 @@
 use zeebra::fields::{BLS12_381_FR_MODULUS_DECIMAL, BN254_FR_MODULUS_DECIMAL};
 use zeebra::grobner::external::{Limits, Measurement, RunStatus, Task, ZeebraSolver};
 use zeebra::runtime_ring::{
-    with_ring, Field, RingError, RingJob, GOLDILOCKS_MODULUS_DECIMAL, MAX_WIDE_WIDTH,
+    with_ring, Field, RingError, RingJob, ServedField, GOLDILOCKS_MODULUS_DECIMAL, MAX_WIDE_WIDTH,
 };
-use zeebra::{KnownOrder, MonomialOrder};
+use zeebra::MonomialOrder;
 
 /// The most variables a wide field is served at.
 ///
@@ -42,7 +42,7 @@ struct Solve<'a> {
 impl RingJob for Solve<'_> {
     type Output = (RunStatus, Measurement);
 
-    fn run<const N: usize, const M: usize, F: KnownOrder>(self) -> Self::Output {
+    fn run<const N: usize, const M: usize, F: ServedField>(self) -> Self::Output {
         self.solver.run_over::<N, F>(
             self.problem.variables,
             self.problem.system,

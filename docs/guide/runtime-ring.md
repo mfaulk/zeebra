@@ -13,8 +13,8 @@ A front end writes the work as a `RingJob`: a value with one method, generic ove
 the field. `with_ring` runs it at the width and field asked for.
 
 ```rust
-use zeebra::runtime_ring::{with_ring, Field, RingError, RingJob};
-use zeebra::{KnownOrder, Monomial, MultivariatePolynomial};
+use zeebra::runtime_ring::{with_ring, Field, RingError, RingJob, ServedField};
+use zeebra::{Monomial, MultivariatePolynomial};
 
 /// The number of terms of `(x_1 + ... + x_N)^2`.
 struct SquareOfTheSum;
@@ -22,7 +22,7 @@ struct SquareOfTheSum;
 impl RingJob for SquareOfTheSum {
     type Output = usize;
 
-    fn run<const N: usize, const M: usize, F: KnownOrder>(self) -> usize {
+    fn run<const N: usize, const M: usize, F: ServedField>(self) -> usize {
         let terms: Vec<(Monomial<N>, F)> = (0..N)
             .map(|i| {
                 let mut exponents = [0u32; N];

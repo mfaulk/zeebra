@@ -30,8 +30,8 @@ use zeebra::grobner::{
     parse_memory_size, F4Limits, F4Options, F4Reduction, F4Verification, GradedEngine,
     HilbertError, HilbertSeries, MonteCarloZeros, ZeroTestPolicy,
 };
-use zeebra::runtime_ring::{at_width, RingJob};
-use zeebra::{BlockOrder, BlockOrderKind, KnownOrder, Monomial, MonomialOrder};
+use zeebra::runtime_ring::{at_width, RingJob, ServedField};
+use zeebra::{BlockOrder, BlockOrderKind, Monomial, MonomialOrder};
 
 use input::Field;
 
@@ -86,7 +86,7 @@ fn serve_at_runtime(solver: ZeebraSolver, p: u64, width: usize) -> Result<Zeebra
     impl RingJob for Register {
         type Output = Result<ZeebraSolver, RunFailure>;
 
-        fn run<const N: usize, const M: usize, F: KnownOrder>(self) -> Self::Output {
+        fn run<const N: usize, const M: usize, F: ServedField>(self) -> Self::Output {
             self.0.with_instantiation::<N, F>()
         }
     }
@@ -884,7 +884,7 @@ fn hilbert_numerator(leading: &[String], variables: &[String]) -> Result<Vec<i12
     impl RingJob for Series<'_> {
         type Output = Result<HilbertSeries, HilbertError>;
 
-        fn run<const N: usize, const M: usize, F: KnownOrder>(self) -> Self::Output {
+        fn run<const N: usize, const M: usize, F: ServedField>(self) -> Self::Output {
             let monomials: Vec<Monomial<N>> = self.0.iter().map(|e| Monomial::new(e)).collect();
             HilbertSeries::of_monomial_ideal(&monomials)
         }

@@ -19,7 +19,7 @@ use zeebra::{
     },
     runtime_ring::{
         at_wide_width, at_width, with_field, with_ring, Field, FieldJob, RingError, RingJob,
-        GOLDILOCKS_MODULUS_DECIMAL, MAX_WIDE_WIDTH, MAX_WIDTH,
+        ServedField, GOLDILOCKS_MODULUS_DECIMAL, MAX_WIDE_WIDTH, MAX_WIDTH,
     },
     KnownOrder, Monomial, MultivariatePolynomial,
 };
@@ -30,7 +30,7 @@ struct Whereabouts;
 impl RingJob for Whereabouts {
     type Output = (usize, usize, Vec<u64>);
 
-    fn run<const N: usize, const M: usize, F: KnownOrder>(self) -> Self::Output {
+    fn run<const N: usize, const M: usize, F: ServedField>(self) -> Self::Output {
         (N, M, F::characteristic_limbs().to_vec())
     }
 }
@@ -41,7 +41,7 @@ struct SquareOfTheSum;
 impl RingJob for SquareOfTheSum {
     type Output = (usize, usize);
 
-    fn run<const N: usize, const M: usize, F: KnownOrder>(self) -> Self::Output {
+    fn run<const N: usize, const M: usize, F: ServedField>(self) -> Self::Output {
         fn terms<const K: usize, F: KnownOrder>() -> usize {
             let linear: Vec<(Monomial<K>, F)> = (0..K)
                 .map(|i| {
@@ -143,7 +143,7 @@ fn test_each_list_of_widths_is_its_own_function() {
     impl RingJob for Widths {
         type Output = (usize, usize);
 
-        fn run<const N: usize, const M: usize, F: KnownOrder>(self) -> (usize, usize) {
+        fn run<const N: usize, const M: usize, F: ServedField>(self) -> (usize, usize) {
             (N, M)
         }
     }
@@ -206,7 +206,7 @@ struct MinusOneSquared {
 impl RingJob for MinusOneSquared {
     type Output = bool;
 
-    fn run<const N: usize, const M: usize, F: KnownOrder>(self) -> bool {
+    fn run<const N: usize, const M: usize, F: ServedField>(self) -> bool {
         (0..self.rounds).all(|round| {
             if round % 64 == 0 {
                 thread::yield_now();
@@ -280,7 +280,7 @@ struct Meet(Arc<Barrier>, mpsc::Sender<()>);
 impl RingJob for Meet {
     type Output = ();
 
-    fn run<const N: usize, const M: usize, F: KnownOrder>(self) {
+    fn run<const N: usize, const M: usize, F: ServedField>(self) {
         self.0.wait();
         self.1.send(()).unwrap();
     }
@@ -292,7 +292,7 @@ struct Nested(u32);
 impl RingJob for Nested {
     type Output = bool;
 
-    fn run<const N: usize, const M: usize, F: KnownOrder>(self) -> bool {
+    fn run<const N: usize, const M: usize, F: ServedField>(self) -> bool {
         with_ring(
             Field::Prime(self.0),
             M.min(14),
@@ -310,7 +310,7 @@ struct Panics;
 impl RingJob for Panics {
     type Output = ();
 
-    fn run<const N: usize, const M: usize, F: KnownOrder>(self) {
+    fn run<const N: usize, const M: usize, F: ServedField>(self) {
         panic!("a job that fails");
     }
 }
