@@ -98,7 +98,9 @@ pub use hilbert::{
     SemiregularSeries,
 };
 pub use ideal_operations::{
-    ideal_quotient, intersect, saturate, saturate_by_variable, IdealOperationError,
+    eliminate, ideal_contains, ideal_power, ideal_product, ideal_quotient, ideal_sum, ideals_equal,
+    intersect, is_proper, is_subideal, radical_contains, saturate, saturate_by_variable,
+    IdealOperationError,
 };
 pub use pairs::{
     CriterionCounts, CriticalPair, PairCriteria, PairQueue, PairQueueFootprint, PairSchedule,
