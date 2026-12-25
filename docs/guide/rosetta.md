@@ -63,10 +63,14 @@ Four conventions account for most of the differences in the tables.
 | Primitive `n`-th root of unity | `F.zeta(n)` | `RootOfUnity(n, F)` | — | `F::try_root_of_unity(n, &mut rng)` |
 | Is a square | `a.is_square()` | `IsSquare(a)` | — | `fields::legendre_symbol(&a) >= 0` |
 | Square root | `a.sqrt()` | `Sqrt(a)` | — | `a.sqrt(&mut rng)`, an `Option` |
-| Frobenius | `a.frobenius()` | `Frobenius(a)` | — | `a.frobenius(k)` on a `BinomialExtension`; `a.pow(p)` elsewhere |
-| Trace, norm, conjugates | `a.trace()`, `a.norm()` | `Trace(a)`, `Norm(a)` | — | not yet ([#2348](https://github.com/mfaulk/zeebra/issues/2348)); `BinomialExtension` has `norm()` |
-| Minimal polynomial of an element | `a.minpoly()` | `MinimalPolynomial(a)` | — | not yet ([#2348](https://github.com/mfaulk/zeebra/issues/2348)) |
-| Multiplicative order | `a.multiplicative_order()` | `Order(a)` | — | not yet ([#2348](https://github.com/mfaulk/zeebra/issues/2348)); `a.is_primitive_nth_root(n, &mut rng)` tests one order |
+| Degree over the prime field | `F.degree()` | `Degree(F)` | — | `fields::extension_degree::<F>()` |
+| Frobenius, `a^p` | `a.frobenius()` | `Frobenius(a)` | — | `fields::frobenius(&a)`; `a.frobenius(k)` on a `BinomialExtension` reads a table |
+| Trace and norm to `GF(p)` | `a.trace()`, `a.norm()` | `AbsoluteTrace(a)`, `AbsoluteNorm(a)` | — | `fields::absolute_trace(&a)`, `absolute_norm(&a)`, as elements of `F` |
+| Conjugates | — | — | — | `fields::conjugates(&a)` |
+| Smallest subfield holding an element | `a.minpoly().degree()` | `Degree(MinimalPolynomial(a))` | — | `fields::degree_over_prime_field(&a)`, `in_subfield(&a, k)` |
+| Minimal polynomial of an element | `a.minpoly()` | `MinimalPolynomial(a)` | — | `fields::minimal_polynomial::<F, P>(&a)` over the prime field type `P`; `minimal_polynomial_in(&a)` |
+| Multiplicative order | `a.multiplicative_order()` | `Order(a)` | — | `fields::multiplicative_order(&a, &budget, &mut rng)`, a `BigUInt` |
+| Is a generator of `F*` | `a.multiplicative_order() == F.order() - 1` | `Order(a) eq #F - 1` | — | `fields::is_primitive(&a, &budget, &mut rng)` |
 | Discrete logarithm | `a.log(g)` | `Log(a)` | — | not yet ([#2349](https://github.com/mfaulk/zeebra/issues/2349)) |
 | `r`-th root | `a.nth_root(r)` | `Root(a, r)` | — | not yet ([#2349](https://github.com/mfaulk/zeebra/issues/2349)) |
 | A run-time `GF(p^k)` | `GF(p^k)` | `GF(p, k)` | `ring r = (p^k,a),x,dp;` | not yet ([#2358](https://github.com/mfaulk/zeebra/issues/2358)) |
@@ -76,13 +80,16 @@ Four conventions account for most of the differences in the tables.
 use rand::{prelude::StdRng, SeedableRng};
 use zeebra::{
     fields::{
-        batch_inverse, legendre_symbol, try_primitive_element_with_budget, BabyBear, BabyBear4,
-        BinaryFieldElement, Bls12_381Fq, Bls12_381Fr, Bn254Fr, ExtensionFieldElement, Gf13Pow4,
-        Gf16, Gf256, Gf32, Modulus13Pow4, PrimeFieldElement256, PrimeFieldElement32,
-        PrimeFieldElement64, PrimeModulus256, Zp13, X8_X4_X3_X_1,
+        absolute_norm, absolute_trace, batch_inverse, conjugates, degree_over_prime_field,
+        extension_degree, frobenius, in_subfield, is_primitive, legendre_symbol,
+        minimal_polynomial, minimal_polynomial_in, multiplicative_order,
+        try_primitive_element_with_budget, BabyBear, BabyBear4, BinaryFieldElement, Bls12_381Fq,
+        Bls12_381Fr, Bn254Fr, ExtensionFieldElement, Gf13Pow4, Gf16, Gf256, Gf32, Modulus13Pow4,
+        PrimeFieldElement256, PrimeFieldElement32, PrimeFieldElement64, PrimeModulus256, Zp13,
+        Zp2, X8_X4_X3_X_1,
     },
     integers::{big_uint::BigUInt, factor, EcmBudget},
-    FiniteField, KnownOrder, One, Zero,
+    FiniteField, KnownOrder, One, Polynomial, UnivariatePolynomial, Zero,
 };
 
 let mut rng = StdRng::seed_from_u64(1);
@@ -138,8 +145,21 @@ let byte: BinaryFieldElement<X8_X4_X3_X_1> = Gf256::new(0x57);
 assert_eq!(byte * Gf256::new(0x83), Gf256::new(0xc1));
 assert_eq!((Gf256::order_u128(), Gf256::characteristic_u128()), (Some(256), Some(2)));
 assert_eq!((Gf16::order_u128(), Gf32::order_u128()), (Some(16), Some(32)));
-// Frobenius where there is no method for it: the p-th power.
-assert_eq!(byte.pow(2), byte * byte);
+assert_eq!((extension_degree::<Gf256>(), frobenius(&byte)), (8, byte * byte));
+
+// x in GF(2^8): its minimal polynomial over GF(2) is the modulus, so it has eight conjugates,
+// and its trace and norm are the x^7 and constant coefficients of that polynomial.
+let x = Gf256::new(0b10);
+let minimal = minimal_polynomial::<_, Zp2>(&x).unwrap();
+assert_eq!(minimal, UnivariatePolynomial::new(&[1, 1, 0, 1, 1, 0, 0, 0, 1].map(Zp2::new)));
+assert_eq!(minimal_polynomial_in(&x).degree(), 8);
+assert_eq!((conjugates(&x).len(), degree_over_prime_field(&x)), (8, 8));
+assert_eq!((absolute_trace(&x), absolute_norm(&x)), (Gf256::zero(), Gf256::one()));
+// x has order 51, so x^17 has order 3 and lies in GF(4), and x + 1 generates the group.
+let budget = EcmBudget::for_digits(10);
+assert_eq!(multiplicative_order(&x, &budget, &mut rng), Ok(BigUInt::new_from_u64(51)));
+assert!(in_subfield(&x.pow(17), 2) && !in_subfield(&x, 4));
+assert_eq!(is_primitive(&Gf256::new(0b11), &budget, &mut rng), Ok(true));
 
 // GF(13^4): an element is its four coefficients over GF(13).
 let quartic: ExtensionFieldElement<13, 4, Modulus13Pow4> = Gf13Pow4::new([1, 0, 1, 0]);
