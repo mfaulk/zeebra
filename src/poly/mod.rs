@@ -13,7 +13,7 @@ pub use multilinear::{
 pub(crate) use multivariate::PreparedDivisors;
 pub use multivariate::{
     kronecker_selected, multiply_bivariate, try_multiply_kronecker, BlockOrder, BlockOrderError,
-    BlockOrderKind, BuildMonomialHasher, CrossCallRepeats, DivisionRoute, FactorizeBudget,
+    BlockOrderKind, BuildMonomialHasher, CrossCallRepeats, DivisionRoute, FactorizeBudget, FactorizeRoute,
     GcdError, GcdRoute, Monomial, MonomialHasher, MonomialMap, MonomialOrder, MonomialSet,
     MultivariateFactorization, MultivariateFactorizeError, MultivariatePolynomial,
     NormalFormCounts, NormalFormError, SquarefreeError, WeightedOrder, WeightedOrderError,
