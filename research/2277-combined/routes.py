@@ -22,8 +22,13 @@ ARMS = dict(cand=[], ranked=plan.RANKED)
 COLUMNS = ['set', 'row', 'workers', 'arm', 'route', 'team', 'ranked_on_bilinear', 'bilinear', 'variables', 'generators']
 
 
-def census():
-    matrix = plan.SIG.store_path(plan.binary('cand')[1])
+# The final tree has the rule on: its no-flag arm must decide as the candidate's `ranked` arm did,
+# and its `--no-ranked-on-bilinear` arm as the candidate's no-flag arm.
+FINAL_ARMS = dict(final=[], off=['--no-ranked-on-bilinear'])
+
+
+def census(which='cand', arms=ARMS):
+    matrix = plan.SIG.store_path(plan.binary(which)[1])
     table = plan.rows()
     listed = [('guard', i) for i in plan.DISPATCH.guard_rows()]
     listed += [(k, i) for k, rows in plan.DISPATCH.rule_rows().items() for i in rows]
@@ -31,7 +36,7 @@ def census():
     print('\t'.join(COLUMNS))
     for kind, instance in listed:
         for workers in (1, 8, 32):
-            for arm, flags in ARMS.items():
+            for arm, flags in arms.items():
                 reply = json.loads(subprocess.run(
                     [matrix, '--catalog', instance['inputs']['record']['path'], '--id', instance['params']['id'],
                      '--workers', str(workers), '--task', 'gb', '--engine', 'adaptive', '--route-only'] + flags,
@@ -59,7 +64,26 @@ def check(path):
     return 1 if bad else 0
 
 
+def check_final(path, final_path):
+    def load(p):
+        return {(r['set'], r['row'], r['workers'], r['arm']): (r['route'], r['team'], r['ranked_on_bilinear'])
+                for r in csv.DictReader(open(p), delimiter='\t')}
+    before, after = load(path), load(final_path)
+    bad = [k for k in after
+           if after[k] != before[k[:3] + ({'final': 'ranked', 'off': 'cand'}[k[3]],)]]
+    fired = len({k[1] for k, v in after.items() if k[3] == 'final' and v[2] == 'True'})
+    print(f'{len(after) // 2} cells; with no flag the rule fires on {fired} rows; {len(bad)} cells differ from the candidate')
+    for k in bad:
+        print('DIFFERS', *k)
+    return 1 if bad else 0
+
+
 if __name__ == '__main__':
     if len(sys.argv) == 3 and sys.argv[1] == '--check':
         sys.exit(check(sys.argv[2]))
-    census()
+    if len(sys.argv) == 4 and sys.argv[1] == '--check-final':
+        sys.exit(check_final(sys.argv[2], sys.argv[3]))
+    if sys.argv[1:] == ['--final']:
+        census('final', FINAL_ARMS)
+    else:
+        census()

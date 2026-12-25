@@ -169,8 +169,8 @@ JOBS = {
     # candidate by P5 and the candidate failed on two of those controls; the held-out 4x12 row at
     # 8 and 32 workers, nine pairs, which is also the Successful tier's T32 / T8.
     'confirm': (3, 700, 330, [('guard', GUARD, [8], Z0_FINAL, guard_rows)]),
-    # Added when the final tree was frozen: `main` had taken eleven merges since the candidate,
-    # five of them adding modules under `src/`, so the guards are read on the final binary at the
+    # Added when the final tree was frozen: `main` had taken fourteen other merges since the
+    # candidate, ten of them adding modules under `src/`, so the guards are read on the final binary at the
     # other two counts as well. Last in the order, and the first job to go if the budget is short.
     'confirm-wide': (3, 2200, 330, [('guard', GUARD, [1, 32], Z0_FINAL, guard_rows)]),
     'confirm-point': (9, 500, 1800, [
