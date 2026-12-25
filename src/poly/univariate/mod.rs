@@ -17,6 +17,13 @@ mod div_with_remainder;
 mod factorize;
 mod gcd;
 mod graeffe;
+mod irreducible;
+pub use irreducible::{
+    conway_polynomial, conway_polynomial_coefficients, count_irreducibles,
+    cyclotomic_factor_pattern, cyclotomic_polynomial, first_irreducible, is_primitive_polynomial,
+    random_irreducible, random_primitive, CyclotomicError, CyclotomicFactorPattern,
+    PolynomialSearchError,
+};
 mod karatsuba;
 mod lagrange_interpolation;
 mod polynomial_trait;
