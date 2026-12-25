@@ -185,6 +185,7 @@ order asked for, or a `bool`.
 | `is_subideal(I, J)`, `ideals_equal(I, J)` | whether `I ⊆ J`, whether `I = J` |
 | `radical_contains(I, f)` | whether `f ∈ √I`, that is, whether some power of `f` is in `I` |
 | `is_proper(I)` | whether `I` is not the whole ring |
+| `syzygies(I)`, `lift(I, f)` | the relations between the generators as vectors, and cofactors of `f` on them ([below](#syzygies-and-cofactors)) |
 
 ### Saturation, quotients and intersections
 
@@ -306,6 +307,63 @@ assert_eq!(square, vec![parse("x^2"), parse("x*y"), parse("y^2")]);
 `ideal_power(I, k, ..)` multiplies by the generators `k − 1` times and takes a reduced basis after
 each, so the generating set does not grow as the `k`-th power of the number of generators. `I^0` is
 the unit ideal. The limits in `F4Options` apply to each of those runs and not to their total.
+
+### Syzygies and cofactors
+
+A **syzygy** of generators `g_1, …, g_m` is a vector `(s_1, …, s_m)` of polynomials with
+`Σ s_i·g_i = 0`. `syzygies(generators, ..)` returns vectors that generate all of them, which is
+Singular's `syz`. `lift(generators, f, ..)` returns cofactors `c` with `Σ c_i·g_i = f`, or `None`
+when `f` is not in the ideal, which is Singular's `lift`. The cofactors are against the generators
+you gave and not against a Gröbner basis of them, which is what `multi_div_rem` gives.
+
+```rust
+use zeebra::{fields::Zp32003, grobner::{lift, submodule_contains, syzygies, F4Options},
+             MultivariatePolynomial};
+let parse = |text| MultivariatePolynomial::<3, Zp32003>::parse(text, ["x", "y", "z"]).unwrap();
+let options = F4Options::default();
+// The twisted cubic: the 2x2 minors of the matrix with rows (x, y, z) and (1, x, y).
+let minors = [parse("x^2-y"), parse("x*y-z"), parse("y^2-x*z")];
+// Three generators in three variables need a working ring of 3 + 3 + 1 variables.
+let relations = syzygies::<3, 7, _>(&minors, &options).unwrap();
+for s in &relations {
+    let sum = &(&(&s[0] * &minors[0]) + &(&s[1] * &minors[1])) + &(&s[2] * &minors[2]);
+    assert!(sum.is_zero());
+}
+// The two rows of the matrix are relations, and so they are in the module returned.
+let row = [parse("y"), parse("-x"), parse("1")];
+assert!(submodule_contains::<3, 7, _>(&relations, &row, &options).unwrap());
+
+// y^3 - z^2 vanishes on the curve (t, t^2, t^3) and has cofactors on the minors; y does not.
+let f = parse("y^3-z^2");
+let c = lift::<3, 7, _>(&minors, &f, &options).unwrap().unwrap();
+let sum = &(&(&c[0] * &minors[0]) + &(&c[1] * &minors[1])) + &(&c[2] * &minors[2]);
+assert_eq!(sum, f);
+assert_eq!(lift::<3, 7, _>(&minors, &parse("y"), &options).unwrap(), None);
+```
+
+What to know before relying on them:
+
+- **The working ring.** The crate has no free-module type, so a vector is computed with as a
+  polynomial that carries one extra variable per position, and `M` is the number of variables of
+  that ring. `syzygies` and `lift` need `M ≥ N + m + 1` for `m` generators, and
+  `submodule_contains` needs `M ≥ N + r` for vectors of `r` components. A larger `M` is accepted
+  and only makes monomials wider; a smaller one is `SyzygyError::TooFewTagVariables`, which says
+  the least that serves. The encoding suits tens of generators, not hundreds
+  ([design note](../research/syzygy-module-encoding.md)).
+- **The generating set is not minimal.** `syzygies` returns the reduced Gröbner basis of the
+  syzygy module under the position-over-term order: first position highest, grevlex within a
+  position. Singular returns another generating set of the same module, so compare two answers
+  with `submodule_contains` in both directions and not with `==`.
+- **Cofactors are not unique.** Two lifts of one polynomial differ by a syzygy.
+- **Cost.** Each call computes a basis, in the working ring, under the limits of the `F4Options`
+  given, and a limit reached is `SyzygyError::F4`. To lift many polynomials against one generating
+  set today is to pay that once per call.
+- **In debug builds** both functions check their identity before returning.
+
+The syzygy modules agree with Singular 4.4.1's `syz`, each reducing the other to zero, and the
+cofactors differ from its `lift` by a syzygy, on 50 recorded cases over GF(2), GF(7), GF(32003),
+the 64-bit prime 2⁶⁴ − 2³² + 1, BN254's scalar field, GF(2⁸) and GF(13⁴)
+(`tools/reference/2357-syzygy.sage`, replayed by `tests/syzygy.rs`).
 
 ### Agreement with Singular and Sage
 
