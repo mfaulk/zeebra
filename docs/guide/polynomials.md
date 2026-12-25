@@ -733,10 +733,7 @@ and a list of factors, each scaled so its lexicographic leading coefficient is o
 
 ```rust
 use rand::{prelude::StdRng, SeedableRng};
-use zeebra::{
-    fields::{Zp13, Zp2},
-    FactorizeBudget, FiniteField, MultivariateFactorizeError, MultivariatePolynomial,
-};
+use zeebra::{fields::Zp13, FactorizeBudget, FiniteField, MultivariatePolynomial};
 
 let mut rng = StdRng::seed_from_u64(0);
 let parse = |s| MultivariatePolynomial::<3, Zp13>::parse(s, ["x", "y", "z"]).unwrap();
@@ -752,15 +749,6 @@ assert_eq!(factorization.expand(), f);
 let mut factors = factorization.into_factors();
 factors.sort_by_key(|(factor, multiplicity)| (*multiplicity, factor.degree()));
 assert_eq!(factors, vec![(plane, 1), (quadric, 1), (repeated, 2)]);
-
-// Over GF(2), (x + y)*(x + y + 1)*(x*y + 1) has no usable evaluation point, and the refusal
-// says so.
-let parse = |s| MultivariatePolynomial::<2, Zp2>::parse(s, ["x", "y"]).unwrap();
-let small = &(&parse("x + y") * &parse("x + y + 1")) * &parse("x*y + 1");
-assert!(matches!(
-    small.factorize(&mut rng),
-    Err(MultivariateFactorizeError::FieldTooSmall { exhaustive: true, .. })
-));
 
 // The two searches whose length depends on the input run under a budget.
 let budget = FactorizeBudget::default().with_recombinations(1_000);
@@ -783,11 +771,7 @@ are built.
 
 The limits:
 
-- **Small fields.** The good points are the complement of a hypersurface, which can cover a small
-  field. When the field has at most `FactorizeBudget::DEFAULT_EVALUATION_POINTS` (256) points for
-  the variables being evaluated, every one is tried and `FieldTooSmall { exhaustive: true, .. }`
-  is exact. Otherwise the origin and then random points are tried. Factoring over an extension
-  field and taking norms is not implemented, and neither is `is_absolutely_irreducible`.
+- **Small fields** have their own route, [below](#small-fields-and-absolute-irreducibility).
 - **Recombination is exponential in the worst case.** A polynomial with few factors whose
   univariate images have many, such as `x^4 - 2*(2*y + 1)*x^2 + 1`, which is irreducible while
   every image of it splits, costs one candidate per subset. The search stops with
@@ -804,6 +788,82 @@ over GF(2), GF(3), GF(7), GF(32003), GF(13^4) and GF(2^8). Neither tool factors 
 polynomials over a prime field above 2^29, so over Goldilocks and BN254 `Fr` the reference cases
 are products of factors that Sage certifies irreducible through a univariate image
 (`tools/reference/2352-multivariate-factor.py`).
+
+### Small fields and absolute irreducibility
+The good points are the complement of a hypersurface, and a small field can lie inside it: over
+GF(2), `(x + y)*(x + y + 1)*(x*y + 1)` loses its leading coefficient at zero and has a repeated
+root at one, in either variable. When the coefficient field `GF(q)` has no good point for any main
+variable, `factorize` factors the polynomial over `GF(q^k)` for `k = 2, 3, ...`, the first that has
+one. The Frobenius map `c ↦ c^q` on coefficients permutes the factors found there, and the product
+of each orbit is an irreducible factor over `GF(q)`. Of the 1023 nonzero polynomials in two
+variables of total degree at most 3 over GF(2), 58 take this route.
+
+```rust
+use rand::{prelude::StdRng, SeedableRng};
+use zeebra::{
+    fields::{Zp13, Zp2},
+    FactorizeBudget, MultivariateFactorizeError, MultivariatePolynomial,
+};
+
+let mut rng = StdRng::seed_from_u64(0);
+let parse = |s| MultivariatePolynomial::<2, Zp2>::parse(s, ["x", "y"]).unwrap();
+
+// GF(2) has no usable evaluation point for this product, and GF(4) has.
+let small = &(&parse("x + y") * &parse("x + y + 1")) * &parse("x*y + 1");
+let factorization = small.factorize(&mut rng).unwrap();
+assert_eq!(factorization.factors().len(), 3);
+assert_eq!(factorization.expand(), small);
+
+// Kept inside GF(2), the factorization is refused, and the refusal says every point was tried.
+let inside = FactorizeBudget::default().with_extension_degree(1);
+assert!(matches!(
+    small.factorize_with_budget(&inside, &mut rng),
+    Err(MultivariateFactorizeError::FieldTooSmall { exhaustive: true, .. })
+));
+
+// x^2 + x*y + y^2 is irreducible over GF(2) and splits over GF(4), so it is not absolutely
+// irreducible. x^2 + x*y + y^2 + x stays irreducible over every extension.
+assert_eq!(parse("x^2 + x*y + y^2").is_absolutely_irreducible(&mut rng), Ok(false));
+assert_eq!(parse("x^2 + x*y + y^2 + x").is_absolutely_irreducible(&mut rng), Ok(true));
+
+// Over GF(13), 2 is not a square: x^2 - 2*y^2 is irreducible and splits over GF(13^2).
+let parse = |s| MultivariatePolynomial::<2, Zp13>::parse(s, ["x", "y"]).unwrap();
+assert_eq!(parse("x^2 - 2*y^2").is_absolutely_irreducible(&mut rng), Ok(false));
+assert_eq!(parse("x^2 + y^2 + 1").is_absolutely_irreducible(&mut rng), Ok(true));
+```
+
+`is_absolutely_irreducible` says whether a polynomial is irreducible over the algebraic closure of
+its coefficient field. Zero, a constant and a polynomial that is reducible over `GF(q)` are not. A
+polynomial irreducible over `GF(q)` is the product of `r` conjugate polynomials that are
+irreducible over the closure, so `r` divides its total degree and its degree in each variable, and
+it has `gcd(r, k)` factors over `GF(q^k)`. When those degrees have no common prime factor the
+answer is yes with no further work. Otherwise, for each prime `l` that divides them all, the
+polynomial is factored over `GF(q^k)` for the least multiple `k` of `l` that has a good point, and
+it is absolutely irreducible when each of those factorizations has one factor.
+
+- **The extension is private to the factorization.** It is `GF(q)[t]/(m)` for the least monic
+  irreducible `m` of degree `k` (`first_irreducible`), built at run time for any coefficient field,
+  and no element of it is returned. A field type chosen at run time is not part of the public API.
+- **The degree is at most `FactorizeBudget::MAX_EXTENSION_DEGREE` (16)**, and
+  `FactorizeBudget::with_extension_degree` lowers it; 0 or 1 keeps the factorization inside the
+  coefficient field. `factorize` reports `FieldTooSmall` when no extension up to the limit has a
+  good point, which with the default budget takes a polynomial of high degree over a small field.
+  `is_absolutely_irreducible` reports `ExtensionDegreeExceeded` when a prime that divides every
+  degree is above the limit, as for `x^17 + y^17 + 1`.
+- **An element of the extension is `MAX_EXTENSION_DEGREE` elements of the coefficient field**,
+  whatever `k` is, and its product is schoolbook. That is sized for the small fields that need the
+  route; over a 256-bit field `is_absolutely_irreducible` is correct and slow.
+
+The 58 polynomials above are checked for irreducible factors by trial division, as is every
+polynomial of total degree at most 4 in two variables over GF(2) in the optimized tests. Singular
+4.4.1's `factorize`, through SageMath 10.10, agrees on 478 polynomials over GF(2), GF(3), GF(4),
+GF(5), GF(7), GF(9), GF(32003), GF(2^8) and GF(13^4) with no refusal; 45 of them, over GF(2),
+GF(3), GF(4) and GF(5), are refused when the factorization is kept inside the coefficient field.
+`is_absolutely_irreducible` agrees with Sage on 258 polynomials, 96 of them absolutely
+irreducible, over the same fields but GF(5) and over Goldilocks and BN254 `Fr`. Over those two
+Sage does not factor, and the cases are norms from an extension of degree two or three and
+polynomials `v^n - g` with `g` not an `n`-th power (`tools/reference/2370-small-fields.py`). The
+literal cases of the unit tests are Singular's own output (`tools/reference/2370-small-fields.sing`).
 
 
 ## Multilinear polynomials and sumcheck

@@ -547,7 +547,7 @@ mod tests {
             assert_eq!((a + b) * c, a * c + b * c);
             assert_eq!((a * b) * c, a * (b * c));
             assert_eq!(a * b, b * a);
-            assert_eq!(a - a, Extension::ZERO);
+            assert_eq!(a + b - b, a);
             assert_eq!(a + (-a), Extension::ZERO);
             if !a.is_zero() {
                 assert_eq!(a * a.inverse(), Extension::ONE);
