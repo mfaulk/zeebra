@@ -1,0 +1,112 @@
+{
+ "schema": "bench-job-manifest-v1",
+ "mode": "publication",
+ "context": {
+  "issue": 2277,
+  "agent": "agent-ab1f66271d23d47f5@research/2277-combined",
+  "job": "m45-s-combined-guards-near"
+ },
+ "arms": [
+  {
+   "name": "guard-z0",
+   "library": "zeebra",
+   "contract": "T-GB",
+   "configuration": "dispatcher",
+   "commit": "7c194615dbc4f5d875fb2a78a1a71ddc3fdb3922",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/15273c653ba9271fd4b7ece9b631dfbfdee45973d9f70e471308a4885489aa5a/m34_matrix",
+   "sha256": "15273c653ba9271fd4b7ece9b631dfbfdee45973d9f70e471308a4885489aa5a",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 7c194615dbc4f5d875fb2a78a1a71ddc3fdb3922 | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix (research/2277-combined/build.sh, the recipe of research/2161-integration/build.sh)"
+   },
+   "workers": [
+    1
+   ],
+   "instances": [
+    "babybear/gen-chandrasekhar-h-12"
+   ],
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--wall-s",
+    "300",
+    "--engine",
+    "adaptive"
+   ]
+  },
+  {
+   "name": "guard-cand",
+   "library": "zeebra",
+   "contract": "T-GB",
+   "configuration": "dispatcher",
+   "commit": "79ddca4a24607fc6b228c684aa8ef56a0fc6e75d",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/38f41e195fb40560ba7ced76d3d4d49d170d3d5e297879e985901ea3302c62c3/m34_matrix",
+   "sha256": "38f41e195fb40560ba7ced76d3d4d49d170d3d5e297879e985901ea3302c62c3",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 79ddca4a24607fc6b228c684aa8ef56a0fc6e75d | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix (research/2277-combined/build.sh, the recipe of research/2161-integration/build.sh)"
+   },
+   "workers": [
+    1
+   ],
+   "instances": [
+    "babybear/gen-chandrasekhar-h-12"
+   ],
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--wall-s",
+    "300",
+    "--engine",
+    "adaptive"
+   ]
+  }
+ ],
+ "instances": [
+  {
+   "name": "babybear/gen-chandrasekhar-h-12",
+   "params": {
+    "id": "gen-chandrasekhar-h-12@babybear"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/377569225d47ea542732ac7cfd2b22267f127cfd9750f65ffa3f49f1827421d5/babybear__gen-chandrasekhar-h-12.record.record.json",
+     "sha256": "377569225d47ea542732ac7cfd2b22267f127cfd9750f65ffa3f49f1827421d5"
+    }
+   }
+  }
+ ],
+ "run": {
+  "workers": [
+   1
+  ],
+  "cpus": "8-39",
+  "placement": "whole-ccd",
+  "repetitions": 7,
+  "interleave": "rotate",
+  "seeds": [
+   0
+  ],
+  "retries": 0,
+  "mode_wait_seconds": 1800,
+  "limits": {
+   "wall_seconds": 330,
+   "kill_after_seconds": 30,
+   "rss_bytes": 68719476736,
+   "memory_max_bytes": 73014444032,
+   "live_bytes": null,
+   "output_bytes": 1073741824,
+   "aggregate_wall_seconds": 420
+  }
+ }
+}

@@ -96,6 +96,10 @@ rows. Never the guards or the nine-pair 4×12 cells.
   one more repetition of those seven rows at 1, 8 and 32 workers, both arms, so each cell has
   three pairs again (four where repetition 0 was clean). Declared before any of its attempts and
   before `guards` was scored.
+- **`guards-near`, added after `guards` was scored.** With repetition 0 left out,
+  `gen-chandrasekhar-h-12@babybear` at one worker has two pairs, 0.977 and 1.106 (median 1.041),
+  the only cell of 72 over 1.02; the next is 1.009. By the rule above it is re-read: seven more
+  repetitions of that cell, which pool with `guards` and `guards-reread` to ten pairs.
 
 ## Files
 
