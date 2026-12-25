@@ -29,6 +29,9 @@ use std::{
 };
 
 const MAGIC: &[u8; 8] = b"ZBBT0001";
+
+/// Added to a block size: defer dense pivots only.
+pub const DENSE_ONLY: usize = super::DENSE_ONLY;
 const NONE: u32 = u32::MAX;
 
 struct Config {
@@ -87,9 +90,12 @@ impl Tap {
         let mut text = String::new();
         for ((columns, width, phase), c) in &self.counts {
             text.push_str(&format!(
-                "{{\"thread\":{},\"columns\":{columns},\"width\":{width},\"phase\":\"{}\",\
+                "{{\"unix_ms\":{},\"thread\":{},\"columns\":{columns},\"width\":{width},\"phase\":\"{}\",\
                  \"sweeps\":{},\"rows\":{},\"calls\":{},\"applications\":{},\"entries\":{},\
                  \"products\":{},\"sweep_ns\":{},\"frozen\":{}}}\n",
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map_or(0, |d| d.as_millis()),
                 self.id,
                 *phase as char,
                 c.sweeps,
