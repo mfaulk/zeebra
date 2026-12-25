@@ -226,7 +226,11 @@ impl<F: KnownOrder, E: KnownOrder> BchCode<F, E> {
     ///
     /// # Errors
     /// As [`Self::new`].
-    pub fn narrow_sense(length: usize, root: E, designed_distance: usize) -> Result<Self, BchError> {
+    pub fn narrow_sense(
+        length: usize,
+        root: E,
+        designed_distance: usize,
+    ) -> Result<Self, BchError> {
         Self::new(length, root, 1, designed_distance)
     }
 
@@ -444,7 +448,11 @@ mod tests {
         for message in messages {
             let codeword = code.encode(message).unwrap();
             assert!(code.is_codeword(&codeword).unwrap());
-            assert!(code.syndromes(&codeword).unwrap().iter().all(|s| s.is_zero()));
+            assert!(code
+                .syndromes(&codeword)
+                .unwrap()
+                .iter()
+                .all(|s| s.is_zero()));
             for weight in 0..=t {
                 for error in error_patterns::<F>(n, weight) {
                     let decoded = code.decode(&add(&codeword, &error)).unwrap();
@@ -595,7 +603,10 @@ mod tests {
         // Roots 1, β, β^2: the even-weight subcode of the Hamming code, of distance 4.
         let root = Gf16::new(2);
         let code = BchCode::<Zp2, Gf16>::new(15, root, 0, 4).unwrap();
-        assert_eq!((code.dimension(), code.offset(), code.max_errors()), (10, 0, 1));
+        assert_eq!(
+            (code.dimension(), code.offset(), code.max_errors()),
+            (10, 0, 1)
+        );
         assert_eq!(
             code.generator_polynomial(),
             &polynomial(&[1, 0, 1, 0, 1, 1])
@@ -649,7 +660,10 @@ mod tests {
                 max: MAX_FAMILY_LENGTH,
             })
         };
-        assert_eq!(BchCode::<Zp2, Gf16>::narrow_sense(0, root, 1), out_of_range(0));
+        assert_eq!(
+            BchCode::<Zp2, Gf16>::narrow_sense(0, root, 1),
+            out_of_range(0)
+        );
         assert_eq!(
             BchCode::<Zp2, Gf16>::narrow_sense(1025, root, 3),
             out_of_range(1025)
@@ -673,6 +687,11 @@ mod tests {
             );
         }
         assert!(BchCode::<Zp2, Gf16>::narrow_sense(5, fifth, 3).is_ok());
+        // A length whose roots lie in a proper subfield of E: the cube roots of unity are in
+        // GF(4), and the minimal polynomial of a primitive one is x^2 + x + 1.
+        let cubic = BchCode::<Zp2, Gf16>::narrow_sense(3, root.pow(5), 2).unwrap();
+        assert_eq!(cubic.generator_polynomial(), &polynomial(&[1, 1, 1]));
+        assert_eq!((cubic.length(), cubic.dimension()), (3, 1));
         // Length one: the root is one, and the code is the whole space of one symbol.
         let trivial = BchCode::<Zp2, Gf16>::narrow_sense(1, Gf16::new(1), 1).unwrap();
         assert_eq!((trivial.length(), trivial.dimension()), (1, 1));
@@ -706,7 +725,10 @@ mod tests {
         }
         assert_eq!(embed::<Zp2, Gf256>(&Zp2::new(1)), Some(Gf256::new(1)));
         // A prime field wider than a word has no word residue and goes by its decimal form.
-        let wide = Bn254Fr::from_str("21888242871839275222246405745257275088548364400416034343698204186575808495610").unwrap();
+        let wide = Bn254Fr::from_str(
+            "21888242871839275222246405745257275088548364400416034343698204186575808495610",
+        )
+        .unwrap();
         assert_eq!(wide.word_residue(), None);
         assert_eq!(embed::<Bn254Fr, Bn254Fr>(&wide), Some(wide));
     }

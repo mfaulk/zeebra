@@ -98,10 +98,9 @@ impl Display for LinearCodeError {
                 cost: Some(cost),
                 budget,
             } => write!(f, "a cost of {cost} exceeds the budget of {budget}"),
-            Self::TooLarge { cost: None, budget } => write!(
-                f,
-                "a cost beyond 128 bits exceeds the budget of {budget}"
-            ),
+            Self::TooLarge { cost: None, budget } => {
+                write!(f, "a cost beyond 128 bits exceeds the budget of {budget}")
+            }
             Self::BudgetExceeded {
                 lower_bound,
                 upper_bound,
@@ -587,8 +586,7 @@ impl<F: KnownOrder> LinearCode<F> {
                     parity_check[[lead + 1 + offset, column]] = field[digit];
                 }
                 column += 1;
-                let Some(position) = tail.iter().rposition(|&digit| digit + 1 < field.len())
-                else {
+                let Some(position) = tail.iter().rposition(|&digit| digit + 1 < field.len()) else {
                     break;
                 };
                 tail[position] += 1;
@@ -799,7 +797,8 @@ impl<F: KnownOrder> LinearCode<F> {
                                 next.push(child);
                             }
                             Some(leader)
-                                if leader.unique && leader.error.len() == parent.error.len() + 1 =>
+                                if leader.unique
+                                    && leader.error.len() == parent.error.len() + 1 =>
                             {
                                 if !parent.unique || leader.error != candidate() {
                                     leader.unique = false;
@@ -1019,7 +1018,10 @@ mod tests {
         assert_eq!(from_checks.parity_check(), code.parity_check());
         // A parity-check matrix with dependent rows describes the kernel all the same.
         let as_checks = LinearCode::from_parity_check(matrix);
-        assert_eq!(as_checks.systematic_generator(), dual.systematic_generator());
+        assert_eq!(
+            as_checks.systematic_generator(),
+            dual.systematic_generator()
+        );
 
         // Standard form is [I | P] on the permuted coordinates.
         let (standard, permutation) = code.standard_form();
@@ -1046,7 +1048,11 @@ mod tests {
 
         let systematic = code.encode_systematic(&message).unwrap();
         assert!(code.is_codeword(&systematic).unwrap());
-        let read: Vec<F> = code.information_set().iter().map(|&j| systematic[j]).collect();
+        let read: Vec<F> = code
+            .information_set()
+            .iter()
+            .map(|&j| systematic[j])
+            .collect();
         assert_eq!(read, message);
 
         // The syndrome is linear, and constant on a coset.
@@ -1199,8 +1205,10 @@ mod tests {
 
     #[test]
     fn test_enumeration_agrees_with_brute_force_over_an_extension_field() {
-        let entries: Vec<Gf16> = [1, 0, 3, 7, 0, 1, 9, 2].map(Gf16::new).to_vec();
-        check_against_enumeration(&Matrix::new(2, 4, &entries));
+        let entries: Vec<Gf16> = [1, 0, 3, 0, 1, 9].map(Gf16::new).to_vec();
+        check_against_enumeration(&Matrix::new(2, 3, &entries));
+        let entries: Vec<Gf16> = [0, 3, 7, 12].map(Gf16::new).to_vec();
+        check_against_enumeration(&Matrix::new(1, 4, &entries));
     }
 
     #[test]
