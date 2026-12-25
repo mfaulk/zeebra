@@ -575,8 +575,8 @@ let pattern = cyclotomic_factor_pattern::<Zp13>(7).unwrap();
 assert_eq!(pattern, CyclotomicFactorPattern { factors: 3, degree: 2, multiplicity: 1 });
 
 // The Conway polynomial for GF(2^8), the modulus Sage, Magma and GAP use for it.
-let conway = conway_polynomial::<Zp2>(8).unwrap();
-assert_eq!(conway.to_string(), "x^8 + x^4 + x^3 + x^2 + 1");
+let conway = UnivariatePolynomial::<Zp2>::try_from("x^8 + x^4 + x^3 + x^2 + 1").unwrap();
+assert_eq!(conway_polynomial::<Zp2>(8), Some(conway));
 ```
 
 | Call | What it returns |

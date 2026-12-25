@@ -17,7 +17,7 @@ use zeebra::{
     first_irreducible,
     integers::{big_uint::BigUInt, EcmBudget},
     is_irreducible, is_primitive_polynomial, random_irreducible, random_primitive, CyclotomicError,
-    CyclotomicFactorPattern, FiniteField, KnownOrder, One, Polynomial, PolynomialSearchError,
+    CyclotomicFactorPattern, FiniteField, KnownOrder, Polynomial, PolynomialSearchError,
     UnivariatePolynomial,
 };
 
@@ -318,7 +318,7 @@ fn test_the_cyclotomic_polynomials_multiply_to_x_to_the_n_minus_one() {
     fn check<F: KnownOrder>(indices: std::ops::RangeInclusive<u32>) {
         for n in indices {
             let product = (1..=n)
-                .filter(|d| n % d == 0)
+                .filter(|d| n.is_multiple_of(*d))
                 .map(|d| cyclotomic_polynomial::<F>(d).unwrap())
                 .fold(UnivariatePolynomial::<F>::one(), |product, phi| {
                     &product * &phi
@@ -441,10 +441,8 @@ fn test_conway_polynomials_over_a_field_type() {
     );
     assert_eq!(conway_polynomial_coefficients(3, 2), Some(vec![2, 2, 1]));
     assert_eq!(
-        conway_polynomial::<Zp2>(8).unwrap().to_string(),
-        UnivariatePolynomial::<Zp2>::try_from("x^8 + x^4 + x^3 + x^2 + 1")
-            .unwrap()
-            .to_string()
+        conway_polynomial::<Zp2>(8),
+        UnivariatePolynomial::<Zp2>::try_from("x^8 + x^4 + x^3 + x^2 + 1").ok()
     );
 
     for degree in 1..=8 {

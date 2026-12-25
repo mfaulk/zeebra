@@ -336,7 +336,7 @@ pub fn count_irreducibles(q: &BigUInt, degree: u32) -> BigUInt {
             continue;
         }
         let term = q.pow(&BigUInt::new_from_u64(u64::from(degree / d)));
-        if primes.len() % 2 == 0 {
+        if primes.len().is_multiple_of(2) {
             positive = &positive + &term;
         } else {
             negative = &negative + &term;
@@ -835,7 +835,11 @@ mod tests {
                         for i in 0..n {
                             let a = word % p;
                             word /= p;
-                            f[i as usize] = if (n - i) % 2 == 0 { a } else { (p - a) % p };
+                            f[i as usize] = if (n - i).is_multiple_of(2) {
+                                a
+                            } else {
+                                (p - a) % p
+                            };
                         }
                         f
                     })
