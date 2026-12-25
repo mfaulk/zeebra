@@ -56,7 +56,11 @@
 use std::collections::BTreeMap;
 
 mod bigraded;
+mod invariants;
 pub use bigraded::BigradedHilbertSeries;
+pub use invariants::{
+    affine_hilbert_series, AffineHilbertError, HilbertPolynomial, ReducedHilbertSeries,
+};
 
 use crate::{poly::MonomialOrder, FiniteField, Monomial, MultivariatePolynomial};
 
