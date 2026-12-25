@@ -740,7 +740,8 @@ characteristic fits a `u64`.
 
 The functions agree with SageMath 10.10 on 1,031 recorded elements of GF(2), GF(13), Goldilocks,
 BN254 `Fr`, GF(5^3), GF(13^4), GF(2^8), the binary towers of 8, 16 and 32 bits and `BabyBear4`.
-`tools/reference/2348-element-algebra.py` generates the records and the module's tests read them.
+`tools/reference/2348-element-algebra.py` generates the records, which are committed as
+`tests/fixtures/fields/2348-element-algebra.txt`, and the module's tests read them.
 
 ## Batch inversion
 

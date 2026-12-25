@@ -4,7 +4,7 @@
 Run with Sage's own Python, with Sage's `bin` on PATH so that it finds `gap`:
 
     PATH=<sage prefix>/bin:$PATH <sage prefix>/bin/python tools/reference/2348-element-algebra.py \
-        > tools/reference/2348-element-algebra.txt
+        > tests/fixtures/fields/2348-element-algebra.txt
 
 The output is deterministic (fixed seed). Its format, one record per line:
 
