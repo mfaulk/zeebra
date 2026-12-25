@@ -1,4 +1,5 @@
-"""Gröbner bases and polynomial system solving over prime fields (docs/guide/python.md).
+"""Gröbner bases, polynomial system solving and ideal operations over prime fields, with field
+elements, univariate polynomials and matrices beside them (docs/guide/python.md).
 
 A system is ``(variables, field, generators)``: the variable names, greatest first; a prime, or one
 of the names in :data:`FIELDS`; and the generators as strings such as ``"x^2 - 3*y + 1"``.
@@ -46,6 +47,10 @@ __all__ = [
     "radical",
     "is_radical",
     "parse_msolve",
+    "GF",
+    "FieldElement",
+    "Poly",
+    "Matrix",
     "ZeebraError",
     "InputError",
     "UnsupportedError",
@@ -477,3 +482,7 @@ def parse_msolve(text):
     except ValueError as error:
         raise InputError(str(error)) from None
     return variables, int(characteristic), system
+
+
+# Last, because the module takes this one's errors and helpers.
+from ._algebra import GF, FieldElement, Matrix, Poly  # noqa: E402

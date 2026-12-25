@@ -1,7 +1,7 @@
 # zeebra for Python
 
 Gröbner bases and polynomial system solving over prime fields, including the BN254 and BLS12-381
-scalar fields.
+scalar fields, with field elements, univariate polynomials and matrices beside them.
 
 ```python
 import zeebra
@@ -12,9 +12,15 @@ zeebra.saturate(["x", "y"], 32003, ["x*y", "x^2 - x"], "x")    # [y, x - 1] as t
 zeebra.hilbert_series(["x", "y"], 7, ["x^2", "y^2"]).degree()  # 4
 zeebra.eliminate(["t", "x", "y"], 7, ["x - t^2", "y - t^3"], ["t"])  # (['x', 'y'], [x^3 - y^2])
 zeebra.radical(["x", "y"], 2, ["x^2 + 1", "y^2 + x"])          # [y + 1, x + 1]
+
+F = zeebra.GF(13)
+x = F.x()
+(x**4 - 1).roots()                                             # 1, 5, 8, 12 as elements of GF(13)
+zeebra.Matrix(F, [[1, 2], [2, 4]]).kernel()                    # Matrix(GF(13), [[1, 6]])
 ```
 
-Tasks, ideal operations, budgets, exceptions and the fields served are in
+Tasks, ideal operations, the field, polynomial and matrix objects, budgets, exceptions and the
+fields served are in
 [the Python guide](https://github.com/mfaulk/zeebra/blob/main/docs/guide/python.md).
 
 ## Building from a clone
@@ -28,7 +34,10 @@ pytest tests
 
 The answers in `tests/agreement/` are checked against the Rust API by `tests/python_agreement.rs` at
 the repository root, and against this package by `tests/test_zeebra.py`. A `.ms` case is a system
-for the solving tasks and a `.ideal` case the arguments of the ideal operations.
+for the solving tasks and a `.ideal` case the arguments of the ideal operations. A `.algebra` case
+is the input of the field, polynomial and matrix operations, and `tests/test_algebra.py` holds the
+package to its `.algebra.answer`.
 
-Where Sage is installed, `sage -python tests/sage_agreement.py` compares the ideal operations with
-Sage's own answers, with this package built into Sage's Python.
+Where Sage is installed, `sage -python tests/sage_agreement.py` compares the ideal operations and
+the field, polynomial and matrix objects with Sage's own answers, with this package built into
+Sage's Python.
