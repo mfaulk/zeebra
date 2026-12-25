@@ -20,7 +20,7 @@ one table per area, and says what Zeebra does not do yet.
 | [Number-theoretic transform](ntt.md) | The NTT and the univariate operations built on it: multiplication, division, evaluation, interpolation, root finding |
 | [Linear algebra](linear-algebra.md) | Dense and sparse matrices over a finite field, and the echelon backends F4 selects between |
 | [Integers and factoring](number-theory.md) | Integer roots, perfect powers, Lenstra's elliptic curve method |
-| [Error-correcting codes](reed-solomon.md) | Reed–Solomon encoding, erasure recovery, and a decoder that verifies its own correction |
+| [Error-correcting codes](reed-solomon.md) | Reed–Solomon encoding, erasure recovery, and a decoder that verifies its own correction; linear codes from a matrix, with distance, weights and syndrome decoding under a budget; BCH codes |
 
 ## Gröbner bases and solving
 

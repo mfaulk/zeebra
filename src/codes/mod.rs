@@ -1,7 +1,8 @@
 //! Error-correcting codes over finite fields.
 //!
-//! One code so far: [`ReedSolomon`], in evaluation form over a caller-supplied
-//! [`FFTDomain`](crate::FFTDomain).
+//! [`ReedSolomon`], in evaluation form over a caller-supplied [`FFTDomain`](crate::FFTDomain);
+//! [`LinearCode`], from a generator or a parity-check matrix; and [`BchCode`], over a prime field
+//! with its roots in an extension. The two sections below are about [`ReedSolomon`].
 //!
 //! # The bound the decoder works to, and what it does past it
 //!
@@ -24,6 +25,10 @@
 //! [`crate::KnownOrder`] and an rng. So a prime block length over an unprepared domain is still
 //! quadratic, and preparing one is the deliberate choice rather than the prime length itself.
 
+mod bch;
+mod linear;
 mod reed_solomon;
 
+pub use bch::{BchCode, BchError};
+pub use linear::{LinearCode, LinearCodeError, SyndromeTable, MAX_FAMILY_LENGTH};
 pub use reed_solomon::{CodeError, Correction, ReedSolomon};

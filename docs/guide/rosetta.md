@@ -765,7 +765,9 @@ assert!(enumerated.contains(&first.unwrap()));
 ## Codes
 
 [Error-correcting codes](reed-solomon.md) is the guide. `codes::ReedSolomon` is a code in
-evaluation form over an `FFTDomain` the caller builds.
+evaluation form over an `FFTDomain` the caller builds. `codes::LinearCode` is a code given by a
+matrix, and `codes::BchCode<F, E>` names its root field `E` as a type and takes the primitive
+root, where Sage and Magma choose both.
 
 | Operation | Sage | Magma | Singular | Zeebra |
 |---|---|---|---|---|
@@ -775,8 +777,17 @@ evaluation form over an `FFTDomain` the caller builds.
 | Decode errors | `C.decode_to_code(r)`, `C.decode_to_message(r)` | `Decode(C, r)` | — | `code.decode(&r)`, a `Correction` with the message, codeword and error positions |
 | Recover erasures | `C.decoder('ErrorErasure')` | — | — | `code.recover_erasures(&r, &positions)` |
 | Syndrome, codeword test | `C.syndrome(r)`, `r in C` | `Syndrome(r, C)`, `r in C` | — | `code.syndromes(&r)`, `code.is_codeword(&r)` |
-| A linear code from a matrix | `codes.LinearCode(G)` | `LinearCode(G)` | — | not yet ([#2359](https://github.com/mfaulk/zeebra/issues/2359)) |
-| A BCH code | `codes.BCHCode(GF(2), 15, 5)` | `BCHCode(GF(2), 15, 5)` | — | not yet ([#2359](https://github.com/mfaulk/zeebra/issues/2359)) |
+| A linear code from a matrix | `C = codes.LinearCode(G)`, `codes.from_parity_check_matrix(H)` | `LinearCode(G)`, `Dual(LinearCode(H))` | — | `LinearCode::from_generator(&g)`, `LinearCode::from_parity_check(&h)` |
+| Generator, parity check, dual | `C.generator_matrix()`, `C.parity_check_matrix()`, `C.dual_code()` | `GeneratorMatrix(C)`, `ParityCheckMatrix(C)`, `Dual(C)` | — | `code.generator()`, `code.parity_check()`, `code.dual()` |
+| Systematic form | `C.systematic_generator_matrix()`, `C.standard_form()` | `StandardForm(C)` | — | `code.systematic_generator()`, `code.information_set()`, `code.standard_form()` |
+| Minimum distance | `C.minimum_distance()` | `MinimumDistance(C)` | — | `code.minimum_distance(max_codewords)`, the bounds in `BudgetExceeded` past the budget |
+| Weight distribution | `C.weight_distribution()` | `WeightDistribution(C)` | — | `code.weight_distribution(max_codewords)` |
+| Syndrome decoding | `C.decoder("Syndrome").decode_to_code(r)` | `Decode(C, r)` | — | `code.syndrome_table(budget)?.decode(&r)`, `.decode_to_nearest(&r)` |
+| Covering radius | `C.decoder("Syndrome").maximum_error_weight()` | `CoveringRadius(C)` | — | `code.syndrome_table(budget)?.covering_radius()` |
+| Hamming, simplex, repetition codes | `H = codes.HammingCode(GF(2), 3)`, `H.dual_code()`, `codes.LinearCode(ones_matrix(GF(2), 1, 5))` | `HammingCode(GF(2), 3)`, `SimplexCode(3)`, `RepetitionCode(GF(2), 5)` | — | `LinearCode::<F>::hamming(3)`, `LinearCode::<F>::simplex(3)`, `LinearCode::<F>::repetition(5)` |
+| A cyclic code | `codes.CyclicCode(generator_pol=g, length=n)` | `CyclicCode(n, g)` | — | `LinearCode::cyclic(n, &g)` |
+| A BCH code | `codes.BCHCode(GF(2), 15, 5, offset=1, primitive_root=a)` | `BCHCode(GF(2), 15, 5)` | — | `BchCode::<Zp2, Gf16>::new(15, root, 1, 5)`, `BchCode::narrow_sense(15, root, 5)` |
+| Decode a BCH code | `C.decode_to_code(r)` | `Decode(C, r)` | — | `code.decode(&r)`, up to `(δ - 1) / 2` errors |
 
 ```rust
 use rand::{prelude::StdRng, SeedableRng};
@@ -810,6 +821,59 @@ let erased = [0, 1, 4, 9, 11, 15];
 let mut punctured = codeword.clone();
 erased.iter().for_each(|&position| punctured[position] = F::new(0));
 assert_eq!(code.recover_erasures(&punctured, &erased).unwrap().codeword, codeword);
+```
+
+```rust
+use zeebra::{
+    codes::{BchCode, LinearCode},
+    fields::{Gf16, Zp2},
+    linalg::Matrix,
+    FiniteField, UnivariatePolynomial,
+};
+
+let bits = |bits: &[u64]| bits.iter().map(|&b| Zp2::new(b)).collect::<Vec<_>>();
+
+// A [5, 2] code from its generator, and the same code from its parity-check matrix.
+let g = Matrix::new(2, 5, &bits(&[1, 0, 1, 1, 0, 0, 1, 0, 1, 1]));
+let code = LinearCode::from_generator(&g);
+assert_eq!((code.length(), code.dimension()), (5, 2));
+assert_eq!(code.generator() * &code.parity_check().transpose(), Matrix::zero(2, 3));
+let same = LinearCode::from_parity_check(code.parity_check());
+assert_eq!(same.systematic_generator(), code.systematic_generator());
+assert_eq!(code.information_set(), [0, 1]);
+assert_eq!(code.standard_form().0.generator(), code.systematic_generator());
+assert_eq!(code.dual().dimension(), 3);
+
+assert_eq!(code.minimum_distance(1_000), Ok(3));
+assert_eq!(code.weight_distribution(1_000), Ok(vec![1, 0, 0, 2, 1, 0]));
+
+// One error is corrected through the table of the 2^3 coset leaders.
+let table = code.syndrome_table(1_000).unwrap();
+assert_eq!(table.covering_radius(), 2);
+let codeword = code.encode(&bits(&[1, 1])).unwrap();
+let mut received = codeword.clone();
+received[4] += Zp2::new(1);
+assert_eq!(table.decode(&received).unwrap().codeword, codeword);
+assert_eq!(table.decode_to_nearest(&received).unwrap().error_positions, vec![4]);
+
+// The families.
+let hamming = LinearCode::<Zp2>::hamming(3).unwrap();
+assert_eq!((hamming.length(), hamming.dimension()), (7, 4));
+assert_eq!(LinearCode::<Zp2>::simplex(3).unwrap().dimension(), 3);
+assert_eq!(LinearCode::<Zp2>::repetition(5).unwrap().minimum_distance(10), Ok(5));
+let cyclic = LinearCode::cyclic(7, &UnivariatePolynomial::new(&bits(&[1, 1, 0, 1]))).unwrap();
+assert_eq!(cyclic.dimension(), 4);
+
+// The binary [15, 7] BCH code of designed distance 5, on the class of x in GF(16).
+let root = Gf16::new(2);
+let bch = BchCode::<Zp2, Gf16>::new(15, root, 1, 5).unwrap();
+assert_eq!(bch, BchCode::narrow_sense(15, root, 5).unwrap());
+assert_eq!((bch.length(), bch.dimension()), (15, 7));
+let codeword = bch.encode(&bits(&[1, 0, 1, 1, 0, 0, 1])).unwrap();
+let mut received = codeword.clone();
+received[3] += Zp2::new(1);
+received[11] += Zp2::new(1);
+assert_eq!(bch.decode(&received).unwrap().codeword, codeword);
 ```
 
 ## Not planned
