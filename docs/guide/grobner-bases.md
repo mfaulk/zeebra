@@ -1083,11 +1083,13 @@ serial path's at every count. A member needs 50,000 of the operator's cells, so 
 100,000 stays on the calling thread, as does a field that does not prove `Send + Sync` through
 `FiniteField::run_concurrent`.
 
-`FglmOptions::dependence_workers` (16 in `recommended()` since M45, 1 in the two classical
-presets) does the same for the classical walk's dependence stage; `with_dependence_workers(1)`
-is the serial walk. On the pinned read the team took Katsura-13's forced walk to 0.36–0.41 of
-the serial walk's call and left a conversion on the Wiedemann route as it was
-([`m45-s-point.md`](../research/m45-s-point.md) §5). A candidate's operator application takes the certificate's split above
+`FglmOptions::dependence_workers` (1 in every preset) does the same for the classical walk's
+dependence stage when a caller asks: `with_dependence_workers(16)`. On the pinned read a team of
+16 took Katsura-13's forced walk to 0.36–0.41 of the serial walk's call
+([`m45-s-point.md`](../research/m45-s-point.md) §5). It is opt-in because it costs 7–9% of the
+point call where the walk is short: the KoalaBear Poseidon2 R_P = 2 rows, a quarter-second walk
+([`m42-s-dependence-stage.md`](../research/m42-s-dependence-stage.md), the verdict; #2374 is the
+size rule that would bring it back). A candidate's operator application takes the certificate's split above
 (#1828), and the update of its residue and combination once the reduction's multiples are known
 is split into contiguous blocks of their entries; the multiples are a forward substitution cut
 into panels, each solved on the calling thread and then subtracted from the later ones on the

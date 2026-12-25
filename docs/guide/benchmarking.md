@@ -1195,8 +1195,9 @@ tools/campaign_manifest.py arms --row chandrasekhar-h-6@wide64 --row pt-feistel-
   so a binary without that flag cannot run it. For a direct `m34_matrix` lex or point run,
   the scalar Wiedemann team is reused at 25,000 cells a member (#1969, the default since M45);
   `--parked-products CELLS` sets the gate and `--no-parked-products` spawns a team per product.
-  `--no-moment-certificate` certifies by forward evaluation and `--no-dependence-team` walks on
-  one thread, as before M45.
+  `--no-moment-certificate` certifies by forward evaluation, as before M45. The classical walk's
+  dependence stage runs on one thread unless `--dependence-workers N` asks for a team
+  (`--no-dependence-team` is the default spelled out).
 - **A conversion can be read with the basis outside the clock (#1963).**
   `m34_matrix --task gb --write-basis FILE` writes the reduced grevlex basis as a record's
   `equations`, monic and in the digest's order, so the bytes depend on the basis alone.

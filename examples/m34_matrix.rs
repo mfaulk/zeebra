@@ -296,8 +296,8 @@
 //! spawns the team per product as before. `--no-moment-certificate` certifies the conversion by
 //! forward evaluation, as before M45; `--moment-certificate` is accepted and changes nothing.
 //! `--dependence-workers N` sets `FglmOptions::dependence_workers`, the same for the classical
-//! walk's dependence stage; the library's default (16) without it, and `--no-dependence-team`
-//! is 1, the serial walk.
+//! walk's dependence stage; the library's default (1, the serial walk) without it, which
+//! `--no-dependence-team` also names.
 //! `--border-ceiling SIZE` (#1778, opt-in) then replaces the border batch's limits with those
 //! `ResourcePolicy::border_batch` derives from `SIZE`: a quarter of it for the closures live at
 //! once, each closure's caps, and closures built as `ClosureRows::Multipliers`.
@@ -3407,16 +3407,16 @@ mod tests {
     use super::fixtures::*;
     use super::*;
 
-    /// #2329: the conversion's M45 defaults are the library's (the moment certificate, the team
-    /// parked at 25,000 cells a member, a dependence team of 16), and each has a flag that
-    /// restores the earlier behaviour.
+    /// #2329, #2277: the conversion's M45 defaults are the library's (the moment certificate, the
+    /// team parked at 25,000 cells a member, a serial dependence stage), and each has a flag
+    /// that sets the other behaviour.
     #[test]
     fn the_conversion_defaults_are_on_and_each_has_an_escape() {
         let default = args(&[]).unwrap();
         assert_eq!(default.parked_products, Some(25000));
         assert!(default.moment_certificate);
-        assert_eq!(default.dependence_workers, 16);
-        assert_eq!(fglm_options(&default).dependence_workers, 16);
+        assert_eq!(default.dependence_workers, 1);
+        assert_eq!(fglm_options(&default).dependence_workers, 1);
         assert_eq!(
             args(&["--parked-products", "50000"])
                 .unwrap()
