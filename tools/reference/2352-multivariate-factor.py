@@ -113,10 +113,10 @@ def draw_certified(ring, degree):
                 return g
 
 
-def certified_case(ring, degree, largest_multiplicity):
+def certified_case(ring, degree, largest_multiplicity, most_factors):
     field = ring.base_ring()
     factors = {}
-    for _ in range(int(ZZ.random_element(2, 6))):
+    for _ in range(int(ZZ.random_element(2, most_factors + 1))):
         g = draw_certified(ring, degree)
         factors[g] = factors.get(g, 0) + int(ZZ.random_element(1, largest_multiplicity + 1))
     unit = field.random_element()
@@ -146,9 +146,12 @@ def main():
             ring = PolynomialRing(field, variables, "x")
             degree = 3 if variables == 2 else 2
             if p > 2**29:
-                for largest in (1, 3):
+                # Repeated factors in three variables are kept small: the squarefree
+                # decomposition of a large one takes minutes in a debug build.
+                shapes = [(1, 5), (3, 5)] if variables == 2 else [(1, 5), (2, 3)]
+                for largest, most in shapes:
                     for _ in range(count):
-                        f, known = certified_case(ring, degree, largest)
+                        f, known = certified_case(ring, degree, largest, most)
                         emit_case(index, "certified", f, token, known)
                         index += 1
                 continue

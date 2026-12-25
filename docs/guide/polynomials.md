@@ -533,6 +533,85 @@ candidates of #1205 can be timed against it from one build. Every route gives th
 for the bench host ([`frobenius-power-candidates.md`](../research/frobenius-power-candidates.md)).
 
 
+## Factoring Multivariate Polynomials
+`MultivariatePolynomial::factorize` returns the irreducible factors of a polynomial in any number
+of variables over a finite field, with multiplicities, as a `MultivariateFactorization`: a unit
+and a list of factors, each scaled so its lexicographic leading coefficient is one.
+
+```rust
+use rand::{prelude::StdRng, SeedableRng};
+use zeebra::{
+    fields::{Zp13, Zp2},
+    FactorizeBudget, FiniteField, MultivariateFactorizeError, MultivariatePolynomial,
+};
+
+let mut rng = StdRng::seed_from_u64(0);
+let parse = |s| MultivariatePolynomial::<3, Zp13>::parse(s, ["x", "y", "z"]).unwrap();
+
+let f = parse("3*(x*y + z)^2*(x^2 + y^2 + z^2)*(x + y + z)");
+let factorization = f.factorize(&mut rng).unwrap();
+assert_eq!(factorization.unit(), Zp13::new(3));
+assert_eq!(factorization.expand(), f);
+
+let mut factors = factorization.into_factors();
+factors.sort_by_key(|(factor, multiplicity)| (*multiplicity, factor.degree()));
+assert_eq!(
+    factors,
+    vec![(parse("x + y + z"), 1), (parse("x^2 + y^2 + z^2"), 1), (parse("x*y + z"), 2)]
+);
+
+// Over GF(2) this polynomial has no usable evaluation point, and the refusal says so.
+let small = MultivariatePolynomial::<2, Zp2>::parse("(x + y)*(x + y + 1)*(x*y + 1)", ["x", "y"])
+    .unwrap();
+assert!(matches!(
+    small.factorize(&mut rng),
+    Err(MultivariateFactorizeError::FieldTooSmall { exhaustive: true, .. })
+));
+
+// The two searches whose length depends on the input run under a budget.
+let budget = FactorizeBudget::default().with_recombinations(1_000);
+assert!(f.factorize_with_budget(&budget, &mut rng).is_ok());
+```
+
+The squarefree decomposition comes first, so every characteristic is handled, including the one
+that divides a multiplicity. A squarefree part is then split by a main variable `x` into the
+factors with a nonzero derivative in `x` and the rest, which go to another main variable: `x^3 + y`
+over GF(3) is factored with `y` as the main variable. The first part is separable in `x`, so at a
+good point `a` for the other variables (the leading coefficient survives and the image
+`g(x, a)` is squarefree) the univariate image is factored with `factorize` and its factors are
+lifted by Hensel's lemma to power series in the other variables around `a`, graded by total
+degree. A true factor is the product of a subset of the lifted factors, cut off at the total
+degree of `g`, so subsets are tried in order of size and a candidate is accepted only when it
+divides exactly. A subset that divides and has no dividing proper subset is irreducible, and so is
+what remains once every size up to half of it has been tried. Three good points are factored: the
+one with the fewest factors is lifted, and the degrees at all three rule out subsets before they
+are built.
+
+The limits:
+
+- **Small fields.** The good points are the complement of a hypersurface, which can cover a small
+  field. When the field has at most `FactorizeBudget::DEFAULT_EVALUATION_POINTS` (256) points for
+  the variables being evaluated, every one is tried and `FieldTooSmall { exhaustive: true, .. }`
+  is exact. Otherwise the origin and then random points are tried. Factoring over an extension
+  field and taking norms is not implemented, and neither is `is_absolutely_irreducible`.
+- **Recombination is exponential in the worst case.** A polynomial with few factors whose
+  univariate images have many, such as `x^4 - 2*(2*y + 1)*x^2 + 1`, which is irreducible while
+  every image of it splits, costs one candidate per subset. The search stops with
+  `RecombinationBudgetExceeded` after `FactorizeBudget::DEFAULT_RECOMBINATIONS` (100 000)
+  candidates.
+- **The lifting is dense.** With more than two variables the lift runs in all the other variables
+  together, to the total degree of the polynomial in them, and a nonzero evaluation point fills a
+  sparse polynomial in. There is no sparse lifting and no reduction through a bivariate image.
+- The rng drives the univariate factorizations and the random evaluation points, and the factors
+  come back in no specified order.
+
+The results are checked against Singular 4.4.1's `factorize`, directly and through SageMath 10.10,
+over GF(2), GF(3), GF(7), GF(32003), GF(13^4) and GF(2^8). Neither tool factors multivariate
+polynomials over a prime field above 2^29, so over Goldilocks and BN254 `Fr` the reference cases
+are products of factors that Sage certifies irreducible through a univariate image
+(`tools/reference/2352-multivariate-factor.py`).
+
+
 ## Multilinear polynomials and sumcheck
 
 `DenseMultilinearExtension<F>` holds a polynomial of degree at most one in each of `n` variables
