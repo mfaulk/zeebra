@@ -520,7 +520,7 @@ fn write_terms(
 mod tests {
     use super::{affine_hilbert_series, AffineHilbertError, HilbertPolynomial};
     use crate::{
-        fields::{Bn254Fr, Gf13Pow4, Gf256, Zp18446744069414584321, Zp2, Zp2147483647, Zp32003},
+        fields::{Bn254Fr, Gf13Pow4, Gf256, Zp18446744069414584321, Zp2, Zp32003},
         grobner::{
             f4,
             hilbert::{HilbertError, HilbertSeries},
@@ -883,6 +883,7 @@ mod tests {
     #[cfg(feature = "external-runners")]
     #[test]
     fn test_the_dimension_agrees_with_krull_dimension_on_the_corpus() {
+        use crate::fields::Zp2147483647;
         use crate::grobner::external::corpus::{
             degeneracy, instance, ladder, BINARY_CHARACTERISTIC, REFERENCE_CHARACTERISTIC,
         };
