@@ -53,7 +53,8 @@ Four conventions account for most of the differences in the tables.
 - **A ring is a type, fixed at compile time.** `GF(13)` is the type `fields::Zp13`, and
   `GF(32003)[x, y, z]` is `MultivariatePolynomial<3, Zp32003>`: the number of variables is a const
   generic and the variables have no names except when parsing. A ring chosen at run time, with
-  named variables, is [#2358](https://github.com/mfaulk/zeebra/issues/2358).
+  named variables, is `runtime_ring::PolynomialRing`, behind the `runtime-ring` feature
+  ([a ring chosen at run time](runtime-ring.md#a-ring-as-a-value)).
   `fields::RuntimePrimeField` already takes a prime up to `2^31 - 1` at run time
   ([finite fields](finite-fields.md#a-prime-chosen-at-run-time)).
 - **An ideal is the slice of its generators.** There is no ideal object: `f4(&generators, order)`
@@ -390,7 +391,7 @@ first name is the greatest variable.
 | Absolute irreducibility | `len(f.change_ring(GF(q^d)).factor()) == 1` for `f` irreducible of degree `d` | `IsAbsolutelyIrreducible(f)` | — | `f.is_absolutely_irreducible(&mut rng)`, a `Result` ([polynomials](polynomials.md#small-fields-and-absolute-irreducibility)) |
 | Division by several polynomials | `f.reduce([g1, g2])` | — | `reduce(f, ideal(g1, g2))`, `division(f, ideal(g1, g2))` | `f.normal_form(&[g1, g2], order)`, `f.multi_div_rem(&[g1, g2], order)` |
 | S-polynomial | — | `SPolynomial(f, g)` | `spoly(f, g)` (`teachstd.lib`) | `grobner::s_polynomial(&f, &g, order)` |
-| Named variables, arity chosen at run time | `PolynomialRing(F, names)` | `PolynomialRing(F, n)` | `ring r = p,(x(1..n)),dp;` | not yet ([#2358](https://github.com/mfaulk/zeebra/issues/2358)) |
+| Named variables, arity chosen at run time | `PolynomialRing(F, names)` | `PolynomialRing(F, n)` | `ring r = p,(x(1..n)),dp;` | `runtime_ring::PolynomialRing::new(field, &names, order)`, with the `runtime-ring` feature ([a ring chosen at run time](runtime-ring.md#a-ring-as-a-value)) |
 
 ```rust
 use rand::{prelude::StdRng, SeedableRng};

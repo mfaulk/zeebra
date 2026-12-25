@@ -4,7 +4,7 @@
 //! so a test of them in the library's harness would compile every engine at every (field, width)
 //! into it (#2167).
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use zeebra::grobner::differential::polynomial_to_string;
 use zeebra::grobner::{RadicalError, SolveError};
@@ -55,14 +55,20 @@ fn test_a_ring_refuses_what_it_cannot_be() {
 
     assert!(matches!(
         new(Field::Prime(7), &[], GREVLEX),
-        Err(PolynomialRingError::Ring(RingError::Width { width: 0, limit: 14 }))
+        Err(PolynomialRingError::Ring(RingError::Width {
+            width: 0,
+            limit: 14
+        }))
     ));
     let eleven: Vec<String> = (0..11).map(|i| format!("x{i}")).collect();
     let eleven: Vec<&str> = eleven.iter().map(String::as_str).collect();
     assert!(new(Field::Prime(7), &eleven, GREVLEX).is_ok());
     assert!(matches!(
         new(Field::Bn254Fr, &eleven, GREVLEX),
-        Err(PolynomialRingError::Ring(RingError::Width { width: 11, limit: 10 }))
+        Err(PolynomialRingError::Ring(RingError::Width {
+            width: 11,
+            limit: 10
+        }))
     ));
     for composite in [0, 1, 9, 65535] {
         assert!(
@@ -110,7 +116,10 @@ fn test_parsing_and_printing_use_the_ring_s_names() {
         r.parse("x + w"),
         Err(PolynomialRingError::Parse { text, .. }) if text == "x + w"
     ));
-    assert!(matches!(r.parse("x +"), Err(PolynomialRingError::Parse { .. })));
+    assert!(matches!(
+        r.parse("x +"),
+        Err(PolynomialRingError::Parse { .. })
+    ));
     assert!(matches!(
         r.variable("w"),
         Err(PolynomialRingError::UnknownVariable(name)) if name == "w"
@@ -188,7 +197,11 @@ fn test_arithmetic() {
         .collect();
     assert_eq!(
         terms,
-        [(vec![1, 2], vec![3]), (vec![2, 0], vec![1]), (vec![0, 0], vec![100])]
+        [
+            (vec![1, 2], vec![3]),
+            (vec![2, 0], vec![1]),
+            (vec![0, 0], vec![100])
+        ]
     );
 
     assert_eq!(f.substitute("x", &p("y + 1")).unwrap(), p("y^2 + 5*y"));
@@ -201,7 +214,10 @@ fn test_arithmetic() {
     assert_eq!(f.evaluate(&[r.zero(), p("34")]).unwrap(), r.zero());
     assert!(matches!(
         f.evaluate(&[p("5")]),
-        Err(PolynomialRingError::PointLength { expected: 2, found: 1 })
+        Err(PolynomialRingError::PointLength {
+            expected: 2,
+            found: 1
+        })
     ));
     assert!(matches!(
         f.evaluate(&[p("5"), p("y")]),
@@ -219,7 +235,11 @@ fn test_elements_of_two_rings_do_not_mix() {
     let again = ring(Field::Prime(101), &["x", "y"], GREVLEX);
     assert_eq!(first, again);
     assert_eq!(first.parse("x + y").unwrap(), again.parse("y + x").unwrap());
-    assert!(first.parse("x").unwrap().add(&again.parse("y").unwrap()).is_ok());
+    assert!(first
+        .parse("x")
+        .unwrap()
+        .add(&again.parse("y").unwrap())
+        .is_ok());
 
     let others = [
         ring(Field::Prime(103), &["x", "y"], GREVLEX),
@@ -246,11 +266,26 @@ fn test_elements_of_two_rings_do_not_mix() {
         ));
         let here = first.ideal(std::slice::from_ref(&x)).unwrap();
         let there = other.ideal(std::slice::from_ref(&foreign)).unwrap();
-        assert!(matches!(here.contains(&foreign), Err(PolynomialRingError::DifferentRings)));
-        assert!(matches!(here.normal_form(&foreign), Err(PolynomialRingError::DifferentRings)));
-        assert!(matches!(here.saturate(&foreign), Err(PolynomialRingError::DifferentRings)));
-        assert!(matches!(here.quotient(&foreign), Err(PolynomialRingError::DifferentRings)));
-        assert!(matches!(here.intersect(&there), Err(PolynomialRingError::DifferentRings)));
+        assert!(matches!(
+            here.contains(&foreign),
+            Err(PolynomialRingError::DifferentRings)
+        ));
+        assert!(matches!(
+            here.normal_form(&foreign),
+            Err(PolynomialRingError::DifferentRings)
+        ));
+        assert!(matches!(
+            here.saturate(&foreign),
+            Err(PolynomialRingError::DifferentRings)
+        ));
+        assert!(matches!(
+            here.quotient(&foreign),
+            Err(PolynomialRingError::DifferentRings)
+        ));
+        assert!(matches!(
+            here.intersect(&there),
+            Err(PolynomialRingError::DifferentRings)
+        ));
     }
 }
 
@@ -271,10 +306,17 @@ fn test_rings_over_two_primes_are_live_at_once() {
     // (x + y + 3)^4 has constant term 81, which is 4 modulo 7.
     assert!(a.to_string().ends_with("+4"), "{a}");
     assert!(b.to_string().ends_with("+81"), "{b}");
-    assert_eq!(a.to_string(), small.parse(&a.to_string()).unwrap().to_string());
+    assert_eq!(
+        a.to_string(),
+        small.parse(&a.to_string()).unwrap().to_string()
+    );
 
     let basis = |r: &PolynomialRing| {
-        texts(&ideal(r, &["x^2 + y^2 - 2", "x*y - 1"]).groebner_basis().unwrap())
+        texts(
+            &ideal(r, &["x^2 + y^2 - 2", "x*y - 1"])
+                .groebner_basis()
+                .unwrap(),
+        )
     };
     assert_eq!(basis(&small), ["y^3+x+5*y", "x^2+y^2+5", "x*y+6"]);
     assert_eq!(
@@ -331,9 +373,15 @@ fn test_ideal_operations() {
     assert_eq!(twisted.dimension().unwrap(), Some(1));
     assert!(twisted.contains(&p("y^3 - z^2")).unwrap());
     assert!(!twisted.contains(&p("y^3 - z")).unwrap());
-    assert_eq!(twisted.normal_form(&p("x^3 + x^2 + 1")).unwrap(), p("y + z + 1"));
+    assert_eq!(
+        twisted.normal_form(&p("x^3 + x^2 + 1")).unwrap(),
+        p("y + z + 1")
+    );
     assert_eq!(twisted.normal_form(&p("y^3 - z^2")).unwrap(), r.zero());
-    assert_eq!(texts(&twisted.eliminate(&["x"]).unwrap().generators()), ["y^3+100*z^2"]);
+    assert_eq!(
+        texts(&twisted.eliminate(&["x"]).unwrap().generators()),
+        ["y^3+100*z^2"]
+    );
     assert_eq!(
         texts(&twisted.eliminate(&["x", "y", "z"]).unwrap().generators()),
         Vec::<String>::new()
@@ -352,7 +400,9 @@ fn test_ideal_operations() {
     ));
     assert!(matches!(
         twisted.radical(),
-        Err(PolynomialRingError::Radical(RadicalError::PositiveDimensional))
+        Err(PolynomialRingError::Radical(
+            RadicalError::PositiveDimensional
+        ))
     ));
     assert!(matches!(
         twisted.solve(),
@@ -361,10 +411,18 @@ fn test_ideal_operations() {
 
     // (x*y, x*z) = (x) ∩ (y, z).
     let union = ideal(&r, &["x*y", "x*z"]);
-    assert_eq!(texts(&union.saturate(&p("x")).unwrap().generators()), ["y", "z"]);
+    assert_eq!(
+        texts(&union.saturate(&p("x")).unwrap().generators()),
+        ["y", "z"]
+    );
     assert_eq!(texts(&union.quotient(&p("y")).unwrap().generators()), ["x"]);
     assert_eq!(
-        texts(&ideal(&r, &["x"]).intersect(&ideal(&r, &["y", "z"])).unwrap().generators()),
+        texts(
+            &ideal(&r, &["x"])
+                .intersect(&ideal(&r, &["y", "z"]))
+                .unwrap()
+                .generators()
+        ),
         ["x*y", "x*z"]
     );
     assert_eq!(union.dimension().unwrap(), Some(2));
@@ -372,7 +430,10 @@ fn test_ideal_operations() {
     // 1 - 2t^2 + t^3 over (1 - t)^3: the plane and the line.
     assert_eq!(union.hilbert_series().unwrap().numerator(), [1, 0, -2, 1]);
     assert_eq!(
-        ideal(&r, &["x^2 - 1", "y", "z"]).affine_hilbert_series().unwrap().numerator(),
+        ideal(&r, &["x^2 - 1", "y", "z"])
+            .affine_hilbert_series()
+            .unwrap()
+            .numerator(),
         union_of_two_points()
     );
 
@@ -387,13 +448,19 @@ fn test_ideal_operations() {
         .iter()
         .map(|point| texts(point).join(","))
         .collect();
-    assert_eq!(points, BTreeSet::from(["0,0,1".to_string(), "0,1,1".to_string()]));
+    assert_eq!(
+        points,
+        BTreeSet::from(["0,0,1".to_string(), "0,1,1".to_string()])
+    );
     for point in fat.solve().unwrap() {
         for generator in fat.generators() {
             assert!(generator.evaluate(&point).unwrap().is_zero());
         }
     }
-    assert!(ideal(&r, &["x", "x - 1", "y", "z"]).solve().unwrap().is_empty());
+    assert!(ideal(&r, &["x", "x - 1", "y", "z"])
+        .solve()
+        .unwrap()
+        .is_empty());
 }
 
 /// The affine Hilbert series of two points in three variables: `(1 + t) / (1 - t)`, written
@@ -421,10 +488,231 @@ fn test_a_wide_field_keeps_its_residues() {
         .iter()
         .map(|point| texts(point).join(","))
         .collect();
-    let minus_two =
-        "21888242871839275222246405745257275088548364400416034343698204186575808495615";
+    let minus_two = "21888242871839275222246405745257275088548364400416034343698204186575808495615";
     assert_eq!(
         points,
         BTreeSet::from([format!("{minus_two},2"), format!("2,{minus_two}")])
     );
+}
+
+/// Sage's answers, from `tools/reference/2393-runtime-ring.py`.
+const REFERENCE: &str = include_str!("fixtures/runtime_ring/2393-sage.txt");
+
+/// The reduced basis of the ideal `generators` span, as a set of texts: equal for equal ideals.
+fn canonical(ideal: &RingIdeal) -> BTreeSet<String> {
+    texts(&ideal.groebner_basis().unwrap())
+        .into_iter()
+        .collect()
+}
+
+/// The numerator without its trailing zeros.
+fn trimmed(mut numerator: Vec<i128>) -> Vec<i128> {
+    while numerator.last() == Some(&0) {
+        numerator.pop();
+    }
+    numerator
+}
+
+/// Checks every record of the reference for `modulus`, and returns how many there were of each
+/// operation.
+fn check_reference(modulus: &str) -> BTreeMap<String, usize> {
+    let mut counts = BTreeMap::new();
+    let mut current: Option<PolynomialRing> = None;
+    for line in REFERENCE.lines().filter(|line| !line.starts_with('#')) {
+        let fields: Vec<&str> = line.split('\t').collect();
+        if fields[0] == "ring" {
+            current = (fields[1] == modulus).then(|| {
+                let order = match fields[2] {
+                    "grevlex" => GREVLEX,
+                    "lex" => LEX,
+                    "grlex" => MonomialOrder::GradedLexicographic,
+                    other => panic!("order {other}"),
+                };
+                let names: Vec<&str> = fields[3].split(',').collect();
+                ring(Field::from_decimal(modulus).unwrap(), &names, order)
+            });
+            continue;
+        }
+        let Some(r) = &current else { continue };
+        *counts.entry(fields[0].to_string()).or_insert(0) += 1;
+        let p = |text: &str| r.parse(text).unwrap_or_else(|e| panic!("{line}: {e}"));
+        let system = |text: &str| {
+            let generators: Vec<_> = text.split(';').map(p).collect();
+            r.ideal(&generators).unwrap()
+        };
+        let numerator = |text: &str| -> Vec<i128> {
+            trimmed(text.split(',').map(|c| c.parse().unwrap()).collect())
+        };
+        match fields[0] {
+            "add" => assert_eq!(
+                p(fields[1]).add(&p(fields[2])).unwrap(),
+                p(fields[3]),
+                "{line}"
+            ),
+            "sub" => assert_eq!(
+                p(fields[1]).sub(&p(fields[2])).unwrap(),
+                p(fields[3]),
+                "{line}"
+            ),
+            "mul" => assert_eq!(
+                p(fields[1]).mul(&p(fields[2])).unwrap(),
+                p(fields[3]),
+                "{line}"
+            ),
+            "neg" => assert_eq!(p(fields[1]).neg().unwrap(), p(fields[2]), "{line}"),
+            "pow" => assert_eq!(
+                p(fields[1]).pow(fields[2].parse().unwrap()).unwrap(),
+                p(fields[3]),
+                "{line}"
+            ),
+            "subs" => assert_eq!(
+                p(fields[1]).substitute(fields[2], &p(fields[3])).unwrap(),
+                p(fields[4]),
+                "{line}"
+            ),
+            "eval" => {
+                let point: Vec<_> = fields[2].split(',').map(p).collect();
+                assert_eq!(
+                    p(fields[1]).evaluate(&point).unwrap(),
+                    p(fields[3]),
+                    "{line}"
+                );
+            }
+            "deg" => {
+                let degree = p(fields[1]).total_degree().map_or(-1, |d| d as i64);
+                assert_eq!(degree, fields[2].parse::<i64>().unwrap(), "{line}");
+            }
+            "lt" => {
+                let leading = p(fields[1]).leading_term().unwrap_or_else(|| r.zero());
+                assert_eq!(leading, p(fields[2]), "{line}");
+            }
+            "gb" => {
+                // Sage writes the zero ideal's basis as [0], and this crate as the empty list.
+                let expected: BTreeSet<String> = fields[2]
+                    .split(';')
+                    .map(|g| p(g).to_string())
+                    .filter(|g| g != "0")
+                    .collect();
+                assert_eq!(canonical(&system(fields[1])), expected, "{line}");
+            }
+            "nf" => assert_eq!(
+                system(fields[1]).normal_form(&p(fields[2])).unwrap(),
+                p(fields[3]),
+                "{line}"
+            ),
+            "in" => assert_eq!(
+                system(fields[1]).contains(&p(fields[2])).unwrap(),
+                fields[3] == "1",
+                "{line}"
+            ),
+            "elim" => {
+                let variables: Vec<&str> = fields[2].split(',').collect();
+                let kept = system(fields[1]).eliminate(&variables).unwrap();
+                for generator in kept.generators() {
+                    let free = generator.terms().all(|(exponents, _)| {
+                        variables
+                            .iter()
+                            .all(|v| exponents[r.names().iter().position(|n| n == v).unwrap()] == 0)
+                    });
+                    assert!(free, "{line}: {generator}");
+                }
+                assert_eq!(canonical(&kept), canonical(&system(fields[3])), "{line}");
+            }
+            "sat" => assert_eq!(
+                canonical(&system(fields[1]).saturate(&p(fields[2])).unwrap()),
+                canonical(&system(fields[3])),
+                "{line}"
+            ),
+            "quo" => assert_eq!(
+                canonical(&system(fields[1]).quotient(&p(fields[2])).unwrap()),
+                canonical(&system(fields[3])),
+                "{line}"
+            ),
+            "cap" => assert_eq!(
+                canonical(&system(fields[1]).intersect(&system(fields[2])).unwrap()),
+                canonical(&system(fields[3])),
+                "{line}"
+            ),
+            "dim" => {
+                let dimension = system(fields[1])
+                    .dimension()
+                    .unwrap()
+                    .map_or(-1, |d| d as i64);
+                assert_eq!(dimension, fields[2].parse::<i64>().unwrap(), "{line}");
+            }
+            "hs" => assert_eq!(
+                trimmed(
+                    system(fields[1])
+                        .hilbert_series()
+                        .unwrap()
+                        .numerator()
+                        .to_vec()
+                ),
+                numerator(fields[2]),
+                "{line}"
+            ),
+            "ahs" => assert_eq!(
+                trimmed(
+                    system(fields[1])
+                        .affine_hilbert_series()
+                        .unwrap()
+                        .numerator()
+                        .to_vec()
+                ),
+                numerator(fields[2]),
+                "{line}"
+            ),
+            "rad" => assert_eq!(
+                canonical(&system(fields[1]).radical().unwrap()),
+                canonical(&system(fields[2])),
+                "{line}"
+            ),
+            "sol" => {
+                let points: BTreeSet<String> = system(fields[1])
+                    .solve()
+                    .unwrap()
+                    .iter()
+                    .map(|point| texts(point).join(","))
+                    .collect();
+                let expected: BTreeSet<String> = fields[2]
+                    .split(';')
+                    .filter(|point| *point != "-")
+                    .map(str::to_string)
+                    .collect();
+                assert_eq!(points, expected, "{line}");
+            }
+            other => panic!("unknown record {other}"),
+        }
+    }
+    counts
+}
+
+#[test]
+fn test_reference_gf2() {
+    assert_eq!(check_reference("2").values().sum::<usize>(), 989);
+}
+
+#[test]
+fn test_reference_small_prime() {
+    assert_eq!(check_reference("101").values().sum::<usize>(), 987);
+}
+
+#[test]
+fn test_reference_31_bit_prime() {
+    assert_eq!(check_reference("2147483629").values().sum::<usize>(), 972);
+}
+
+#[test]
+fn test_reference_goldilocks() {
+    assert_eq!(
+        check_reference("18446744069414584321")
+            .values()
+            .sum::<usize>(),
+        973
+    );
+}
+
+#[test]
+fn test_reference_bn254_fr() {
+    assert_eq!(check_reference(BN254_FR).values().sum::<usize>(), 973);
 }

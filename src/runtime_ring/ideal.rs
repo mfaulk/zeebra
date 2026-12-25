@@ -3,7 +3,9 @@
 
 use rand::rngs::OsRng;
 
-use super::ring::{lift, lower, residue, Plain, PolynomialRing, PolynomialRingError, Residue, Shared};
+use super::ring::{
+    lift, lower, residue, Plain, PolynomialRing, PolynomialRingError, Residue, Shared,
+};
 use super::{with_ring, RingElement, RingJob};
 use crate::grobner::{
     affine_hilbert_series, f4_with_options, ideal_contains, ideal_quotient, intersect,
@@ -39,9 +41,9 @@ pub struct IdealOptions {
 /// use zeebra::MonomialOrder;
 ///
 /// let ring = PolynomialRing::new(Field::Prime(101), &["x", "y"], MonomialOrder::Lexicographic)?;
-/// let ideal = ring.ideal(&[ring.parse("x^2 + y^2 - 1")?, ring.parse("x - y")?])?;
+/// let ideal = ring.ideal(&[ring.parse("x^2 + y^2 - 2")?, ring.parse("x - y")?])?;
 /// let basis: Vec<String> = ideal.groebner_basis()?.iter().map(|g| g.to_string()).collect();
-/// assert_eq!(basis, ["x+100*y", "y^2+50"]);
+/// assert_eq!(basis, ["x+100*y", "y^2+100"]);
 /// assert_eq!(ideal.dimension()?, Some(0));
 /// assert_eq!(ideal.solve()?.len(), 2);
 /// # Ok::<(), zeebra::runtime_ring::PolynomialRingError>(())
@@ -210,11 +212,8 @@ impl RingJob for IdealJob<'_> {
             )?),
             // The draws choose the route and never the points, so the source is not the caller's.
             Operation::Solve => {
-                let (points, _) = solve_zero_dimensional_with_options(
-                    &system,
-                    &mut OsRng,
-                    &self.options.solve,
-                )?;
+                let (points, _) =
+                    solve_zero_dimensional_with_options(&system, &mut OsRng, &self.options.solve)?;
                 Answer::Points(
                     points
                         .iter()

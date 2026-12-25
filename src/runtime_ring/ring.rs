@@ -61,7 +61,10 @@ pub(super) fn lower<const N: usize, F: KnownOrder>(
         .into_iter()
         .map(|at| {
             let at = at as usize;
-            (monomials[at].exponents().to_vec(), residue(coefficients[at]))
+            (
+                monomials[at].exponents().to_vec(),
+                residue(coefficients[at]),
+            )
         })
         .collect();
     Plain { terms }
