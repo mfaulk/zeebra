@@ -5,6 +5,7 @@ mod binary_field;
 mod binary_tower;
 mod binomial_extension;
 mod budgeted_generator;
+mod element_algebra;
 mod extension_field;
 mod finite_field;
 mod irreducible_polynomials;
@@ -29,6 +30,11 @@ pub use binomial_extension::{
     power_limbs as binomial_power_limbs, BinomialExtension, BinomialModulus,
 };
 pub use budgeted_generator::{try_primitive_element_with_budget, GeneratorSearchError};
+pub use element_algebra::{
+    absolute_norm, absolute_trace, conjugates, degree_over_prime_field, extension_degree,
+    frobenius, in_subfield, is_primitive, minimal_polynomial, minimal_polynomial_in,
+    multiplicative_order, prime_subfield_element, MultiplicativeOrderError, PrimeSubfieldError,
+};
 pub use extension_field::{ExtensionFieldElement, IrreduciblePolynomial};
 pub use finite_field::{
     trim_limbs, ConcurrentJob, FiniteField, KnownOrder, ParseFieldElementError, PreparedFactor,

@@ -651,6 +651,98 @@ Every field type in the crate implements both traits. Two consequences for anyth
 
 `docs/MILESTONE-LARGE-PRIME-FIELDS.md` records the audit this came out of.
 
+## Trace, norm, conjugates, minimal polynomial and order of an element
+
+`fields::element_algebra`'s functions answer the standard questions about one element of a field
+of order `q = p^n`. They are free functions generic over `KnownOrder`, so they serve every field
+type and the traits are unchanged (#2348).
+
+| Function | Result |
+|---|---|
+| `extension_degree::<F>()` | `n` |
+| `frobenius(&a)` | `a^p` |
+| `conjugates(&a)` | the distinct `a, a^p, a^(p^2), ...`: the roots of the minimal polynomial |
+| `degree_over_prime_field(&a)` | the degree of the smallest subfield holding `a` |
+| `in_subfield(&a, k)` | whether `a` lies in `GF(p^k)`; `false` when `k` does not divide `n` |
+| `absolute_trace(&a)`, `absolute_norm(&a)` | trace and norm down to `GF(p)`, as elements of `F` |
+| `minimal_polynomial_in(&a)` | the minimal polynomial over `GF(p)`, coefficients left in `F` |
+| `minimal_polynomial::<F, P>(&a)` | the same, over the prime field type `P` |
+| `prime_subfield_element::<F, P>(&c)` | an element of `F`'s prime subfield, as a `P` |
+| `multiplicative_order(&a, &budget, rng)` | the least `e >= 1` with `a^e = 1`, as a `BigUInt` |
+| `is_primitive(&a, &budget, rng)` | whether that order is `q - 1` |
+
+```rust
+use rand::{prelude::StdRng, SeedableRng};
+use zeebra::{
+    fields::{
+        absolute_norm, absolute_trace, conjugates, in_subfield, is_primitive, minimal_polynomial,
+        multiplicative_order, prime_subfield_element, Bn254Fr, Gf256, MultiplicativeOrderError,
+        Zp2,
+    },
+    integers::{big_uint::BigUInt, EcmBudget},
+    is_irreducible, FiniteField, KnownOrder, UnivariatePolynomial,
+};
+
+// x in the AES field GF(2)[x] / (x^8 + x^4 + x^3 + x + 1). Its minimal polynomial over GF(2) is
+// the modulus, so it has eight conjugates.
+let x = Gf256::new(0b10);
+let modulus = UnivariatePolynomial::new(&[1, 1, 0, 1, 1, 0, 0, 0, 1].map(Zp2::new));
+let minimal = minimal_polynomial::<_, Zp2>(&x).unwrap();
+assert_eq!(minimal, modulus);
+assert!(is_irreducible(&minimal));
+assert_eq!(conjugates(&x).len(), 8);
+
+// The trace is the coefficient of x^7 in that polynomial and the norm its constant term. Both
+// lie in GF(2); they come back as elements of the field, and `prime_subfield_element` carries
+// one into the prime field type.
+assert_eq!(prime_subfield_element::<_, Zp2>(&absolute_trace(&x)), Ok(Zp2::new(0)));
+assert_eq!(absolute_norm(&x), Gf256::new(1));
+
+// x has order 51, so it is not primitive; x + 1 is. x^17 has order 3 and lies in GF(4).
+let mut rng = StdRng::seed_from_u64(1);
+let budget = EcmBudget::for_digits(10);
+assert_eq!(multiplicative_order(&x, &budget, &mut rng), Ok(BigUInt::new_from_u64(51)));
+assert_eq!(is_primitive(&x, &budget, &mut rng), Ok(false));
+assert_eq!(is_primitive(&Gf256::new(0b11), &budget, &mut rng), Ok(true));
+assert!(in_subfield(&x.pow(17), 2));
+
+// BN254's r - 1 has a 29-digit prime factor, which this budget (trial division, no curves) does
+// not reach. An element whose order avoids the unfactored part still gets its exact order; one
+// whose order involves it gets the cofactor a larger budget would have to split.
+let trial_division = EcmBudget { b1: 100, b2: 0, curves: 0 };
+let root = Bn254Fr::two_adic_root_of_unity(28, &mut rng);
+assert_eq!(
+    multiplicative_order(&root, &trial_division, &mut rng),
+    Ok(BigUInt::new_from_u64(1 << 28))
+);
+assert!(matches!(
+    multiplicative_order(&Bn254Fr::new(5), &trial_division, &mut rng),
+    Err(MultiplicativeOrderError::IncompleteFactorization { .. })
+));
+```
+
+**What costs what.** The Galois functions take at most `n` exponentiations by `p`, a cost fixed by
+the field type, so they take no budget. The generic Frobenius map is that exponentiation;
+`BinomialExtension::frobenius` reads a table and stays the faster route for those types. The
+order needs the factorization of `q - 1`, so `multiplicative_order` and `is_primitive` take the
+`EcmBudget` of the generator search above and return
+`MultiplicativeOrderError::IncompleteFactorization` when the answer depends on a cofactor the
+budget did not split. They do not need the whole factorization: an unsplit cofactor `c` is
+discarded when `a^((q-1)/c) = 1`, and `is_primitive` answers `false` as soon as any known divisor
+refutes.
+
+**The prime field is a type the caller names.** A field type does not say which type its prime
+subfield is, so `minimal_polynomial::<F, P>` and `prime_subfield_element::<F, P>` take it as `P`
+and return `PrimeSubfieldError` if `P` is not a prime field of `F`'s characteristic. The traits
+have no coordinate accessor either: the integer is read from the element's `Display` text, which
+`from_str` is contracted to read back, and is checked against `FiniteField::new` wherever the
+characteristic fits a `u64`.
+
+The functions agree with SageMath 10.10 on 1,031 recorded elements of GF(2), GF(13), Goldilocks,
+BN254 `Fr`, GF(5^3), GF(13^4), GF(2^8), the binary towers of 8, 16 and 32 bits and `BabyBear4`.
+`tools/reference/2348-element-algebra.py` generates the records, which are committed as
+`tests/fixtures/fields/2348-element-algebra.txt`, and the module's tests read them.
+
 ## Batch inversion
 
 Inversion is the most expensive operation a prime field has. `batch_invert` and `batch_inverse`
