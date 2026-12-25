@@ -1,0 +1,16 @@
+saturate: 1
+ideal_quotient: 1
+intersect: x, y
+krull_dimension: none
+classify_ideal: unit
+hilbert_series: 0
+hilbert_numerator: 0
+hilbert_values: 0,0,0,0,0,0,0,0,0
+hilbert_reduced: 0 / 0
+hilbert_dimension: none
+hilbert_degree: 0
+hilbert_polynomial: 
+index_of_regularity: 0
+normal_form: y
+normal_form_by_basis: 0
+is_groebner_basis: false

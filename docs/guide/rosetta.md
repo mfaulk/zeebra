@@ -24,6 +24,11 @@ in process, [`sage-zeebra`](sage.md) takes a Sage ideal and returns Sage objects
 [`Zeebra.jl`](julia.md) does the same for Oscar. The fields, polynomial and matrix rows are Rust
 only today ([#2361](https://github.com/mfaulk/zeebra/issues/2361) adds them to Python).
 
+The Python package also reaches these rows of [Ideals and Gröbner bases](#ideals-and-gröbner-bases):
+is this a Gröbner basis, normal form, intersection, quotient, saturation, Krull dimension,
+zero-dimensional or not, Hilbert series, and Hilbert polynomial and degree
+([Ideal operations](python.md#ideal-operations)).
+
 ## What is different in Zeebra
 
 Four conventions account for most of the differences in the tables.

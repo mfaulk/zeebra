@@ -8,9 +8,11 @@ import zeebra
 
 zeebra.solutions(["x", "y"], 13, ["x + y", "x*y - 1"])       # [(5, 8), (8, 5)]
 zeebra.groebner_basis(["x", "y"], "BN254", ["x^2 - y", "x*y - 1"], time_limit=60)
+zeebra.saturate(["x", "y"], 32003, ["x*y", "x^2 - x"], "x")    # [y, x - 1] as term lists
+zeebra.hilbert_series(["x", "y"], 7, ["x^2", "y^2"]).degree()  # 4
 ```
 
-Tasks, budgets, exceptions and the fields served are in
+Tasks, ideal operations, budgets, exceptions and the fields served are in
 [the Python guide](https://github.com/mfaulk/zeebra/blob/main/docs/guide/python.md).
 
 ## Building from a clone
@@ -23,4 +25,8 @@ pytest tests
 ```
 
 The answers in `tests/agreement/` are checked against the Rust API by `tests/python_agreement.rs` at
-the repository root, and against this package by `tests/test_zeebra.py`.
+the repository root, and against this package by `tests/test_zeebra.py`. A `.ms` case is a system
+for the solving tasks and a `.ideal` case the arguments of the ideal operations.
+
+Where Sage is installed, `sage -python tests/sage_agreement.py` compares the ideal operations with
+Sage's own answers, with this package built into Sage's Python.

@@ -330,6 +330,10 @@ jobs:
         run: micromamba run -n sage python bindings/sage/tests/sage_checks.py
         env:
           ZEEBRA_TRANSPORT: inprocess
+      # #2360: the Python package's ideal operations against Sage's.
+      - name: Agreement of the Python package with Sage
+        if: ${{ !cancelled() }}
+        run: micromamba run -n sage python bindings/python/tests/sage_agreement.py
 
   # Nightly (#1355): the Julia package's own tests, then its answers against Oscar's.
   julia:
