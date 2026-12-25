@@ -1,0 +1,31 @@
+// The fixed cases of `test_the_fixed_cases_agree_with_singular` in
+// `src/poly/multivariate/factorize.rs` (#2352), for standalone Singular:
+//
+//     Singular -q < tools/reference/2352-multivariate-factor.sing
+//
+// `factorize` prints the factors, the first of them the unit, and then the multiplicities.
+// The expected values in the test were read from the output of Singular 4.4.1.
+
+ring r7 = 7, (x, y), dp;
+factorize((x2 + y) * (xy + 1)^2 * (x + y + 3));
+
+ring r2 = 2, (x, y), dp;
+factorize(x6y + x5y2 + x3y4 + x2y5 + x3 + y3);
+
+// The characteristic divides a multiplicity, and two factors have a zero derivative in a variable.
+ring r3 = 3, (x, y), dp;
+factorize((x3 + y) * (y3 + x) * (x3 + y3 + 1));
+
+ring r32003 = 32003, (x, y, z), dp;
+factorize(((y + 1) * x2 + z) * (y * x + z2 + 1) * (z * x + y * z + x * y));
+
+// Irreducible, and every univariate image splits.
+ring r13 = 13, (x, y), dp;
+factorize(x4 - 2 * (2y + 1) * x2 + 1);
+
+// GF(2^8) over x^8 + x^4 + x^3 + x + 1.
+ring r256 = (2, a), (x, y), dp;
+minpoly = a8 + a4 + a3 + a + 1;
+factorize((x2 + xy + (a + 1) * y)^2 * (x2 + y) * (x + a * y));
+
+quit;

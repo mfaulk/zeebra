@@ -61,12 +61,13 @@ pub use poly::{
     lcm, multiply_bivariate, multipoint_evaluate, partial_bezout, permutation_exponents, pow_mod,
     resultant, resultant_at_formal_degrees, resultant_from_coefficients, roots, sumcheck_fold,
     sumcheck_round, try_multiply_kronecker, xgcd, BlockOrder, BlockOrderError, BlockOrderKind,
-    BuildMonomialHasher, DenseMultilinearExtension, DivisionRoute, GcdError, GcdRoute,
-    GraeffeError, GraeffeStats, ModularComposer, Monomial, MonomialHasher, MonomialMap,
-    MonomialOrder, MonomialSet, MultilinearError, MultivariatePolynomial, NormalFormError,
-    Polynomial, PolynomialParams, PowerPermutation, RootStream, RootStreamCounters,
-    RootStreamError, SquarefreeError, SubgroupRoute, UnivariatePolynomial, WeightedOrder,
-    WeightedOrderError, WeightedTieBreak, Xgcd, KRONECKER_CROSSOVER,
+    BuildMonomialHasher, DenseMultilinearExtension, DivisionRoute, FactorizeBudget, GcdError,
+    GcdRoute, GraeffeError, GraeffeStats, ModularComposer, Monomial, MonomialHasher, MonomialMap,
+    MonomialOrder, MonomialSet, MultilinearError, MultivariateFactorization,
+    MultivariateFactorizeError, MultivariatePolynomial, NormalFormError, Polynomial,
+    PolynomialParams, PowerPermutation, RootStream, RootStreamCounters, RootStreamError,
+    SquarefreeError, SubgroupRoute, UnivariatePolynomial, WeightedOrder, WeightedOrderError,
+    WeightedTieBreak, Xgcd, KRONECKER_CROSSOVER,
 };
 pub use rings::Ring;
 // Measurement and differential-testing hooks, not API. Each module keeps its own list in its
