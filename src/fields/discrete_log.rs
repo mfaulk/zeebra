@@ -43,9 +43,11 @@ pub struct DiscreteLogBudget {
     /// order with `sqrt(r)` above this goes to Pollard's rho, which keeps a constant number of
     /// elements. Zero turns the table method off.
     pub max_table_entries: usize,
-    /// The most group operations one logarithm in a subgroup of prime order may take. A prime
-    /// factor `r` needs about `2 sqrt(r)` by baby-step giant-step and is allowed `4 sqrt(r)` by
-    /// Pollard's rho; one that needs more is refused before any work is done on it.
+    /// The most group operations one logarithm in a subgroup of prime order may be expected to
+    /// take. A prime factor `r` costs `2 sqrt(r)` by baby-step giant-step and is reckoned at
+    /// `4 sqrt(r)` by Pollard's rho; one reckoned above this bound is refused before any work is
+    /// done on it. A rho walk is random, and one that runs to four times its reckoning, which
+    /// chance does not account for, is cut off and refused too.
     pub max_group_operations: u64,
 }
 
@@ -111,8 +113,8 @@ impl DiscreteLog {
 /// * baby-step giant-step, with a table of `ceil(sqrt(r))` elements and as many giant steps,
 ///   while that table is within [`DiscreteLogBudget::max_table_entries`];
 /// * Pollard's rho above that, with a walk of twenty random multipliers and Floyd's cycle
-///   detection, so it keeps a constant number of elements. It is allowed `4 sqrt(r)` steps
-///   and is cut off at [`DiscreteLogBudget::max_group_operations`].
+///   detection, so it keeps a constant number of elements. It is reckoned at `4 sqrt(r)` steps
+///   against [`DiscreteLogBudget::max_group_operations`].
 ///
 /// Every prime factor is checked against the budget before work starts on any of them, so a
 /// refusal is immediate. The rng serves the factoring and the rho walks; the answer does not
@@ -276,7 +278,6 @@ pub(crate) fn log_in_cyclic_group<F: KnownOrder, R: RngCore + CryptoRng>(
             prime,
             *multiplicity,
             method,
-            budget,
             rng,
         )?;
         let inverse = mod_inverse(&modulus, &prime_power)
@@ -296,12 +297,11 @@ fn log_in_prime_power_group<F: KnownOrder, R: RngCore + CryptoRng>(
     prime: &BigUInt,
     multiplicity: u32,
     method: Method,
-    budget: &DiscreteLogBudget,
     rng: &mut R,
 ) -> Result<BigUInt, Refused> {
     let power = |exponent: u32| prime.pow(&BigUInt::new_from_u64(u64::from(exponent)));
     let generator = base.pow_limbs(power(multiplicity - 1).as_le_words());
-    let solver = PrimeOrderSolver::new(generator, prime, method, budget);
+    let solver = PrimeOrderSolver::new(generator, prime, method);
     let base_inverse = base.inverse();
 
     let mut log = BigUInt::zero();
@@ -325,6 +325,11 @@ const SCAN_LIMIT: u64 = 64;
 /// like a random map, which the three-way walk of the original method does not.
 const RHO_MULTIPLIERS: usize = 20;
 
+/// A rho walk is stopped after this many times `sqrt(order)` steps: four times the `4 sqrt(order)`
+/// it is reckoned at. Floyd's detection takes about `3.5 sqrt(order)` on average, and the chance
+/// of a walk this long is below `e^-10`.
+const RHO_CUTOFF: u64 = 16;
+
 /// How a logarithm in a subgroup of one prime order is found.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Method {
@@ -332,8 +337,8 @@ enum Method {
     Scan,
     /// Baby-step giant-step with a table of this many elements.
     BabyStepGiantStep { steps: u64 },
-    /// Pollard's rho, in a group of this order.
-    Rho { order: u128 },
+    /// Pollard's rho, in a group of this order, cut off after this many steps of the walk.
+    Rho { order: u128, max_steps: u64 },
 }
 
 impl Method {
@@ -361,6 +366,7 @@ impl Method {
             let high = words.get(1).copied().unwrap_or(0);
             Ok(Self::Rho {
                 order: u128::from(high) << 64 | u128::from(words[0]),
+                max_steps: steps.saturating_mul(RHO_CUTOFF),
             })
         } else {
             Err(refused)
@@ -390,7 +396,7 @@ enum PrimeOrderSolver<F> {
 }
 
 impl<F: KnownOrder> PrimeOrderSolver<F> {
-    fn new(generator: F, order: &BigUInt, method: Method, budget: &DiscreteLogBudget) -> Self {
+    fn new(generator: F, order: &BigUInt, method: Method) -> Self {
         match method {
             Method::Scan => Self::Scan {
                 generator,
@@ -411,10 +417,10 @@ impl<F: KnownOrder> PrimeOrderSolver<F> {
                     order: order.clone(),
                 }
             }
-            Method::Rho { order } => Self::Rho {
+            Method::Rho { order, max_steps } => Self::Rho {
                 generator,
                 order,
-                max_steps: budget.max_group_operations,
+                max_steps,
             },
         }
     }
@@ -632,6 +638,46 @@ mod tests {
     #[test]
     fn test_the_babybear_quartic_extension_agrees_with_sage() {
         assert_agrees_with_sage::<BabyBear4>("babybear4", &DiscreteLogBudget::default(), 7);
+    }
+
+    /// Which method a prime factor gets is decided by the two bounds, before any work.
+    #[test]
+    fn test_the_budget_chooses_the_method() {
+        let budget = DiscreteLogBudget {
+            factoring: EcmBudget::for_digits(10),
+            max_table_entries: 1000,
+            max_group_operations: 40_000,
+        };
+        let method = |prime: u64| Method::for_prime(&BigUInt::new_from_u64(prime), &budget);
+        let refused = |largest_factor_bits| {
+            Err(Refused {
+                largest_factor_bits,
+            })
+        };
+        assert_eq!(method(2), Ok(Method::Scan));
+        assert_eq!(method(61), Ok(Method::Scan));
+        assert_eq!(method(67), Ok(Method::BabyStepGiantStep { steps: 9 }));
+        // 997^2 and the prime after it: the table is the ceiling of the square root.
+        assert_eq!(
+            method(994_009),
+            Ok(Method::BabyStepGiantStep { steps: 997 })
+        );
+        assert_eq!(
+            method(994_013),
+            Ok(Method::BabyStepGiantStep { steps: 998 })
+        );
+        // Past a table of 1000, rho, while four square roots are within the operations.
+        let rho = Method::Rho {
+            order: 1_000_003,
+            max_steps: 16 * 1001,
+        };
+        assert_eq!(method(1_000_003), Ok(rho));
+        assert!(matches!(method(99_999_989), Ok(Method::Rho { .. })));
+        assert_eq!(method(100_000_007), refused(27));
+        assert_eq!(method(u64::MAX), refused(64));
+        // Wider than any square root a `u64` holds.
+        let wide = BigUInt::from_dec_str(BN254_LARGE).unwrap();
+        assert_eq!(Method::for_prime(&wide, &budget), refused(191));
     }
 
     #[test]

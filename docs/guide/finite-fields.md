@@ -839,10 +839,11 @@ set for the range above.
 |---|---|---|
 | `factoring` | the `EcmBudget` spent factoring `q - 1` (or `gcd(r, q - 1)` for a root) | `EcmBudget::for_digits(15)` |
 | `max_table_entries` | the elements in a baby-step giant-step table, which is the memory | `2^18`, for prime factors to `2^36` |
-| `max_group_operations` | the multiplications for one prime factor: `2 sqrt(r)` by table, `4 sqrt(r)` allowed to rho | `2^27`, for prime factors to `2^50` |
+| `max_group_operations` | the multiplications reckoned for one prime factor: `2 sqrt(r)` by table, `4 sqrt(r)` by rho | `2^27`, for prime factors to `2^50` |
 
 Every prime factor is checked against the bounds before work starts on any, so a refusal costs
-only the factoring. `largest_factor_bits` is the bit length of what stopped the logarithm: a
+only the factoring. A rho walk is random: one that runs to four times its reckoning is cut off
+and refused, which bounds the work at four times `max_group_operations`. `largest_factor_bits` is the bit length of what stopped the logarithm: a
 prime factor of the base's order past the bounds, or a composite cofactor of `q - 1` the
 factoring did not split. As with `multiplicative_order`, the whole factorization is not needed:
 a base whose order avoids the unsplit cofactor gets its logarithms.
