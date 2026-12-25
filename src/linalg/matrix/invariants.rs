@@ -204,7 +204,7 @@ fn krylov_annihilator<F: FiniteField>(
             span.insert(vector);
         }
         w = next;
-        annihilator = annihilator * UnivariatePolynomial::new(&factor);
+        annihilator *= UnivariatePolynomial::new(&factor);
     }
     annihilator
 }
@@ -411,7 +411,7 @@ mod tests {
     fn shifted<F: FiniteField>(a: &Matrix<F>, lambda: F) -> Matrix<F> {
         let mut shifted = a.clone();
         for i in 0..a.num_rows() {
-            shifted[[i, i]] = shifted[[i, i]] - lambda;
+            shifted[[i, i]] -= lambda;
         }
         shifted
     }
@@ -426,7 +426,11 @@ mod tests {
         assert_eq!(characteristic.degree() as usize, n);
         assert_eq!(evaluate_at(&characteristic, a), zero);
         if n > 0 {
-            let sign = if n % 2 == 0 { F::ONE } else { F::ZERO - F::ONE };
+            let sign = if n.is_multiple_of(2) {
+                F::ONE
+            } else {
+                F::ZERO - F::ONE
+            };
             assert_eq!(
                 characteristic.coefficients()[0],
                 sign * a.determinant().unwrap()
