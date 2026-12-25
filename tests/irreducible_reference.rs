@@ -16,9 +16,9 @@ use zeebra::{
     },
     first_irreducible,
     integers::{big_uint::BigUInt, EcmBudget},
-    is_irreducible, is_primitive_polynomial, random_irreducible, random_primitive,
-    CyclotomicError, CyclotomicFactorPattern, FiniteField, KnownOrder, One, Polynomial,
-    PolynomialSearchError, UnivariatePolynomial,
+    is_irreducible, is_primitive_polynomial, random_irreducible, random_primitive, CyclotomicError,
+    CyclotomicFactorPattern, FiniteField, KnownOrder, One, Polynomial, PolynomialSearchError,
+    UnivariatePolynomial,
 };
 
 type Goldilocks = Zp18446744069414584321;
@@ -223,6 +223,10 @@ fn test_a_four_limb_prime_field_agrees_with_sage_as_far_as_trial_division_goes()
 /// With a budget that reaches the 16-digit prime factor of `r - 1`, primitivity over BN254's
 /// scalar field is decided outright.
 #[test]
+#[cfg_attr(
+    debug_assertions,
+    ignore = "ECM to a 16-digit factor of r - 1 takes minutes in a debug build"
+)]
 fn test_primitivity_over_a_four_limb_prime_field_under_a_real_budget() {
     let mut rng = StdRng::seed_from_u64(2350);
     let budget = EcmBudget::for_digits(20);
@@ -295,7 +299,11 @@ fn test_the_factor_pattern_is_what_factorize_finds() {
             assert_eq!(factors.len(), pattern.factors as usize, "Phi_{n}");
             for (factor, multiplicity) in &factors {
                 assert_eq!(factor.degree(), pattern.degree, "Phi_{n}");
-                assert_eq!(*multiplicity as u64, u64::from(pattern.multiplicity), "Phi_{n}");
+                assert_eq!(
+                    *multiplicity as u64,
+                    u64::from(pattern.multiplicity),
+                    "Phi_{n}"
+                );
             }
         }
     }
@@ -312,7 +320,9 @@ fn test_the_cyclotomic_polynomials_multiply_to_x_to_the_n_minus_one() {
             let product = (1..=n)
                 .filter(|d| n % d == 0)
                 .map(|d| cyclotomic_polynomial::<F>(d).unwrap())
-                .fold(UnivariatePolynomial::<F>::one(), |product, phi| &product * &phi);
+                .fold(UnivariatePolynomial::<F>::one(), |product, phi| {
+                    &product * &phi
+                });
             let mut coefficients = vec![F::zero(); n as usize + 1];
             coefficients[0] = F::zero() - F::one();
             coefficients[n as usize] = F::one();
@@ -353,7 +363,11 @@ fn test_random_irreducible_reaches_every_irreducible_polynomial() {
     let mut rng = StdRng::seed_from_u64(2350);
     let mut seen = std::collections::BTreeSet::new();
     for _ in 0..200 {
-        seen.insert(random_irreducible::<Zp2, _>(4, &mut rng).unwrap().to_string());
+        seen.insert(
+            random_irreducible::<Zp2, _>(4, &mut rng)
+                .unwrap()
+                .to_string(),
+        );
     }
     assert_eq!(
         BigUInt::new_from_u64(seen.len() as u64),
@@ -370,7 +384,11 @@ fn test_random_primitives_are_primitive() {
                 let f = random_primitive::<F, _>(degree, budget, &mut rng).unwrap();
                 assert_eq!(f.degree(), degree);
                 assert!(f.coefficients()[degree as usize].is_one(), "monic");
-                assert_eq!(is_primitive_polynomial(&f, budget, &mut rng), Ok(true), "{f}");
+                assert_eq!(
+                    is_primitive_polynomial(&f, budget, &mut rng),
+                    Ok(true),
+                    "{f}"
+                );
             }
         }
     }
@@ -388,12 +406,24 @@ fn test_degenerate_requests_are_typed_errors() {
     let zero_degree = Err(PolynomialSearchError::ZeroDegree);
     assert_eq!(first_irreducible::<Zp13>(0), zero_degree);
     assert_eq!(random_irreducible::<Zp13, _>(0, &mut rng), zero_degree);
-    assert_eq!(random_primitive::<Zp13, _>(0, &budget, &mut rng), zero_degree);
-    assert_eq!(cyclotomic_polynomial::<Zp13>(0), Err(CyclotomicError::ZeroIndex));
-    assert_eq!(cyclotomic_factor_pattern::<Zp13>(0), Err(CyclotomicError::ZeroIndex));
+    assert_eq!(
+        random_primitive::<Zp13, _>(0, &budget, &mut rng),
+        zero_degree
+    );
+    assert_eq!(
+        cyclotomic_polynomial::<Zp13>(0),
+        Err(CyclotomicError::ZeroIndex)
+    );
+    assert_eq!(
+        cyclotomic_factor_pattern::<Zp13>(0),
+        Err(CyclotomicError::ZeroIndex)
+    );
 
     let constant = UnivariatePolynomial::<Zp13>::new(&[Zp13::new(2)]);
-    assert_eq!(is_primitive_polynomial(&constant, &budget, &mut rng), Ok(false));
+    assert_eq!(
+        is_primitive_polynomial(&constant, &budget, &mut rng),
+        Ok(false)
+    );
     let zero = UnivariatePolynomial::<Zp13>::new(&[Zp13::new(0)]);
     assert_eq!(is_primitive_polynomial(&zero, &budget, &mut rng), Ok(false));
 }
@@ -425,11 +455,19 @@ fn test_conway_polynomials_over_a_field_type() {
             .map(Zp13::new)
             .collect();
         assert_eq!(f, UnivariatePolynomial::new(&coefficients));
-        assert_eq!(is_primitive_polynomial(&f, &budget, &mut rng), Ok(true), "C(13,{degree})");
+        assert_eq!(
+            is_primitive_polynomial(&f, &budget, &mut rng),
+            Ok(true),
+            "C(13,{degree})"
+        );
     }
     for degree in 1..=12 {
         let f = conway_polynomial::<Zp2>(degree).unwrap();
-        assert_eq!(is_primitive_polynomial(&f, &budget, &mut rng), Ok(true), "C(2,{degree})");
+        assert_eq!(
+            is_primitive_polynomial(&f, &budget, &mut rng),
+            Ok(true),
+            "C(2,{degree})"
+        );
     }
 
     assert_eq!(conway_polynomial::<Zp13>(9), None);
