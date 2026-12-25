@@ -125,7 +125,7 @@ impl From<SpectralError> for RadicalError {
 /// let ideal = [parse("x^2+1"), parse("y^2+x")];
 /// let order = MonomialOrder::GradedReverseLexicographic;
 /// let radical = radical_zero_dimensional(&ideal, order, &RadicalOptions::default()).unwrap();
-/// assert_eq!(radical, vec![parse("y+1"), parse("x+1")]);
+/// assert_eq!(radical, vec![parse("x+1"), parse("y+1")]);
 /// ```
 ///
 /// # Errors
@@ -484,8 +484,10 @@ mod tests {
             refused.map(|_| false)
         );
 
-        let mut fglm = FglmOptions::default();
-        fglm.max_quotient_dimension = 5;
+        let fglm = FglmOptions {
+            max_quotient_dimension: 5,
+            ..FglmOptions::default()
+        };
         let narrow = RadicalOptions {
             fglm,
             ..RadicalOptions::default()
