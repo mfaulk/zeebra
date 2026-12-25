@@ -27,8 +27,8 @@ x1^2+2*x2^2+2*x3^2-x1,
   greatest first, as it is for msolve.
 - **Line 2**: the characteristic, a prime `p`, in decimal and of any size. Characteristic `0` is not served: Zeebra computes
   over finite fields only. `p^k/m` names `GF(p^k)` modulo the polynomial whose base-`p` digits are
-  `m`, the differential tool's syntax (`2^8/283` is `x^8+x^4+x^3+x+1`); it is reserved and the
-  command line does not yet serve extension fields.
+  `m`, the differential tool's syntax: `2^8/283` is `GF(2)[a]/(a^8+a^4+a^3+a+1)`, the AES field
+  ([extension fields](#extension-fields)).
 - **The rest**: the generators, separated by commas, laid out over lines however you like.
   Coefficients are integers and are reduced modulo `p`. A variable is letters, optionally `_`, then
   optionally digits (`x`, `x1`, `x_10`); an identifier that is not on line 1 is an input error, not
@@ -220,7 +220,10 @@ of pair:
   | BN254 scalar | `21888242871839275222246405745257275088548364400416034343698204186575808495617` |
   | BLS12-381 scalar | `52435875175126190479447740508185965837690552500527637822603658699938581184513` |
 
-`zeebra --help` prints all three. A characteristic below `2^31` that is not prime exits with status 1.
+- **Extension fields (#2395).** `GF(p^k)` for a prime `p` up to `2^31 - 1` and `k` up to 8, at 1
+  to 10 variables, through `fields::RuntimeExtensionField`. See [below](#extension-fields).
+
+`zeebra --help` prints all of them. A characteristic below `2^31` that is not prime exits with status 1.
 A prime above `2^31 - 1` outside the built-in and wide pairs, or too many variables for the field,
 exits with status 2. `saturate` adds a variable, so it serves one fewer.
 A Rust caller who needs another pair registers it with `ZeebraSolver::with_instantiation`, or names
@@ -232,6 +235,40 @@ on an M4 Pro (#1315). No grid of compiled primes reaches an arbitrary one.
 
 The widths are picked by the library's one dispatch, which the Python package shares
 ([A ring chosen at run time](runtime-ring.md)).
+
+### Extension fields
+
+Line 2 is `p^k/m`, and `m` is the modulus read in base `p`: its digits are the coefficients, the
+constant term lowest. `3^2/17` is `GF(3)[a]/(a^2+2a+2)`, since `17 = 1*9 + 2*3 + 2`. The modulus
+must be monic of degree `k` and irreducible, and `m` must be below `2^64`.
+
+**A coefficient is an element's index**: the integer whose base-`p` digits are the element's
+coordinates over `a`, the constant term lowest. Over `GF(2^8)` that is the byte. Every task
+writes its answer the same way, so an answer reads back as input.
+
+```text
+x,y,z
+2^8/283
+x+87,
+y+131,
+z+x*y
+```
+
+`zeebra -f aes.ms --task solutions` prints the one point `[87, 131, 193]`: `{57}*{83} = {c1}` in
+the AES field (FIPS 197, section 4.2).
+
+- **An integer is not reduced modulo `p`.** `5` over `GF(3^2)` is `a + 2`, not `2`. An index at or
+  above `p^k` is an input error.
+- **Every task is served**, by the same code as over a prime: the solver is generic over its
+  field. `--task solutions` gives the points with coordinates in `GF(p^k)`, so a system with
+  coefficients in `GF(p)` can be solved over an extension by declaring it there.
+- **Exit status.** A modulus that is reducible, not monic or of another degree than the line says
+  is status 1. A degree above 8, a characteristic above `2^31 - 1` or more than 10 variables is
+  status 2.
+- **A library caller** who wants coefficients written in the generator, `(a^2+1)*x`, uses
+  `runtime_ring::PolynomialRing` ([A ring chosen at run time](runtime-ring.md#over-an-extension-field)).
+
+The ten widths over the extension field added MEASURE_BINARY to the release binary.
 
 ## Exit status
 
