@@ -3,8 +3,8 @@
 **Verdict:** adopted. `FactorizeRoute::BivariateImage` is the default of `MultivariatePolynomial::factorize`: on eleven shapes over three fields it is never slower than the route of #2352 beyond the noise, and on the sparse shapes and the four-variable shape whose images split it is 7 to 90,000 times faster; `FactorizeRoute::UnivariateImage` stays as the reference both are tested against.
 
 **Status:** laptop stage, 2026-12-25. Two of the issue's five costs are addressed, the subset search over multivariate candidates and the squarefree decomposition of an input with no repeated factor. Sparse lifting, quadratic lifting, polynomial-time recombination and repeated factors are open, each with its own issue (§6).
-**Measured at:** `5f009eed86cd9d1e44fce1eb0113e95cf2d34926`, 2026-12-25 UTC, both routes from the one
-binary. Apple M4 Pro laptop (14 cores, 48 GB), macOS 15.7.3 arm64, rustc 1.95.0, `--release`
+**Measured at:** `5f009eed86cd9d1e44fce1eb0113e95cf2d34926` (tag `measured/2371-routes`; the branch
+was rebased after the read), 2026-12-25 UTC, both routes from the one binary. Apple M4 Pro laptop (14 cores, 48 GB), macOS 15.7.3 arm64, rustc 1.95.0, `--release`
 (`[profile.release]`: thin LTO, 16 codegen units) on both sides of every ratio. Unpinned, with
 another session's builds running on the machine: the load average was 3.8 to 9.4 when the run
 began and 5.6 to 7.3 when it ended. **Development figures.** Each cell is the median of three
