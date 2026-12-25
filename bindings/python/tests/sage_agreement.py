@@ -1,5 +1,5 @@
-"""The ideal operations (#2360, #2384) against Sage's own answers. Needs Sage, and the `zeebra` package built into
-its Python:
+"""The ideal operations (#2360, #2384) against Sage's own answers. Needs Sage, and the `zeebra`
+package built into its Python:
 
     sage -python bindings/python/tests/sage_agreement.py
 
