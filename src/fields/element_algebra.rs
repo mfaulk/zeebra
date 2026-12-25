@@ -323,7 +323,7 @@ pub fn multiplicative_order<F: KnownOrder, R: RngCore + CryptoRng>(
 }
 
 /// The order of the nonzero `a`, from a factorization of `group_order = q - 1`.
-fn order_from_factorization<F: KnownOrder>(
+pub(crate) fn order_from_factorization<F: KnownOrder>(
     a: &F,
     group_order: &BigUInt,
     factorization: &PartialFactorization,
