@@ -28,6 +28,7 @@ case "$1" in
         cargo test --example public_corpus
         cargo test --example elimination_kernel_study
         cargo test --example row_merge_study
+        cargo test --example cold_warm_batch
         cargo test --test stage_refinements
         # The artifact checks below replay committed records and build nothing.
         python3 tools/test/wide-corpus-test.py
@@ -71,6 +72,9 @@ case "$1" in
         python3 research/1963-conversion-ladder/tables.py --self-test
         python3 research/1963-conversion-ladder/tables.py tables research/1963-conversion-ladder/records.jsonl.gz | diff - research/1963-conversion-ladder/tables.md
         python3 research/1963-conversion-ladder/tables.py tables research/1963-conversion-ladder/records-comparand-frozen.jsonl.gz | diff - research/1963-conversion-ladder/tables-comparand-frozen.md
+        python3 research/1991-cold-warm/run.py --self-test
+        python3 research/1991-cold-warm/tables.py --self-test
+        python3 research/1991-cold-warm/tables.py tables research/1991-cold-warm/records.jsonl.gz | diff - research/1991-cold-warm/tables.md
         python3 tools/test/grobx-trajectory-test.py
         python3 tools/test/grobx-work-study-test.py
         python3 tools/test/pivot-discovery-study-test.py
