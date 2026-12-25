@@ -2382,34 +2382,43 @@ fn test_the_frontier_route_switches_move_no_guard_or_panel_shape() {
     unmoved(&sparse_powers::<12, Goldilocks>(7));
 }
 
+/// The dispatch decision at `count` workers with #2277's `ranked_on_bilinear` set to `rule`.
+fn decide_with_rule<const N: usize, F: FiniteField>(
+    system: &[MultivariatePolynomial<N, F>],
+    count: usize,
+    rule: bool,
+) -> (F4Options, SignatureDispatch) {
+    let mut options = workers(count);
+    options.signature.ranked_on_bilinear = rule;
+    let decided = signature_route(system, GREVLEX, &options).expect("graded");
+    (options, decided)
+}
+
 /// The dispatch decision at `count` workers with #2277's `ranked_on_bilinear` set.
 fn decide_ranked<const N: usize, F: FiniteField>(
     system: &[MultivariatePolynomial<N, F>],
     count: usize,
 ) -> (F4Options, SignatureDispatch) {
-    let mut options = workers(count);
-    options.signature.ranked_on_bilinear = true;
-    let decided = signature_route(system, GREVLEX, &options).expect("graded");
-    (options, decided)
+    decide_with_rule(system, count, true)
 }
 
-/// #2277: the rule is off at every preset, and without it no input has the ranked cascade set.
+/// #2254: the rule is on in the default and conventional presets and off in the baseline, a bilinear input kept on the signature route gets the ranked cascade with no option set, and clearing the rule gives it the kept cascade.
 #[test]
-fn test_ranked_on_bilinear_is_off_by_default() {
+fn test_ranked_on_bilinear_is_on_by_default() {
     use crate::fields::BabyBear;
-    for options in [
-        F4Options::default(),
-        F4Options::baseline(),
-        F4Options::conventional(),
-    ] {
-        assert!(!options.signature.ranked_on_bilinear);
-    }
+    assert!(F4Options::default().signature.ranked_on_bilinear);
+    assert!(F4Options::conventional().signature.ranked_on_bilinear);
+    assert!(!F4Options::baseline().signature.ranked_on_bilinear);
     let system = seeded_bilinear::<16, BabyBear>(4, 0);
     let options = workers(8);
     let decided = decide(&system, 8);
     assert_eq!(decided.route, SignatureRoute::Signature);
-    assert!(decided.features.bilinear && !decided.ranked_on_bilinear);
-    assert!(!routed_options::<BabyBear>(&options, &decided).ranked_cascade);
+    assert!(decided.features.bilinear && decided.ranked_on_bilinear);
+    assert!(routed_options::<BabyBear>(&options, &decided).ranked_cascade);
+    let (options, cleared) = decide_with_rule(&system, 8, false);
+    assert_eq!(cleared.route, SignatureRoute::Signature);
+    assert!(cleared.features.bilinear && !cleared.ranked_on_bilinear);
+    assert!(!routed_options::<BabyBear>(&options, &cleared).ranked_cascade);
 }
 
 /// #2277: with the rule set, the bilinear inputs the dispatcher keeps on the signature route get
@@ -2421,7 +2430,7 @@ fn test_ranked_on_bilinear_fires_on_the_bilinear_signature_rows() {
     fn fires<const N: usize, F: FiniteField>(system: &[MultivariatePolynomial<N, F>]) {
         for count in [1, 8, 32] {
             let (options, on) = decide_ranked(system, count);
-            let off = decide(system, count);
+            let off = decide_with_rule(system, count, false).1;
             assert_eq!(on.route, SignatureRoute::Signature, "{count}");
             assert_eq!(
                 (&on.route, on.workers),
@@ -2448,7 +2457,7 @@ fn test_ranked_on_bilinear_fires_on_no_guard_and_no_shipped_input() {
     fn quiet<const N: usize, F: FiniteField>(system: &[MultivariatePolynomial<N, F>]) {
         for count in [1, 8, 32] {
             let (options, on) = decide_ranked(system, count);
-            let off = decide(system, count);
+            let off = decide_with_rule(system, count, false).1;
             assert_eq!(
                 (&on.route, on.workers),
                 (&off.route, off.workers),

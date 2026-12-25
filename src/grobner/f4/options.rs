@@ -100,6 +100,7 @@ impl F4Options {
                 band_cascade: false,
                 interreduction_team: false,
                 parallel_symbolic: false,
+                ranked_on_bilinear: false,
                 ..crate::grobner::sigf4::SignatureTuning::default()
             },
             verification: F4Verification::baseline(),
