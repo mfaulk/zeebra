@@ -13,6 +13,7 @@ Gröbner bases and polynomial-system solving. Find the existing piece here befor
 | Choosing a route and reporting its cost | `planning/` | `planning/policy.rs` |
 | Splitting a system into variable components | `decompose.rs` | |
 | Resultants, Hilbert functions, saturation and quotients | `resultant.rs`, `hilbert.rs`, `ideal_operations.rs` | |
+| Syzygies, cofactors (`lift`), membership in a submodule of a free module | `syzygy.rs` | `docs/research/syzygy-module-encoding.md` |
 | GF(2) point solving by enumeration | `gf2_points/` | |
 | System transformations and weight detection | `transform/`, `weight_detector/` | |
 | Benchmark families (Katsura, Cyclic, MQ, …) for tests and measurements | `benchmark_systems.rs` | |
