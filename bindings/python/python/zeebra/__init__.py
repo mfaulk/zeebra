@@ -9,7 +9,7 @@ polynomial is the empty list. A polynomial in that form is accepted wherever a s
 
 Every function that computes a basis takes the budgets as keyword arguments: ``time_limit``
 (seconds), ``threads``, ``max_live_bytes``, ``max_live_nonzeros``, ``max_matrix_rows`` and
-``max_matrix_columns``.
+``max_matrix_columns``. :func:`radical` and :func:`is_radical` take three more.
 """
 
 import math
@@ -34,6 +34,17 @@ __all__ = [
     "HilbertSeries",
     "normal_form",
     "is_groebner_basis",
+    "eliminate",
+    "ideal_contains",
+    "radical_contains",
+    "is_subideal",
+    "ideals_equal",
+    "is_proper",
+    "ideal_sum",
+    "ideal_product",
+    "ideal_power",
+    "radical",
+    "is_radical",
     "parse_msolve",
     "ZeebraError",
     "InputError",
@@ -68,8 +79,8 @@ class UnsupportedError(ZeebraError):
 
 
 class PositiveDimensionalError(UnsupportedError):
-    """The ideal has infinitely many points over the algebraic closure, and the task needs finitely
-    many."""
+    """The ideal has infinitely many points over the algebraic closure, and the task or the
+    operation needs finitely many."""
 
 
 class BudgetExceeded(ZeebraError):
@@ -195,15 +206,20 @@ def _run(task, variables, field, system, **budgets):
     return variables, _answer(_native.solve(task, variables, str(field), system, *budgets))
 
 
-def _operate(operation, variables, field, system, other=(), **budgets):
-    """An ideal operation; ``other`` is its second argument, as polynomials."""
+def _operate(operation, variables, field, system, other=(), argument=None, limits=(), **budgets):
+    """An ideal operation. ``other`` is its second argument as polynomials; ``argument`` is one
+    that is not a polynomial, already as strings; ``limits`` are budgets beyond the common ones."""
     variables, field = _ring(variables, field)
     system = _generators(system, variables, field)
-    other = [_text(g, variables, field) for g in other]
-    if not all(g.strip() for g in other):
-        raise InputError("a polynomial is empty")
-    budgets = _budgets(**budgets)
-    outcome = _native.operate(operation, variables, str(field), system, other, *budgets)
+    if argument is None:
+        argument = [_text(g, variables, field) for g in other]
+        if not all(g.strip() for g in argument):
+            raise InputError("a polynomial is empty")
+    time_limit, threads, budgets = _budgets(**budgets)
+    budgets += [(name, _positive(name, v)) for name, v in limits if v is not None]
+    outcome = _native.operate(
+        operation, variables, str(field), system, argument, time_limit, threads, budgets
+    )
     return variables, _answer(outcome)
 
 
@@ -294,13 +310,19 @@ def classify_ideal(variables, field, system, **budgets):
     return _operate("classify_ideal", variables, field, system, **budgets)[1]["value"]
 
 
-def hilbert_series(variables, field, system, **budgets):
+def hilbert_series(variables, field, system, affine=False, **budgets):
     """The :class:`HilbertSeries` of the quotient by the ideal's leading terms under grevlex.
 
     For a homogeneous ideal that is the Hilbert series of the quotient ring. For any other it
     counts, degree by degree, the standard monomials: the ring filtered by degree.
+
+    With ``affine=True`` it is the affine Hilbert series, for an ideal that need not be
+    homogeneous: ``function(d)`` counts the standard monomials of degree at most ``d``. That is
+    the series of the ideal's homogenization, in one more variable, so ``dimension()`` is the
+    Krull dimension plus one and ``degree()`` the degree of the projective closure.
     """
-    return _operate("hilbert_series", variables, field, system, **budgets)[1]["value"]
+    operation = "affine_hilbert_series" if affine else "hilbert_series"
+    return _operate(operation, variables, field, system, **budgets)[1]["value"]
 
 
 def normal_form(variables, field, polynomial, divisors):
@@ -317,6 +339,134 @@ def is_groebner_basis(variables, field, polynomials):
     """Whether ``polynomials`` are a Gröbner basis under grevlex of the ideal they generate, by
     Buchberger's criterion. It costs more than computing the basis."""
     return _operate("is_groebner_basis", variables, field, polynomials)[1]["value"]
+
+
+def eliminate(variables, field, system, eliminated, **budgets):
+    """The elimination ideal: the members of the ideal in which none of the variables named in
+    ``eliminated`` appears. It cuts out the closure of the projection of the variety onto the
+    other coordinates.
+
+    Returns ``(remaining, basis)``: the variables that remain, in their order, and the reduced
+    grevlex basis in that ring, each term's exponents being of the remaining variables only.
+    Eliminating every variable leaves ``[]`` and a basis that is the constant 1 for the unit
+    ideal and empty for any other.
+    """
+    declared, _ = _ring(variables, field)
+    if isinstance(eliminated, str):
+        raise TypeError("the variables to eliminate are a sequence of names, not one string")
+    eliminated = [str(name) for name in eliminated]
+    for name in eliminated:
+        if name not in declared:
+            raise InputError(f"{name!r} is not a variable of the ring")
+    if len(set(eliminated)) != len(eliminated):
+        raise InputError("a variable is eliminated twice")
+    _, outcome = _operate("eliminate", variables, field, system, argument=eliminated, **budgets)
+    remaining = [name for name in declared if name not in eliminated]
+    return remaining, _basis(remaining, outcome)
+
+
+def ideal_contains(variables, field, system, polynomial, **budgets):
+    """Whether ``polynomial`` is in the ideal. To test many against one ideal, pass them together
+    as the first argument of :func:`is_subideal`."""
+    _, outcome = _operate("ideal_contains", variables, field, system, [polynomial], **budgets)
+    return outcome["value"]
+
+
+def radical_contains(variables, field, system, polynomial, **budgets):
+    """Whether ``polynomial`` is in the radical of the ideal: whether some power of it is in the
+    ideal, which is whether it vanishes at every point of the variety over the algebraic closure.
+    The radical is not computed, and the ideal may have any dimension."""
+    _, outcome = _operate("radical_contains", variables, field, system, [polynomial], **budgets)
+    return outcome["value"]
+
+
+def is_subideal(variables, field, first, second, **budgets):
+    """Whether the ideal ``first`` generates is inside the one ``second`` generates."""
+    second = _generators(second, *_ring(variables, field))
+    return _operate("is_subideal", variables, field, first, second, **budgets)[1]["value"]
+
+
+def ideals_equal(variables, field, first, second, **budgets):
+    """Whether ``first`` and ``second`` generate the same ideal."""
+    second = _generators(second, *_ring(variables, field))
+    return _operate("ideals_equal", variables, field, first, second, **budgets)[1]["value"]
+
+
+def is_proper(variables, field, system, **budgets):
+    """Whether the ideal is not the whole ring: whether the system has a solution over the
+    algebraic closure. The zero ideal is proper."""
+    return _operate("is_proper", variables, field, system, **budgets)[1]["value"]
+
+
+def ideal_sum(variables, field, first, second, **budgets):
+    """The sum ``I + J``, generated by both lists together, as its reduced grevlex basis. Its
+    variety is the intersection of the two."""
+    second = _generators(second, *_ring(variables, field))
+    return _basis(*_operate("ideal_sum", variables, field, first, second, **budgets))
+
+
+def ideal_product(variables, field, first, second, **budgets):
+    """The product ``I * J``, generated by the products of a generator of each, as its reduced
+    grevlex basis. It is inside the intersection and has the same radical."""
+    second = _generators(second, *_ring(variables, field))
+    return _basis(*_operate("ideal_product", variables, field, first, second, **budgets))
+
+
+def ideal_power(variables, field, system, exponent, **budgets):
+    """The power ``I^exponent`` as its reduced grevlex basis. ``I^0`` is the unit ideal."""
+    exponent = operator.index(exponent)
+    if not 0 <= exponent < 2**32:
+        raise InputError(f"the exponent must be in [0, 2^32), not {exponent}")
+    argument = [str(exponent)]
+    return _basis(*_operate("ideal_power", variables, field, system, argument=argument, **budgets))
+
+
+def radical(
+    variables,
+    field,
+    system,
+    *,
+    max_quotient_dimension=None,
+    max_workspace_bytes=None,
+    max_work_units=None,
+    **budgets,
+):
+    """The radical of a zero-dimensional ideal, every ``f`` with a power in the ideal, as its
+    reduced grevlex basis. It is the ideal of the points of the variety over the algebraic closure,
+    each counted once.
+
+    Raises :class:`PositiveDimensionalError` for an ideal with infinitely many points, the zero
+    ideal included. ``max_quotient_dimension`` bounds the number of points with multiplicity
+    (default 128), and ``max_workspace_bytes`` and ``max_work_units`` the memory and the field
+    operations of each variable's minimal polynomial.
+    """
+    limits = [
+        ("max_quotient_dimension", max_quotient_dimension),
+        ("max_workspace_bytes", max_workspace_bytes),
+        ("max_work_units", max_work_units),
+    ]
+    return _basis(*_operate("radical", variables, field, system, limits=limits, **budgets))
+
+
+def is_radical(
+    variables,
+    field,
+    system,
+    *,
+    max_quotient_dimension=None,
+    max_workspace_bytes=None,
+    max_work_units=None,
+    **budgets,
+):
+    """Whether a zero-dimensional ideal is its own radical: whether every point of the variety
+    over the algebraic closure is a simple one. Takes what :func:`radical` takes, and raises as it
+    does."""
+    limits = [
+        ("max_quotient_dimension", max_quotient_dimension),
+        ("max_workspace_bytes", max_workspace_bytes),
+        ("max_work_units", max_work_units),
+    ]
+    return _operate("is_radical", variables, field, system, limits=limits, **budgets)[1]["value"]
 
 
 def parse_msolve(text):

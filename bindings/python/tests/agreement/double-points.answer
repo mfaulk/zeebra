@@ -1,0 +1,34 @@
+saturate: 1
+ideal_quotient: x+32002*y, y^2+32002, z+32002
+intersect: x*y+32002*z, x*z+32002*y, x^2+32002, y*z+x+32001*y, y^2+32001*z+1, z^2+32001*z+1
+krull_dimension: 0
+classify_ideal: zero_dimensional
+hilbert_series: 1 + 3*t
+hilbert_numerator: 1,0,-6,8,-3
+hilbert_values: 1,3,0,0,0,0,0,0,0
+hilbert_reduced: 1,3 / 0
+hilbert_dimension: 0
+hilbert_degree: 4
+hilbert_polynomial: 
+index_of_regularity: 2
+normal_form: x*z+32002*y
+normal_form_by_basis: 0
+is_groebner_basis: false
+eliminate: y^2+32001*z+1, z^2+32001*z+1
+ideal_contains: true
+radical_contains: true
+is_subideal: true
+ideals_equal: true
+is_proper: true
+ideal_sum: x*y+32002*z, x*z+32002*y, x^2+32002, y*z+x+32001*y, y^2+32001*z+1, z^2+32001*z+1
+ideal_product: x*y*z+32002*y^2*z+z^3+16002*x^2+32001*x*y+16003*y^2+15999*z^2+2*z+16001, x*y^3+32000*y^2*z+2*z^3+x^2+32000*x*y+3*y^2+32000*z^2+3*z+32002, x*z^3+32001*x*z^2+32002*y*z^2+x*z+2*y*z+32002*y, x^2*y+32001*x*y^2+y^3+2*x*z^2+32002*y*z^2+32001*x*z+y, x^2*z+32002*y^2*z+z^3+32001*x*y+2*y^2+32001*z^2+z, x^3+32000*x*y^2+2*y^3+5*x*z^2+32001*y*z^2+31999*x*z+32001*y*z+32002*x+4*y, y*z^3+x*z^2+31999*y*z^2+32001*x*z+5*y*z+x+32001*y, y^2*z^2+32001*y^2*z+32001*z^3+y^2+5*z^2+31999*z+1, y^3*z+x*y^2+32001*y^3+32001*y*z^2+32001*x*z+5*y*z+x+32001*y, y^4+31999*y^2*z+2*y^2+4*z^2+31999*z+1, z^4+31999*z^3+6*z^2+31999*z+1
+ideal_power: x*y*z+32002*y^2*z+z^3+16002*x^2+32001*x*y+16003*y^2+15999*z^2+2*z+16001, x*y^3+32000*y^2*z+2*z^3+x^2+32000*x*y+3*y^2+32000*z^2+3*z+32002, x*z^3+32001*x*z^2+32002*y*z^2+x*z+2*y*z+32002*y, x^2*y+32001*x*y^2+y^3+2*x*z^2+32002*y*z^2+32001*x*z+y, x^2*z+32002*y^2*z+z^3+32001*x*y+2*y^2+32001*z^2+z, x^3+32000*x*y^2+2*y^3+5*x*z^2+32001*y*z^2+31999*x*z+32001*y*z+32002*x+4*y, y*z^3+x*z^2+31999*y*z^2+32001*x*z+5*y*z+x+32001*y, y^2*z^2+32001*y^2*z+32001*z^3+y^2+5*z^2+31999*z+1, y^3*z+x*y^2+32001*y^3+32001*y*z^2+32001*x*z+5*y*z+x+32001*y, y^4+31999*y^2*z+2*y^2+4*z^2+31999*z+1, z^4+31999*z^3+6*z^2+31999*z+1
+radical: x+32002*y, y^2+32002, z+32002
+is_radical: false
+affine_hilbert_series: (1 + 3*t) / (1 - t)
+affine_hilbert_numerator: 1,0,-6,8,-3
+affine_hilbert_variables: 4
+affine_hilbert_values: 1,4,4,4,4,4,4,4,4
+affine_hilbert_dimension: 1
+affine_hilbert_degree: 4
+affine_hilbert_polynomial: 4/1

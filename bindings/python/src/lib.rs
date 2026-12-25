@@ -22,7 +22,7 @@ use zeebra::grobner::external::{
     ExternalSolver, FieldSpec, Instance, LimitStop, Limits, Measurement, RunFailure, RunStatus,
     Task, Unsupported, ZeebraSolver,
 };
-use zeebra::grobner::{F4Limits, F4Options, ParallelForward, ParallelSymbolic};
+use zeebra::grobner::{F4Limits, F4Options, ParallelForward, ParallelSymbolic, RadicalOptions};
 use zeebra::integers::big_uint::BigUInt;
 use zeebra::MonomialOrder;
 
@@ -302,8 +302,28 @@ fn f4_options(limits: F4Limits, workers: usize) -> F4Options {
     })
 }
 
+/// The radical's options, with its limits that are not F4's taken out of `budgets`.
+fn radical_options(budgets: &mut Vec<(String, usize)>) -> RadicalOptions {
+    let mut options = RadicalOptions::default();
+    budgets.retain(|(name, value)| {
+        match name.as_str() {
+            // One dimension, bounded once where the quotient is built and once where it is used.
+            "max_quotient_dimension" => {
+                options.fglm.max_quotient_dimension = *value;
+                options.spectral.max_dimension = *value;
+            }
+            "max_workspace_bytes" => options.spectral.max_workspace_bytes = *value,
+            "max_work_units" => options.spectral.max_work_units = *value,
+            _ => return true,
+        }
+        false
+    });
+    options
+}
+
 /// Run an ideal operation on `system`. `other` is the operation's second argument: the polynomial
-/// to saturate, divide or reduce by, or the second ideal's generators.
+/// to saturate, divide, reduce or test, the second ideal's generators, the names of the variables
+/// to eliminate, or the exponent of a power.
 #[pyfunction]
 #[pyo3(signature = (operation, variables, modulus, system, other, time_limit, threads, budgets))]
 #[allow(clippy::too_many_arguments)]
@@ -316,10 +336,15 @@ fn operate(
     other: Vec<String>,
     time_limit: Option<f64>,
     threads: Option<usize>,
-    budgets: Vec<(String, usize)>,
+    mut budgets: Vec<(String, usize)>,
 ) -> PyResult<Outcome> {
+    let mut radical = radical_options(&mut budgets);
     let (p, limits) = budgeted(modulus, time_limit, budgets)?;
-    let options = f4_options(limits, available_threads(threads).max(1));
+    // Without a time limit each minimal polynomial keeps the library's own.
+    if let Some(time_limit) = limits.max_wall_time {
+        radical.spectral.max_duration = time_limit;
+    }
+    radical.f4 = f4_options(limits, available_threads(threads).max(1));
     let reduce = |texts: &[String]| -> Vec<String> {
         texts
             .iter()
@@ -327,8 +352,12 @@ fn operate(
             .collect()
     };
     let system = reduce(&system);
-    let other = reduce(&other);
-    let one = || match other.as_slice() {
+    // Polynomials, except for the two operations whose second argument is not.
+    let polynomials = match operation {
+        "eliminate" | "ideal_power" => Vec::new(),
+        _ => reduce(&other),
+    };
+    let one = || match polynomials.as_slice() {
         [polynomial] => Ok(polynomial.as_str()),
         _ => Err(PyValueError::new_err(format!(
             "{operation} takes one polynomial"
@@ -337,12 +366,32 @@ fn operate(
     let operation = match operation {
         "saturate" => ideal::Operation::Saturate(one()?),
         "ideal_quotient" => ideal::Operation::Quotient(one()?),
-        "intersect" => ideal::Operation::Intersect(&other),
+        "intersect" => ideal::Operation::Intersect(&polynomials),
         "krull_dimension" => ideal::Operation::KrullDimension,
         "classify_ideal" => ideal::Operation::Classify,
-        "hilbert_series" => ideal::Operation::HilbertSeries,
+        "hilbert_series" => ideal::Operation::HilbertSeries { affine: false },
+        "affine_hilbert_series" => ideal::Operation::HilbertSeries { affine: true },
         "normal_form" => ideal::Operation::NormalForm(one()?),
         "is_groebner_basis" => ideal::Operation::IsGroebnerBasis,
+        "eliminate" => ideal::Operation::Eliminate(&other),
+        "ideal_contains" => ideal::Operation::Contains(one()?),
+        "radical_contains" => ideal::Operation::RadicalContains(one()?),
+        "is_subideal" => ideal::Operation::IsSubideal(&polynomials),
+        "ideals_equal" => ideal::Operation::Equal(&polynomials),
+        "is_proper" => ideal::Operation::IsProper,
+        "ideal_sum" => ideal::Operation::Sum(&polynomials),
+        "ideal_product" => ideal::Operation::Product(&polynomials),
+        "ideal_power" => {
+            let exponent = match other.as_slice() {
+                [exponent] => exponent.parse::<u32>().ok(),
+                _ => None,
+            };
+            ideal::Operation::Power(
+                exponent.ok_or_else(|| PyValueError::new_err("ideal_power takes one exponent"))?,
+            )
+        }
+        "radical" => ideal::Operation::Radical,
+        "is_radical" => ideal::Operation::IsRadical,
         other => {
             return Err(PyValueError::new_err(format!(
                 "unknown operation {other:?}"
@@ -353,7 +402,7 @@ fn operate(
         variables: &variables,
         system: &system,
         operation,
-        options: &options,
+        radical: &radical,
     };
     let modulus = p.to_dec_str();
     let answer = py.detach(|| ideal::dispatch(&modulus, &request));
@@ -378,6 +427,9 @@ fn operate(
         }
         Err(ideal::Failure::Input(message)) => Outcome::error("input", message),
         Err(ideal::Failure::Unsupported(message)) => Outcome::error("unsupported", message),
+        Err(ideal::Failure::PositiveDimensional(message)) => {
+            Outcome::error("positive_dimensional", message)
+        }
         Err(ideal::Failure::Internal(message)) => Outcome::error("internal", message),
         Err(ideal::Failure::Budget { message, limit }) => Outcome {
             limit: limit.map(String::from),
