@@ -224,6 +224,12 @@ impl<const P: u64> KnownOrder for BinaryFieldElement<P> {
         trim_limbs(&Self::CHARACTERISTIC_LIMBS)
     }
 
+    /// The prime subfield is the bit patterns 0 and 1.
+    fn prime_subfield_residue(&self) -> Option<Vec<u64>> {
+        let bits = self.coefficients();
+        (bits <= 1).then(|| crate::fields::finite_field::residue_limbs(&[bits]))
+    }
+
     /// The bit pattern `index`, so `0..2^m` covers the field exactly once.
     ///
     /// Overrides the default, which refuses an extension rather than enumerate its prime subfield.

@@ -368,6 +368,12 @@ impl KnownOrder for RuntimePrimeField {
         // Prime order, so q = p and k = 1.
         Self::order_limbs()
     }
+
+    fn prime_subfield_residue(&self) -> Option<Vec<u64>> {
+        Some(crate::fields::finite_field::residue_limbs(&[u64::from(
+            self.value(),
+        )]))
+    }
 }
 
 impl Display for RuntimePrimeField {

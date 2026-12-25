@@ -35,7 +35,7 @@ pub use budgeted_generator::{try_primitive_element_with_budget, GeneratorSearchE
 pub use discrete_log::{discrete_log, DiscreteLog, DiscreteLogBudget};
 pub use element_algebra::{
     absolute_norm, absolute_trace, conjugates, degree_over_prime_field, extension_degree,
-    frobenius, in_subfield, is_primitive, minimal_polynomial, minimal_polynomial_in,
+    frobenius, in_subfield, integer_image, is_primitive, minimal_polynomial, minimal_polynomial_in,
     multiplicative_order, prime_subfield_element, MultiplicativeOrderError, PrimeSubfieldError,
 };
 pub use extension_field::{ExtensionFieldElement, IrreduciblePolynomial};
