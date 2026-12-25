@@ -272,7 +272,7 @@ pub struct FglmOptions {
     /// thread alone (#1779). One in every preset. A team of sixteen takes Katsura-13's forced walk
     /// to 0.36 of the serial walk's call (`docs/research/m45-s-point.md` §5) and costs 7–9% of
     /// the point call on the KoalaBear Poseidon2 R_P = 2 rows, whose walk takes a quarter of a
-    /// second (`docs/research/m45-s-combined.md` §2), so it is opt-in:
+    /// second (#2277), so it is opt-in:
     /// `with_dependence_workers(16)`.
     ///
     /// A candidate costs one operator application and one reduction against the echelon rows
