@@ -64,6 +64,9 @@ case "$1" in
         python3 research/1964-block-wiedemann/count.py --self-test
         python3 research/1964-block-wiedemann/run.py --self-test
         python3 research/1964-block-wiedemann/count.py tables research/1964-block-wiedemann/records.jsonl.gz | diff - research/1964-block-wiedemann/tables.md
+        python3 research/2003-linbox-block-krylov/run.py --self-test
+        python3 research/2003-linbox-block-krylov/tables.py --self-test
+        python3 research/2003-linbox-block-krylov/tables.py tables research/2003-linbox-block-krylov/records.jsonl.gz | diff - research/2003-linbox-block-krylov/tables.md
         python3 research/1946-bounded-race/race_test.py
         python3 research/1946-bounded-race/tables.py --self-test
         python3 research/1946-bounded-race/tables.py tables research/1946-bounded-race/records.jsonl.gz | diff - research/1946-bounded-race/tables.md

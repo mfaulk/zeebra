@@ -24,6 +24,10 @@ The steps, in order:
            sequence with its independent projections, and LinBox's block sequence and generators
            at each width, each in its own process; REPETITIONS of each, the order rotated
 
+`--bench` is the bench host's read (the note's "What remains"): it adds the D = 16,807 row, with
+one repetition of its scalar and width-8 cells (`--top-repetitions`; a LinBox sequence there is
+hours), and the generators at D = 4,802 and 16,807. The laptop records were written without it.
+
 Every child is started here, followed by its pid alone, and killed past its wall or its resident
 bound. Peak RSS is the child's own `ru_maxrss` from `wait4`.
 
@@ -60,10 +64,11 @@ ROWS = (
     dict(row='pt-poseidon2-rf2-rp2-s0@goldilocks', d=2401, field='integer', independent=2,
          fields=('uint128', 'recint', 'integer')),
 )
-# The bench host's row (the note's "What remains"): `--bench` adds it to the three above.
+# The bench host's row (the note's "What remains"): `--bench` adds it to the three above. One
+# LinBox sequence there is hours, so it gets one repetition, one width and no second projection.
 BENCH_ROWS = (
-    dict(row='pt-poseidon2-rf2-rp3-s0@goldilocks', d=16807, field='integer', independent=1,
-         fields=('integer',)),
+    dict(row='pt-poseidon2-rf2-rp3-s0@goldilocks', d=16807, field='integer', independent=0,
+         fields=('integer',), repetitions=1, widths=(8,)),
 )
 # The one arm known to be inexact: LinBox's accumulator for `Givaro::Modular<uint64_t, Compute_t>`
 # above 2^32. Its products are required to be wrong, so that a fixed LinBox is noticed.
@@ -86,6 +91,8 @@ PLANTED = (('m31', 1, 40, 'int64'), ('m31', 4, 67, 'int64'), ('m31', 8, 200, 'in
 # dimensions). The slow field stops at the laptop rows' dimension.
 SCALING = (('m31', 'int64', (1200, 2401, 4802, 9604)),
            ('goldilocks', 'integer', (600, 1200, 2401)))
+# What `--bench` adds: the generator at the top rung's own dimension.
+SCALING_BENCH = (('m31', 'int64', (16807,)), ('goldilocks', 'integer', (4802, 16807)))
 
 
 def name(row):
@@ -108,7 +115,8 @@ def cells(rows=ROWS, widths=WIDTHS, workers=WORKERS):
     for entry in rows:
         arms = [dict(arm=f'zeebra-{w}', engine='zeebra', workers=w) for w in workers]
         arms.append(dict(arm='linbox-scalar', engine='linbox', workers=1))
-        arms += [dict(arm=f'linbox-w{w}', engine='linbox', workers=1, width=w) for w in widths]
+        arms += [dict(arm=f'linbox-w{w}', engine='linbox', workers=1, width=w)
+                 for w in entry.get('widths', widths)]
         out.append((entry, arms))
     return out
 
@@ -118,6 +126,8 @@ def schedule(rows=ROWS, repetitions=REPETITIONS, widths=WIDTHS, workers=WORKERS)
     out = []
     for rep in range(repetitions):
         for entry, arms in cells(rows, widths, workers):
+            if rep >= entry.get('repetitions', repetitions):
+                continue
             turn = rep % len(arms)
             for arm in arms[turn:] + arms[:turn]:
                 out.append(dict(arm, row=entry['row'], rep=rep))
@@ -386,7 +396,7 @@ def run(a):
     done = set()
     if journal.exists():
         done = {key(json.loads(line)) for line in journal.read_text().splitlines() if line}
-    rows = ROWS + (BENCH_ROWS if a.bench else ())
+    rows = ROWS + tuple(dict(e, repetitions=a.top_repetitions) for e in BENCH_ROWS if a.bench)
     rows = tuple(e for e in rows if not a.row or e['row'] in a.row)
     widths = tuple(a.widths) if a.widths else WIDTHS
     workers = tuple(a.workers) if a.workers else WORKERS
@@ -402,7 +412,7 @@ def run(a):
         steps += [(dict(kind='planted', case=f'{c[0]}-w{c[1]}-d{c[2]}'),
                    lambda c=c: step_planted(c, a)) for c in PLANTED]
         for rep in range(a.repetitions):
-            for field, linbox_field, dimensions in SCALING:
+            for field, linbox_field, dimensions in SCALING + (SCALING_BENCH if a.bench else ()):
                 for d in dimensions:
                     for w in widths:
                         case = (field, w, d, linbox_field)
@@ -442,6 +452,9 @@ def self_test():
         assert sorted(c['arm'] for c in plan
                       if c['row'] == ROWS[1]['row'] and c['rep'] == rep) == sorted(arms)
     assert len({key(dict(c, kind='attempt')) for c in plan}) == len(plan)
+    # The bench host's row: one repetition, width 8 only.
+    top = [c['arm'] for c in schedule(ROWS + BENCH_ROWS) if c['row'] == BENCH_ROWS[0]['row']]
+    assert top == ['zeebra-1', 'zeebra-8', 'linbox-scalar', 'linbox-w8'], top
 
     a = argparse.Namespace(bin='/b', driver='/d/linbox-driver', frozen='/f', out='/o')
     zeebra = argv_of(plan[0], ROWS[0], a)
@@ -500,6 +513,8 @@ def main():
     parser.add_argument('--commit')
     parser.add_argument('--row', action='append', help='only these rows, and no smoke or planted step')
     parser.add_argument('--bench', action='store_true', help="add the bench host's D = 16,807 row")
+    parser.add_argument('--top-repetitions', type=int, default=1,
+                        help='timed repetitions of the D = 16,807 row; 0 leaves its export and products')
     parser.add_argument('--widths', type=lambda s: [int(w) for w in s.split(',')])
     parser.add_argument('--workers', type=lambda s: [int(w) for w in s.split(',')])
     parser.add_argument('--repetitions', type=int, default=REPETITIONS)
