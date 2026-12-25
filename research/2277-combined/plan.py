@@ -172,7 +172,7 @@ JOBS = {
     # Added when the final tree was frozen: `main` had taken fourteen other merges since the
     # candidate, ten of them adding modules under `src/`, so the guards are read on the final binary at the
     # other two counts as well. Last in the order, and the first job to go if the budget is short.
-    'confirm-wide': (3, 2200, 330, [('guard', GUARD, [1, 32], Z0_FINAL, guard_rows)]),
+    'confirm-wide': (3, 2170, 330, [('guard', GUARD, [1, 32], Z0_FINAL, guard_rows)]),
     # Added after `confirm` was scored: `eco-14@babybear` at 8 workers read 1.026 [1.015, 1.026] of
     # Z0 on three pairs, over 1.02 with an interval that reaches it, so it is re-read to nine with
     # the two next cells (`eco-12` 1.015, `katsura-12` 1.013). The candidate runs as a third arm, to
