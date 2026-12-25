@@ -168,7 +168,25 @@ hypothesis certificates reject block orders as ungraded. General partitions,
 nested or weighted blocks remain outside this API. No performance gain is claimed;
 comparator timing would require a separate pinned measurement.
 
-## Saturation, ideal quotients and intersections
+## Operations on ideals
+
+An ideal is the slice of its generators. Every operation here takes that slice and an `F4Options`,
+computes the bases it needs, and returns either the reduced Gröbner basis of its answer under the
+order asked for, or a `bool`.
+
+| Call | Answer |
+|---|---|
+| `saturate(I, g)`, `saturate_by_variable(I, i)` | `I : g^∞` |
+| `ideal_quotient(I, g)` | `I : g` |
+| `intersect(I, J)` | `I ∩ J` |
+| `eliminate(I, variables)` | `I ∩ k[the other variables]`, in the ring of those variables |
+| `ideal_sum(I, J)`, `ideal_product(I, J)`, `ideal_power(I, k)` | `I + J`, `I·J`, `I^k` |
+| `ideal_contains(I, f)` | whether `f ∈ I` |
+| `is_subideal(I, J)`, `ideals_equal(I, J)` | whether `I ⊆ J`, whether `I = J` |
+| `radical_contains(I, f)` | whether `f ∈ √I`, that is, whether some power of `f` is in `I` |
+| `is_proper(I)` | whether `I` is not the whole ring |
+
+### Saturation, quotients and intersections
 
 `grobner::{saturate, ideal_quotient, intersect}` (#1356) are the standard elimination
 constructions on the two-block order above. Each adds one variable `t` and keeps the basis
@@ -211,8 +229,91 @@ the largest power of `x_i` that divides it (Bayer). That needs no extra variable
 correct for homogeneous ideals, so any other input returns `IdealOperationError::NotHomogeneous`.
 Use `saturate` with `g = x_i` there.
 
-All four agree with Singular, which uses syzygies and iterated quotients, on 2,400 generated systems
-over six primes and both GF(2⁸) moduli. 48 recorded cases are replayed in CI; see
+### Elimination
+
+`eliminate::<N, K, _>(I, variables, ..)` (#2353) is `I ∩ k[the K variables not named]`, the ideal
+of the closure of the projection of `V(I)` onto those coordinates. The answer is in the ring of
+`K` variables, which keep their relative order, and `K` must be `N` less the number eliminated:
+that is checked when the call runs and reported as `IdealOperationError::RemainingArity`. The
+variables may be named in any order. A variable out of range or named twice is a typed error too.
+
+```rust
+use zeebra::{fields::Zp32003, grobner::{eliminate, F4Options},
+             MonomialOrder, MultivariatePolynomial};
+let parse = |text| MultivariatePolynomial::<3, Zp32003>::parse(text, ["t", "x", "y"]).unwrap();
+let order = MonomialOrder::GradedReverseLexicographic;
+// The image of t -> (t^2, t^3) is the cuspidal cubic.
+let curve = [parse("x-t^2"), parse("y-t^3")];
+let image = eliminate::<3, 2, _>(&curve, &[0], order, &F4Options::default()).unwrap();
+let cusp = MultivariatePolynomial::<2, Zp32003>::parse("x^3-y^2", ["x", "y"]).unwrap();
+assert_eq!(image, vec![cusp]);
+```
+
+The basis is computed under the two-block order with the eliminated variables first, grevlex in
+each block, and converted to `order` afterwards if that is another one. Eliminating nothing gives
+the basis of `I`. Eliminating every variable gives `{1}` for the unit ideal and nothing otherwise.
+
+### Membership, inclusion and equality
+
+`ideal_contains(I, f, ..)` computes the reduced grevlex basis of `I` and reduces `f` by it: the
+normal form is zero exactly on members. Each call computes the basis again, so to test many
+polynomials against one ideal use `is_subideal(polynomials, I, ..)`, which computes it once and
+says whether all of them are members. `ideals_equal` compares the two reduced grevlex bases, and
+`is_proper` asks whether the basis is `{1}`.
+
+`radical_contains::<N, M, _>(I, f, ..)` answers whether `f` vanishes on `V(I)` over the algebraic
+closure without computing a radical: by the Rabinowitsch trick, `f ∈ √I` exactly when
+`I + ⟨1 − t·f⟩` is the unit ideal. It runs in `M = N + 1` variables, as `saturate` does.
+
+```rust
+use zeebra::{fields::Zp32003, grobner::{ideal_contains, ideals_equal, is_subideal,
+             radical_contains, F4Options}, MultivariatePolynomial};
+let parse = |text| MultivariatePolynomial::<2, Zp32003>::parse(text, ["x", "y"]).unwrap();
+let options = F4Options::default();
+let ideal = [parse("x^2"), parse("y^3")];
+// x + y is nilpotent modulo the ideal and not in it.
+assert!(!ideal_contains(&ideal, &parse("x+y"), &options).unwrap());
+assert!(radical_contains::<2, 3, _>(&ideal, &parse("x+y"), &options).unwrap());
+// The ideal sits inside <x, y>, and another generating set of <x, y> is the same ideal.
+let point = [parse("x"), parse("y")];
+assert!(is_subideal(&ideal, &point, &options).unwrap());
+assert!(ideals_equal(&point, &[parse("x+y"), parse("x-y")], &options).unwrap());
+```
+
+These are plain questions with a `bool` for an answer. `verify_ideal_membership` is the certifying
+form: it also says what the certificate rests on.
+
+### Sums, products and powers
+
+`ideal_sum(I, J, ..)` is the basis of the two generating sets together, and `V(I + J)` is
+`V(I) ∩ V(J)`. `ideal_product(I, J, ..)` is the basis of the products of one generator of each. It
+is contained in `I ∩ J` and has the same radical, and the two differ whenever the ideals share a
+component:
+
+```rust
+use zeebra::{fields::Zp32003, grobner::{ideal_power, ideal_product, intersect, F4Options},
+             MonomialOrder, MultivariatePolynomial};
+let parse = |text| MultivariatePolynomial::<2, Zp32003>::parse(text, ["x", "y"]).unwrap();
+let (order, options) = (MonomialOrder::GradedReverseLexicographic, F4Options::default());
+let (point, line) = ([parse("x"), parse("y")], [parse("x")]);
+let product = ideal_product(&point, &line, order, &options).unwrap();
+assert_eq!(product, vec![parse("x^2"), parse("x*y")]);
+assert_eq!(intersect::<2, 3, _>(&point, &line, order, &options).unwrap(), vec![parse("x")]);
+let square = ideal_power(&point, 2, order, &options).unwrap();
+assert_eq!(square, vec![parse("x^2"), parse("x*y"), parse("y^2")]);
+```
+
+`ideal_power(I, k, ..)` multiplies by the generators `k − 1` times and takes a reduced basis after
+each, so the generating set does not grow as the `k`-th power of the number of generators. `I^0` is
+the unit ideal. The limits in `F4Options` apply to each of those runs and not to their total.
+
+### Agreement with Singular and Sage
+
+Every operation above agrees with Singular on 2,400 generated systems over six primes and both
+GF(2⁸) moduli. Singular answers saturation, quotients and intersections with syzygies and iterated
+quotients, and radical membership with the same iterated quotient, so those are two constructions
+and not one. 48 recorded cases are replayed in CI, and 8 more over a 64-bit prime and BN254's
+scalar field, which Singular's own front end cannot name and Sage 10.10 answered; see
 [External engines](external-engines.md#ideal-operations).
 
 ## Weighted monomial orders

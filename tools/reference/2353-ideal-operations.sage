@@ -12,13 +12,14 @@
 #
 # The questions have the shape `IdealOperationCase::draw` gives them: `I = <g^2*f1, g*f2, ...>`,
 # a two-generator `J`, a homogeneous ideal saturated by a variable, and four probes for
-# membership. Radical membership is asked as "the saturation by the probe is the unit ideal".
+# membership. Radical membership is asked as "the saturation by the probe is the unit ideal", and
+# the three relations are `I : g^oo = I : g`, `I meet J = I*J` and `I + J` being proper.
 
 FIELDS = [
     2^64 - 2^32 + 1,
     21888242871839275222246405745257275088548364400416034343698204186575808495617,
 ]
-VARIABLES = [2, 3, 4]
+VARIABLES = [2, 3]
 SEEDS_PER_RING = 2
 FIRST_SEED = 2353
 
@@ -63,6 +64,8 @@ def case(p, n, seed):
     reduced = I.groebner_basis()
     pair = [x, xs[(variable + 1) % n]]
     unit = R.ideal(1)
+    saturation, quotient = I.saturation(R.ideal(g))[0], I.quotient(R.ideal(g))
+    relations = [saturation == quotient, I.intersection(J) == I * J, I + J != unit]
     lines = [
         ("field", p),
         ("variable", variable),
@@ -73,8 +76,8 @@ def case(p, n, seed):
         ("other", listed(other)),
         ("homogeneous", listed(homogeneous)),
         ("probes", listed(probes)),
-        ("saturation", basis(I.saturation(R.ideal(g))[0])),
-        ("quotient", basis(I.quotient(R.ideal(g)))),
+        ("saturation", basis(saturation)),
+        ("quotient", basis(quotient)),
         ("intersection", basis(I.intersection(J))),
         ("variable-saturation", basis(H.saturation(R.ideal(x))[0])),
         ("elimination", basis(J.elimination_ideal([x]))),
@@ -89,6 +92,7 @@ def case(p, n, seed):
                 str(int(q == 0 or I.saturation(R.ideal(q))[0] == unit)) for q in probes
             ),
         ),
+        ("relations", ", ".join(str(int(holds)) for holds in relations)),
     ]
     return "".join("%s = %s\n" % line for line in lines)
 

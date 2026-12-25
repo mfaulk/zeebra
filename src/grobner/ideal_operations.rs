@@ -285,7 +285,50 @@ pub fn eliminate<const N: usize, const K: usize, F: FiniteField>(
     order: MonomialOrder,
     options: &F4Options,
 ) -> Result<Vec<MultivariatePolynomial<K, F>>, IdealOperationError> {
-    unimplemented!("#2353")
+    let eliminated = variables_to_eliminate.len();
+    let mut is_eliminated = [false; N];
+    for &variable in variables_to_eliminate {
+        if variable >= N {
+            return Err(IdealOperationError::VariableOutOfRange {
+                variable,
+                variables: N,
+            });
+        }
+        if std::mem::replace(&mut is_eliminated[variable], true) {
+            return Err(IdealOperationError::RepeatedVariable { variable });
+        }
+    }
+    if eliminated + K != N {
+        return Err(IdealOperationError::RemainingArity {
+            variables: N,
+            eliminated,
+            remaining: K,
+        });
+    }
+    // The eliminated variables first, then the others in their own order.
+    let sources: Vec<usize> = variables_to_eliminate
+        .iter()
+        .copied()
+        .chain((0..N).filter(|&variable| !is_eliminated[variable]))
+        .collect();
+    let permuted: Vec<MultivariatePolynomial<N, F>> = generators
+        .iter()
+        .map(|p| {
+            map_exponents(p, |exponents| {
+                std::array::from_fn::<u32, N, _>(|i| exponents[sources[i]])
+            })
+        })
+        .collect();
+    let kept = eliminate_prefix::<N, K, F>(
+        &permuted,
+        BlockOrderKind::GradedReverseLexicographic,
+        options,
+    )?;
+    if K == 0 {
+        // A ring of no variables has one order.
+        return Ok(kept);
+    }
+    reorder(kept, order, options)
 }
 
 /// Whether `f` is in the ideal the generators span.
@@ -311,7 +354,7 @@ pub fn ideal_contains<const N: usize, F: FiniteField>(
     f: &MultivariatePolynomial<N, F>,
     options: &F4Options,
 ) -> Result<bool, IdealOperationError> {
-    unimplemented!("#2353")
+    is_subideal(std::slice::from_ref(f), ideal, options)
 }
 
 /// Whether `first ⊆ second`: every generator of `first` is in the ideal `second` spans.
@@ -326,7 +369,11 @@ pub fn is_subideal<const N: usize, F: FiniteField>(
     second: &[MultivariatePolynomial<N, F>],
     options: &F4Options,
 ) -> Result<bool, IdealOperationError> {
-    unimplemented!("#2353")
+    let (basis, _) = f4_with_options(second, GREVLEX, options)?;
+    let divisors = PreparedDivisors::new(&basis, GREVLEX);
+    Ok(first
+        .iter()
+        .all(|f| divisors.normal_form(f, DivisionRoute::default()).is_zero()))
 }
 
 /// Whether the two generating sets span the same ideal.
@@ -341,7 +388,9 @@ pub fn ideals_equal<const N: usize, F: FiniteField>(
     second: &[MultivariatePolynomial<N, F>],
     options: &F4Options,
 ) -> Result<bool, IdealOperationError> {
-    unimplemented!("#2353")
+    let (first, _) = f4_with_options(first, GREVLEX, options)?;
+    let (second, _) = f4_with_options(second, GREVLEX, options)?;
+    Ok(first.len() == second.len() && first.iter().all(|p| second.contains(p)))
 }
 
 /// The sum `I + J`, the ideal the two generating sets span together, as a reduced Gröbner basis
@@ -355,7 +404,9 @@ pub fn ideal_sum<const N: usize, F: FiniteField>(
     order: MonomialOrder,
     options: &F4Options,
 ) -> Result<Vec<MultivariatePolynomial<N, F>>, IdealOperationError> {
-    unimplemented!("#2353")
+    let together: Vec<_> = first.iter().chain(second).cloned().collect();
+    let (basis, _) = f4_with_options(&together, order, options)?;
+    Ok(basis)
 }
 
 /// The product `I·J`, spanned by the products of a generator of each, as a reduced Gröbner basis
@@ -382,7 +433,8 @@ pub fn ideal_product<const N: usize, F: FiniteField>(
     order: MonomialOrder,
     options: &F4Options,
 ) -> Result<Vec<MultivariatePolynomial<N, F>>, IdealOperationError> {
-    unimplemented!("#2353")
+    let (basis, _) = f4_with_options(&products(first, second), order, options)?;
+    Ok(basis)
 }
 
 /// The power `I^exponent`, as a reduced Gröbner basis under `order`. `I^0` is the unit ideal, for
@@ -399,7 +451,22 @@ pub fn ideal_power<const N: usize, F: FiniteField>(
     order: MonomialOrder,
     options: &F4Options,
 ) -> Result<Vec<MultivariatePolynomial<N, F>>, IdealOperationError> {
-    unimplemented!("#2353")
+    if exponent == 0 {
+        return Ok(vec![MultivariatePolynomial::one()]);
+    }
+    if exponent == 1 {
+        let (basis, _) = f4_with_options(ideal, order, options)?;
+        return Ok(basis);
+    }
+    let (generators, _) = f4_with_options(ideal, GREVLEX, options)?;
+    let mut power = generators.clone();
+    // Every power of the zero ideal and of the unit ideal is itself.
+    if !generators.is_empty() && !is_unit(&generators) {
+        for _ in 1..exponent {
+            power = f4_with_options(&products(&power, &generators), GREVLEX, options)?.0;
+        }
+    }
+    reorder(power, order, options)
 }
 
 /// Whether `f` is in the radical of the ideal: whether some power of `f` is in it, which is
@@ -427,7 +494,11 @@ pub fn radical_contains<const N: usize, const M: usize, F: FiniteField>(
     f: &MultivariatePolynomial<N, F>,
     options: &F4Options,
 ) -> Result<bool, IdealOperationError> {
-    unimplemented!("#2353")
+    const { assert!(M == N + 1, "M must be N + 1: the ring with t added") };
+    let mut extended: Vec<MultivariatePolynomial<M, F>> = ideal.iter().map(lift).collect();
+    extended.push(MultivariatePolynomial::one() - t::<M, F>() * lift(f));
+    let (basis, _) = f4_with_options(&extended, GREVLEX, options)?;
+    Ok(is_unit(&basis))
 }
 
 /// Whether the ideal is proper: not the whole ring, which is whether the generators have a common
@@ -439,9 +510,31 @@ pub fn is_proper<const N: usize, F: FiniteField>(
     ideal: &[MultivariatePolynomial<N, F>],
     options: &F4Options,
 ) -> Result<bool, IdealOperationError> {
-    unimplemented!("#2353")
+    let (basis, _) = f4_with_options(ideal, GREVLEX, options)?;
+    Ok(!is_unit(&basis))
 }
 
+/// Whether a reduced basis is that of the whole ring.
+fn is_unit<const N: usize, F: FiniteField>(basis: &[MultivariatePolynomial<N, F>]) -> bool {
+    basis.iter().any(|p| p.is_constant() && !p.is_zero())
+}
+
+/// The products of one polynomial of each list, which generate the product of the ideals.
+fn products<const N: usize, F: FiniteField>(
+    first: &[MultivariatePolynomial<N, F>],
+    second: &[MultivariatePolynomial<N, F>],
+) -> Vec<MultivariatePolynomial<N, F>> {
+    first
+        .iter()
+        .filter(|f| !f.is_zero())
+        .flat_map(|f| {
+            second
+                .iter()
+                .filter(|g| !g.is_zero())
+                .map(move |g| f.clone() * g.clone())
+        })
+        .collect()
+}
 
 /// `I ∩ J` as the reduced grevlex basis the elimination leaves.
 fn intersect_grevlex<const N: usize, const M: usize, F: FiniteField>(
@@ -460,27 +553,40 @@ fn intersect_grevlex<const N: usize, const M: usize, F: FiniteField>(
     eliminate_t::<N, M, F>(&extended, options)
 }
 
-/// The reduced basis of `⟨generators⟩ ∩ k[x]`, under grevlex in `x`.
-///
-/// Under the two-block order with `t` alone in the first block, the elements of a reduced basis
-/// that do not involve `t` are the reduced basis of the elimination ideal, under the second
-/// block's order.
+/// The reduced basis of `⟨generators⟩ ∩ k[x]`, under grevlex in `x`, with `t` the first variable.
 fn eliminate_t<const N: usize, const M: usize, F: FiniteField>(
     generators: &[MultivariatePolynomial<M, F>],
     options: &F4Options,
 ) -> Result<Vec<MultivariatePolynomial<N, F>>, IdealOperationError> {
-    let blocks = BlockOrder::checked(
-        M,
-        1,
-        BlockOrderKind::Lexicographic,
-        BlockOrderKind::GradedReverseLexicographic,
-    )
-    .expect("M = N + 1 >= 2, so both blocks are nonempty");
-    let (basis, _) = f4_with_options(generators, MonomialOrder::Block(blocks), options)?;
+    eliminate_prefix::<M, N, F>(generators, BlockOrderKind::Lexicographic, options)
+}
+
+/// The reduced grevlex basis of `⟨generators⟩ ∩ k[the last K variables]`.
+///
+/// Under the two-block order with the first `N − K` variables in the first block, the elements of
+/// a reduced basis that involve none of them are the reduced basis of the elimination ideal, under
+/// the second block's order. With either block empty the order is grevlex itself.
+fn eliminate_prefix<const N: usize, const K: usize, F: FiniteField>(
+    generators: &[MultivariatePolynomial<N, F>],
+    prefix: BlockOrderKind,
+    options: &F4Options,
+) -> Result<Vec<MultivariatePolynomial<K, F>>, IdealOperationError> {
+    let split = N - K;
+    let order = BlockOrder::checked(N, split, prefix, BlockOrderKind::GradedReverseLexicographic)
+        .map_or(GREVLEX, MonomialOrder::Block);
+    let (basis, _) = f4_with_options(generators, order, options)?;
     Ok(basis
         .iter()
-        .filter(|p| p.terms().keys().all(|m| m.exponents()[0] == 0))
-        .map(drop_t)
+        .filter(|p| {
+            p.terms()
+                .keys()
+                .all(|m| m.exponents()[..split].iter().all(|&e| e == 0))
+        })
+        .map(|p| {
+            map_exponents(p, |exponents| {
+                std::array::from_fn::<u32, K, _>(|i| exponents[split + i])
+            })
+        })
         .collect())
 }
 
@@ -518,14 +624,15 @@ fn lift<const N: usize, const M: usize, F: FiniteField>(
     MultivariatePolynomial::new(&terms)
 }
 
-/// The inverse of [`lift`] on a polynomial free of `t`.
-fn drop_t<const N: usize, const M: usize, F: FiniteField>(
-    p: &MultivariatePolynomial<M, F>,
-) -> MultivariatePolynomial<N, F> {
-    let terms: Vec<(Monomial<N>, F)> = p
+/// `p` with each monomial's exponents sent through `exponents`, into a ring of `K` variables.
+fn map_exponents<const N: usize, const K: usize, F: FiniteField>(
+    p: &MultivariatePolynomial<N, F>,
+    exponents: impl Fn(&[u32]) -> [u32; K],
+) -> MultivariatePolynomial<K, F> {
+    let terms: Vec<(Monomial<K>, F)> = p
         .terms()
         .iter()
-        .map(|(m, c)| (Monomial::new(&m.exponents()[1..]), *c))
+        .map(|(m, c)| (Monomial::new(&exponents(m.exponents())), *c))
         .collect();
     MultivariatePolynomial::new(&terms)
 }
@@ -747,7 +854,12 @@ mod tests {
         let circle = ideal::<4>(&["x-z-w", "y-z*w", "z^2+w^2-1"]);
         for eliminated in [[2, 3], [3, 2]] {
             let image = eliminate::<4, 2, _>(&circle, &eliminated, GREVLEX, &options());
-            assert_eq!(image.unwrap(), basis::<2>(&["x^2-2*y-1"]), "{:?}", eliminated);
+            assert_eq!(
+                image.unwrap(),
+                basis::<2>(&["x^2-2*y-1"]),
+                "{:?}",
+                eliminated
+            );
         }
         // A variable in the middle: the remaining ones keep their relative order.
         let middle = eliminate::<3, 2, _>(&ideal(&["y-x^2", "z-y*x"]), &[1], GREVLEX, &options());
@@ -879,7 +991,10 @@ mod tests {
         let power = |k| ideal_power(&i, k, GREVLEX, &options()).unwrap();
         assert_eq!(power(0), basis::<2>(&["1"]));
         assert_eq!(power(1), f4(&i, GREVLEX).unwrap());
-        assert_eq!(power(2), ideal_product(&i, &i, GREVLEX, &options()).unwrap());
+        assert_eq!(
+            power(2),
+            ideal_product(&i, &i, GREVLEX, &options()).unwrap()
+        );
         let cube = ideal_product(&power(2), &i, GREVLEX, &options()).unwrap();
         assert_eq!(power(3), cube);
         assert_eq!(
@@ -961,10 +1076,7 @@ mod tests {
             ideal_product(&i, &j, GREVLEX, &tight).map(drop),
             "ideal_product",
         );
-        stopped(
-            ideal_power(&i, 2, GREVLEX, &tight).map(drop),
-            "ideal_power",
-        );
+        stopped(ideal_power(&i, 2, GREVLEX, &tight).map(drop), "ideal_power");
         stopped(
             radical_contains::<3, 4, _>(&i, &f, &tight).map(drop),
             "radical_contains",
@@ -990,7 +1102,10 @@ mod tests {
         let options = F4Options::default();
         let check = |holds: Result<bool, IdealOperationError>, name: &str| match holds {
             Ok(true) => Ok(()),
-            other => Err(format!("{}: {:?} for I = {:?}, J = {:?}", name, other, i, j)),
+            other => Err(format!(
+                "{}: {:?} for I = {:?}, J = {:?}",
+                name, other, i, j
+            )),
         };
 
         let product = ideal_product(&i, &j, GREVLEX, &options).unwrap();
