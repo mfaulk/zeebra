@@ -71,8 +71,8 @@ Four conventions account for most of the differences in the tables.
 | Minimal polynomial of an element | `a.minpoly()` | `MinimalPolynomial(a)` | — | `fields::minimal_polynomial::<F, P>(&a)` over the prime field type `P`; `minimal_polynomial_in(&a)` |
 | Multiplicative order | `a.multiplicative_order()` | `Order(a)` | — | `fields::multiplicative_order(&a, &budget, &mut rng)`, a `BigUInt` |
 | Is a generator of `F*` | `a.multiplicative_order() == F.order() - 1` | `Order(a) eq #F - 1` | — | `fields::is_primitive(&a, &budget, &mut rng)` |
-| Discrete logarithm | `a.log(g)` | `Log(a)` | — | not yet ([#2349](https://github.com/mfaulk/zeebra/issues/2349)) |
-| `r`-th root | `a.nth_root(r)` | `Root(a, r)` | — | not yet ([#2349](https://github.com/mfaulk/zeebra/issues/2349)) |
+| Discrete logarithm | `a.log(g)` | `Log(a)` | — | `fields::discrete_log(&g, &a, &budget, &mut rng)`, a `DiscreteLog` holding a `BigUInt` |
+| `r`-th root | `a.nth_root(r)` | `Root(a, r)` | — | `fields::nth_root(&a, r, &budget, &mut rng)`; `all_nth_roots(&a, r, max_roots, ..)`, `is_nth_power(&a, r)` |
 | A run-time `GF(p^k)` | `GF(p^k)` | `GF(p, k)` | `ring r = (p^k,a),x,dp;` | not yet ([#2358](https://github.com/mfaulk/zeebra/issues/2358)) |
 | Factor an integer | `factor(n)` | `Factorization(n)` | `primefactors(n)` | `integers::factor(&n, &mut rng)` ([integers](number-theory.md)) |
 
@@ -80,13 +80,13 @@ Four conventions account for most of the differences in the tables.
 use rand::{prelude::StdRng, SeedableRng};
 use zeebra::{
     fields::{
-        absolute_norm, absolute_trace, batch_inverse, conjugates, degree_over_prime_field,
-        extension_degree, frobenius, in_subfield, is_primitive, legendre_symbol,
-        minimal_polynomial, minimal_polynomial_in, multiplicative_order,
-        try_primitive_element_with_budget, BabyBear, BabyBear4, BinaryFieldElement, Bls12_381Fq,
-        Bls12_381Fr, Bn254Fr, ExtensionFieldElement, Gf13Pow4, Gf16, Gf256, Gf32, Modulus13Pow4,
-        PrimeFieldElement256, PrimeFieldElement32, PrimeFieldElement64, PrimeModulus256, Zp13,
-        Zp2, X8_X4_X3_X_1,
+        absolute_norm, absolute_trace, all_nth_roots, batch_inverse, conjugates,
+        degree_over_prime_field, discrete_log, extension_degree, frobenius, in_subfield,
+        is_nth_power, is_primitive, legendre_symbol, minimal_polynomial, minimal_polynomial_in,
+        multiplicative_order, nth_root, try_primitive_element_with_budget, BabyBear, BabyBear4,
+        BinaryFieldElement, Bls12_381Fq, Bls12_381Fr, Bn254Fr, DiscreteLog, DiscreteLogBudget,
+        ExtensionFieldElement, Gf13Pow4, Gf16, Gf256, Gf32, Modulus13Pow4, PrimeFieldElement256,
+        PrimeFieldElement32, PrimeFieldElement64, PrimeModulus256, Zp13, Zp2, X8_X4_X3_X_1,
     },
     integers::{big_uint::BigUInt, factor, EcmBudget},
     FiniteField, KnownOrder, One, Polynomial, UnivariatePolynomial, Zero,
@@ -160,6 +160,14 @@ let budget = EcmBudget::for_digits(10);
 assert_eq!(multiplicative_order(&x, &budget, &mut rng), Ok(BigUInt::new_from_u64(51)));
 assert!(in_subfield(&x.pow(17), 2) && !in_subfield(&x, 4));
 assert_eq!(is_primitive(&Gf256::new(0b11), &budget, &mut rng), Ok(true));
+// (x + 1)^25 = x, and 8 has the three cube roots 2, 5 and 6 in GF(13), where 2 has none.
+let log_budget = DiscreteLogBudget::default();
+let log = discrete_log(&Gf256::new(0b11), &x, &log_budget, &mut rng);
+assert_eq!(log, DiscreteLog::Log(BigUInt::new_from_u64(25)));
+let (two, eight) = (Zp13::new(2), Zp13::new(8));
+assert_eq!(nth_root(&eight, 3, &log_budget, &mut rng).unwrap().unwrap().pow(3), eight);
+assert_eq!(all_nth_roots(&eight, 3, 16, &log_budget, &mut rng).unwrap().len(), 3);
+assert!(is_nth_power(&eight, 3) && !is_nth_power(&two, 3));
 
 // GF(13^4): an element is its four coefficients over GF(13).
 let quartic: ExtensionFieldElement<13, 4, Modulus13Pow4> = Gf13Pow4::new([1, 0, 1, 0]);

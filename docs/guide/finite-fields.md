@@ -743,6 +743,132 @@ BN254 `Fr`, GF(5^3), GF(13^4), GF(2^8), the binary towers of 8, 16 and 32 bits a
 `tools/reference/2348-element-algebra.py` generates the records, which are committed as
 `tests/fixtures/fields/2348-element-algebra.txt`, and the module's tests read them.
 
+## Discrete logarithms and `r`-th roots
+
+`fields::discrete_log` and `fields::{nth_root, all_nth_roots, is_nth_power}` are free functions
+generic over `KnownOrder`, like the element algebra above (#2349). Both are bounded by a
+`DiscreteLogBudget`, and what the budget does not cover is a typed outcome.
+
+| Function | Result |
+|---|---|
+| `discrete_log(&base, &target, &budget, rng)` | `DiscreteLog::Log(x)` with the least `x >= 0` such that `base^x = target`, `NotInSubgroup`, or `BudgetExceeded { largest_factor_bits }` |
+| `is_nth_power(&a, r)` | whether some `x` has `x^r = a`: one exponentiation, no budget |
+| `nth_root(&a, r, &budget, rng)` | `Ok(Some(x))` with `x^r = a`, `Ok(None)` if there is none, or an `NthRootError` |
+| `all_nth_roots(&a, r, max_roots, &budget, rng)` | every root: `gcd(r, q - 1)` of them or none for a nonzero `a` |
+
+```rust
+use rand::{prelude::StdRng, SeedableRng};
+use zeebra::{
+    fields::{
+        all_nth_roots, discrete_log, is_nth_power, nth_root, Bn254Fr, DiscreteLog,
+        DiscreteLogBudget, Gf256, NthRootError, Zp13, Zp18446744069414584321,
+    },
+    integers::{big_uint::BigUInt, EcmBudget},
+    FiniteField, One,
+};
+
+let mut rng = StdRng::seed_from_u64(1);
+let budget = DiscreteLogBudget::default();
+
+// x + 1 generates the group of the AES field, and (x + 1)^25 = x.
+let (g, x) = (Gf256::new(0b11), Gf256::new(0b10));
+assert_eq!(discrete_log(&g, &x, &budget, &mut rng), DiscreteLog::Log(BigUInt::new_from_u64(25)));
+
+// The base need not be a generator. 4 generates the squares of GF(13), and 2 is not a square.
+let (two, three, four) = (Zp13::new(2), Zp13::new(3), Zp13::new(4));
+assert_eq!(discrete_log(&four, &three, &budget, &mut rng).log(), Some(BigUInt::new_from_u64(2)));
+assert_eq!(discrete_log(&four, &two, &budget, &mut rng), DiscreteLog::NotInSubgroup);
+
+// Goldilocks: p - 1 = 2^32 * 3 * 5 * 17 * 257 * 65537, so every logarithm is a few hundred
+// multiplications. The exponent is a `BigUInt`, the form `pow_limbs` takes.
+type Goldilocks = Zp18446744069414584321;
+let seven = Goldilocks::new(7);
+let target = seven.pow(0x0123_4567_89ab_cdef);
+let log = discrete_log(&seven, &target, &budget, &mut rng).log().unwrap();
+assert_eq!(seven.pow_limbs(log.as_le_words()), target);
+
+// BN254's r - 1 has a 29-digit prime factor. With no factoring effort the order of a generic
+// base is unknown, and the outcome says how large the obstacle is: a 191-bit unsplit cofactor.
+let no_curves = DiscreteLogBudget {
+    factoring: EcmBudget { b1: 100, b2: 0, curves: 0 },
+    ..DiscreteLogBudget::default()
+};
+let five = Bn254Fr::new(5);
+assert_eq!(
+    discrete_log(&five, &five.pow(1000), &no_curves, &mut rng),
+    DiscreteLog::BudgetExceeded { largest_factor_bits: 191 }
+);
+
+// 8 has three cube roots in GF(13), since 3 divides 12; 2 has none.
+let eight = Zp13::new(8);
+let roots = all_nth_roots(&eight, 3, 16, &budget, &mut rng).unwrap();
+assert_eq!(roots.len(), 3);
+assert!([2, 5, 6].iter().all(|root| roots.contains(&Zp13::new(*root))));
+assert!(is_nth_power(&eight, 3) && !is_nth_power(&two, 3));
+assert_eq!(nth_root(&two, 3, &budget, &mut rng), Ok(None));
+
+// A root factors gcd(r, q - 1) and not q - 1, so the same BN254 budget takes a cube root.
+let cube = five.pow(3);
+let root = nth_root(&cube, 3, &no_curves, &mut rng).unwrap().unwrap();
+assert_eq!(root.pow(3), cube);
+
+// The 2^32-th roots of one over Goldilocks are 2^32 elements. The caller states how many roots
+// it will take, and more than that is an error before anything is allocated.
+assert!(matches!(
+    all_nth_roots(&Goldilocks::one(), 1 << 32, 1000, &budget, &mut rng),
+    Err(NthRootError::TooManyRoots { limit: 1000, .. })
+));
+```
+
+**The method and its limit.** `discrete_log` is the generic-group method: Pohlig–Hellman over the
+factored order of the base, so the cost is about the square root of the *largest prime factor* of
+that order, in field multiplications, and not a function of the width of the field. It is exact,
+and practical on a laptop while that prime factor is under about `2^50`. **Index calculus is out
+of scope**: a logarithm in a 200-bit prime field whose `p - 1` has a large prime factor, or in a
+large field of small characteristic, is `BudgetExceeded` here.
+
+A logarithm in a subgroup of prime order `r` is found by a scan for `r <= 64`; by baby-step
+giant-step, with a table of `ceil(sqrt(r))` elements, while that table fits; and above that by
+Pollard's rho with Floyd's cycle detection, which keeps a constant number of elements and takes
+about as many multiplications.
+
+**The budget.** `DiscreteLogBudget` has three public fields, and `DiscreteLogBudget::default()` is
+set for the range above.
+
+| Field | Bounds | Default |
+|---|---|---|
+| `factoring` | the `EcmBudget` spent factoring `q - 1` (or `gcd(r, q - 1)` for a root) | `EcmBudget::for_digits(15)` |
+| `max_table_entries` | the elements in a baby-step giant-step table, which is the memory | `2^18`, for prime factors to `2^36` |
+| `max_group_operations` | the multiplications for one prime factor: `2 sqrt(r)` by table, `4 sqrt(r)` allowed to rho | `2^27`, for prime factors to `2^50` |
+
+Every prime factor is checked against the bounds before work starts on any, so a refusal costs
+only the factoring. `largest_factor_bits` is the bit length of what stopped the logarithm: a
+prime factor of the base's order past the bounds, or a composite cofactor of `q - 1` the
+factoring did not split. As with `multiplicative_order`, the whole factorization is not needed:
+a base whose order avoids the unsplit cofactor gets its logarithms.
+
+**The exponent is a `BigUInt`** for every field, since the group order of a 4- or 6-limb field
+fits no machine integer. It is the least non-negative one, below the order of the base, which is
+what Sage's `target.log(base)` returns. Zero is outside the group: a zero base or target is
+`NotInSubgroup`.
+
+**Roots.** `is_nth_power` is the generalization of Euler's criterion: with `d = gcd(r, q - 1)`, a
+nonzero `a` is an `r`-th power exactly when `a^((q-1)/d) = 1`. `nth_root` is one exponentiation
+when `d = 1`, which covers every `p`-th root in characteristic `p`. Otherwise it is
+Adleman–Manders–Miller, the generalization of Tonelli–Shanks from 2 to `r`: the root is corrected
+inside the Sylow subgroups of the primes of `d`, by a Pohlig–Hellman logarithm there. Its cost
+therefore depends on the primes of `d` and on the power of each in `q - 1`, and it is refused
+with `NthRootError::BudgetExceeded` on the same bounds as a logarithm. Only `d` is factored, so
+roots are available over a field whose `q - 1` this crate cannot factor. `r` is a `u64`, and
+`r = 0` is `NthRootError::ZeroDegree`. Which root `nth_root` returns is unspecified. For `r = 2`
+it is one of the two that `sqrt` returns, and `sqrt` stays the faster call.
+
+The functions agree with SageMath 10.10's `log`, `nth_root` and `nth_root(all=True)` on 1,241
+recorded logarithms and 1,285 recorded root sets over GF(2), GF(13), Goldilocks, BN254 `Fr`,
+GF(5^3), GF(13^4), GF(2^8), the 16-bit binary tower (logarithms only) and `BabyBear4`.
+`tools/reference/2349-discrete-log-roots.py` generates the records, which are committed as
+`tests/fixtures/fields/2349-discrete-log-roots.txt`, and the two modules' tests read them.
+
 ## Batch inversion
 
 Inversion is the most expensive operation a prime field has. `batch_invert` and `batch_inverse`
