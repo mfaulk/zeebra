@@ -268,7 +268,8 @@ the AES field (FIPS 197, section 4.2).
 - **A library caller** who wants coefficients written in the generator, `(a^2+1)*x`, uses
   `runtime_ring::PolynomialRing` ([A ring chosen at run time](runtime-ring.md#over-an-extension-field)).
 
-The ten widths over the extension field added MEASURE_BINARY to the release binary.
+The ten widths over the extension field added 9.0 MB to the release binary, 92.8 MB to 101.8 MB
+on macOS arm64 at `2f0f51a8`: 0.9 MB a width, each a copy of the solver over one more field.
 
 ## Exit status
 
