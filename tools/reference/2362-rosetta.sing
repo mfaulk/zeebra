@@ -1,0 +1,158 @@
+// Runs every call in the Singular column of docs/guide/rosetta.md (#2362), so the column is
+// checked and not written from memory. Each check prints "ok" or "FAIL" with its row; a call
+// that does not exist prints a line starting with "?".
+//
+//     Singular -q < tools/reference/2362-rosetta.sing
+//
+// Last run with Singular 4.4.1.
+
+LIB "matrix.lib";
+LIB "linalg.lib";
+LIB "polylib.lib";
+LIB "elim.lib";
+LIB "primdec.lib";
+LIB "teachstd.lib";
+LIB "ffsolve.lib";
+
+proc row(string name, int passed)
+{
+  if (passed) { "ok    " + name; } else { "FAIL  " + name; }
+}
+
+// ---- Finite fields ----
+ring r = 13,x,dp;
+number a = 5;
+row("GF(p), number, int", int(a) == 5);
+row("characteristic", char(r) == 13);
+row("inverse, power", 1/a == 8 and a^12 == 1);
+row("primefactors", size(primefactors(360)[1]) == 3);
+
+ring k = (2,a),x,dp;
+minpoly = a8+a4+a3+a+1;
+row("GF(2^k) by minpoly", a^8 == a4+a3+a+1);
+
+ring l = (13,a),x,dp;
+minpoly = a2+2;
+row("GF(p^k) by minpoly", a^2 == -2);
+
+ring g35 = (3^5,a),x,dp;
+row("run-time GF(p^k)", a^242 == 1);
+
+// ---- Univariate polynomials ----
+ring u = 13,x,dp;
+poly f = x2-1;
+poly g = x2+3x+2;
+row("poly, deg, leadcoef", deg(f) == 2 and leadcoef(f) == 1);
+row("subst", subst(f, x, 3) == 8);
+row("arithmetic", deg(f + g) == 2 and deg(f * g) == 4 and deg(f^3) == 6);
+row("quotient and remainder", (f / g) * g + reduce(f, std(g)) == f);
+row("gcd, lcm", gcd(f, g) == x+1 and lcm(f, g) * (x+1) == f * g);
+list e = extgcd(f, g);
+row("extgcd", e[1] == e[2]*f + e[3]*g);
+row("resultant", resultant(f, g, x) == 0);
+row("compose by subst", subst(f, x, x+1) == x2+2x);
+row("factorize", size(factorize(g)[1]) == 3);
+row("diff", diff(f, x) == 2x);
+
+// ---- Multivariate polynomials ----
+ring m = 32003,(x,y,z),dp;
+poly f = x2y+3xz+2;
+row("ring with dp", ringlist(m)[3][1][1] == "dp");
+ring mlp = 32003,(x,y,z),lp;
+row("lp", ringlist(mlp)[3][1][1] == "lp");
+ring mDp = 32003,(x,y,z),Dp;
+row("Dp", ringlist(mDp)[3][1][1] == "Dp");
+ring mwp = 32003,(x,y,z),wp(1,2,4);
+row("wp", ringlist(mwp)[3][1][1] == "wp");
+ring mblock = 32003,(x,y,z),(lp(1),dp(2));
+row("block order", ringlist(mblock)[3][1][1] == "lp" and ringlist(mblock)[3][2][1] == "dp");
+setring m;
+row("deg", deg(f) == 3 and deg(f, intvec(1,0,0)) == 2);
+row("subst a point", subst(f, x, 1, y, 2, z, 3) == 13);
+row("subst one variable", subst(f, z, 0) == x2y+2);
+map phi = m, x+y, x-y, z;
+poly xtimesy = x*y;
+row("map", phi(xtimesy) == x2-y2);
+row("diff", diff(f, x) == 2xy+3z);
+row("leadmonom, leadcoef, lead", leadmonom(f) == x2y and leadcoef(f) == 1 and lead(f) == x2y);
+row("terms", f[1] == x2y and size(f) == 3);
+poly shared = x+y;
+row("gcd", gcd((x-z)*shared, (yz+1)*shared) == shared);
+row("exact division", ((x-z)*shared) / shared == x-z);
+row("sqrfree", size(sqrfree(shared^2 * (x-z))[1]) >= 2);
+row("factorize", size(factorize((x-z)*shared)[1]) == 3);
+row("reduce by an ideal", reduce(x2y+y, ideal(xy-1)) == x+y);
+list d = division(x2y+y, ideal(xy-1));
+row("division", d[2][1] == x+y);
+row("spoly", spoly(x2-y, xy-1) == -y2+x or spoly(x2-y, xy-1) == y2-x);
+ring many = 7,(x(1..5)),dp;
+row("x(1..n)", nvars(many) == 5);
+
+// ---- Linear algebra ----
+ring q = 541,x,dp;
+matrix A[2][2] = 1,2,3,4;
+matrix Z[2][3];
+matrix B[3][4] = 1,2,0,3, 0,0,1,4, 1,2,1,7;
+matrix b[3][1] = 3,4,7;
+row("matrix, nrows, ncols, entry", nrows(A) == 2 and ncols(A) == 2 and A[2,1] == 3);
+row("zero, unitmat", Z == 0*Z and unitmat(2) == A * inverse(A));
+row("product, power", A * A == power(A, 2));
+row("transpose", transpose(A)[1,2] == 3);
+row("concat", ncols(concat(A, A)) == 4);
+row("rank, det", rank(A) == 2 and det(A) == -2 and rank(B) == 2);
+row("rowred", rowred(A) == unitmat(2));
+row("syz: right kernel", ncols(syz(B)) == 2 and B * matrix(syz(B)) == 0 * B * matrix(syz(B)));
+row("syz of the transpose: left kernel", ncols(syz(transpose(B))) == 1);
+row("lift: solve", B * lift(B, b) == b);
+list lu = ludecomp(A);
+row("ludecomp", lu[1] * A == lu[2] * lu[3]);
+row("charpoly", deg(charpoly(A, "x")) == 2);
+// linalg.lib has minipoly(A), which did not return over GF(541): the page lists no call.
+
+// ---- Ideals ----
+ring i2 = 32003,(x,y),dp;
+option(redSB);
+ideal I = x2-y, y3-1;
+ideal G = std(I);
+ideal point = x, y;
+ideal line = x;
+ideal mixed = xy, x2-x;
+ideal squares = x2, y2;
+row("std, groebner, slimgb", size(G) == 2 and size(groebner(I)) == 2 and size(slimgb(I)) == 2);
+row("stdfglm", size(stdfglm(I)) >= 1);
+ring i2lex = 32003,(x,y),lp;
+ideal L = fglm(i2, G);
+row("fglm", size(L) >= 1);
+setring i2;
+row("reduce", reduce(x6-1, G) == 0);
+row("membership", reduce(x6-1, std(I)) == 0 and reduce(x-1, std(I)) != 0);
+row("rad_con", rad_con(x+y, squares) == 1);
+row("inclusion", size(reduce(line, std(point))) == 0 and size(reduce(point, std(line))) != 0);
+row("proper", reduce(1, std(I)) != 0);
+row("sum, product, power", size(std(point + line)) == 2 and size(std(point * line)) == 2 and size(std(point^2)) == 3);
+row("intersect", size(reduce(intersect(point, line), std(line))) == 0);
+row("quotient", size(reduce(quotient(mixed, ideal(x)), std(ideal(x-1, y)))) == 0);
+row("sat", size(reduce(sat(mixed, ideal(x)), std(ideal(x-1, y)))) == 0);
+row("eliminate", eliminate(I, x)[1] == y3-1);
+row("dim, vdim, kbase", dim(std(I)) == 0 and vdim(std(I)) == 6 and size(kbase(std(I))) == 6);
+row("hilb", hilb(std(squares), 1) == intvec(1,0,-2,0,1,0));
+row("hilbPoly, mult", size(hilbPoly(line)) >= 1 and mult(std(I)) == 6);
+row("radical", size(reduce(radical(squares), std(point))) == 0);
+row("primdecGTZ", size(primdecGTZ(mixed)) == 2);
+row("syz", size(syz(I)) >= 1);
+row("lift", matrix(I) * lift(I, x6-1) == matrix(ideal(x6-1)));
+qring quo = std(I);
+row("qring", reduce(x6, std(0)) == 1);
+
+// ---- Solving ----
+ring s = 32003,(x,y),dp;
+ideal S = x2-4, y-x;
+row("ffsolve", size(ffsolve(S)) == 2);
+row("eliminate to one variable", eliminate(S, x)[1] == y2-4);
+row("resultant in y", resultant(y2-4, y-x, y) == x2-4);
+
+// ---- Not planned ----
+ring zero = 0,(x,y,z),dp;
+row("characteristic 0", char(zero) == 0);
+
+quit;
