@@ -1,11 +1,11 @@
 # Radicals of zero-dimensional ideals over finite fields, from Singular through Sage (#2354).
 #
 # Run:
-#   sage tools/reference/2354-radical.sage > src/grobner/radical_reference.txt
+#   sage tools/reference/2354-radical.sage > tests/fixtures/grobner/2354-radical.txt
 #
 # Each case is an ideal, the reduced degrevlex basis of its radical, and the vector-space
 # dimension of the quotient by that radical, which is the number of points over the algebraic
-# closure. The test in `src/grobner/radical.rs` replays the file.
+# closure. The test in `tests/radical.rs` replays the file.
 #
 # Two oracles, named on each case's `oracle` line:
 #   - "singular": Singular's `radical` (`primdec.lib`), reached through `I.radical()`.
