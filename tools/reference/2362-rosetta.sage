@@ -137,7 +137,10 @@ row("right_kernel", lambda: B.right_kernel().basis_matrix() == B.right_kernel_ma
 row("left_kernel, kernel", lambda: B.left_kernel() == B.kernel() and B.left_kernel().basis_matrix() == matrix(F541, [[1, 1, 540]]))
 row("solve_right", lambda: B * B.solve_right(b) == b)
 row("LU", lambda: (lambda P, L, U: P * L * U == A)(*A.LU()))
-row("charpoly, minpoly", lambda: A.charpoly().degree() == 2 and A.minpoly().degree() == 2)
+D = diagonal_matrix(F541, [2, 2, 5])
+row("charpoly, minpoly", lambda: A.charpoly().list() == [539, 536, 1] and A.minpoly() == A.charpoly() and D.minpoly().list() == [10, 534, 1])
+row("eigenvalues in the field", lambda: A.eigenvalues(extend=False) == [] and sorted(set(D.eigenvalues(extend=False))) == [2, 5])
+row("is_diagonalizable", lambda: D.is_diagonalizable() and not A.is_diagonalizable())
 row("sparse matrix", lambda: matrix(F541, 2, 3, sparse=True).is_sparse())
 
 # ---- Ideals ----

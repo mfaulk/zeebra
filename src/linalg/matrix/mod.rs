@@ -17,6 +17,7 @@ mod arithmetic_ops;
 mod concat;
 mod error;
 mod indexing;
+mod invariants;
 mod iterating;
 mod matrix_scalar_ops;
 mod matrix_vector_ops;

@@ -420,8 +420,10 @@ side in its name.
 | Left kernel, `y A = 0` | `A.left_kernel()`, `A.kernel()` | `Nullspace(A)`, `Kernel(A)` | `syz(transpose(A))` | `A.left_kernel()` |
 | Solve `A x = b` | `A.solve_right(b)` | `Solution(Transpose(A), b)` | `lift(A, b)` | `A.solve(&b)`, a `LinearSolution`: `Unique`, `Affine { particular, kernel }` or `Inconsistent` |
 | LU decomposition | `A.LU()` | — | `ludecomp(A)` | `linalg::crout_lu(&A)`, `linalg::crout_lu_pivoting(&A)` |
-| Characteristic polynomial | `A.charpoly()` | `CharacteristicPolynomial(A)` | `charpoly(A, "x")` | not yet ([#2347](https://github.com/mfaulk/zeebra/issues/2347)) |
-| Minimal polynomial | `A.minpoly()` | `MinimalPolynomial(A)` | — | not yet ([#2347](https://github.com/mfaulk/zeebra/issues/2347)) |
+| Characteristic polynomial | `A.charpoly()` | `CharacteristicPolynomial(A)` | `charpoly(A, "x")` | `A.characteristic_polynomial()` |
+| Minimal polynomial | `A.minpoly()` | `MinimalPolynomial(A)` | — | `A.minimal_polynomial()`, exact and deterministic |
+| Eigenvalues in the field | `A.eigenvalues(extend=False)` | `Eigenvalues(A)` | — | `A.eigenvalues(&mut rng)`, each once, in no fixed order |
+| Diagonalizable over the field | `A.is_diagonalizable()` | `IsDiagonalizable(A)` | — | `A.is_diagonalizable_over_base(&mut rng)` |
 | Sparse matrix | `matrix(F, m, n, sparse=True)` | `SparseMatrix(F, m, n)` | — | `linalg::sparse::SparseMatrix`, and `linalg::gf2::BitMatrix` over GF(2) |
 
 ```rust
@@ -433,8 +435,9 @@ use zeebra::{
         sparse::{SparseMatrix, SparseRow},
         LinearSolution, Matrix, Vector,
     },
-    matrix, FiniteField, One,
+    matrix, FiniteField, One, UnivariatePolynomial,
 };
+use rand::{rngs::StdRng, SeedableRng};
 
 type F = Zp541;
 let f = F::new;
@@ -478,6 +481,19 @@ match b.solve(&rhs).unwrap() {
 let outside = Vector::new(&[f(3), f(4), f(8)]);
 assert_eq!(b.solve(&outside), Ok(LinearSolution::Inconsistent));
 assert!(matches!(a.solve(&Vector::new(&[f(5), f(6)])), Ok(LinearSolution::Unique(_))));
+
+// det(x I - a) = x^2 - 5x - 2, irreducible modulo 541, so a has no eigenvalue in the field.
+let mut rng = StdRng::seed_from_u64(0);
+let quadratic = UnivariatePolynomial::new(&[f(539), f(536), f(1)]);
+assert_eq!(a.characteristic_polynomial(), Ok(quadratic.clone()));
+assert_eq!(a.minimal_polynomial(), Ok(quadratic));
+assert_eq!(a.eigenvalues(&mut rng), Ok(vec![]));
+assert_eq!(a.is_diagonalizable_over_base(&mut rng), Ok(false));
+// diag(2, 2, 5): the minimal polynomial (x - 2)(x - 5) drops the repeated factor.
+let d = Matrix::from_diag(&[f(2), f(2), f(5)]);
+assert_eq!(d.minimal_polynomial(), Ok(UnivariatePolynomial::new(&[f(10), f(534), f(1)])));
+assert_eq!(d.eigenvalues(&mut rng).unwrap().len(), 2);
+assert_eq!(d.is_diagonalizable_over_base(&mut rng), Ok(true));
 
 // Sparse rows are (column, value) pairs, and over GF(2) they pack to one bit an entry.
 let one = Zp2::one();
