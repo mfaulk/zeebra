@@ -26,6 +26,10 @@ pub use irreducible::{
 };
 mod karatsuba;
 mod lagrange_interpolation;
+mod modular;
+pub use modular::{
+    crt, discriminant, inverse_mod, is_squarefree, rational_reconstruct, PolynomialModularError,
+};
 mod polynomial_trait;
 mod pow_mod;
 mod power_permutation;

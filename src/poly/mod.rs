@@ -36,6 +36,9 @@ pub use univariate::{
     random_irreducible, random_primitive, CyclotomicError, CyclotomicFactorPattern,
     PolynomialSearchError,
 };
+pub use univariate::{
+    crt, discriminant, inverse_mod, is_squarefree, rational_reconstruct, PolynomialModularError,
+};
 /// Measurement and differential-testing hooks, not API: the union of the submodules' lists.
 #[doc(hidden)]
 pub mod unstable {
