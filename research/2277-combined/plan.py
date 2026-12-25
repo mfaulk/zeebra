@@ -107,6 +107,7 @@ AIR_POINT = [point_name(POINT.AIR1), point_name(POINT.AIR2)]
 BB, GL, B8 = SIG.BB, SIG.GL, SIG.B8
 PHOS = 'p31/gen-phosphorylation-7'
 Z0_CAND = [('z0', 'z0', []), ('cand', 'cand', [])]
+Z0_FINAL = [('z0', 'z0', []), ('final', 'final', [])]
 THREE = Z0_CAND + [('ranked', 'cand', RANKED)]
 
 
@@ -140,23 +141,14 @@ JOBS = {
         ('ks', RULE, [1, 8, 32], Z0_CAND, lambda: ks(False)),
         ('ksslow', RULE, [1, 8, 32], [('cand', 'cand', [])], lambda: ks(True)),
         ('wide', WIDE, [8, 32], [('cand', 'cand', []), ('ranked', 'cand', RANKED)], lambda: [GL])]),
-    # The long rows: the D = 16,807 point at 32 workers, Katsura-13's lex task on its default
-    # route and on the forced walk, and Poseidon2 R_P = 3's basis at 8 workers, the row
-    # conventional F4 ships on.
-    'long': (3, 4900, 1800, [
-        ('d16807', point_argv('point', None, True), [32], Z0_CAND, lambda: [point_name(POINT.D16807)]),
-        ('k13', point_argv('lex', None, True), [16, 32], Z0_CAND, lambda: [point_name(POINT.K13)]),
-        ('k13walk', point_argv('lex', None, True) + WALK, [16, 32], Z0_CAND, lambda: [point_name(POINT.K13)]),
-        ('rp3', walled(F4.WIDE_ARGV, 1740), [8], Z0_CAND, lambda: list(F4.POSEIDON))]),
-    # The ranked rule on seeded sparse bilinear rows. First to cut.
-    'sparse': (3, 1500, 150, [
-        ('sp', RULE, [1, 8], [('cand', 'cand', []), ('ranked', 'cand', RANKED)], lambda: SPARSE),
-        ('sp8', RULE, [8], [('cand', 'cand', []), ('ranked', 'cand', RANKED)], lambda: SPARSE_8)]),
-    # Bilinear 8x8 at BabyBear, one pair at 32 workers. `--only b8-ranked` reads the on arm alone.
-    'b8x8': (1, 3900, 3630, [('b8', walled(SIG.WIDE_ARGV, 3600), [32],
-                              [('ranked', 'cand', RANKED), ('cand', 'cand', [])], lambda: [B8])]),
-    # Added after `guards` had started: another session compiled beside its first 38 attempts
-    # (README, *Changed after staging*). One more repetition of the seven rows those attempts read.
+    # The long rows, on the final tree since `bisect-kb` sent P5 back to opt-in: the D = 16,807
+    # point at 32 workers, Katsura-13's lex task on its default route, and Poseidon2 R_P = 3's
+    # basis at 8 workers, the row conventional F4 ships on. As first staged this job read the
+    # candidate and had Katsura-13's forced walk, which reads the default that was reverted.
+    'long': (3, 3900, 1800, [
+        ('d16807', point_argv('point', None, True), [32], Z0_FINAL, lambda: [point_name(POINT.D16807)]),
+        ('k13', point_argv('lex', None, True), [16, 32], Z0_FINAL, lambda: [point_name(POINT.K13)]),
+        ('rp3', walled(F4.WIDE_ARGV, 1740), [8], Z0_FINAL, lambda: list(F4.POSEIDON))]),
     'guards-reread': (1, 450, 330, [('guard', GUARD, [1, 8, 32], Z0_CAND, lambda: guard_rows()[:7])]),
     # Added after `guards` was scored: the one cell over 1.02, on two pairs (0.977 and 1.106), to nine.
     'guards-near': (7, 60, 330, [('guard', GUARD, [1], Z0_CAND, lambda: ['babybear/gen-chandrasekhar-h-12'])]),
@@ -172,12 +164,17 @@ JOBS = {
         ('alloff', 'cand', COMPLETE + ['--no-support-term-sort', '--no-moment-certificate', '--no-parked-products',
                                        '--dependence-workers', '1', '--no-bilinear-conventional'])],
                                   lambda: [point_name(POINT.KB_POINT), point_name(POINT.KB_NONE)])]),
-    # Only if the ranked rule is adopted: the final tree with no flag.
-    'confirm': (3, 700, 330, [('guard', GUARD, [8], [('z0', 'z0', []), ('final', 'final', [])], guard_rows)]),
-    'confirm-4x12': (9, 900, 270, [('wide', WIDE, [8, 32], [('z0', 'z0', []), ('final', 'final', [])],
-                                    lambda: [BB])]),
+    # The final tree with no flag against Z0: the guards at 8 workers, three pairs; the six point
+    # controls and the D = 2,401 point, nine pairs, since the final tree differs from the
+    # candidate by P5 and the candidate failed on two of those controls; the held-out 4x12 row at
+    # 8 and 32 workers, nine pairs, which is also the Successful tier's T32 / T8.
+    'confirm': (3, 700, 330, [('guard', GUARD, [8], Z0_FINAL, guard_rows)]),
+    'confirm-point': (9, 500, 1800, [
+        ('ctl', point_argv('point', None, False), [8, 32], Z0_FINAL, lambda: CONTROLS),
+        ('d2401', point_argv('point', None, True), [16, 32], Z0_FINAL, lambda: [point_name(POINT.D2401)])]),
+    'confirm-4x12': (9, 900, 270, [('wide', WIDE, [8, 32], Z0_FINAL, lambda: [BB])]),
 }
-ORDER = ['guards', 'guards-reread', 'guards-near', 'small9', 'bisect-kb', 'h412', 'claims', 'long', 'sparse', 'b8x8', 'confirm', 'confirm-4x12']
+ORDER = ['guards', 'guards-reread', 'guards-near', 'small9', 'bisect-kb', 'h412', 'claims', 'long', 'sparse', 'b8x8', 'confirm', 'confirm-point', 'confirm-4x12']
 
 
 def manifest(name, agent, mode, only=None, reps=None):

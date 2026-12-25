@@ -199,15 +199,21 @@ def tables(a):
     print('## 2. Verification\n')
     digests = collections.defaultdict(lambda: collections.defaultdict(set))
     points = collections.defaultdict(lambda: collections.defaultdict(set))
-    fired = collections.defaultdict(set)
+    # The timed reply does not carry the rule's decision; the route census (`routes.tsv`) does.
+    census = collections.defaultdict(set)
+    routes = pathlib.Path(__file__).with_name('routes.tsv')
+    if routes.exists():
+        rows = [line.split('\t') for line in routes.read_text().splitlines()[1:]]
+        for _, row, _, arm, _, _, rule, *_ in rows:
+            if arm == 'ranked':
+                name, field = row.split('@')
+                census[f'{field}/{name}'].add(rule == 'True')
     for r in good:
         digests[(r['group'], r['instance'])][r['arm']].add(r.get('digest'))
         answer = (r.get('point_outcome') or r.get('point'), r.get('coordinates_sha256'), r.get('point_verified'))
         if answer[0] is not None:
             points[(r['group'], r['instance'])][r['arm']].add(answer)
-        if r['arm'] == 'ranked':
-            fired[(r['group'], r['instance'])].add(r.get('ranked_on_bilinear'))
-    print('| Group | Row | Basis or lex digest across arms and clean attempts | Point | Ranked rule fired |\n|---|---|---|---|---|')
+    print('| Group | Row | Basis or lex digest across arms and clean attempts | Point | Ranked rule in the census |\n|---|---|---|---|---|')
     for key, arms in sorted(digests.items()):
         every = set().union(*arms.values())
         pts = set().union(*points[key].values()) if key in points else set()
@@ -226,7 +232,7 @@ def tables(a):
                      + ('; **UNVERIFIED**' if unverified else ''))
         else:
             point = '-'
-        rule = ', '.join(str(x) for x in sorted(fired[key], key=str)) if key in fired else '-'
+        rule = {(True,): 'fires', (False,): 'does not fire'}.get(tuple(sorted(census.get(key[1], ()))), '-' if key[1] not in census else 'by worker count')
         print(f'| `{key[0]}` | `{key[1]}` | {basis} ({len(arms)} arms) | {point} | {rule} |')
     bad = [r for r in records if not clean(r)]
     print('\n## 3. Not timed\n')

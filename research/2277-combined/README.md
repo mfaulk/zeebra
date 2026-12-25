@@ -111,6 +111,13 @@ rows. Never the guards or the nine-pair 4×12 cells.
   goes from 240 ms to 288–305 ms with the team. P5 goes back to opt-in in its own pull request, so
   `k13walk`, which reads that default where it gains, was dropped: `long` as first staged
   (`d61e76ba685a`) was cancelled with no attempt and staged again without those two arms.
+- **`long` and the confirmation read the final tree.** With P5 reverted the candidate is not the
+  final tree, so the rows not yet run are read on the binary that ships: `long` (staged a third
+  time, `z0` and `final`) and three confirmation jobs. `confirm` is the guards at 8 workers, three
+  pairs; `confirm-point`, new, is the six point controls and the D = 2,401 point on nine pairs,
+  because that is where the candidate failed and where the revert could cost a gain;
+  `confirm-4x12` is the held-out row at 8 and 32 workers on nine pairs, and gives the tier's
+  T32 ÷ T8. The second staging of `long` (`735f902aed78`) was cancelled with no attempt.
 
 ## Files
 
