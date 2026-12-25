@@ -36,6 +36,7 @@ mod solve;
 mod solve_zero_dimensional;
 pub mod stage_heartbeat;
 mod step_checkpoint;
+pub mod syzygy;
 #[cfg(feature = "research-team-idle")]
 pub mod team_idle;
 #[cfg(not(feature = "research-team-idle"))]
@@ -151,6 +152,7 @@ pub use solve_zero_dimensional::{
 pub use step_checkpoint::{
     StepCheckpointIdentity, StepCheckpointSchedule, STEP_CHECKPOINT_FORMAT_VERSION,
 };
+pub use syzygy::{lift, submodule_contains, syzygies, SyzygyError};
 
 #[cfg(test)]
 mod tests {

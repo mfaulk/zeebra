@@ -588,8 +588,8 @@ widths: `saturate::<N, M, _>` with `M = N + 1`.
 | Is a radical ideal | `I.radical() == I` | `IsRadical(I)` | `size(reduce(radical(I), std(I))) == 0` | `grobner::is_radical_zero_dimensional(&I, &RadicalOptions::default())`, zero-dimensional ideals only |
 | Primary decomposition | `I.primary_decomposition()`, `I.complete_primary_decomposition()` | `PrimaryDecomposition(I)` | `primdecGTZ(I)`, `primdecSY(I)` (`primdec.lib`) | `grobner::primary_decomposition_zero_dimensional(&I, order, &mut rng, &PrimaryOptions::default())?.components`, zero-dimensional ideals only |
 | Minimal primes | `I.minimal_associated_primes()` | `RadicalDecomposition(I)` | `minAssGTZ(I)` (`primdec.lib`) | `grobner::minimal_primes_zero_dimensional(&I, order, &mut rng, &PrimaryOptions::default())`, zero-dimensional ideals only |
-| Syzygies | `I.syzygy_module()` | `SyzygyModule([f, g])` | `syz(I)` | not yet ([#2357](https://github.com/mfaulk/zeebra/issues/2357)) |
-| Cofactors of a member | `f.lift(I)` | `Coordinates(I, f)` | `lift(I, f)` | not yet ([#2357](https://github.com/mfaulk/zeebra/issues/2357)); `multi_div_rem` gives them against a Gröbner basis |
+| Syzygies | `I.syzygy_module()` | `SyzygyModule([f, g])` | `syz(I)` | `grobner::syzygies::<N, M, _>(&I, &options)`, with `M` at least `N` + the number of generators + 1 |
+| Cofactors of a member | `f.lift(I)` | `Coordinates(I, f)` | `lift(I, f)` | `grobner::lift::<N, M, _>(&I, &f, &options)`, `None` outside the ideal; `multi_div_rem` gives them against a Gröbner basis |
 
 ```rust
 use zeebra::{
@@ -599,9 +599,9 @@ use zeebra::{
         fglm_to_lex, hilbert::HilbertSeries, ideal_contains, ideal_power, ideal_product,
         ideal_quotient, ideal_sum, ideals_equal, intersect, is_grobner_basis, is_proper,
         is_radical_zero_dimensional, is_subideal, krull_dimension, minimal_primes_zero_dimensional,
-        primary_decomposition_zero_dimensional, radical_contains, radical_zero_dimensional,
-        saturate, saturate_by_variable, F4Options, FglmOptions, IdealClass, PrimaryOptions,
-        QuotientAlgebra, QuotientBasis, RadicalOptions,
+        lift, primary_decomposition_zero_dimensional, radical_contains, radical_zero_dimensional,
+        saturate, saturate_by_variable, syzygies, F4Options, FglmOptions, IdealClass,
+        PrimaryOptions, QuotientAlgebra, QuotientBasis, RadicalOptions,
     },
     Monomial, MonomialOrder, MultivariatePolynomial,
 };
@@ -628,6 +628,16 @@ assert!(is_proper(&ideal, &options).unwrap());
 let (cofactors, rest) = parse("x^6 - 1").multi_div_rem(&basis, grevlex);
 let combination = &(&cofactors[0] * &basis[0]) + &(&cofactors[1] * &basis[1]);
 assert_eq!((rest.is_zero(), combination), (true, parse("x^6 - 1")));
+// Against the generators themselves, in a working ring of 2 + 2 + 1 variables.
+let cofactors = lift::<2, 5, _>(&ideal, &parse("x^6 - 1"), &options).unwrap().unwrap();
+let combination = &(&cofactors[0] * &ideal[0]) + &(&cofactors[1] * &ideal[1]);
+assert_eq!(combination, parse("x^6 - 1"));
+assert_eq!(lift::<2, 5, _>(&ideal, &parse("x - 1"), &options).unwrap(), None);
+// Two coprime generators have one syzygy, the Koszul relation, up to a constant.
+let relations = syzygies::<2, 5, _>(&ideal, &options).unwrap();
+assert_eq!(relations.len(), 1);
+let relation = &(&relations[0][0] * &ideal[0]) + &(&relations[0][1] * &ideal[1]);
+assert!(relation.is_zero());
 
 assert_eq!(classify_ideal(&basis, grevlex), IdealClass::ZeroDimensional);
 assert_eq!(krull_dimension(&basis, grevlex), Some(0));
