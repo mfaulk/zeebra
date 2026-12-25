@@ -417,7 +417,8 @@ pub fn dispatch(modulus: &str, request: &Request) -> Result<Answer, Failure> {
     match with_ring(field, request.variables.len(), Run(request)) {
         Ok(answer) => answer,
         Err(RingError::Width { .. }) => Err(unsupported()),
-        Err(RingError::Modulus(error)) => Err(Failure::Input(error.to_string())),
+        // A refused modulus; the package names no extension field yet (#2396).
+        Err(error) => Err(Failure::Input(error.to_string())),
     }
 }
 

@@ -127,7 +127,8 @@ fn dispatch(
         return match wide::run_in(RingField::Prime(p as u32), solver, problem, limits) {
             Ok((status, _)) => status.into(),
             Err(RingError::Width { .. }) => unsupported(),
-            Err(RingError::Modulus(error)) => Outcome::error("input", error.to_string()),
+            // A refused modulus; the package names no extension field yet (#2396).
+            Err(error) => Outcome::error("input", error.to_string()),
         };
     }
     // The other 64-bit primes the library compiles, at their fixed widths.

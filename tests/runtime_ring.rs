@@ -513,15 +513,33 @@ fn trimmed(mut numerator: Vec<i128>) -> Vec<i128> {
     numerator
 }
 
+/// The field a reference file names: a prime in decimal, or `p:m0,m1,...` for `GF(p)[a] / (m)`
+/// with the modulus's coefficients from the constant term to the leading one.
+fn named_field(token: &str) -> Field {
+    match token.split_once(':') {
+        None => Field::from_decimal(token).unwrap(),
+        Some((p, modulus)) => {
+            let modulus: Vec<u64> = modulus.split(',').map(|c| c.parse().unwrap()).collect();
+            Field::extension_modulo(p.parse().unwrap(), &modulus).unwrap()
+        }
+    }
+}
+
 /// Checks every record of the reference for `modulus`, and returns how many there were of each
 /// operation.
 fn check_reference(modulus: &str) -> BTreeMap<String, usize> {
+    check_records(REFERENCE, modulus)
+}
+
+/// Checks every record of `reference` in a ring over the field `key` names, and returns how
+/// many there were of each operation.
+fn check_records(reference: &str, key: &str) -> BTreeMap<String, usize> {
     let mut counts = BTreeMap::new();
     let mut current: Option<PolynomialRing> = None;
-    for line in REFERENCE.lines().filter(|line| !line.starts_with('#')) {
+    for line in reference.lines().filter(|line| !line.starts_with('#')) {
         let fields: Vec<&str> = line.split('\t').collect();
         if fields[0] == "ring" {
-            current = (fields[1] == modulus).then(|| {
+            current = (fields[1] == key).then(|| {
                 let order = match fields[2] {
                     "grevlex" => GREVLEX,
                     "lex" => LEX,
@@ -529,7 +547,7 @@ fn check_reference(modulus: &str) -> BTreeMap<String, usize> {
                     other => panic!("order {other}"),
                 };
                 let names: Vec<&str> = fields[3].split(',').collect();
-                ring(Field::from_decimal(modulus).unwrap(), &names, order)
+                ring(named_field(key), &names, order)
             });
             continue;
         }
@@ -677,9 +695,18 @@ fn check_reference(modulus: &str) -> BTreeMap<String, usize> {
                 let expected: BTreeSet<String> = fields[2]
                     .split(';')
                     .filter(|point| *point != "-")
-                    .map(str::to_string)
+                    .map(|point| {
+                        let coordinates: Vec<_> = point.split(',').map(p).collect();
+                        texts(&coordinates).join(",")
+                    })
                     .collect();
                 assert_eq!(points, expected, "{line}");
+            }
+            "embed" => {
+                let names: Vec<&str> = r.names().iter().map(String::as_str).collect();
+                let subring = ring(named_field(fields[1]), &names, r.order());
+                let source = subring.parse(fields[2]).unwrap();
+                assert_eq!(r.embed(&source).unwrap(), p(fields[3]), "{line}");
             }
             other => panic!("unknown record {other}"),
         }
@@ -1018,4 +1045,28 @@ fn test_embeddings_of_subfields() {
         eighty_one.embed(&ring(gf(3, 2), &["x", "z"], GREVLEX).parse("x").unwrap()),
         Err(PolynomialRingError::DifferentRings)
     ));
+}
+
+/// Sage's answers over extension fields, from `tools/reference/2395-extension-ring.py`.
+const EXTENSION_REFERENCE: &str = include_str!("fixtures/runtime_ring/2395-sage.txt");
+
+#[test]
+fn test_reference_gf256() {
+    let counts = check_records(EXTENSION_REFERENCE, "2:1,0,1,1,1,0,0,0,1");
+    assert_eq!(counts.values().sum::<usize>(), 638);
+    assert!(counts["embed"] > 0 && counts["sol"] > 0 && counts["gb"] > 0);
+}
+
+#[test]
+fn test_reference_gf243() {
+    let counts = check_records(EXTENSION_REFERENCE, "3:1,2,0,0,0,1");
+    assert_eq!(counts.values().sum::<usize>(), 599);
+    assert!(counts["embed"] > 0 && counts["sol"] > 0 && counts["gb"] > 0);
+}
+
+#[test]
+fn test_reference_gf65521_squared() {
+    let counts = check_records(EXTENSION_REFERENCE, "65521:17,65518,1");
+    assert_eq!(counts.values().sum::<usize>(), 607);
+    assert!(counts["embed"] > 0 && counts["sol"] > 0 && counts["gb"] > 0);
 }
