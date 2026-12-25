@@ -348,15 +348,18 @@ impl<const N: usize, F: KnownOrder> SparseMultiPoly<N, F> {
     /// not. A polynomial irreducible over `GF(q)` is the product of `r` polynomials irreducible
     /// over the closure, which the Frobenius map permutes cyclically, so `r` divides the total
     /// degree and the degree in each variable, and the polynomial has `gcd(r, k)` factors over
-    /// `GF(q^k)`. When those degrees have no common prime factor the answer is yes with no further
-    /// work. Otherwise the polynomial is factored over `GF(q^k)` for one `k` divisible by each
-    /// prime `l` that divides them all, the least multiple of `l` that has a usable evaluation
-    /// point, and the answer is yes when every one of those factorizations has a single factor.
+    /// `GF(q^k)`. It also divides the degree of every irreducible factor over `GF(q)` of a
+    /// squarefree univariate image at a point of `GF(q)`, and a few such images are factored
+    /// first. When all those degrees have no common prime factor the answer is yes with no
+    /// further work. Otherwise the polynomial is factored over `GF(q^k)` for one `k` divisible by
+    /// each prime `l` that divides them all, the least multiple of `l` that has a usable
+    /// evaluation point, and the answer is yes when every one of those factorizations has a
+    /// single factor.
     ///
     /// # Errors
     /// As [`Self::factorize_with_budget`], except that the zero polynomial is `Ok(false)`;
     /// [`MultivariateFactorizeError::ExtensionDegreeExceeded`] when a prime that divides every
-    /// degree is above [`FactorizeBudget::with_extension_degree`]; and
+    /// one of those degrees is above [`FactorizeBudget::with_extension_degree`]; and
     /// [`MultivariateFactorizeError::FieldTooSmall`], with the order of the last extension tried,
     /// when no multiple of such a prime within that limit has a usable evaluation point.
     pub fn is_absolutely_irreducible_with_budget<R: RngCore + CryptoRng>(
@@ -380,6 +383,10 @@ impl<const N: usize, F: KnownOrder> SparseMultiPoly<N, F> {
         let main_variables: Vec<usize> =
             (0..N).filter(|&i| !self.derivative(i).is_zero()).collect();
         let limit = budget.extension_degree;
+        // The degrees of the factors of a few univariate images over GF(q) are multiples of the
+        // number of absolutely irreducible factors too, and often leave no prime at all.
+        let common =
+            extension::conjugate_count_multiple(self, &main_variables, common, budget, rng);
         for prime in prime_factors(common) {
             if prime > u64::from(limit) {
                 return Err(MultivariateFactorizeError::ExtensionDegreeExceeded {
@@ -1624,21 +1631,54 @@ mod tests {
 
     #[test]
     fn test_a_prime_above_the_extension_limit_is_a_typed_refusal() {
-        let conic: SparseMultiPoly<2, Zp13> = parse("x^2 + y^2 + 1");
-        let inside = FactorizeBudget::default().with_extension_degree(1);
+        // A norm from GF(7^3): every image is irreducible of degree 3, so nothing rules 3 out,
+        // and with no extension of degree 3 allowed the question is not answered.
+        let norm: SparseMultiPoly<2, Zp7> = parse("x^3 - 2*y^3");
+        let below = FactorizeBudget::default().with_extension_degree(2);
         assert_eq!(
-            conic.is_absolutely_irreducible_with_budget(&inside, &mut rng()),
+            norm.is_absolutely_irreducible_with_budget(&below, &mut rng()),
             Err(MultivariateFactorizeError::ExtensionDegreeExceeded {
-                degree: 2,
-                limit: 1,
+                degree: 3,
+                limit: 2,
             })
         );
-        let fermat: SparseMultiPoly<2, Zp13> = parse("x^17 + y^17 + 1");
+        assert_eq!(FactorizeBudget::MAX_EXTENSION_DEGREE, 32);
+    }
+
+    /// The degrees of the factors of the images decide these with no extension at all, which
+    /// forbidding every extension shows.
+    #[test]
+    fn test_image_degrees_answer_without_an_extension() {
+        let none = FactorizeBudget::default().with_extension_degree(1);
+        let decided = |f: SparseMultiPoly<2, Zp13>| {
+            f.is_absolutely_irreducible_with_budget(&none, &mut rng())
+        };
+        assert_eq!(decided(parse("x^2 + y^2 + 1")), Ok(true));
+        // The Fermat curve of degree 17: x^17 + c has one root in GF(13), since 17 is prime to
+        // 12, and 17 does not divide 1.
+        assert_eq!(decided(parse("x^17 + y^17 + 1")), Ok(true));
+        assert_eq!(decided(parse("x^6 + y^6 + x^3*y^2 + 1")), Ok(true));
         assert_eq!(
-            fermat.is_absolutely_irreducible(&mut rng()),
+            parse::<3, Zp13>("x^2 + y^2 + z^2 + 1")
+                .is_absolutely_irreducible_with_budget(&none, &mut rng()),
+            Ok(true)
+        );
+    }
+
+    /// An extension past the smaller element capacity: two is not an eleventh power modulo 23,
+    /// so `x^11 - 2*y^11` is irreducible over GF(23) and a product of eleven lines over
+    /// GF(23^11).
+    #[test]
+    fn test_a_norm_from_an_extension_of_degree_eleven() {
+        type Zp23 = PrimeFieldElement32<23>;
+        assert!(!absolutely_irreducible::<2, Zp23>("x^11 - 2*y^11"));
+        let below = FactorizeBudget::default().with_extension_degree(10);
+        assert_eq!(
+            parse::<2, Zp23>("x^11 - 2*y^11")
+                .is_absolutely_irreducible_with_budget(&below, &mut rng()),
             Err(MultivariateFactorizeError::ExtensionDegreeExceeded {
-                degree: 17,
-                limit: FactorizeBudget::MAX_EXTENSION_DEGREE,
+                degree: 11,
+                limit: 10,
             })
         );
     }
