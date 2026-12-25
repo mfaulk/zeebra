@@ -59,7 +59,9 @@ fn decompose_seeded<const N: usize, F: KnownOrder>(
     primary_decomposition_zero_dimensional(generators, GREVLEX, &mut rng, options).unwrap()
 }
 
-fn decompose<const N: usize, F: KnownOrder>(generators: &[Poly<N, F>]) -> Vec<PrimaryComponent<N, F>> {
+fn decompose<const N: usize, F: KnownOrder>(
+    generators: &[Poly<N, F>],
+) -> Vec<PrimaryComponent<N, F>> {
     decompose_seeded(generators, 2355, &PrimaryOptions::default()).components
 }
 
@@ -112,7 +114,11 @@ fn assert_is_prime<const N: usize, const M: usize, F: KnownOrder>(prime: &[Poly<
             .unwrap();
         minimal.degree() as usize == degree && is_irreducible(&minimal)
     });
-    assert!(found, "no generator of a field found in the quotient by {:?}", prime);
+    assert!(
+        found,
+        "no generator of a field found in the quotient by {:?}",
+        prime
+    );
 }
 
 /// What the definition asks of each component alone, short of primality.
@@ -245,17 +251,29 @@ fn test_the_components_do_not_depend_on_the_draws_or_the_route() {
     assert!(matches!(first.route, PrimaryRoute::GeneralPosition { .. }));
     assert_is_the_decomposition::<2, 3, _>(&large, &first.components);
     for seed in 1..6 {
-        assert_eq!(decompose_seeded(&large, seed, &options).components, first.components);
+        assert_eq!(
+            decompose_seeded(&large, seed, &options).components,
+            first.components
+        );
     }
     let split = decompose_seeded(&large, 0, &no_forms);
-    assert!(matches!(split.route, PrimaryRoute::Splitting { form_draws: 0, .. }));
+    assert!(matches!(
+        split.route,
+        PrimaryRoute::Splitting { form_draws: 0, .. }
+    ));
     assert_eq!(split.components, first.components);
 
     let first = decompose_seeded(&small, 0, &options);
     assert_is_the_decomposition::<2, 3, _>(&small, &first.components);
     for seed in 1..6 {
-        assert_eq!(decompose_seeded(&small, seed, &options).components, first.components);
-        assert_eq!(decompose_seeded(&small, seed, &no_forms).components, first.components);
+        assert_eq!(
+            decompose_seeded(&small, seed, &options).components,
+            first.components
+        );
+        assert_eq!(
+            decompose_seeded(&small, seed, &no_forms).components,
+            first.components
+        );
     }
 }
 
@@ -328,7 +346,10 @@ fn replay<const N: usize, F: KnownOrder>(case: &Case) -> [Vec<PrimaryComponent<N
     let found = decompose_seeded(&generators, 2355, &options).components;
     let label = format!("{} {:?}", case.field, case.ideal);
     assert_eq!(found.len(), case.components.len(), "{}", label);
-    assert_eq!(found.iter().map(|c| c.multiplicity).sum::<usize>(), case.dimension);
+    assert_eq!(
+        found.iter().map(|c| c.multiplicity).sum::<usize>(),
+        case.dimension
+    );
     for (primary, prime, multiplicity) in &case.components {
         let primary = f4(&texts(primary), GREVLEX).unwrap();
         let prime = f4(&texts(prime), GREVLEX).unwrap();

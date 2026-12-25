@@ -561,7 +561,8 @@ widths: `saturate::<N, M, _>` with `M = N + 1`.
 | Hilbert polynomial, degree | `I.hilbert_polynomial()` | `HilbertPolynomial(I)` | `hilbPoly(I)`, `mult(std(I))` | `series.hilbert_polynomial()`, `series.degree()`, `series.dimension()` on a `HilbertSeries`; `grobner::affine_hilbert_series(&G, order)` builds it when `I` is not homogeneous |
 | Radical | `I.radical()` | `Radical(I)` | `radical(I)` (`primdec.lib`) | `grobner::radical_zero_dimensional(&I, order, &RadicalOptions::default())`, zero-dimensional ideals only |
 | Is a radical ideal | `I.radical() == I` | `IsRadical(I)` | `size(reduce(radical(I), std(I))) == 0` | `grobner::is_radical_zero_dimensional(&I, &RadicalOptions::default())`, zero-dimensional ideals only |
-| Primary decomposition | `I.primary_decomposition()` | `PrimaryDecomposition(I)` | `primdecGTZ(I)` (`primdec.lib`) | not yet ([#2355](https://github.com/mfaulk/zeebra/issues/2355)), zero-dimensional ideals only |
+| Primary decomposition | `I.primary_decomposition()`, `I.complete_primary_decomposition()` | `PrimaryDecomposition(I)` | `primdecGTZ(I)`, `primdecSY(I)` (`primdec.lib`) | `grobner::primary_decomposition_zero_dimensional(&I, order, &mut rng, &PrimaryOptions::default())?.components`, zero-dimensional ideals only |
+| Minimal primes | `I.minimal_associated_primes()` | `RadicalDecomposition(I)` | `minAssGTZ(I)` (`primdec.lib`) | `grobner::minimal_primes_zero_dimensional(&I, order, &mut rng, &PrimaryOptions::default())`, zero-dimensional ideals only |
 | Syzygies | `I.syzygy_module()` | `SyzygyModule([f, g])` | `syz(I)` | not yet ([#2357](https://github.com/mfaulk/zeebra/issues/2357)) |
 | Cofactors of a member | `f.lift(I)` | `Coordinates(I, f)` | `lift(I, f)` | not yet ([#2357](https://github.com/mfaulk/zeebra/issues/2357)); `multi_div_rem` gives them against a Gröbner basis |
 
@@ -572,9 +573,10 @@ use zeebra::{
         affine_hilbert_series, buchberger, classify_ideal, eliminate, f4, f4_with_options,
         fglm_to_lex, hilbert::HilbertSeries, ideal_contains, ideal_power, ideal_product,
         ideal_quotient, ideal_sum, ideals_equal, intersect, is_grobner_basis, is_proper,
-        is_radical_zero_dimensional, is_subideal, krull_dimension, radical_contains,
-        radical_zero_dimensional, saturate, saturate_by_variable, F4Options, FglmOptions,
-        IdealClass, QuotientAlgebra, QuotientBasis, RadicalOptions,
+        is_radical_zero_dimensional, is_subideal, krull_dimension, minimal_primes_zero_dimensional,
+        primary_decomposition_zero_dimensional, radical_contains, radical_zero_dimensional,
+        saturate, saturate_by_variable, F4Options, FglmOptions, IdealClass, PrimaryOptions,
+        QuotientAlgebra, QuotientBasis, RadicalOptions,
     },
     Monomial, MonomialOrder, MultivariatePolynomial,
 };
@@ -635,6 +637,17 @@ let origin = radical_zero_dimensional(&squares, grevlex, &limits).unwrap();
 assert_eq!(origin, vec![parse("x"), parse("y")]);
 assert!(!is_radical_zero_dimensional(&squares, &limits).unwrap());
 assert!(is_radical_zero_dimensional(&ideal, &limits).unwrap());
+// `squares` is primary, the origin four times. The six points are four primes over GF(32003):
+// (±1, 1), and two conjugate pairs where y is a primitive cube root of one.
+let mut rng = rand::rngs::OsRng;
+let budget = PrimaryOptions::default();
+let primary = primary_decomposition_zero_dimensional(&squares, grevlex, &mut rng, &budget).unwrap();
+assert_eq!(primary.components.len(), 1);
+assert_eq!(primary.components[0].prime, origin);
+assert_eq!(primary.components[0].multiplicity, 4);
+let primes = minimal_primes_zero_dimensional(&ideal, grevlex, &mut rng, &budget).unwrap();
+assert_eq!(primes.len(), 4);
+assert!(primes.contains(&vec![parse("x - 1"), parse("y - 1")]));
 
 // The origin and the line x = 0.
 let (point, line) = ([parse("x"), parse("y")], [parse("x")]);

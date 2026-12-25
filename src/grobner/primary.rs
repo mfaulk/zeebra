@@ -333,7 +333,7 @@ where
 {
     let stages = RadicalOptions {
         f4: options.f4.clone(),
-        fglm: options.fglm.clone(),
+        fglm: options.fglm,
         spectral: options.spectral,
     };
     let radical = radical_zero_dimensional(generators, GREVLEX, &stages)?;
