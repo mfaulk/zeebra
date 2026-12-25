@@ -7,13 +7,13 @@
 //! band_replay control FILE THREADS ROUNDS PASSES WINDOW [SWEEPS]
 //! ```
 //!
-//! `BLOCK` is the blocked sweep's columns to a block, 0 for the shipped sweep. Arms rotate one
-//! place a pass, and every arm must return the rows the first did.
+//! `BLOCK` is the blocked sweep's columns to a block, 0 for the shipped sweep, and `dN`
+//! defers only dense pivots. Arms rotate one place a pass, and every arm must return the rows the first did.
 
 use std::path::Path;
 use zeebra::{
     fields::BabyBear,
-    linalg::lane::band_trace::{Control, Pass, Trace},
+    linalg::lane::band_trace::{Control, Pass, Trace, DENSE_ONLY},
 };
 
 fn show(arm: &str, pass: usize, threads: usize, p: &Pass) {
@@ -54,7 +54,10 @@ fn main() {
             let (threads, rounds, passes) = (number(2), number(3), number(4));
             let blocks: Vec<usize> = args[5]
                 .split(',')
-                .map(|b| b.parse().expect("a block"))
+                .map(|b| match b.strip_prefix('d') {
+                    Some(columns) => columns.parse::<usize>().expect("a block") | DENSE_ONLY,
+                    None => b.parse().expect("a block"),
+                })
                 .collect();
             let ready = Trace::load(path, limit(6))
                 .expect("a readable trace")
@@ -77,7 +80,12 @@ fn main() {
                         warm.products * rounds as u64,
                         "block {block} counted other products"
                     );
-                    show(&format!("block{block}"), pass, threads, &p);
+                    let name = if block & DENSE_ONLY != 0 {
+                        format!("dense{}", block & !DENSE_ONLY)
+                    } else {
+                        format!("block{block}")
+                    };
+                    show(&name, pass, threads, &p);
                 }
             }
         }
