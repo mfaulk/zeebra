@@ -1,0 +1,121 @@
+# #2277: M45 S, the combined read of the adopted switch set
+
+The note is [`docs/research/m45-s-combined.md`](../../docs/research/m45-s-combined.md). The rule is
+`docs/MILESTONE-DEFAULTS-AND-LEADS.md` §3 S and §4. The four S reads decided each switch alone
+on the S tree; this reads the tree that carries their verdicts together, with no flag.
+
+- **Candidate tree:** `79ddca4a` (tag `measured/m45-c-tree`): `main` with #2333 (seven switches
+  removed), #2334 (F1 `support_term_sort` and R1 `bilinear_conventional` on), #2335 (the opt-in
+  `ranked_on_bilinear`), #2330 and #2331 (P1, P3, P4, P5 on, P2 removed), #2336 and #2340.
+  `build-candidate.json` holds its `m34_matrix` SHA-256.
+- **Z0:** `7c194615` (tag `measured/2161-final`), `m34_matrix` SHA-256 `15273c65…aa5a`.
+- **Build:** `build.sh`, the recipe of `research/2161-integration/build.sh`: an archive of the
+  commit, an empty target directory, `RUSTC_WRAPPER="" CARGO_INCREMENTAL=0`,
+  `cargo build --release --locked -j24`. Built under the exclusive bench lock and put in the pinned
+  store (`tools/pinned_store.py get <sha256>`). Z0's binary is the store's and was not rebuilt.
+- **Machine and mode:** the bench host (Threadripper PRO 5995WX, 64 cores in 8 CCDs, 502 GB), CCDs
+  1–4 reserved (CPUs 8–39), `tools/bench-job` publication mode, attended, arms rotated one place a
+  repetition. An attempt runs on the first *w* of those CPUs with the SMT siblings idle.
+
+## Declared before any attempt
+
+**Arms.** `z0`; `cand`, the candidate with no flag; `ranked`, the candidate under
+`--ranked-on-bilinear` (#2254's shape-conditional rule); `final`, the final tree with no flag, read
+only if the rule is adopted. An arm's name in a manifest is `<group>-<arm>`.
+
+**Rows, command lines and limits are the S reads' own,** imported by `plan.py` from
+`research/2273-…`, `2274-…`, `2275-…` and `2276-…` (`plan.py`, `inputs.json`). Nothing is generated.
+
+| Job | Group: rows | Workers | Arms | Pairs | Estimate (s) |
+|---|---|---|---|--:|--:|
+| `guards` | M40's 24 guard rows | 1, 8, 32 | `z0`, `cand` | 3 | 3,200 |
+| `small9` | `ctl`: #2276's six point controls | 8, 32 | `z0`, `cand` | 9 | 800 |
+| | `named`: #2018's four conventional guards, `--engine f4` | 1, 8 | `z0`, `cand` | 9 | |
+| | `d2401`: the D = 2,401 point (P3, P4) | 16, 32 | `z0`, `cand` | 9 | |
+| | `phos`: `gen-phosphorylation-7@p31` | 1, 8, 32 | `z0`, `cand`, `ranked` | 9 | |
+| `h412` | `wide`: bilinear 4×12 s8014 at BabyBear, the held-out row | 8, 32 | `z0`, `cand`, `ranked` | 9 | 1,400 |
+| `claims` | `air`: AIR chain heights 1–4, basis (F1) | 8, 32 | `z0`, `cand` | 3 | 2,400 |
+| | `airpt`: AIR chain heights 1 and 2, point (P1) | 8, 32 | `z0`, `cand` | 3 | |
+| | `ks`: the nine Kipnis–Shamir rows Z0 finishes inside 20 s (R1) | 1, 8, 32 | `z0`, `cand` | 3 | |
+| | `ksslow`: the other four | 1, 8, 32 | `cand` | 3 | |
+| | `wide`: bilinear 4×12 s1 at Goldilocks | 8, 32 | `cand`, `ranked` | 3 | |
+| `long` | `d16807`: the D = 16,807 point on s8014 (P3, P4) | 32 | `z0`, `cand` | 3 | 4,900 |
+| | `k13`, `k13walk`: Katsura-13 lex, default route and forced walk (P5) | 16, 32 | `z0`, `cand` | 3 | |
+| | `rp3`: Poseidon2 R_P = 3 basis, where conventional F4 ships | 8 | `z0`, `cand` | 3 | |
+| `sparse` | ten of #1858's 23 seeded sparse bilinear rows | 1, 8 (one row at 8 only) | `cand`, `ranked` | 3 | 1,500 |
+| `b8x8` | bilinear 8×8 s1 at BabyBear | 32 | `ranked`, `cand` | 1 | 3,900 |
+| `confirm` | the 24 guard rows, only if the rule is adopted | 8 | `z0`, `final` | 3 | 700 |
+| `confirm-4x12` | the held-out row, only if the rule is adopted | 8, 32 | `z0`, `final` | 9 | 900 |
+
+- The S reads ran the 24 guard rows at 1 and 8 workers. 32 is added here because the candidate
+  is the tree every 32-worker cell of package L starts from.
+- `small9` holds the cells that are short or that the S tree read near the gate with every switch
+  off: 1.019–1.024 on the KoalaBear Poseidon2 R_P = 2 point rows at 32 workers
+  (`m45-s-point.md` §3.2).
+- The `z0` arm on a Kipnis–Shamir row takes the signature route, which is what R1 replaces. On
+  the four `ksslow` rows it did not finish in 120 s in #2275's read and is not run again; the
+  candidate's digest there is held against #2275's records.
+- Goldilocks 4×12 and the sparse rows have no `z0` arm: `off ÷ z0` was read on Goldilocks 4×12 in #2273
+  (0.998–0.999 at Goldilocks) and the ranked rule's ratio is `ranked ÷ cand` on one binary.
+- The census (`routes.py`, `routes.tsv`) is `--route-only` on the pinned candidate binary and is
+  run before any job: the rule must fire on none of the 24 guard rows and move no route or team.
+
+**Gates** (plan §4), applied by `tables.py`:
+
+- A cell is *over* when its median paired `call_ns` ratio against `z0` is above 1.02. It **fails**
+  when the whole 95% bootstrap interval is above 1.02. A cell over the bound on three pairs is
+  re-read to nine before it is called.
+- Median paired peak-RSS ratio at most 1.10 and no pair above 1.25.
+- One basis digest a row across every arm and clean attempt; one verified point a point row.
+- **A failing guard is bisected**: the escape flag of each new default first
+  (`--no-support-term-sort`, `--no-bilinear-conventional`, `--point-route complete`,
+  `--no-moment-certificate`, `--no-parked-products`, `--dependence-workers 1`), then commits. The
+  switch that owns the loss is fixed or goes back to opt-in in its own pull request.
+- **The ranked rule becomes a default** only if no row it fires on reads `ranked ÷ cand` above 1.02
+  with the interval above 1.02, peaks hold, digests are equal, the guards hold, and the held-out
+  4×12 row gains (at most 1/1.05 = 0.952) on nine pairs at both worker counts. Otherwise the
+  candidate tree is the final tree and the note names the blocking row.
+- **The tier clause** is read on the final tree's no-flag arm: T32 ÷ T8 on the held-out 4×12 row,
+  paired by repetition, nine pairs, against 0.60.
+
+**Budget.** 21,600 s (6.0 h) of child wall for everything: the read, re-reads, bisection and the
+confirmation. `run.sh` sums the journals before each job and starts none whose estimate would pass
+it. Order of cuts if it runs short: the sparse rows, then the `cand` arm of `b8x8` (the pair
+becomes the on arm against #2273's `ranked` attempt and M44's Z0 attempt), then three-pair claimed
+rows. Never the guards or the nine-pair 4×12 cells.
+
+## Files
+
+| File | What |
+|---|---|
+| `build.sh`, `build-candidate.json` | the build recipe and what it produced |
+| `plan.py` | every job as declared |
+| `routes.py`, `routes.tsv` | the route census on the candidate binary |
+| `jobs/` | the manifests as staged, named with their job id at submit |
+| `run.sh` | the attended chain with the budget check |
+| `tables.py` | `extract`, `ledger`, `tables` |
+| `records.jsonl.gz`, `tables.md` | the read: one line an attempt, and the tables generated from it |
+
+## Reproduce
+
+```sh
+tools/bench-job quiet-needed                   # exit 1 = no job to wait for
+tools/bench-reserve.sh reserve 1,2,3,4
+ZEEBRA_BENCH_RESERVE_EXCLUSIVE=1 tools/bench-reserve.sh run combined-2277 8-39 \
+    research/2277-combined/build.sh 79ddca4a /buildcache/cargo-target/zeebra-2277c
+tools/pinned_store.py put /buildcache/cargo-target/zeebra-2277c/m34_matrix --note '…'
+python3 research/2277-combined/routes.py > research/2277-combined/routes.tsv
+python3 research/2277-combined/routes.py --check research/2277-combined/routes.tsv
+python3 research/2277-combined/plan.py guards --agent "$(scripts/agent/zb-claim.sh id)" > guards.json
+tools/bench-job submit guards.json             # prints the job id; likewise the others
+research/2277-combined/run.sh guards=<id> small9=<id> h412=<id> claims=<id> long=<id> sparse=<id> b8x8=<id>
+tools/bench-reserve.sh release
+python3 research/2277-combined/tables.py extract /buildcache/bench-jobs/<id>... \
+    --out research/2277-combined/records.jsonl.gz
+python3 research/2277-combined/tables.py tables research/2277-combined/records.jsonl.gz \
+    > research/2277-combined/tables.md
+```
+
+## Ledger
+
+Filled in as the jobs end.
