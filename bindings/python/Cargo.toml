@@ -20,6 +20,8 @@ test = false
 [dependencies]
 # One abi3 wheel per platform serves every CPython from 3.9.
 pyo3 = { version = "0.30", features = ["abi3-py39"] }
+# The version Zeebra itself resolves: its randomized routines take an rng of this crate.
+rand = "0.8.5"
 zeebra = { path = "../.." }
 
 # Zeebra's own `[profile.release]` and `[profile.dev]`, which a separate package does not inherit.

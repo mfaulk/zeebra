@@ -8,10 +8,20 @@
 //! `<case>.ideal` is the input of the ideal operations (#2360, #2384): the variables, the modulus,
 //! then `ideal`, `by`, `second`, `polynomial`, `eliminate` and `exponent` lines. Its `.answer` is
 //! one `name: value` line for each operation, everything under grevlex.
+//!
+//! `<case>.algebra` is the input of the field, polynomial and matrix operations (#2361): the
+//! modulus, then the elements `a` and `b`, an `exponent`, a `root` degree, the polynomials `f` and
+//! `g` as coefficients lowest degree first, the `points`, and a `matrix` and a `rhs` as
+//! `<rows>x<columns>: <entries by rows>`. Its `.algebra.answer` has one line for each operation.
+//! A set of elements or of factors is written sorted as text.
 
 use std::path::Path;
 
-use zeebra::fields::{Bn254Fr, Zp13, Zp18446744069414584321, Zp2, Zp32003};
+use zeebra::fields::{
+    all_nth_roots, discrete_log, is_primitive, legendre_symbol, multiplicative_order, Bls12_381Fr,
+    Bn254Fr, DiscreteLog, DiscreteLogBudget, MultiplicativeOrderError, NthRootError, Zp13,
+    Zp18446744069414584321, Zp2, Zp2147483647, Zp32003,
+};
 use zeebra::grobner::{
     affine_hilbert_series, classify_ideal, differential::polynomial_to_string, eliminate, f4,
     ideal_contains, ideal_power, ideal_product, ideal_quotient, ideal_sum, ideals_equal, intersect,
@@ -20,7 +30,13 @@ use zeebra::grobner::{
     IdealClass, RadicalError, RadicalOptions,
 };
 use zeebra::integers::big_uint::BigUInt;
-use zeebra::{KnownOrder, MonomialOrder, MultivariatePolynomial};
+use zeebra::linalg::{Error as MatrixError, LinearSolution, Matrix};
+use zeebra::{
+    cyclotomic_polynomial, discriminant, factorize, first_irreducible, gcd, inverse_mod,
+    is_irreducible, is_squarefree, lagrange_interpolate, lcm, multipoint_evaluate,
+    pow_mod_limbs_unstable, resultant, roots, xgcd, KnownOrder, MonomialOrder,
+    MultivariatePolynomial, Polynomial, UnivariatePolynomial,
+};
 
 fn check<const N: usize, F: KnownOrder>(case: &str) {
     let order = MonomialOrder::GradedReverseLexicographic;
@@ -257,6 +273,185 @@ fn check_ideal<const N: usize, const M: usize, const K: usize, F: KnownOrder>(ca
     hold(&root, case, &answer);
 }
 
+/// The field, polynomial and matrix operations on `<case>.algebra`.
+fn check_algebra<F: KnownOrder>(case: &str) {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("bindings/python/tests/agreement");
+    let text = std::fs::read_to_string(root.join(format!("{case}.algebra"))).expect("the case");
+    let mut lines = text.lines();
+    let modulus = BigUInt::new(F::order_limbs()).to_dec_str();
+    assert_eq!(lines.next(), Some(modulus.as_str()), "the case's modulus");
+    let mut value = |name: &str| -> &str {
+        let line = lines.next().unwrap().strip_prefix(name).unwrap();
+        line.strip_prefix(": ").unwrap()
+    };
+    let elements = |text: &str| -> Vec<F> {
+        let texts = text.split(',').filter(|entry| !entry.is_empty());
+        texts.map(|entry| F::from_str(entry).unwrap()).collect()
+    };
+    let matrix = |text: &str| -> Matrix<F> {
+        let (shape, entries) = text.split_once(": ").unwrap();
+        let (rows, columns) = shape.split_once('x').unwrap();
+        Matrix::new(
+            rows.parse().unwrap(),
+            columns.parse().unwrap(),
+            &elements(entries),
+        )
+    };
+    let a = elements(value("a"))[0];
+    let b = elements(value("b"))[0];
+    let exponent = BigUInt::from_dec_str(value("exponent")).unwrap();
+    let degree: u64 = value("root").parse().unwrap();
+    let f = UnivariatePolynomial::new(&elements(value("f")));
+    let g = UnivariatePolynomial::new(&elements(value("g")));
+    let points = elements(value("points"));
+    let m = matrix(value("matrix"));
+    let rhs = matrix(value("rhs"));
+
+    let joined = |elements: &[F]| {
+        let texts: Vec<String> = elements.iter().map(F::to_string).collect();
+        texts.join(",")
+    };
+    // A set of elements: sorted as text, and `none` when empty.
+    let set = |elements: &[F]| {
+        let mut texts: Vec<String> = elements.iter().map(F::to_string).collect();
+        texts.sort();
+        texts.dedup();
+        match texts.len() {
+            0 => "none".to_string(),
+            _ => texts.join(","),
+        }
+    };
+    let poly = |p: &UnivariatePolynomial<F>| joined(p.coefficients());
+    let flat = |m: &Matrix<F>| {
+        format!(
+            "{}x{}: {}",
+            m.num_rows(),
+            m.num_columns(),
+            joined(m.elements())
+        )
+    };
+    let budget = DiscreteLogBudget::default();
+    let mut rng = rand::rngs::OsRng;
+
+    let order = match multiplicative_order(&a, &budget.factoring, &mut rng) {
+        Ok(order) => order.to_dec_str(),
+        Err(MultiplicativeOrderError::IncompleteFactorization { .. }) => "budget".to_string(),
+        Err(error) => panic!("{case}: {error}"),
+    };
+    let primitive = match is_primitive(&a, &budget.factoring, &mut rng) {
+        Ok(primitive) => primitive.to_string(),
+        Err(_) => "budget".to_string(),
+    };
+    let power = a.pow_limbs(exponent.as_le_words());
+    let log = match discrete_log(&a, &power, &budget, &mut rng) {
+        DiscreteLog::Log(x) => x.to_dec_str(),
+        DiscreteLog::NotInSubgroup => panic!("{case}: a power of a is in its subgroup"),
+        DiscreteLog::BudgetExceeded { .. } => "budget".to_string(),
+    };
+    let nth_roots = match all_nth_roots(&a.pow(u128::from(degree)), degree, 64, &budget, &mut rng) {
+        Ok(roots) => set(&roots),
+        Err(NthRootError::ZeroDegree) => panic!("{case}: the root degree is zero"),
+        Err(_) => "budget".to_string(),
+    };
+    let sqrt = match a.sqrt(&mut rng) {
+        Some(root) => set(&[root, -root]),
+        None => "none".to_string(),
+    };
+
+    let product = &f * &g;
+    let (quotient, remainder) = f.div_with_remainder(&g);
+    let (d, u, v) = xgcd(&f, &g);
+    let mut factors: Vec<String> = factorize(&product, &mut rng)
+        .iter()
+        .map(|(factor, multiplicity)| format!("{}^{multiplicity}", poly(factor)))
+        .collect();
+    factors.sort();
+    let values = multipoint_evaluate(&f, &points);
+    let through = lagrange_interpolate(points.iter().copied().zip(values.clone()).collect());
+    let inverse = inverse_mod(&g, &f).map_or("none".to_string(), |inverse| poly(&inverse));
+
+    let solution = match m.solve(&rhs).unwrap() {
+        LinearSolution::Unique(x) | LinearSolution::Affine { particular: x, .. } => flat(&x),
+        LinearSolution::Inconsistent => "inconsistent".to_string(),
+    };
+    let matrix_inverse = match m.inverse() {
+        Ok(inverse) => flat(&inverse),
+        Err(MatrixError::NotInvertible) => "singular".to_string(),
+        Err(error) => panic!("{case}: {error}"),
+    };
+    let square = &m * &m;
+
+    let rows = [
+        ("add", (a + b).to_string()),
+        ("sub", (a - b).to_string()),
+        ("mul", (a * b).to_string()),
+        ("div", (a / b).to_string()),
+        ("neg", (-a).to_string()),
+        ("inverse", a.inverse().to_string()),
+        ("pow", power.to_string()),
+        ("is_square", (legendre_symbol(&a) >= 0).to_string()),
+        ("sqrt", sqrt),
+        ("multiplicative_order", order),
+        ("is_primitive", primitive),
+        ("log", log),
+        ("nth_roots", nth_roots),
+        ("poly_add", poly(&(&f + &g))),
+        ("poly_sub", poly(&(&f - &g))),
+        ("poly_mul", poly(&product)),
+        ("poly_quotient", poly(&quotient)),
+        ("poly_remainder", poly(&remainder)),
+        ("poly_gcd", poly(&gcd(&f, &g))),
+        ("poly_lcm", poly(&lcm(&f, &g))),
+        (
+            "poly_xgcd",
+            format!("{} | {} | {}", poly(&d), poly(&u), poly(&v)),
+        ),
+        ("poly_factor", factors.join("; ")),
+        ("poly_roots", set(&roots(&product, &mut rng))),
+        ("poly_evaluate", joined(&values)),
+        ("poly_interpolate", poly(&through)),
+        ("poly_is_irreducible", is_irreducible(&f).to_string()),
+        ("poly_is_squarefree", is_squarefree(&product).to_string()),
+        ("poly_resultant", resultant(&f, &g).to_string()),
+        ("poly_discriminant", discriminant(&f).to_string()),
+        ("poly_inverse_mod", inverse),
+        (
+            "poly_pow_mod",
+            poly(&pow_mod_limbs_unstable(&g, exponent.as_le_words(), &f)),
+        ),
+        (
+            "poly_irreducible",
+            poly(&first_irreducible::<F>(f.degree()).unwrap()),
+        ),
+        (
+            "poly_cyclotomic",
+            poly(&cyclotomic_polynomial::<F>(12).unwrap()),
+        ),
+        ("matrix_rank", m.rank().to_string()),
+        ("matrix_det", m.determinant().unwrap().to_string()),
+        ("matrix_inverse", matrix_inverse),
+        ("matrix_kernel", flat(&m.right_kernel())),
+        ("matrix_left_kernel", flat(&m.left_kernel())),
+        ("matrix_row_space", flat(&m.row_space())),
+        ("matrix_column_space", flat(&m.column_space())),
+        ("matrix_solve", solution),
+        (
+            "matrix_charpoly",
+            poly(&m.characteristic_polynomial().unwrap()),
+        ),
+        ("matrix_minpoly", poly(&m.minimal_polynomial().unwrap())),
+        ("matrix_eigenvalues", set(&m.eigenvalues(&mut rng).unwrap())),
+        ("matrix_square", flat(&square)),
+        ("matrix_pow", flat(&m.pow(5).unwrap())),
+        ("matrix_sum", flat(&(&m + &square))),
+    ];
+    let answer: String = rows
+        .iter()
+        .map(|(name, value)| format!("{name}: {value}\n"))
+        .collect();
+    hold(&root, &format!("{case}.algebra"), &answer);
+}
+
 #[test]
 fn test_the_recorded_answers_are_the_rust_apis() {
     check::<2, Zp13>("quickstart");
@@ -273,4 +468,14 @@ fn test_the_recorded_ideal_operations_are_the_rust_apis() {
     check_ideal::<3, 4, 2, Zp32003>("double-points");
     check_ideal::<3, 4, 2, Zp18446744069414584321>("goldilocks");
     check_ideal::<3, 4, 1, Bn254Fr>("bn254-points");
+}
+
+#[test]
+fn test_the_recorded_algebra_is_the_rust_apis() {
+    check_algebra::<Zp2>("gf2");
+    check_algebra::<Zp13>("gf13");
+    check_algebra::<Zp2147483647>("m31");
+    check_algebra::<Zp18446744069414584321>("goldilocks");
+    check_algebra::<Bn254Fr>("bn254");
+    check_algebra::<Bls12_381Fr>("bls12-381");
 }
