@@ -14,10 +14,13 @@
 //! Two variables are the case of one `y`. More variables take the same path: the grading by total
 //! degree lifts in all of them together, which is a dense lifting.
 //!
-//! That is [`FactorizeRoute::UnivariateImage`]. With three or more variables
-//! [`FactorizeRoute::BivariateImage`] first factors the image in `x` and one other variable, by
-//! the same path, and lifts the products of the univariate factors that its factors group
-//! together; that is the `bivariate` module.
+//! That is [`FactorizeRoute::UnivariateImage`], the reference. The default,
+//! [`FactorizeRoute::BivariateImage`], differs in two places. It takes no squarefree
+//! decomposition when an image in some variable keeps its degree and is squarefree, which shows
+//! the factors that variable occurs in to be distinct and separable. And with three or more
+//! variables it first factors the image in `x` and one other variable, by the same lifting and
+//! subset search, and lifts the products of the univariate factors that the bivariate factors
+//! group together; that is the `bivariate` module.
 //!
 //! A small field can have no such point. The polynomial is then factored over an extension of the
 //! field, which has more points, and the factors found there are multiplied back into factors
@@ -90,26 +93,29 @@ impl<const N: usize, F: FiniteField> MultivariateFactorization<N, F> {
     }
 }
 
-/// Which images of a polynomial in three or more variables its factors are recombined on, for
-/// [`FactorizeBudget::with_route`].
+/// The route a factorization takes, for [`FactorizeBudget::with_route`].
 ///
-/// Both routes return the same factors. A polynomial in one or two variables takes the same path
-/// under either.
+/// Both routes return the same factors.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum FactorizeRoute {
-    /// Lift every factor of a univariate image in all the other variables together, and search
-    /// the subsets of the lifted factors for the true factors. The default, and the reference
-    /// the other route is checked against.
-    #[default]
+    /// Take the squarefree decomposition, then lift every factor of a univariate image of each
+    /// squarefree part in all the other variables together, and search the subsets of the lifted
+    /// factors for the true factors. The reference the other route is checked against.
     UnivariateImage,
 
-    /// Factor the image in the main variable and one other first, which groups the factors of
-    /// the univariate image, and lift one product per group.
+    /// The default. It differs from [`Self::UnivariateImage`] in two places.
     ///
-    /// The bivariate image of an irreducible polynomial is irreducible at most points, so the
-    /// groups are usually the true factors: fewer factors are lifted, and the subset search over
-    /// truncated multivariate products happens only where an image has more factors than the
-    /// polynomial. The subset search on the bivariate image remains.
+    /// The squarefree decomposition, which takes multivariate GCDs, is skipped when an image of
+    /// the polynomial in some variable keeps its degree and is squarefree: the factors that
+    /// variable occurs in are then distinct and of multiplicity one.
+    ///
+    /// With three or more variables, the image in the main variable and one other is factored
+    /// first, which groups the factors of the univariate image, and one product per group is
+    /// lifted. The bivariate image of an irreducible polynomial is irreducible at most points,
+    /// so the groups are usually the true factors: fewer factors are lifted, and the subset
+    /// search over truncated multivariate products happens only where an image has more factors
+    /// than the polynomial. The subset search on the bivariate image remains.
+    #[default]
     BivariateImage,
 }
 
@@ -164,8 +170,7 @@ impl FactorizeBudget {
         self
     }
 
-    /// The route a polynomial in three or more variables is factored by.
-    /// [`FactorizeRoute::UnivariateImage`] unless set.
+    /// The route the factorization takes. [`FactorizeRoute::BivariateImage`] unless set.
     pub fn with_route(mut self, route: FactorizeRoute) -> Self {
         self.route = route;
         self
@@ -1633,13 +1638,13 @@ mod tests {
     }
 
     #[test]
-    fn test_the_route_defaults_to_the_univariate_image() {
+    fn test_the_route_defaults_to_the_bivariate_image() {
         assert_eq!(
             FactorizeBudget::default().route(),
-            FactorizeRoute::UnivariateImage
+            FactorizeRoute::BivariateImage
         );
-        let grouped = FactorizeBudget::default().with_route(FactorizeRoute::BivariateImage);
-        assert_eq!(grouped.route(), FactorizeRoute::BivariateImage);
+        let reference = FactorizeBudget::default().with_route(FactorizeRoute::UnivariateImage);
+        assert_eq!(reference.route(), FactorizeRoute::UnivariateImage);
     }
 
     /// Irreducible factors whose univariate images split, in three and four variables: the

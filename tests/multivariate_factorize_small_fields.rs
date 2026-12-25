@@ -79,7 +79,7 @@ fn monic<const N: usize, F: FiniteField>(
 fn check_reference<const N: usize, F: KnownOrder>(name: &str, tally: &mut Tally) {
     let mut rng = StdRng::seed_from_u64(0x2370);
     let inside = FactorizeBudget::default().with_extension_degree(1);
-    let grouped = FactorizeBudget::default().with_route(FactorizeRoute::BivariateImage);
+    let reference = FactorizeBudget::default().with_route(FactorizeRoute::UnivariateImage);
     let mut in_section = false;
     let mut in_case = false;
     let mut context = String::new();
@@ -129,15 +129,15 @@ fn check_reference<const N: usize, F: KnownOrder>(name: &str, tally: &mut Tally)
                         "{context}: {f} factored into {found:?}, the reference has {expected:?}"
                     );
                     tally.factored += 1;
-                    let through_a_bivariate_image = f
-                        .factorize_with_budget(&grouped, &mut rng)
+                    let by_the_reference_route = f
+                        .factorize_with_budget(&reference, &mut rng)
                         .unwrap_or_else(|error| panic!("{context}: {error}"));
                     assert!(
-                        through_a_bivariate_image.factors().len() == found.len()
+                        by_the_reference_route.factors().len() == found.len()
                             && found
                                 .iter()
-                                .all(|factor| through_a_bivariate_image.factors().contains(factor)),
-                        "{context}: the factors differ through a bivariate image"
+                                .all(|factor| by_the_reference_route.factors().contains(factor)),
+                        "{context}: the factors differ by the reference route"
                     );
                     match f.factorize_with_budget(&inside, &mut rng) {
                         Ok(within) => assert!(
