@@ -31,36 +31,54 @@ pub const MAX_WIDTH: usize = 14;
 /// The most variables a field wider than 31 bits is served at.
 pub const MAX_WIDE_WIDTH: usize = 10;
 
-/// `job` at `width` variables over `F`, or `None` if `width` is 0 or above `limit`.
-pub fn at_width<F: KnownOrder, J: RingJob>(width: usize, limit: usize, job: J) -> Option<J::Output> {
-    if width > limit {
-        return None;
-    }
-    macro_rules! widths {
-        ($(($n:literal, $m:literal)),+) => {
+macro_rules! width_dispatch {
+    ($(#[$doc:meta])* $name:ident, $(($n:literal, $m:literal)),+) => {
+        $(#[$doc])*
+        pub fn $name<F: KnownOrder, J: RingJob>(width: usize, job: J) -> Option<J::Output> {
             match width {
                 $( $n => Some(job.run::<$n, $m, F>()), )+
                 _ => None,
             }
-        };
-    }
-    widths!(
-        (1, 2),
-        (2, 3),
-        (3, 4),
-        (4, 5),
-        (5, 6),
-        (6, 7),
-        (7, 8),
-        (8, 9),
-        (9, 10),
-        (10, 11),
-        (11, 12),
-        (12, 13),
-        (13, 14),
-        (14, 15)
-    )
+        }
+    };
 }
+
+width_dispatch!(
+    /// `job` at `width` variables over `F`, or `None` outside `1..=MAX_WIDTH`.
+    ///
+    /// The list of widths is the function, not an argument: every arm is compiled whatever the
+    /// run-time width, so a field served at fewer widths needs its own list.
+    at_width,
+    (1, 2),
+    (2, 3),
+    (3, 4),
+    (4, 5),
+    (5, 6),
+    (6, 7),
+    (7, 8),
+    (8, 9),
+    (9, 10),
+    (10, 11),
+    (11, 12),
+    (12, 13),
+    (13, 14),
+    (14, 15)
+);
+
+width_dispatch!(
+    /// `job` at `width` variables over a wide field `F`, or `None` outside `1..=MAX_WIDE_WIDTH`.
+    at_wide_width,
+    (1, 2),
+    (2, 3),
+    (3, 4),
+    (4, 5),
+    (5, 6),
+    (6, 7),
+    (7, 8),
+    (8, 9),
+    (9, 10),
+    (10, 11)
+);
 
 /// A coefficient field named at run time.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -141,13 +159,13 @@ static RUNTIME_MODULUS: RwLock<()> = RwLock::new(());
 pub fn with_ring<J: RingJob>(field: Field, width: usize, job: J) -> Result<J::Output, RingError> {
     let refused = |limit| RingError::Width { width, limit };
     match field {
-        Field::Goldilocks => at_width::<Zp18446744069414584321, J>(width, MAX_WIDE_WIDTH, job)
+        Field::Goldilocks => at_wide_width::<Zp18446744069414584321, J>(width, job)
             .ok_or(refused(MAX_WIDE_WIDTH)),
         Field::Bn254Fr => {
-            at_width::<Bn254Fr, J>(width, MAX_WIDE_WIDTH, job).ok_or(refused(MAX_WIDE_WIDTH))
+            at_wide_width::<Bn254Fr, J>(width, job).ok_or(refused(MAX_WIDE_WIDTH))
         }
         Field::Bls12_381Fr => {
-            at_width::<Bls12_381Fr, J>(width, MAX_WIDE_WIDTH, job).ok_or(refused(MAX_WIDE_WIDTH))
+            at_wide_width::<Bls12_381Fr, J>(width, job).ok_or(refused(MAX_WIDE_WIDTH))
         }
         Field::Prime(p) => {
             if width == 0 || width > MAX_WIDTH {
@@ -158,7 +176,7 @@ pub fn with_ring<J: RingJob>(field: Field, width: usize, job: J) -> Result<J::Ou
                 {
                     let _reading = RUNTIME_MODULUS.read().unwrap_or_else(|e| e.into_inner());
                     if RuntimePrimeField::modulus().map(u64::from) == Some(p) {
-                        return at_width::<RuntimePrimeField, J>(width, MAX_WIDTH, job)
+                        return at_width::<RuntimePrimeField, J>(width, job)
                             .ok_or(refused(MAX_WIDTH));
                     }
                 }

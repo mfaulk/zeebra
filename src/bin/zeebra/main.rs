@@ -97,7 +97,7 @@ fn serve_at_runtime(solver: ZeebraSolver, p: u64, width: usize) -> Result<Zeebra
             self.0.with_instantiation::<N, F>()
         }
     }
-    at_width::<RuntimePrimeField, _>(width, MAX_RUNTIME_WIDTH, Register(solver))
+    at_width::<RuntimePrimeField, _>(width, Register(solver))
         .expect("the width was checked against MAX_RUNTIME_WIDTH")
         .map_err(|failure| Exit::new(EXIT_FAILURE, failure.to_string()))
     }
@@ -909,7 +909,7 @@ fn hilbert_numerator(leading: &[String], variables: &[String]) -> Result<Vec<i12
         }
     }
     // A monomial ideal has no field; the dispatch wants one named.
-    let series = at_width::<RuntimePrimeField, _>(variables.len(), MAX_RUNTIME_WIDTH, Series(&exponents))
+    let series = at_width::<RuntimePrimeField, _>(variables.len(), Series(&exponents))
         .ok_or_else(|| {
             Exit::new(
                 EXIT_UNSUPPORTED,

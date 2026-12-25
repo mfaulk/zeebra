@@ -9,7 +9,7 @@ use zeebra::fields::{
     BN254_FR_MODULUS_DECIMAL,
 };
 use zeebra::grobner::external::{Limits, Measurement, RunStatus, Task, ZeebraSolver};
-use zeebra::ring::{at_width, RingJob};
+use zeebra::ring::{at_wide_width, RingJob};
 use zeebra::{KnownOrder, MonomialOrder};
 
 /// Goldilocks, `2^64 - 2^32 + 1`.
@@ -66,7 +66,7 @@ fn run_over<F: KnownOrder>(
         problem,
         limits,
     };
-    at_width::<F, _>(problem.variables.len(), MAX_WIDTH, job)
+    at_wide_width::<F, _>(problem.variables.len(), job)
 }
 
 /// Solve over the wide field of this `modulus`, or `None` if the pair is not compiled.
