@@ -5,6 +5,10 @@
 **Status:** laptop stage of #1964, steps 1, 2 and 4, done 2026-12-24. Step 3 (the block route) is
 not built. No default moved and nothing under `src/` changed.
 
+**LinBox on the same sequences:** [#2003's laptop stage](2003-linbox-block-krylov.md) ran LinBox
+1.7.1's two matrix generators on this note's planted sequences and its block sequence on three
+exported operators; the generators agree with `matrix_generator`'s and are slower in every cell.
+
 **The baseline has moved since.** Every figure of today's conversion below is quoted from notes
 pinned before #2330, which made the moment certificate, parked products and the dependence team
 defaults. The certificate is 29–34% of the baseline quoted here and the ceiling of the model
