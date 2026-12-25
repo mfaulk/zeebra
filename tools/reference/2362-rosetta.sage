@@ -180,6 +180,8 @@ row("hilbert_polynomial", lambda: line.homogenize().hilbert_polynomial().degree(
 row("radical", lambda: squares.radical() == point)
 row("is radical", lambda: squares.radical() != squares and I.radical() == I)
 row("primary_decomposition", lambda: len(mixed.primary_decomposition()) == 2)
+row("primary decomposition, zero-dimensional", lambda: len(I.primary_decomposition()) == 4 and [(Q.vector_space_dimension(), P == point) for Q, P in squares.complete_primary_decomposition()] == [(4, True)])
+row("minimal_associated_primes", lambda: len(I.minimal_associated_primes()) == 4)
 row("syzygy_module", lambda: I.syzygy_module().nrows() >= 1)
 row("lift", lambda: (lambda c: c[0]*(x^2 - y) + c[1]*(y^3 - 1) == x^6 - 1)((x^6 - 1).lift(I)))
 
