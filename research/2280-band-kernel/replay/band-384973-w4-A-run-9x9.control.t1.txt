@@ -1,0 +1,6 @@
+arm=folded pass=0 threads=1 wall_ns=2592606209 thread_ns=2592606069 products=0 steps=4444909972 ns_per_product=0.0000 ns_per_step=0.5833 digest=0000000000000000
+arm=resident pass=0 threads=1 wall_ns=2525164578 thread_ns=2525164428 products=0 steps=4444909972 ns_per_product=0.0000 ns_per_step=0.5681 digest=0000000000000000
+arm=scatter pass=0 threads=1 wall_ns=3292076667 thread_ns=3292076517 products=0 steps=4444909972 ns_per_product=0.0000 ns_per_step=0.7406 digest=0000000000000000
+arm=resident pass=1 threads=1 wall_ns=2492641809 thread_ns=2492641639 products=0 steps=4444909972 ns_per_product=0.0000 ns_per_step=0.5608 digest=0000000000000000
+arm=scatter pass=1 threads=1 wall_ns=3180472676 thread_ns=3180472486 products=0 steps=4444909972 ns_per_product=0.0000 ns_per_step=0.7155 digest=0000000000000000
+arm=folded pass=1 threads=1 wall_ns=2478928855 thread_ns=2478928684 products=0 steps=4444909972 ns_per_product=0.0000 ns_per_step=0.5577 digest=0000000000000000

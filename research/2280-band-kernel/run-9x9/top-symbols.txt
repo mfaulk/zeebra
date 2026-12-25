@@ -1,0 +1,8 @@
+ 98.38% 1872292 [.] zeebra::linalg::lane::band::apply_band - - 
+ 0.88% 16815 [.] <zeebra::linalg::lane::band::LaneBand<zeebra::fields::prime_field_32::PrimeFieldElement32<2013265921>>>::sweep::<<zeebra::grobner::si
+ 0.30% 5787 [.] <zeebra::poly::multivariate::monomial_order::MonomialOrder>::cmp::<18> - - 
+ 0.21% 4128 [.] __memmove_avx_unaligned_erms - - 
+ 0.17% 3181 [k] 0000000000000000 - - 
+ 0.03% 514 [.] <<zeebra::fields::prime_field_32::PrimeFieldElement32<32003> as zeebra::fields::finite_field::FiniteField>::word_representation::{closu
+ 0.01% 119 [.] <<zeebra::fields::prime_field_32::PrimeFieldElement32<32003> as zeebra::fields::finite_field::FiniteField>::word_representation::{closu
+ 0.01% 176 [.] <zeebra::fields::prime_field_32::PrimeFieldElement32<2013265921>>::value - - 

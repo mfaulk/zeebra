@@ -73,8 +73,6 @@ pub(crate) mod annihilator;
 mod band;
 pub mod wide;
 
-#[cfg(feature = "research-band-trace")]
-pub use band::trace as band_trace;
 #[cfg(test)]
 pub(crate) use band::FORCE_PORTABLE as FORCE_PORTABLE_BAND;
 pub(crate) use band::{BandLead, BandRow, LaneBand, BAND_ROWS, MAX_BAND_ROWS};
@@ -428,13 +426,6 @@ impl<V: Copy + Default + Eq> Pivot<V> {
         Pivot::Sparse {
             columns: Vec::new(),
             values: Vec::new(),
-        }
-    }
-
-    /// Stored entries: the nonzeros of a sparse pivot, the span of a dense one.
-    fn len(&self) -> usize {
-        match self {
-            Pivot::Sparse { values, .. } | Pivot::Dense { values, .. } => values.len(),
         }
     }
 

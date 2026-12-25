@@ -20,39 +20,6 @@
 use super::{Body, Lane, LaneRow, Pivot, Shared31, Wide, Word};
 use crate::FiniteField;
 
-#[cfg(feature = "research-band-trace")]
-pub mod trace;
-#[cfg(feature = "research-band-trace")]
-use trace::Probe;
-
-/// The probe of a build without #2280's instrument: nothing.
-#[cfg(not(feature = "research-band-trace"))]
-struct Probe<'p, F>(std::marker::PhantomData<&'p F>);
-
-#[cfg(not(feature = "research-band-trace"))]
-impl<'p, F> Probe<'p, F> {
-    #[inline(always)]
-    fn begin(_columns: usize) -> Self {
-        Self(std::marker::PhantomData)
-    }
-    #[inline(always)]
-    fn pivot(&mut self, _k: usize, _c: usize, _offered: Option<&'p LaneRow<F>>) {}
-    #[inline(always)]
-    fn lead(&mut self, _k: usize, _c: usize, _found: &BandLead) {}
-    #[inline(always)]
-    fn apply(&mut self, _row: &'p LaneRow<F>, _negated: &[u32; MAX_BAND_ROWS]) {}
-    #[inline(always)]
-    fn finish(
-        self,
-        _lane: &Lane<F>,
-        _width: usize,
-        _columns: usize,
-        _rows: &[&[(u32, F)]],
-        _done: &[BandRow<F>],
-    ) {
-    }
-}
-
 /// Rows a [`LaneBand`] reduces together unless it is built wider.
 pub(crate) const BAND_ROWS: usize = 4;
 
@@ -136,12 +103,6 @@ thread_local! {
     pub(crate) static FORCE_PORTABLE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
-#[cfg(test)]
-thread_local! {
-    /// Builds this thread's bands with the blocked sweep at this many columns to a block.
-    static FORCE_BLOCK: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
-}
-
 /// Four or eight working rows of a 31-bit lane.
 #[derive(Clone, Debug)]
 pub(crate) struct LaneBand<F> {
@@ -155,10 +116,6 @@ pub(crate) struct LaneBand<F> {
     relations: [[u32; MAX_BAND_ROWS]; MAX_BAND_ROWS],
     /// One past the last column the last sweep reached.
     tail: usize,
-    /// The columns the band was built over.
-    columns: usize,
-    /// #2280: columns to a block of the blocked sweep, or zero for the shipped scatter.
-    pub(crate) block: usize,
 }
 
 impl<F: FiniteField> LaneBand<F> {
@@ -182,8 +139,6 @@ impl<F: FiniteField> LaneBand<F> {
             kernel: Kernel::detect(),
             relations: [[0; MAX_BAND_ROWS]; MAX_BAND_ROWS],
             tail: 0,
-            columns,
-            block: block_override(),
         })
     }
 
@@ -222,12 +177,7 @@ impl<F: FiniteField> LaneBand<F> {
         );
         let lane = self.lane;
         let bound = lane.bound;
-        // The blocked sweep defers every pivot, or with the flag only the dense ones.
-        let dense_only = self.block & DENSE_ONLY != 0;
-        let block = self.block & !DENSE_ONLY;
-        let mut probe = Probe::begin(self.columns);
         let cells = flat(&mut self.lines);
-        let mut deferred: Vec<Deferred<'p>> = Vec::new();
         let mut done: Vec<BandRow<F>> = rows
             .iter()
             .map(|_| BandRow {
@@ -253,19 +203,9 @@ impl<F: FiniteField> LaneBand<F> {
         // A row's lead column and the canonical inverse of its entry there, once it is a pivot.
         let mut leads: [Option<(usize, u32)>; MAX_BAND_ROWS] = [None; MAX_BAND_ROWS];
         let mut led = [false; MAX_BAND_ROWS];
-        // The blocked sweep's cells are complete below this column and owe the deferred pivots'
-        // entries from it on.
-        let mut block_end = match block {
-            0 => usize::MAX,
-            _ => (column / block).saturating_add(1).saturating_mul(block),
-        };
         while column < tail {
             let c = column;
             column += 1;
-            if c >= block_end {
-                block_end += block;
-                settle(self.kernel, width, cells, &mut deferred, block_end, bound);
-            }
             let at = c * width;
             let mut cell = [0u64; MAX_BAND_ROWS];
             cell[..active].copy_from_slice(&cells[at..at + active]);
@@ -297,9 +237,7 @@ impl<F: FiniteField> LaneBand<F> {
                 if r == 0 {
                     continue;
                 }
-                let offered = pivot(k, c);
-                probe.pivot(k, c, offered);
-                if let Some(row) = offered {
+                if let Some(row) = pivot(k, c) {
                     let slot = match reads[0].0 {
                         Some(first) if !std::ptr::eq(first, row) => 1,
                         _ => 0,
@@ -320,7 +258,6 @@ impl<F: FiniteField> LaneBand<F> {
                     if !led[k] {
                         led[k] = true;
                         let found = lead(k, c);
-                        probe.lead(k, c, &found);
                         if found.pivot {
                             leads[k] = Some((c, Wide::canonical(&lane, &element.inverse())));
                         }
@@ -331,33 +268,12 @@ impl<F: FiniteField> LaneBand<F> {
             }
             for (row, negated) in reads {
                 if let Some(row) = row {
-                    probe.apply(row, &negated);
                     let pivot_tail = if let Body::Shared31(shared) = &row.body {
                         apply_shared_band(self.kernel, &lane, width, cells, shared, negated);
                         shared.columns.tail()
                     } else {
                         let body = Wide::unwrap(&row.body);
-                        if block == 0 || (dense_only && matches!(body, Pivot::Sparse { .. })) {
-                            apply_band(self.kernel, width, cells, body, negated, bound);
-                        } else {
-                            let cursor = apply_until(
-                                self.kernel,
-                                width,
-                                cells,
-                                body,
-                                0,
-                                block_end,
-                                negated,
-                                bound,
-                            );
-                            if cursor < body.len() {
-                                deferred.push(Deferred {
-                                    pivot: body,
-                                    negated,
-                                    cursor,
-                                });
-                            }
-                        }
+                        apply_band(self.kernel, width, cells, body, negated, bound);
                         body.tail()
                     };
                     tail = tail.max(pivot_tail);
@@ -366,18 +282,9 @@ impl<F: FiniteField> LaneBand<F> {
             for row in &mut done[keep..active] {
                 row.frozen = Some(column as u32);
             }
-            if keep < active {
-                // A frozen row is read back from the cells, which must owe it nothing.
-                settle(self.kernel, width, cells, &mut deferred, usize::MAX, bound);
-            }
             active = keep;
         }
-        debug_assert!(
-            deferred.is_empty(),
-            "every deferred entry lies left of the tail"
-        );
         self.tail = tail;
-        probe.finish(&lane, width, self.columns, rows, &done);
         done
     }
 
@@ -415,278 +322,6 @@ impl<F: FiniteField> LaneBand<F> {
             }
         }
         entries
-    }
-}
-
-/// Set in [`LaneBand::block`]: the blocked sweep defers dense pivots and applies sparse ones
-/// whole, as the shipped sweep does.
-pub(crate) const DENSE_ONLY: usize = 1 << 62;
-
-/// The blocked sweep's default: none, or under #2280's instrument what `ZEEBRA_BAND_BLOCK` says.
-fn block_override() -> usize {
-    #[cfg(test)]
-    if FORCE_BLOCK.with(std::cell::Cell::get) != 0 {
-        return FORCE_BLOCK.with(std::cell::Cell::get);
-    }
-    #[cfg(feature = "research-band-trace")]
-    {
-        static BLOCK: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
-        *BLOCK.get_or_init(|| {
-            std::env::var("ZEEBRA_BAND_BLOCK")
-                .ok()
-                .and_then(|v| match v.strip_prefix('d') {
-                    Some(columns) => columns.parse::<usize>().ok().map(|c| c | DENSE_ONLY),
-                    None => v.parse().ok(),
-                })
-                .unwrap_or(0)
-        })
-    }
-    #[cfg(not(feature = "research-band-trace"))]
-    0
-}
-
-/// A pivot the blocked sweep has applied up to its block's end.
-struct Deferred<'p> {
-    pivot: &'p Pivot<u32>,
-    negated: [u32; MAX_BAND_ROWS],
-    /// The first stored entry not yet applied.
-    cursor: usize,
-}
-
-/// Applies every deferred pivot's entries at columns below `limit` and drops the finished ones.
-fn settle(
-    kernel: Kernel,
-    width: usize,
-    cells: &mut [u64],
-    deferred: &mut Vec<Deferred<'_>>,
-    limit: usize,
-    bound: u64,
-) {
-    let mut kept = 0;
-    for i in 0..deferred.len() {
-        #[cfg(target_arch = "x86_64")]
-        if let Some(ahead) = deferred.get(i + 4) {
-            if let Pivot::Sparse { columns, values } = ahead.pivot {
-                // SAFETY: a prefetch reads nothing, and both addresses are inside the slices.
-                unsafe {
-                    use core::arch::x86_64::{_mm_prefetch, _MM_HINT_T0};
-                    _mm_prefetch(columns.as_ptr().add(ahead.cursor).cast::<i8>(), _MM_HINT_T0);
-                    _mm_prefetch(values.as_ptr().add(ahead.cursor).cast::<i8>(), _MM_HINT_T0);
-                }
-            }
-        }
-        let d = &mut deferred[i];
-        d.cursor = apply_until(
-            kernel, width, cells, d.pivot, d.cursor, limit, d.negated, bound,
-        );
-        if d.cursor < d.pivot.len() {
-            deferred.swap(kept, i);
-            kept += 1;
-        }
-    }
-    deferred.truncate(kept);
-}
-
-/// [`apply_band`] for `pivot`'s stored entries from `cursor` on at columns below `limit`; returns
-/// the first entry it left.
-#[allow(clippy::too_many_arguments)]
-fn apply_until(
-    kernel: Kernel,
-    width: usize,
-    cells: &mut [u64],
-    pivot: &Pivot<u32>,
-    cursor: usize,
-    limit: usize,
-    negated: [u32; MAX_BAND_ROWS],
-    bound: u64,
-) -> usize {
-    if width == MAX_BAND_ROWS {
-        rows_until::<MAX_BAND_ROWS>(kernel, cells, pivot, cursor, limit, negated, bound)
-    } else {
-        rows_until::<BAND_ROWS>(kernel, cells, pivot, cursor, limit, negated, bound)
-    }
-}
-
-/// [`apply_until`] on a band `W` rows wide.
-fn rows_until<const W: usize>(
-    kernel: Kernel,
-    cells: &mut [u64],
-    pivot: &Pivot<u32>,
-    cursor: usize,
-    limit: usize,
-    negated: [u32; MAX_BAND_ROWS],
-    bound: u64,
-) -> usize {
-    match pivot {
-        Pivot::Sparse { columns, values } => {
-            let limit = u32::try_from(limit).unwrap_or(u32::MAX);
-            match kernel {
-                #[cfg(target_arch = "x86_64")]
-                Kernel::Avx2 => {
-                    // SAFETY: `Kernel::Avx2` is only built where the CPU reports AVX2.
-                    unsafe {
-                        sparse_avx2_until::<W>(
-                            cells, columns, values, cursor, limit, negated, bound,
-                        )
-                    }
-                }
-                _ => {
-                    let mut i = cursor;
-                    while i < columns.len() && columns[i] < limit {
-                        let at = columns[i] as usize * W;
-                        step_portable(&mut cells[at..at + W], values[i], &negated, bound);
-                        i += 1;
-                    }
-                    i
-                }
-            }
-        }
-        Pivot::Dense { start, values } => {
-            let end = values.len().min(limit.saturating_sub(*start as usize));
-            if end <= cursor {
-                return cursor;
-            }
-            let target = dense_target::<W>(cells, *start + cursor as u32, end - cursor);
-            let values = &values[cursor..end];
-            match kernel {
-                #[cfg(target_arch = "x86_64")]
-                Kernel::Avx2 => {
-                    // SAFETY: as above.
-                    unsafe { dense_avx2::<W>(target, values, negated, bound) }
-                }
-                _ => {
-                    for (cell, &value) in target.as_chunks_mut::<W>().0.iter_mut().zip(values) {
-                        step_portable(cell, value, &negated, bound);
-                    }
-                }
-            }
-            end
-        }
-    }
-}
-
-/// [`sparse_avx2`] from entry `cursor` while the column is below `limit`; returns the first
-/// entry it left.
-///
-/// # Safety
-/// The CPU runs AVX2.
-#[cfg(target_arch = "x86_64")]
-#[target_feature(enable = "avx2")]
-unsafe fn sparse_avx2_until<const W: usize>(
-    cells: &mut [u64],
-    columns: &[u32],
-    values: &[u32],
-    cursor: usize,
-    limit: u32,
-    negated: [u32; MAX_BAND_ROWS],
-    bound: u64,
-) -> usize {
-    let Some(&last) = columns.last() else {
-        return 0;
-    };
-    assert!(
-        (last as usize + 1) * W <= cells.len() && values.len() == columns.len(),
-        "pivot column {last} outside a band of {} columns",
-        cells.len() / W
-    );
-    let k = constants(negated, bound);
-    let base = cells.as_mut_ptr();
-    let mut i = cursor;
-    while i < columns.len() {
-        // SAFETY: `i` is inside both slices, and `c <= last` keeps the cell inside `cells`.
-        let c = *columns.get_unchecked(i);
-        if c >= limit {
-            break;
-        }
-        step_avx2::<W>(base.add(c as usize * W), *values.get_unchecked(i), &k);
-        i += 1;
-    }
-    i
-}
-
-/// #2280's controls: `pivot`'s entries stepped into cells folded onto `window` columns (a power
-/// of two), and with `resident` below the pivot's length only its first `resident` entries, read
-/// again and again for as many steps. Returns the steps.
-#[cfg(feature = "research-band-trace")]
-#[allow(clippy::too_many_arguments)]
-fn sparse_window(
-    kernel: Kernel,
-    width: usize,
-    cells: &mut [u64],
-    pivot: &Pivot<u32>,
-    negated: [u32; MAX_BAND_ROWS],
-    bound: u64,
-    window: usize,
-    resident: usize,
-) -> u64 {
-    assert!(window.is_power_of_two() && window * width <= cells.len());
-    let (columns, values): (Option<&[u32]>, &[u32]) = match pivot {
-        Pivot::Sparse { columns, values } => (Some(columns), values),
-        Pivot::Dense { values, .. } => (None, values),
-    };
-    let steps = values.len();
-    let period = resident.min(steps).max(1);
-    let mask = window - 1;
-    match kernel {
-        #[cfg(target_arch = "x86_64")]
-        Kernel::Avx2 => {
-            // SAFETY: `Kernel::Avx2` is only built where the CPU reports AVX2; every cell is
-            // inside the window.
-            unsafe { window_avx2(width, cells, columns, values, negated, bound, mask, period) }
-        }
-        _ => {
-            for i in 0..steps {
-                let j = if period < steps { i % period } else { i };
-                let c = columns.map_or(i, |c| c[j] as usize) & mask;
-                step_portable(
-                    &mut cells[c * width..(c + 1) * width],
-                    values[j],
-                    &negated,
-                    bound,
-                );
-            }
-        }
-    }
-    steps as u64
-}
-
-/// # Safety
-/// The CPU runs AVX2, and `cells` holds `mask + 1` columns of `width` rows.
-#[cfg(all(feature = "research-band-trace", target_arch = "x86_64"))]
-#[target_feature(enable = "avx2")]
-#[allow(clippy::too_many_arguments)]
-unsafe fn window_avx2(
-    width: usize,
-    cells: &mut [u64],
-    columns: Option<&[u32]>,
-    values: &[u32],
-    negated: [u32; MAX_BAND_ROWS],
-    bound: u64,
-    mask: usize,
-    period: usize,
-) {
-    let k = constants(negated, bound);
-    let base = cells.as_mut_ptr();
-    let steps = values.len();
-    let mut done = 0;
-    while done < steps {
-        let run = period.min(steps - done);
-        for j in 0..run {
-            let c = match columns {
-                Some(columns) => *columns.get_unchecked(j) as usize,
-                None => done + j,
-            } & mask;
-            let value = *values.get_unchecked(j);
-            if width == MAX_BAND_ROWS {
-                step_avx2::<MAX_BAND_ROWS>(base.add(c * width), value, &k);
-            } else {
-                step_avx2::<BAND_ROWS>(base.add(c * width), value, &k);
-            }
-        }
-        if period == steps {
-            break;
-        }
-        done += run;
     }
 }
 
@@ -1052,8 +687,8 @@ fn apply_lane(
 #[cfg(test)]
 mod tests {
     use super::{
-        apply_band, flat, BandLead, Kernel, LaneBand, Line, BAND_ROWS, DENSE_ONLY, FORCE_BLOCK,
-        FORCE_PORTABLE, MAX_BAND_ROWS,
+        apply_band, flat, BandLead, Kernel, LaneBand, Line, BAND_ROWS, FORCE_PORTABLE,
+        MAX_BAND_ROWS,
     };
     use crate::linalg::dispatch::LaneOptions;
     use crate::{
@@ -1362,32 +997,6 @@ mod tests {
             // In an eight-row band, the sixth row freezes the last two.
             cascade_agrees::<BabyBear>(|i| (i % 8 == 5).then_some(6));
         });
-    }
-
-    /// The blocked sweep (#2280), at blocks of one column, a few, and more than the batch has,
-    /// returns the rows and product counts of one row at a time: against the block, in the
-    /// cascade, and where rows freeze.
-    #[test]
-    fn test_the_blocked_sweep_equals_one_row_at_a_time() {
-        for block in [
-            1,
-            5,
-            32,
-            1000,
-            1 | DENSE_ONLY,
-            7 | DENSE_ONLY,
-            64 | DENSE_ONLY,
-        ] {
-            FORCE_BLOCK.with(|b| b.set(block));
-            on_both_kernels(|| {
-                block_pass_agrees::<BabyBear>();
-                cascade_agrees::<Mersenne31>(|_| None);
-                cascade_agrees::<BabyBear>(|i| (i % 4 == 2).then_some(3));
-                cascade_agrees::<KoalaBear>(|i| (i % 3 == 0).then_some(i % 4 + 1));
-                cascade_agrees::<BabyBear>(|i| (i % 8 == 5).then_some(6));
-            });
-            FORCE_BLOCK.with(|b| b.set(0));
-        }
     }
 
     #[test]

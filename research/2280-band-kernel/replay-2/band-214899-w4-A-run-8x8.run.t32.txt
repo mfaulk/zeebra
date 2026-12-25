@@ -1,0 +1,17 @@
+sweeps=10 live_ns=2552514646 live_products=5971767211 live_ns_per_product=0.4274
+arm=warm pass=0 threads=32 wall_ns=2835041969 thread_ns=83208412898 products=191096550752 steps=70112870496 ns_per_product=0.4354 ns_per_step=1.1868 digest=6a2902965bcce030
+arm=block0 pass=0 threads=32 wall_ns=3331664314 thread_ns=94032207024 products=191096550752 steps=70112870496 ns_per_product=0.4921 ns_per_step=1.3412 digest=6a2902965bcce030
+arm=block16384 pass=0 threads=32 wall_ns=3196394590 thread_ns=95327058448 products=191096550752 steps=70112870496 ns_per_product=0.4988 ns_per_step=1.3596 digest=6a2902965bcce030
+arm=dense4096 pass=0 threads=32 wall_ns=3213213451 thread_ns=96772051617 products=191096550752 steps=70112870496 ns_per_product=0.5064 ns_per_step=1.3802 digest=6a2902965bcce030
+arm=dense16384 pass=0 threads=32 wall_ns=3399910558 thread_ns=98745475977 products=191096550752 steps=70112870496 ns_per_product=0.5167 ns_per_step=1.4084 digest=6a2902965bcce030
+arm=dense65536 pass=0 threads=32 wall_ns=2806140189 thread_ns=81354550304 products=191096550752 steps=70112870496 ns_per_product=0.4257 ns_per_step=1.1603 digest=6a2902965bcce030
+arm=block16384 pass=1 threads=32 wall_ns=3180196393 thread_ns=92815764973 products=191096550752 steps=70112870496 ns_per_product=0.4857 ns_per_step=1.3238 digest=6a2902965bcce030
+arm=dense4096 pass=1 threads=32 wall_ns=2835975706 thread_ns=84033659678 products=191096550752 steps=70112870496 ns_per_product=0.4397 ns_per_step=1.1985 digest=6a2902965bcce030
+arm=dense16384 pass=1 threads=32 wall_ns=2936944642 thread_ns=86710631058 products=191096550752 steps=70112870496 ns_per_product=0.4538 ns_per_step=1.2367 digest=6a2902965bcce030
+arm=dense65536 pass=1 threads=32 wall_ns=2864976614 thread_ns=87976994519 products=191096550752 steps=70112870496 ns_per_product=0.4604 ns_per_step=1.2548 digest=6a2902965bcce030
+arm=block0 pass=1 threads=32 wall_ns=3158516301 thread_ns=91724045842 products=191096550752 steps=70112870496 ns_per_product=0.4800 ns_per_step=1.3082 digest=6a2902965bcce030
+arm=dense4096 pass=2 threads=32 wall_ns=3069058001 thread_ns=89117983520 products=191096550752 steps=70112870496 ns_per_product=0.4664 ns_per_step=1.2711 digest=6a2902965bcce030
+arm=dense16384 pass=2 threads=32 wall_ns=3013899568 thread_ns=87272646700 products=191096550752 steps=70112870496 ns_per_product=0.4567 ns_per_step=1.2447 digest=6a2902965bcce030
+arm=dense65536 pass=2 threads=32 wall_ns=3149476943 thread_ns=90059715050 products=191096550752 steps=70112870496 ns_per_product=0.4713 ns_per_step=1.2845 digest=6a2902965bcce030
+arm=block0 pass=2 threads=32 wall_ns=3233933156 thread_ns=88983688035 products=191096550752 steps=70112870496 ns_per_product=0.4656 ns_per_step=1.2691 digest=6a2902965bcce030
+arm=block16384 pass=2 threads=32 wall_ns=3585789534 thread_ns=109067523953 products=191096550752 steps=70112870496 ns_per_product=0.5707 ns_per_step=1.5556 digest=6a2902965bcce030

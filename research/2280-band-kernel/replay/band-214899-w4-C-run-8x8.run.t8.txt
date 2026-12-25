@@ -1,0 +1,8 @@
+sweeps=10 live_ns=4087948519 live_products=733109968 live_ns_per_product=5.5762
+arm=warm pass=0 threads=8 wall_ns=361449391 thread_ns=2864657036 products=5864879744 steps=3178876992 ns_per_product=0.4884 ns_per_step=0.9012 digest=1bf271511a8879c5
+arm=block0 pass=0 threads=8 wall_ns=389477341 thread_ns=3100146606 products=5864879744 steps=3178876992 ns_per_product=0.5286 ns_per_step=0.9752 digest=1bf271511a8879c5
+arm=block16384 pass=0 threads=8 wall_ns=387051170 thread_ns=3072110746 products=5864879744 steps=3178876992 ns_per_product=0.5238 ns_per_step=0.9664 digest=1bf271511a8879c5
+arm=block16384 pass=1 threads=8 wall_ns=392017379 thread_ns=3092195926 products=5864879744 steps=3178876992 ns_per_product=0.5272 ns_per_step=0.9727 digest=1bf271511a8879c5
+arm=block0 pass=1 threads=8 wall_ns=390029456 thread_ns=3105912898 products=5864879744 steps=3178876992 ns_per_product=0.5296 ns_per_step=0.9770 digest=1bf271511a8879c5
+arm=block0 pass=2 threads=8 wall_ns=390055746 thread_ns=3101751120 products=5864879744 steps=3178876992 ns_per_product=0.5289 ns_per_step=0.9757 digest=1bf271511a8879c5
+arm=block16384 pass=2 threads=8 wall_ns=387120321 thread_ns=3054059257 products=5864879744 steps=3178876992 ns_per_product=0.5207 ns_per_step=0.9607 digest=1bf271511a8879c5

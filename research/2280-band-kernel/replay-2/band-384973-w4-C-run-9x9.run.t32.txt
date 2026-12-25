@@ -1,0 +1,17 @@
+sweeps=9 live_ns=12539105284 live_products=1583047656 live_ns_per_product=7.9209
+arm=warm pass=0 threads=32 wall_ns=2542420297 thread_ns=65152289482 products=50657524992 steps=32329241568 ns_per_product=1.2861 ns_per_step=2.0153 digest=e5cd359af64924fe
+arm=block0 pass=0 threads=32 wall_ns=2508608781 thread_ns=72965927404 products=50657524992 steps=32329241568 ns_per_product=1.4404 ns_per_step=2.2570 digest=e5cd359af64924fe
+arm=block16384 pass=0 threads=32 wall_ns=1084634859 thread_ns=33197211889 products=50657524992 steps=32329241568 ns_per_product=0.6553 ns_per_step=1.0268 digest=e5cd359af64924fe
+arm=dense4096 pass=0 threads=32 wall_ns=1092054402 thread_ns=34072825788 products=50657524992 steps=32329241568 ns_per_product=0.6726 ns_per_step=1.0539 digest=e5cd359af64924fe
+arm=dense16384 pass=0 threads=32 wall_ns=1080729036 thread_ns=31189423570 products=50657524992 steps=32329241568 ns_per_product=0.6157 ns_per_step=0.9647 digest=e5cd359af64924fe
+arm=dense65536 pass=0 threads=32 wall_ns=1101796552 thread_ns=31028453269 products=50657524992 steps=32329241568 ns_per_product=0.6125 ns_per_step=0.9598 digest=e5cd359af64924fe
+arm=block16384 pass=1 threads=32 wall_ns=1106485566 thread_ns=31620504201 products=50657524992 steps=32329241568 ns_per_product=0.6242 ns_per_step=0.9781 digest=e5cd359af64924fe
+arm=dense4096 pass=1 threads=32 wall_ns=1188764810 thread_ns=34915956900 products=50657524992 steps=32329241568 ns_per_product=0.6893 ns_per_step=1.0800 digest=e5cd359af64924fe
+arm=dense16384 pass=1 threads=32 wall_ns=1071855070 thread_ns=33913832175 products=50657524992 steps=32329241568 ns_per_product=0.6695 ns_per_step=1.0490 digest=e5cd359af64924fe
+arm=dense65536 pass=1 threads=32 wall_ns=1024168380 thread_ns=30903157389 products=50657524992 steps=32329241568 ns_per_product=0.6100 ns_per_step=0.9559 digest=e5cd359af64924fe
+arm=block0 pass=1 threads=32 wall_ns=2463811982 thread_ns=70278284189 products=50657524992 steps=32329241568 ns_per_product=1.3873 ns_per_step=2.1738 digest=e5cd359af64924fe
+arm=dense4096 pass=2 threads=32 wall_ns=1076250018 thread_ns=31466580069 products=50657524992 steps=32329241568 ns_per_product=0.6212 ns_per_step=0.9733 digest=e5cd359af64924fe
+arm=dense16384 pass=2 threads=32 wall_ns=1026260581 thread_ns=31659529960 products=50657524992 steps=32329241568 ns_per_product=0.6250 ns_per_step=0.9793 digest=e5cd359af64924fe
+arm=dense65536 pass=2 threads=32 wall_ns=1016737036 thread_ns=30386296036 products=50657524992 steps=32329241568 ns_per_product=0.5998 ns_per_step=0.9399 digest=e5cd359af64924fe
+arm=block0 pass=2 threads=32 wall_ns=2562022299 thread_ns=72579748028 products=50657524992 steps=32329241568 ns_per_product=1.4328 ns_per_step=2.2450 digest=e5cd359af64924fe
+arm=block16384 pass=2 threads=32 wall_ns=1002510337 thread_ns=30614265786 products=50657524992 steps=32329241568 ns_per_product=0.6043 ns_per_step=0.9470 digest=e5cd359af64924fe
