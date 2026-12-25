@@ -293,6 +293,11 @@ impl<F: KnownOrder> KnownOrder for Extension<F> {
         F::characteristic_limbs()
     }
 
+    /// The base-field element's coordinate, when this is an element of the base field.
+    fn prime_subfield_residue(&self) -> Option<Vec<u64>> {
+        self.to_base()?.prime_subfield_residue()
+    }
+
     /// The base-`q` digits of `index` as coefficients, constant first.
     fn element_at(index: u128) -> Option<Self> {
         let q = F::order_u128()?;
@@ -590,6 +595,21 @@ mod tests {
         for element in elements.iter().filter(|element| !element.is_zero()) {
             assert_eq!(*element * element.inverse(), Extension::ONE);
         }
+    }
+
+    /// An element has a prime-subfield coordinate when it lies in the base field and has one
+    /// there, and reading it needs no context.
+    #[test]
+    fn test_the_prime_subfield_coordinate_is_the_base_field_s() {
+        let five = Extension::<Zp13>::new(5);
+        assert_eq!(five.prime_subfield_residue(), Some(vec![5]));
+        assert_eq!(
+            Extension::<Zp13>::ZERO.prime_subfield_residue(),
+            Some(vec![])
+        );
+        let mut outside = five;
+        outside.coefficients[1] = Zp13::new(1);
+        assert_eq!(outside.prime_subfield_residue(), None);
     }
 
     /// A context put in force inside another gives way to it again when it is dropped.
