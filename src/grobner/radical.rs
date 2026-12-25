@@ -226,9 +226,7 @@ mod tests {
             Bn254Fr, ExtensionFieldElement, Gf13Pow4, Gf16, Gf256, IrreduciblePolynomial,
             PrimeFieldElement32, Zp18446744069414584321, Zp2, Zp32003, Zp7,
         },
-        grobner::{
-            f4, ideals_equal, is_subideal, radical_contains, IdealOperationError, QuotientBasis,
-        },
+        grobner::{f4, ideals_equal, is_subideal, radical_contains, QuotientBasis},
         FiniteField,
     };
 
@@ -287,22 +285,34 @@ mod tests {
             .dimension()
     }
 
-    /// What the definition asks of `radical` as the radical of `generators`, short of minimality:
-    /// it contains the ideal, each of its elements has a power in the ideal, and it is radical.
-    /// `M` is `N + 1`.
+    // Every `(N, F)` pair these tests name is one more copy of the engines in the test binary,
+    // whose build is near CI's memory limit. So one-variable ideals are written in two variables
+    // with `y` adjoined, three variables are used over three fields only, and the check that
+    // needs a ring one variable wider is kept to the fields listed at its callers.
+
+    /// What the definition asks of `radical` as the radical of `generators`, short of a power of
+    /// each member lying in the ideal: it contains the ideal, is radical, and is its own radical.
+    fn assert_contains_and_is_radical<const N: usize, F: KnownOrder>(
+        generators: &[MultivariatePolynomial<N, F>],
+        radical: &[MultivariatePolynomial<N, F>],
+    ) {
+        let contained = is_subideal(generators, radical, &F4Options::default());
+        assert_eq!(contained, Ok(true), "I ⊆ √I");
+        assert_eq!(is_radical_zero_dimensional(radical, &options()), Ok(true));
+        assert_eq!(self::radical(radical), radical, "the radical is idempotent");
+    }
+
+    /// The rest of the definition, by the Rabinowitsch test of #2353: every element of `radical`
+    /// has a power in the ideal. `M` is `N + 1`.
     fn assert_is_the_radical<const N: usize, const M: usize, F: KnownOrder>(
         generators: &[MultivariatePolynomial<N, F>],
         radical: &[MultivariatePolynomial<N, F>],
-    ) -> Result<(), IdealOperationError> {
-        let f4_options = F4Options::default();
-        assert!(is_subideal(generators, radical, &f4_options)?, "I ⊆ √I");
+    ) {
+        assert_contains_and_is_radical(generators, radical);
         for g in radical {
-            let inside = radical_contains::<N, M, F>(generators, g, &f4_options)?;
-            assert!(inside, "{} has no power in the ideal", g);
+            let inside = radical_contains::<N, M, F>(generators, g, &F4Options::default());
+            assert_eq!(inside, Ok(true), "{} has no power in the ideal", g);
         }
-        assert_eq!(is_radical_zero_dimensional(radical, &options()), Ok(true));
-        assert_eq!(self::radical(radical), radical, "the radical is idempotent");
-        Ok(())
     }
 
     /// The number of common zeros of `generators` in `F^2`, by trying every point.
@@ -318,30 +328,42 @@ mod tests {
     #[test]
     fn test_x_to_the_p_minus_a_is_a_pth_power_of_a_linear_polynomial() {
         // GF(2): x^2 + 1 = (x + 1)^2. GF(3): x^3 - 2 = (x - 2)^3. Both derivatives are zero.
-        assert_eq!(radical(&ideal::<1, Zp2>(&["x^2+1"])), basis(&["x+1"]));
-        assert_eq!(radical(&ideal::<1, Zp3>(&["x^3-2"])), basis(&["x-2"]));
-        assert_eq!(radical(&ideal::<1, Zp7>(&["x^7-3"])), basis(&["x-3"]));
-        assert_eq!(radical(&ideal::<1, Zp2>(&["x^8+1"])), basis(&["x+1"]));
+        assert_eq!(
+            radical(&ideal::<2, Zp2>(&["x^2+1", "y"])),
+            basis(&["x+1", "y"])
+        );
+        assert_eq!(
+            radical(&ideal::<2, Zp3>(&["x^3-2", "y"])),
+            basis(&["x-2", "y"])
+        );
+        assert_eq!(
+            radical(&ideal::<2, Zp7>(&["x^7-3", "y"])),
+            basis(&["x-3", "y"])
+        );
+        assert_eq!(
+            radical(&ideal::<2, Zp2>(&["x^8+1", "y"])),
+            basis(&["x+1", "y"])
+        );
     }
 
     /// Over an extension the root of `x^p - a` is `a^(q/p)`, which is not `a`.
     #[test]
     fn test_x_to_the_p_minus_a_takes_the_pth_root_of_a_in_an_extension() {
         fn check<F: KnownOrder>(a: &str, p: u128) {
-            let x = parse::<1, F>("x");
-            let a = parse::<1, F>(a);
+            let (x, y) = (parse::<2, F>("x"), parse::<2, F>("y"));
+            let a = parse::<2, F>(a);
             let power = (1..p).fold(x.clone(), |acc, _| &acc * &x);
-            let found = radical(&[power - a.clone()]);
-            assert_eq!(found.len(), 1, "{:?}", found);
+            let found = radical(&[power - a.clone(), y.clone()]);
+            assert_eq!(found.len(), 2, "{:?}", found);
+            assert_eq!(found[1], y);
             let root = x.clone() - found[0].clone();
-            assert!(root.is_constant(), "the radical is x - r: {}", found[0]);
+            assert!(root.is_constant(), "the radical is x - r, y: {}", found[0]);
             assert_ne!(
                 root, a,
                 "a root that is a itself proves nothing about the p-th root"
             );
             assert_eq!((1..p).fold(root.clone(), |acc, _| &acc * &root), a);
         }
-        check::<Gf16>("6", 2);
         check::<Gf256>("87", 2);
         check::<Gf13Pow4>("170", 13);
         check::<Gf9>("5", 3);
@@ -351,22 +373,25 @@ mod tests {
     fn test_inseparable_looking_inputs_in_small_characteristic() {
         // (x^2 + x + 1)^2 over GF(2), and (x - 1)^6 over GF(3) written in x^3.
         assert_eq!(
-            radical(&ideal::<1, Zp2>(&["x^4+x^2+1"])),
-            basis(&["x^2+x+1"])
+            radical(&ideal::<2, Zp2>(&["x^4+x^2+1", "y"])),
+            basis(&["x^2+x+1", "y"])
         );
-        assert_eq!(radical(&ideal::<1, Zp3>(&["x^6+x^3+1"])), basis(&["x-1"]));
+        assert_eq!(
+            radical(&ideal::<2, Zp3>(&["x^6+x^3+1", "y"])),
+            basis(&["x-1", "y"])
+        );
         // x^2*(x + 1)^3 over GF(2): the derivative sees one factor and not the other.
         assert_eq!(
-            radical(&ideal::<1, Zp2>(&["x^5+x^4+x^3+x^2"])),
-            basis(&["x^2+x"])
+            radical(&ideal::<2, Zp2>(&["x^5+x^4+x^3+x^2", "y"])),
+            basis(&["x^2+x", "y"])
         );
         // Frobenius in every generator: (x + y)^2, (y + 1)^4 over GF(2); (x - y)^3, y^3 - 1.
         let two = ideal::<2, Zp2>(&["x^2+y^2", "y^4+1"]);
         assert_eq!(radical(&two), basis(&["x+1", "y+1"]));
-        assert_is_the_radical::<2, 3, _>(&two, &radical(&two)).unwrap();
+        assert_is_the_radical::<2, 3, _>(&two, &radical(&two));
         let three = ideal::<2, Zp3>(&["x^3-y^3", "y^3-1"]);
         assert_eq!(radical(&three), basis(&["x-1", "y-1"]));
-        assert_is_the_radical::<2, 3, _>(&three, &radical(&three)).unwrap();
+        assert_is_the_radical::<2, 3, _>(&three, &radical(&three));
         // The field equations look inseparable and are not: x^p - x has derivative -1.
         let every_point = ideal::<2, Zp3>(&["x^3-x", "y^3-y"]);
         assert_eq!(
@@ -416,24 +441,35 @@ mod tests {
     /// counted here by enumerating a field every coordinate lies in.
     #[test]
     fn test_the_quotient_dimension_is_the_number_of_points_over_a_splitting_field() {
-        fn check<F: KnownOrder, E: KnownOrder>(texts: &[&str], points: usize) {
+        fn check<F: KnownOrder, E: KnownOrder>(
+            texts: &[&str],
+            points: usize,
+        ) -> [Vec<MultivariatePolynomial<2, F>>; 2] {
             let generators = ideal::<2, F>(texts);
             let found = radical(&generators);
             assert_eq!(points_in_the_plane(&ideal::<2, E>(texts)), points);
             assert_eq!(quotient_dimension(&found), points, "{:?}", texts);
             assert!(quotient_dimension(&basis::<2, F>(texts)) > points);
-            assert_is_the_radical::<2, 3, _>(&generators, &found).unwrap();
+            assert_contains_and_is_radical(&generators, &found);
+            [generators, found]
         }
+        let with_powers = |[generators, found]: [Vec<_>; 2]| {
+            assert_is_the_radical::<2, 3, Zp2>(&generators, &found)
+        };
         // x in {0, w, w^2} in GF(4); y^2 + y = x has two roots each, in GF(4) or GF(16).
-        check::<Zp2, Gf16>(&["x * x^2+x+1 * x^2+x+1", "y^2+y+x * y^2+y+x"], 6);
+        with_powers(check::<Zp2, Gf16>(
+            &["x * x^2+x+1 * x^2+x+1", "y^2+y+x * y^2+y+x"],
+            6,
+        ));
         // x in {0, 1}; y^4 + y splits over GF(4) and y^4 + y + 1 is irreducible, with roots in GF(16).
-        check::<Zp2, Gf16>(&["x^4+x^2", "y^8+y^2+x^2"], 8);
+        with_powers(check::<Zp2, Gf16>(&["x^4+x^2", "y^8+y^2+x^2"], 8));
         // x in {1, i, -i}; each is a square in GF(9).
         check::<Zp3, Gf9>(&["x-1 * x^6+1", "y^2-x * y^2-x"], 6);
         // (x^3 - x)^3 and (y^2 + y + x)^3: two, one and two roots in y over x = 0, 1, 2.
         check::<Zp3, Gf9>(&["x^9-x^3", "y^6+y^3+x^3"], 5);
         // Coefficients outside the prime field, where the p-th root of a coefficient moves it.
-        check::<Gf256, Gf256>(&["x^2+87 * x^2+5", "y^2+x * y^2+1"], 4);
+        let [generators, found] = check::<Gf256, Gf256>(&["x^2+87 * x^2+5", "y^2+x * y^2+1"], 4);
+        assert_is_the_radical::<2, 3, _>(&generators, &found);
         check::<Gf9, Gf9>(&["x^3-5 * x-1 * x-1", "y^3-x"], 2);
     }
 
@@ -536,7 +572,9 @@ mod tests {
         cases
     }
 
-    fn replay<const N: usize, const M: usize, F: KnownOrder>(case: &Case) {
+    fn replay<const N: usize, F: KnownOrder>(
+        case: &Case,
+    ) -> [Vec<MultivariatePolynomial<N, F>>; 2] {
         let texts = |list: &[String]| list.iter().map(|t| parse::<N, F>(t)).collect::<Vec<_>>();
         let generators = texts(&case.ideal);
         let expected = f4(&texts(&case.radical), GREVLEX).unwrap();
@@ -549,7 +587,14 @@ mod tests {
         let grevlex = f4(&generators, GREVLEX).unwrap();
         assert_eq!(quotient_dimension(&grevlex), case.dimension);
         assert_eq!(quotient_dimension(&found), case.radical_dimension);
-        assert_is_the_radical::<N, M, F>(&generators, &found).unwrap();
+        assert_contains_and_is_radical(&generators, &found);
+        [generators, found]
+    }
+
+    /// [`replay`], and the Rabinowitsch test on what it found. `M` is `N + 1`.
+    fn replay_with_powers<const N: usize, const M: usize, F: KnownOrder>(case: &Case) {
+        let [generators, found] = replay::<N, F>(case);
+        assert_is_the_radical::<N, M, F>(&generators, &found);
     }
 
     /// Singular's `radical` through Sage 10.10, and Sage's own elimination and squarefree parts
@@ -557,28 +602,24 @@ mod tests {
     /// file.
     #[test]
     fn test_radicals_agree_with_singular_and_sage() {
-        fn both<F: KnownOrder>(case: &Case) {
-            match case.variables {
-                2 => replay::<2, 3, F>(case),
-                3 => replay::<3, 4, F>(case),
-                other => panic!("no case has {} variables", other),
-            }
-        }
         let cases = cases();
         assert_eq!(cases.len(), 40);
         let mut fields = std::collections::BTreeSet::new();
         for case in &cases {
             fields.insert(case.field.as_str());
-            match case.field.as_str() {
-                "2" => both::<Zp2>(case),
-                "3" => both::<Zp3>(case),
-                "7" => both::<Zp7>(case),
-                "32003" => both::<Zp32003>(case),
-                "18446744069414584321" => both::<Zp18446744069414584321>(case),
-                "2^8" => both::<Gf256>(case),
-                "13^4" => both::<Gf13Pow4>(case),
-                bn254 if bn254.len() == 77 => both::<Bn254Fr>(case),
-                other => panic!("no field for {}", other),
+            match (case.field.as_str(), case.variables) {
+                ("2", 2) => replay_with_powers::<2, 3, Zp2>(case),
+                ("2", 3) => drop(replay::<3, Zp2>(case)),
+                ("3", 2) => replay_with_powers::<2, 3, Zp3>(case),
+                ("3", 3) => drop(replay::<3, Zp3>(case)),
+                ("7", 2) => drop(replay::<2, Zp7>(case)),
+                ("32003", 2) => replay_with_powers::<2, 3, Zp32003>(case),
+                ("32003", 3) => replay_with_powers::<3, 4, Zp32003>(case),
+                ("18446744069414584321", 2) => drop(replay::<2, Zp18446744069414584321>(case)),
+                ("2^8", 2) => replay_with_powers::<2, 3, Gf256>(case),
+                ("13^4", 2) => drop(replay::<2, Gf13Pow4>(case)),
+                (bn254, 2) if bn254.len() == 77 => drop(replay::<2, Bn254Fr>(case)),
+                other => panic!("no ring for {:?}", other),
             }
         }
         assert_eq!(fields.len(), 8);
