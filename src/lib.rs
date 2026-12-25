@@ -69,6 +69,12 @@ pub use poly::{
     SquarefreeError, SubgroupRoute, UnivariatePolynomial, WeightedOrder, WeightedOrderError,
     WeightedTieBreak, Xgcd, KRONECKER_CROSSOVER,
 };
+pub use poly::{
+    conway_polynomial, conway_polynomial_coefficients, count_irreducibles,
+    cyclotomic_factor_pattern, cyclotomic_polynomial, first_irreducible, is_primitive_polynomial,
+    random_irreducible, random_primitive, CyclotomicError, CyclotomicFactorPattern,
+    PolynomialSearchError,
+};
 pub use rings::Ring;
 // Measurement and differential-testing hooks, not API. Each module keeps its own list in its
 // `unstable` submodule, so a new hook needs no edit here.

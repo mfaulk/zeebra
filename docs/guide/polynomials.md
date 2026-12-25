@@ -533,6 +533,102 @@ candidates of #1205 can be timed against it from one build. Every route gives th
 for the bench host ([`frobenius-power-candidates.md`](../research/frobenius-power-candidates.md)).
 
 
+## Constructing irreducible, primitive and cyclotomic polynomials
+`is_irreducible` tests a polynomial; these produce one. Building `GF(q^n)` needs a monic
+irreducible polynomial of degree `n` over `GF(q)`, and every function here is generic over the
+coefficient field, extension fields included.
+
+```rust
+use rand::{prelude::StdRng, SeedableRng};
+use zeebra::{
+    conway_polynomial, count_irreducibles, cyclotomic_factor_pattern, cyclotomic_polynomial,
+    fields::{Zp13, Zp2},
+    first_irreducible,
+    integers::{big_uint::BigUInt, EcmBudget},
+    is_irreducible, is_primitive_polynomial, random_irreducible, random_primitive,
+    CyclotomicFactorPattern, Polynomial, UnivariatePolynomial,
+};
+
+type P = UnivariatePolynomial<Zp13>;
+let mut rng = StdRng::seed_from_u64(0);
+
+// The least monic irreducible quintic over GF(13), and a uniformly random one.
+assert_eq!(first_irreducible::<Zp13>(5).unwrap(), P::try_from("x^5 + 4*x + 2").unwrap());
+let f = random_irreducible::<Zp13, _>(5, &mut rng).unwrap();
+assert!(is_irreducible(&f) && f.degree() == 5);
+// There are (13^5 - 13) / 5 of them.
+let thirteen = BigUInt::new_from_u64(13);
+assert_eq!(count_irreducibles(&thirteen, 5), BigUInt::new_from_u64(74256));
+
+// A primitive polynomial: x generates the multiplicative group of GF(13)[x]/(g).
+let budget = EcmBudget::for_digits(10);
+let g = random_primitive::<Zp13, _>(3, &budget, &mut rng).unwrap();
+assert_eq!(is_primitive_polynomial(&g, &budget, &mut rng), Ok(true));
+// x^2 + 2 is irreducible, but x has order 24 and not 168.
+let h = P::try_from("x^2 + 2").unwrap();
+assert_eq!(is_primitive_polynomial(&h, &budget, &mut rng), Ok(false));
+
+// Phi_7 over GF(13): 13 has order 2 modulo 7, so it is three quadratics.
+let phi = cyclotomic_polynomial::<Zp13>(7).unwrap();
+assert_eq!(phi, P::try_from("x^6 + x^5 + x^4 + x^3 + x^2 + x + 1").unwrap());
+let pattern = cyclotomic_factor_pattern::<Zp13>(7).unwrap();
+assert_eq!(pattern, CyclotomicFactorPattern { factors: 3, degree: 2, multiplicity: 1 });
+
+// The Conway polynomial for GF(2^8), the modulus Sage, Magma and GAP use for it.
+let conway = UnivariatePolynomial::<Zp2>::try_from("x^8 + x^4 + x^3 + x^2 + 1").unwrap();
+assert_eq!(conway_polynomial::<Zp2>(8), Some(conway));
+```
+
+| Call | What it returns |
+|---|---|
+| `first_irreducible::<F>(n)` | The lexicographically least monic irreducible polynomial of degree `n`. Deterministic. |
+| `random_irreducible::<F, _>(n, &mut rng)` | A uniformly random monic irreducible polynomial of degree `n`. |
+| `is_primitive_polynomial(&f, &budget, &mut rng)` | Whether `f` is irreducible and `x` has order `q^n - 1` modulo it. |
+| `random_primitive::<F, _>(n, &budget, &mut rng)` | A uniformly random monic primitive polynomial of degree `n`. |
+| `count_irreducibles(&q, n)` | How many monic irreducible polynomials of degree `n` there are over `GF(q)`, as a `BigUInt`. |
+| `cyclotomic_polynomial::<F>(n)` | `Phi_n` with its coefficients in `F`. |
+| `cyclotomic_factor_pattern::<F>(n)` | How `Phi_n` factors over `F`: the number, degree and multiplicity of its factors. |
+| `conway_polynomial::<F>(n)`, `conway_polynomial_coefficients(p, n)` | The Conway polynomial `C_{p,n}` from the shipped table, or `None`. |
+
+**The least irreducible polynomial.** Two polynomials are compared at the highest power of `x`
+where they differ, and two coefficients by their `KnownOrder::element_at` index, so zero and one
+come first and the search runs through the sparse candidates in order: `x^n + c`, then
+`x^n + x + c`, and on. Over a prime field the answer is the polynomial Sage's
+`irreducible_element(n, algorithm='first_lexicographic')` returns. One shortcut keeps the search
+short over a large field. `x^n - a` is irreducible for some `a` only if every prime factor of `n`
+divides `q - 1`, and 4 divides `q - 1` when it divides `n`; when that fails, all `q` binomials are
+skipped without being tested. Over Goldilocks at degree 7 the plain enumeration would never leave
+them, and the answer is `x^7 + x + 4`.
+
+**Primitivity needs the factors of `q^n - 1`**, so both primitive calls take the `EcmBudget` that
+[`is_primitive`](finite-fields.md) takes for an element. The number is factored one cyclotomic
+piece `Phi_d(q)` at a time, for `d` dividing `n`, which keeps each piece far smaller than the
+product. When the budget leaves a composite cofactor, `is_primitive_polynomial` can still answer
+`false`, because a polynomial that fails at a prime that was found is not primitive whatever the
+cofactor holds; it cannot answer `true`, and reports
+`MultiplicativeOrderError::IncompleteFactorization` with the cofactors. `random_primitive` reports
+`PolynomialSearchError::IncompleteFactorization` before drawing anything.
+
+**The cyclotomic pattern needs no factoring.** Write `n = m * p^k` with `p` the characteristic not
+dividing `m`. The roots of `Phi_m` have order `m`, so they lie in `GF(q^d)` for `d` the order of
+`q` modulo `m` and in nothing smaller: `Phi_m` is `phi(m) / d` distinct irreducible factors of
+degree `d`, and `Phi_n` is that product to the power `phi(p^k)`. `cyclotomic_factor_pattern`
+computes this by integer arithmetic below `2^32`, so it answers for an index whose polynomial
+would be too large to build. `Phi_n` is irreducible over `F` exactly when the pattern has one
+factor of multiplicity one.
+
+**The Conway table and where it came from.** `C_{p,n}` is the least polynomial, in a fixed order,
+among the monic primitive polynomials of degree `n` over `GF(p)` that are compatible with
+`C_{p,m}` for every `m` dividing `n`; it is the modulus other systems build `GF(p^n)` with. The
+crate ships a table and computes no new entries: every prime `p <= 97`, to degree 12 for
+`p <= 7`, degree 8 for `p <= 19` and degree 7 beyond, 199 polynomials. The table is not an extract
+of a database. `tools/reference/2350-conway.sage` computes each entry from the definition and then
+compares it with SageMath's database (Frank Lübeck's table), and all 199 agree. Lübeck's page
+states no licence and Sage's package of it is GPL-3.0-or-later, so the numbers here are this
+crate's own computation of a mathematical definition, under the crate's licence. The degrees stop
+where that computation stopped being cheap.
+
+
 ## Factoring Multivariate Polynomials
 `MultivariatePolynomial::factorize` returns the irreducible factors of a polynomial in any number
 of variables over a finite field, with multiplicities, as a `MultivariateFactorization`: a unit

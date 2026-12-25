@@ -219,17 +219,25 @@ root, and `degree`, `eval` and `compose` come from the `Polynomial` trait.
 | Inverse modulo `h` | `f.inverse_mod(h)` | — | — | not yet ([#2351](https://github.com/mfaulk/zeebra/issues/2351)); `xgcd` gives the cofactor |
 | Chinese remainder | `crt([a, b], [m, n])` | — | — | not yet ([#2351](https://github.com/mfaulk/zeebra/issues/2351)) |
 | Rational function reconstruction | `f.rational_reconstruction(m, n, d)` | — | — | not yet ([#2351](https://github.com/mfaulk/zeebra/issues/2351)); `partial_bezout(&m, &f, bound)` is the halted Euclid under it |
-| An irreducible polynomial of degree `n` | `R.irreducible_element(n)` | `IrreduciblePolynomial(F, n)` | — | not yet ([#2350](https://github.com/mfaulk/zeebra/issues/2350)) |
-| A primitive polynomial | `R.irreducible_element(n, algorithm='primitive')` | `PrimitivePolynomial(F, n)` | — | not yet ([#2350](https://github.com/mfaulk/zeebra/issues/2350)) |
-| Cyclotomic polynomial over `F` | `R.cyclotomic_polynomial(n)` | `CyclotomicPolynomial(n)` | — | not yet ([#2350](https://github.com/mfaulk/zeebra/issues/2350)) |
-| Conway polynomial | `conway_polynomial(p, n)` | `ConwayPolynomial(p, n)` | — | not yet ([#2350](https://github.com/mfaulk/zeebra/issues/2350)) |
+| An irreducible polynomial of degree `n` | `R.irreducible_element(n)`, `R.irreducible_element(n, algorithm='first_lexicographic')` | `IrreduciblePolynomial(F, n)`, `RandomIrreduciblePolynomial(F, n)` | — | `first_irreducible::<F>(n)`, the lexicographically least; `random_irreducible::<F, _>(n, &mut rng)` |
+| How many irreducible polynomials of degree `n` | `pari.ffnbirred(q, n)` | `NumberOfPrimePolynomials(q, n)` | — | `count_irreducibles(&q, n)`, a `BigUInt` |
+| A primitive polynomial | `R.irreducible_element(n, algorithm='primitive')` | `PrimitivePolynomial(F, n)` | — | `random_primitive::<F, _>(n, &budget, &mut rng)` |
+| Primitivity test | `f.is_primitive()` | `IsPrimitive(f)` | — | `is_primitive_polynomial(&f, &budget, &mut rng)`, `Err` if the budget cannot factor `q^n - 1` |
+| Cyclotomic polynomial over `F` | `R.cyclotomic_polynomial(n)` | `CyclotomicPolynomial(n)` | — | `cyclotomic_polynomial::<F>(n)` |
+| How it factors over `F` | `[(g.degree(), e) for g, e in R.cyclotomic_polynomial(n).factor()]` | — | — | `cyclotomic_factor_pattern::<F>(n)`, without factoring |
+| Conway polynomial | `conway_polynomial(p, n)` | `ConwayPolynomial(p, n)` | — | `conway_polynomial::<F>(n)`, `conway_polynomial_coefficients(p, n)`; a table to `p <= 97`, `None` outside it |
 
 ```rust
 use rand::{prelude::StdRng, SeedableRng};
 use zeebra::{
-    berlekamp_massey, compose_mod, evaluate, factorize, fields::Zp13, gcd, interpolate,
-    is_irreducible, lagrange_interpolate, lcm, multipoint_evaluate, partial_bezout, pow_mod,
-    resultant, roots, xgcd, FFTDomain, FiniteField, KnownOrder, ModularComposer, One, Polynomial,
+    berlekamp_massey, compose_mod, conway_polynomial, conway_polynomial_coefficients,
+    count_irreducibles, cyclotomic_factor_pattern, cyclotomic_polynomial, evaluate, factorize,
+    fields::Zp13,
+    first_irreducible, gcd,
+    integers::{big_uint::BigUInt, EcmBudget},
+    interpolate, is_irreducible, is_primitive_polynomial, lagrange_interpolate, lcm,
+    multipoint_evaluate, partial_bezout, pow_mod, random_irreducible, random_primitive, resultant,
+    roots, xgcd, FFTDomain, FiniteField, KnownOrder, ModularComposer, One, Polynomial,
     UnivariatePolynomial, Zero,
 };
 
@@ -287,6 +295,23 @@ assert_eq!(interpolate(&evaluate(&f, &domain), &domain), f);
 // Fibonacci modulo 13 satisfies s[k+2] - s[k+1] - s[k] = 0.
 let fibonacci = [0, 1, 1, 2, 3, 5, 8, 13].map(F::new);
 assert_eq!(berlekamp_massey(&fibonacci), vec![F::new(12), F::new(12), F::new(1)]);
+
+// x^5 + 4x + 2 is the least monic irreducible quintic, one of (13^5 - 13) / 5.
+assert_eq!(first_irreducible::<F>(5).unwrap(), poly(&[2, 4, 0, 0, 0, 1]));
+assert!(is_irreducible(&random_irreducible::<F, _>(5, &mut rng).unwrap()));
+assert_eq!(count_irreducibles(&BigUInt::new_from_u64(13), 5), BigUInt::new_from_u64(74256));
+// Primitivity factors 13^n - 1 under a budget; x^2 + 2 is irreducible and not primitive.
+let budget = EcmBudget::for_digits(10);
+let primitive = random_primitive::<F, _>(3, &budget, &mut rng).unwrap();
+assert_eq!(is_primitive_polynomial(&primitive, &budget, &mut rng), Ok(true));
+assert_eq!(is_primitive_polynomial(&poly(&[2, 0, 1]), &budget, &mut rng), Ok(false));
+// Phi_7 is three quadratics over GF(13), where 13 has order 2 modulo 7.
+assert_eq!(cyclotomic_polynomial::<F>(7).unwrap(), poly(&[1; 7]));
+let pattern = cyclotomic_factor_pattern::<F>(7).unwrap();
+assert_eq!((pattern.factors, pattern.degree, pattern.multiplicity), (3, 2, 1));
+// C(13,3) = x^3 + 2x + 11.
+assert_eq!(conway_polynomial::<F>(3).unwrap(), poly(&[11, 2, 0, 1]));
+assert_eq!(conway_polynomial_coefficients(13, 3), Some(vec![11, 2, 0, 1]));
 ```
 
 ## Multivariate polynomials

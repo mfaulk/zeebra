@@ -30,6 +30,12 @@ pub use univariate::{
     GraeffeStats, ModularComposer, Polynomial, PolynomialParams, PowerPermutation, RootStream,
     RootStreamCounters, RootStreamError, SubgroupRoute, UnivariatePolynomial, Xgcd,
 };
+pub use univariate::{
+    conway_polynomial, conway_polynomial_coefficients, count_irreducibles,
+    cyclotomic_factor_pattern, cyclotomic_polynomial, first_irreducible, is_primitive_polynomial,
+    random_irreducible, random_primitive, CyclotomicError, CyclotomicFactorPattern,
+    PolynomialSearchError,
+};
 /// Measurement and differential-testing hooks, not API: the union of the submodules' lists.
 #[doc(hidden)]
 pub mod unstable {
