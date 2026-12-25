@@ -1,6 +1,6 @@
 # The sketch zero test on `main`, one worker only (#1496, laptop stage)
 
-**Verdict:** pending. The one-worker sketch port is opt-in pending the pinned timing gate.
+**Verdict:** rejected as a default: `sketch_zeros` stays opt-in, by citation and with no M45 read ([`m45-a-baseline.md`](m45-a-baseline.md) §5; final table in [`m45-s-combined.md`](m45-s-combined.md) §5): it changes the guarantee, so it cannot be an exact default. When written: The one-worker sketch port is opt-in pending the pinned timing gate.
 
 **Status:** M38 nice-to-have (#1565), the laptop stage of #1496 after the owner's decision of
 2026-12-02, 2026-12-03. **The tagged sketch code is on a branch over current `main`, one worker only,

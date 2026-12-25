@@ -1,6 +1,6 @@
 # Live F4 stage accounting, pinned read (#1953)
 
-**Verdict:** pending (partial; #1953 stays open). At 8 and 16 workers the counters reproduce M42's busy,
+**Verdict:** reference: a census or count, not a switch ([`m45-a-baseline.md`](m45-a-baseline.md) §4). (partial; #1953 stays open) At 8 and 16 workers the counters reproduce M42's busy,
 waiting and empty shares within 1.15 points on all 12 cells, and switching them on costs nothing
 measurable (on ÷ off 1.000 at 8 workers on both cost rows, 95% upper bounds 1.001 and 1.005). At 32
 workers neither check resolves: 10 of 12 share attempts and 9 of the 40 on/off cost attempts are

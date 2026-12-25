@@ -34,10 +34,11 @@ use std::{
 use crate::{
     berlekamp_massey,
     codes::{Correction, LinearCode, LinearCodeError, MAX_FAMILY_LENGTH},
-    fields::{conjugates, minimal_polynomial, prime_subfield_element, PrimeSubfieldError},
-    integers::big_uint::BigUInt,
+    fields::{
+        conjugates, integer_image, minimal_polynomial, prime_subfield_element, PrimeSubfieldError,
+    },
     linalg::{LinearSolution, Matrix, Vector},
-    FiniteField, KnownOrder, Polynomial, UnivariatePolynomial,
+    KnownOrder, Polynomial, UnivariatePolynomial,
 };
 
 /// Why a [`BchCode`] could not be constructed.
@@ -120,22 +121,11 @@ pub struct BchCode<F: KnownOrder, E: KnownOrder> {
 }
 
 /// The image in `E` of an element of the prime field `F` of the same characteristic.
-fn embed<F: KnownOrder, E: KnownOrder>(c: &F) -> Option<E> {
-    if let Some(residue) = c.word_residue() {
-        return Some(<E as FiniteField>::new(residue));
-    }
-    // A prime field wider than a word writes its element as a decimal residue.
-    let residue = BigUInt::from_dec_str(&c.to_string()).ok()?;
-    let mut image = E::ZERO;
-    for limb in residue.as_le_words().iter().rev() {
-        for bit in (0..u64::BITS).rev() {
-            image = image.double();
-            if (limb >> bit) & 1 == 1 {
-                image += E::ONE;
-            }
-        }
-    }
-    Some(image)
+fn embed<F: KnownOrder, E: KnownOrder>(c: &F) -> E {
+    let residue = c
+        .prime_subfield_residue()
+        .expect("every element of a prime field has a residue");
+    integer_image(&residue)
 }
 
 impl<F: KnownOrder, E: KnownOrder> BchCode<F, E> {
@@ -163,10 +153,6 @@ impl<F: KnownOrder, E: KnownOrder> BchCode<F, E> {
         // The minimal polynomial of one is x - 1, which exercises the check on the two fields
         // and the carrying of an element of E's prime subfield into F.
         minimal_polynomial::<E, F>(&E::ONE).map_err(BchError::Field)?;
-        let minus_one = F::ZERO - F::ONE;
-        if embed::<F, E>(&minus_one) != Some(E::ZERO - E::ONE) {
-            return Err(BchError::Field(PrimeSubfieldError::NoIntegerRepresentation));
-        }
         if length == 0 || length > MAX_FAMILY_LENGTH {
             return Err(BchError::LengthOutOfRange {
                 length,
@@ -295,10 +281,7 @@ impl<F: KnownOrder, E: KnownOrder> BchCode<F, E> {
                 actual: word.len(),
             });
         }
-        let lifted: Vec<E> = word
-            .iter()
-            .map(|symbol| embed(symbol).expect("the constructor checked the embedding"))
-            .collect();
+        let lifted: Vec<E> = word.iter().map(embed).collect();
         Ok((0..self.designed_distance - 1)
             .map(|j| {
                 let x = self.powers[(self.offset + j) % n];
@@ -385,7 +368,10 @@ mod tests {
     use rand::{prelude::StdRng, SeedableRng};
 
     use super::*;
-    use crate::fields::{Gf16, Gf256, Zp2, Zp7};
+    use crate::{
+        fields::{Gf16, Gf256, Zp2, Zp7},
+        FiniteField,
+    };
 
     fn polynomial<F: FiniteField>(coefficients: &[u64]) -> UnivariatePolynomial<F> {
         let coefficients: Vec<F> = coefficients.iter().map(|&c| F::new(c)).collect();
@@ -721,15 +707,15 @@ mod tests {
     fn test_the_embedding_of_the_symbol_field_is_the_ring_map() {
         use crate::fields::Bn254Fr;
         for value in [0u64, 1, 2, 6] {
-            assert_eq!(embed::<Zp7, Zp7>(&Zp7::new(value)), Some(Zp7::new(value)));
+            assert_eq!(embed::<Zp7, Zp7>(&Zp7::new(value)), Zp7::new(value));
         }
-        assert_eq!(embed::<Zp2, Gf256>(&Zp2::new(1)), Some(Gf256::new(1)));
+        assert_eq!(embed::<Zp2, Gf256>(&Zp2::new(1)), Gf256::new(1));
         // A prime field wider than a word has no word residue and goes by its decimal form.
         let wide = Bn254Fr::from_str(
             "21888242871839275222246405745257275088548364400416034343698204186575808495610",
         )
         .unwrap();
         assert_eq!(wide.word_residue(), None);
-        assert_eq!(embed::<Bn254Fr, Bn254Fr>(&wide), Some(wide));
+        assert_eq!(embed::<Bn254Fr, Bn254Fr>(&wide), wide);
     }
 }

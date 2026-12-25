@@ -1,6 +1,6 @@
 # The dispatcher on Kipnis-Shamir MinRank: bilinear is not the separator, the share a generator holds is (#1850)
 
-**Verdict:** pending: a rule behind `SignatureTuning::bilinear_conventional`, off by default, sends a bilinear input whose generators hold under two thirds of the variables to conventional F4; on laptop reads it removes the 5–370× loss on every overdetermined Kipnis-Shamir and support-minors row and was right on 13 of 16 held-out cells; it needs the bench host's pinned read before it can be a default.
+**Verdict:** adopted: `SignatureTuning::bilinear_conventional` is the default since #2334, after the pinned read ([`m45-s-dispatch.md`](m45-s-dispatch.md) §3), and M45's combined read confirms it ([`m45-s-combined.md`](m45-s-combined.md) §3): 0.005–0.175 of Z0 on nine Kipnis–Shamir rows at 1, 8 and 32 workers, and the four rows Z0 does not finish in 120 s complete. When written: A rule behind `SignatureTuning::bilinear_conventional`, off by default, sends a bilinear input whose generators hold under two thirds of the variables to conventional F4; on laptop reads it removes the 5–370× loss on every overdetermined Kipnis-Shamir and support-minors row and was right on 13 of 16 held-out cells; it needs the bench host's pinned read before it can be a default.
 
 **Status:** laptop stage done, 2026-12-10. Development figures only. #1846's three row-sized rules
 do not touch these rows (they read degree ≥ 5 or fewer than six variables), so they do not fix

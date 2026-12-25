@@ -1,6 +1,6 @@
 # M42 W: the Wiedemann route's routing rule, from operation counts (#1233)
 
-**Verdict:** pending: `DenseOperatorRule::OperationCount` is built behind a switch, off by default. On development reads it meets W's adoption gate on every conversion row when the sequence runs on a team, and misses it on Katsura-13 when the team is off. The shipped rule misses it on Katsura-13 by 2.6–3.2× and on Katsura-14 by not completing.
+**Verdict:** adopted: `DenseOperatorRule::OperationCount` is the default ([`m42-w-adoption.md`](m42-w-adoption.md)). When written: `DenseOperatorRule::OperationCount` is built behind a switch, off by default. On development reads it meets W's adoption gate on every conversion row when the sequence runs on a team, and misses it on Katsura-13 when the team is off. The shipped rule misses it on Katsura-13 by 2.6–3.2× and on Katsura-14 by not completing.
 
 **Status:** rule and development reads done, 2026-12-10. The pinned read and the default flip wait for package A's Z0 and for package S's team (`FglmOptions::wiedemann_workers`) to be adopted.
 

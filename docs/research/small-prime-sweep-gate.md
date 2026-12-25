@@ -1,6 +1,6 @@
 # #1949 Small-prime final interreduction by column occupancy
 
-**Verdict:** pending. A minimum of 512 entries per column selects both MinRank sweeps and avoids packing all four Noon sweeps in the census. Keep the rule opt-in until the pinned comparisons at 1, 8 and 32 workers.
+**Verdict:** rejected as a default: the 512-entry gate of `interreduction_lane` stays opt-in after M45's pinned read ([`m45-s-signature.md`](m45-s-signature.md) §4; final table in [`m45-s-combined.md`](m45-s-combined.md) §5). Blocking row: BabyBear Noon-9 at one worker, 1.083 of off; Noon-10, 1.063. When written: A minimum of 512 entries per column selects both MinRank sweeps and avoids packing all four Noon sweeps in the census. Keep the rule opt-in until the pinned comparisons at 1, 8 and 32 workers.
 
 **Measured at:** `adcfba200a011516fef2a1196e454a336aeee577` for the one-worker probes and `af0b488b` for the [#1843 census](1843-small-prime-lane-rule.md). The probes ran on an Apple M4 Pro, 48 GiB, macOS 15.7.3, rustc 1.95.0, release with LTO off and research-sigf4, 2026-12-13. Unpinned development figures. [Reproduction](../../research/1949-sweep/README.md) · [All rows and counts](../../research/1949-sweep/tables.md).
 

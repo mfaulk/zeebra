@@ -1,0 +1,313 @@
+{
+ "schema": "bench-job-manifest-v1",
+ "mode": "publication",
+ "context": {
+  "issue": 2277,
+  "agent": "agent-ab1f66271d23d47f5@research/2277-combined",
+  "job": "m45-s-combined-sparse"
+ },
+ "arms": [
+  {
+   "name": "sp-cand",
+   "library": "zeebra",
+   "contract": "T-GB",
+   "configuration": "dispatcher",
+   "commit": "79ddca4a24607fc6b228c684aa8ef56a0fc6e75d",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/38f41e195fb40560ba7ced76d3d4d49d170d3d5e297879e985901ea3302c62c3/m34_matrix",
+   "sha256": "38f41e195fb40560ba7ced76d3d4d49d170d3d5e297879e985901ea3302c62c3",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 79ddca4a24607fc6b228c684aa8ef56a0fc6e75d | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix (research/2277-combined/build.sh, the recipe of research/2161-integration/build.sh)"
+   },
+   "workers": [
+    1,
+    8
+   ],
+   "instances": [
+    "babybear/bilinear-6x8-s6-m17-d150",
+    "babybear/bilinear-6x8-s6-m21-d150",
+    "babybear/bilinear-7x7-s3-m17-d50",
+    "babybear/bilinear-7x7-s3-m17-d150",
+    "babybear/bilinear-7x7-s3-m28-d150",
+    "babybear/bilinear-7x7-s4-m17-d100",
+    "babybear/bilinear-7x7-s4-m21-d100",
+    "babybear/bilinear-7x7-s6-m18-d150",
+    "babybear/bilinear-7x7-s6-m20-d150"
+   ],
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--task",
+    "gb",
+    "--wall-s",
+    "120",
+    "--engine",
+    "adaptive"
+   ]
+  },
+  {
+   "name": "sp-ranked",
+   "library": "zeebra",
+   "contract": "T-GB",
+   "configuration": "dispatcher",
+   "commit": "79ddca4a24607fc6b228c684aa8ef56a0fc6e75d",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/38f41e195fb40560ba7ced76d3d4d49d170d3d5e297879e985901ea3302c62c3/m34_matrix",
+   "sha256": "38f41e195fb40560ba7ced76d3d4d49d170d3d5e297879e985901ea3302c62c3",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 79ddca4a24607fc6b228c684aa8ef56a0fc6e75d | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix (research/2277-combined/build.sh, the recipe of research/2161-integration/build.sh)"
+   },
+   "workers": [
+    1,
+    8
+   ],
+   "instances": [
+    "babybear/bilinear-6x8-s6-m17-d150",
+    "babybear/bilinear-6x8-s6-m21-d150",
+    "babybear/bilinear-7x7-s3-m17-d50",
+    "babybear/bilinear-7x7-s3-m17-d150",
+    "babybear/bilinear-7x7-s3-m28-d150",
+    "babybear/bilinear-7x7-s4-m17-d100",
+    "babybear/bilinear-7x7-s4-m21-d100",
+    "babybear/bilinear-7x7-s6-m18-d150",
+    "babybear/bilinear-7x7-s6-m20-d150"
+   ],
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--task",
+    "gb",
+    "--wall-s",
+    "120",
+    "--engine",
+    "adaptive",
+    "--ranked-on-bilinear"
+   ]
+  },
+  {
+   "name": "sp8-cand",
+   "library": "zeebra",
+   "contract": "T-GB",
+   "configuration": "dispatcher",
+   "commit": "79ddca4a24607fc6b228c684aa8ef56a0fc6e75d",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/38f41e195fb40560ba7ced76d3d4d49d170d3d5e297879e985901ea3302c62c3/m34_matrix",
+   "sha256": "38f41e195fb40560ba7ced76d3d4d49d170d3d5e297879e985901ea3302c62c3",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 79ddca4a24607fc6b228c684aa8ef56a0fc6e75d | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix (research/2277-combined/build.sh, the recipe of research/2161-integration/build.sh)"
+   },
+   "workers": [
+    8
+   ],
+   "instances": [
+    "babybear/bilinear-8x8-s6-m23-d150"
+   ],
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--task",
+    "gb",
+    "--wall-s",
+    "120",
+    "--engine",
+    "adaptive"
+   ]
+  },
+  {
+   "name": "sp8-ranked",
+   "library": "zeebra",
+   "contract": "T-GB",
+   "configuration": "dispatcher",
+   "commit": "79ddca4a24607fc6b228c684aa8ef56a0fc6e75d",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/38f41e195fb40560ba7ced76d3d4d49d170d3d5e297879e985901ea3302c62c3/m34_matrix",
+   "sha256": "38f41e195fb40560ba7ced76d3d4d49d170d3d5e297879e985901ea3302c62c3",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 79ddca4a24607fc6b228c684aa8ef56a0fc6e75d | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix (research/2277-combined/build.sh, the recipe of research/2161-integration/build.sh)"
+   },
+   "workers": [
+    8
+   ],
+   "instances": [
+    "babybear/bilinear-8x8-s6-m23-d150"
+   ],
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--task",
+    "gb",
+    "--wall-s",
+    "120",
+    "--engine",
+    "adaptive",
+    "--ranked-on-bilinear"
+   ]
+  }
+ ],
+ "instances": [
+  {
+   "name": "babybear/bilinear-6x8-s6-m17-d150",
+   "params": {
+    "id": "bilinear-6x8-s6-m17-d150@babybear"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/d6ff4d90bb604a9fbbd817c9045a9939031d3436498e4bc7d5efdfb119012bf3/babybear__bilinear-6x8-s6-m17-d150.record.json",
+     "sha256": "d6ff4d90bb604a9fbbd817c9045a9939031d3436498e4bc7d5efdfb119012bf3"
+    }
+   }
+  },
+  {
+   "name": "babybear/bilinear-6x8-s6-m21-d150",
+   "params": {
+    "id": "bilinear-6x8-s6-m21-d150@babybear"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/2e2a3f7a6042cd04a5babd37ab4c7d598fdca40e3cb45404af84b414adda3354/babybear__bilinear-6x8-s6-m21-d150.record.json",
+     "sha256": "2e2a3f7a6042cd04a5babd37ab4c7d598fdca40e3cb45404af84b414adda3354"
+    }
+   }
+  },
+  {
+   "name": "babybear/bilinear-7x7-s3-m17-d50",
+   "params": {
+    "id": "bilinear-7x7-s3-m17-d50@babybear"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/e24e80e6a67efee8134e3301534ba83f2c8039259dff7dedef4190836730e182/babybear__bilinear-7x7-s3-m17-d50.record.json",
+     "sha256": "e24e80e6a67efee8134e3301534ba83f2c8039259dff7dedef4190836730e182"
+    }
+   }
+  },
+  {
+   "name": "babybear/bilinear-7x7-s3-m17-d150",
+   "params": {
+    "id": "bilinear-7x7-s3-m17-d150@babybear"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/4b43dc1ad755fa54d36e086db6511a5cb658ba77a76635ec61b67e5e6d75538b/babybear__bilinear-7x7-s3-m17-d150.record.json",
+     "sha256": "4b43dc1ad755fa54d36e086db6511a5cb658ba77a76635ec61b67e5e6d75538b"
+    }
+   }
+  },
+  {
+   "name": "babybear/bilinear-7x7-s3-m28-d150",
+   "params": {
+    "id": "bilinear-7x7-s3-m28-d150@babybear"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/fcb5378a96647ba63de6e4a2adcfc58bdbdb5d0d186510baf0692e5d05526ae0/babybear__bilinear-7x7-s3-m28-d150.record.json",
+     "sha256": "fcb5378a96647ba63de6e4a2adcfc58bdbdb5d0d186510baf0692e5d05526ae0"
+    }
+   }
+  },
+  {
+   "name": "babybear/bilinear-7x7-s4-m17-d100",
+   "params": {
+    "id": "bilinear-7x7-s4-m17-d100@babybear"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/c98f563bead67fcafa3986571fa9c70e39425fc48699c0012895be6a051f7bf6/babybear__bilinear-7x7-s4-m17-d100.record.json",
+     "sha256": "c98f563bead67fcafa3986571fa9c70e39425fc48699c0012895be6a051f7bf6"
+    }
+   }
+  },
+  {
+   "name": "babybear/bilinear-7x7-s4-m21-d100",
+   "params": {
+    "id": "bilinear-7x7-s4-m21-d100@babybear"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/b99819842cf3cf86bea3e9d61a7da83f059db0921ec7eac2eb80a95465901ea3/babybear__bilinear-7x7-s4-m21-d100.record.json",
+     "sha256": "b99819842cf3cf86bea3e9d61a7da83f059db0921ec7eac2eb80a95465901ea3"
+    }
+   }
+  },
+  {
+   "name": "babybear/bilinear-7x7-s6-m18-d150",
+   "params": {
+    "id": "bilinear-7x7-s6-m18-d150@babybear"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/08f7efd9992f2f6dbb329a6a509a21371301376a6dd1c9fbe34083fba66cf846/babybear__bilinear-7x7-s6-m18-d150.record.json",
+     "sha256": "08f7efd9992f2f6dbb329a6a509a21371301376a6dd1c9fbe34083fba66cf846"
+    }
+   }
+  },
+  {
+   "name": "babybear/bilinear-7x7-s6-m20-d150",
+   "params": {
+    "id": "bilinear-7x7-s6-m20-d150@babybear"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/b1e75e2281e0fa253ef2f5522819a46e20e552209797bde1bcb0f64a811b2265/babybear__bilinear-7x7-s6-m20-d150.record.json",
+     "sha256": "b1e75e2281e0fa253ef2f5522819a46e20e552209797bde1bcb0f64a811b2265"
+    }
+   }
+  },
+  {
+   "name": "babybear/bilinear-8x8-s6-m23-d150",
+   "params": {
+    "id": "bilinear-8x8-s6-m23-d150@babybear"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/54d4d5f2f686425a82d8949fd3db2912693b254038fd9b02d73ca9fa628bec73/babybear__bilinear-8x8-s6-m23-d150.record.json",
+     "sha256": "54d4d5f2f686425a82d8949fd3db2912693b254038fd9b02d73ca9fa628bec73"
+    }
+   }
+  }
+ ],
+ "run": {
+  "workers": [
+   1,
+   8
+  ],
+  "cpus": "8-39",
+  "placement": "whole-ccd",
+  "repetitions": 3,
+  "interleave": "rotate",
+  "seeds": [
+   0
+  ],
+  "retries": 0,
+  "mode_wait_seconds": 1800,
+  "limits": {
+   "wall_seconds": 150,
+   "kill_after_seconds": 30,
+   "rss_bytes": 68719476736,
+   "memory_max_bytes": 73014444032,
+   "live_bytes": null,
+   "output_bytes": 1073741824,
+   "aggregate_wall_seconds": 1680
+  }
+ }
+}

@@ -1,6 +1,6 @@
 # A batch limit by matrix rows or fill, counted (#1458)
 
-**Verdict:** pending. The count gate warrants timing the tight limits before considering a library option.
+**Verdict:** reference: a census or count, not a switch ([`m45-a-baseline.md`](m45-a-baseline.md) §4). The count gate warrants timing the tight limits before considering a library option.
 
 **Status:** Counted. The gate (one setting cuts products by at least 10% on two families, with no
 row above 1.02x) is met, but only by limits small enough that most batches hold one or two pairs.

@@ -1,0 +1,294 @@
+{
+ "schema": "bench-job-manifest-v1",
+ "mode": "publication",
+ "context": {
+  "issue": 2277,
+  "agent": "agent-ab1f66271d23d47f5@research/2277-combined",
+  "job": "m45-s-combined-confirm-point"
+ },
+ "arms": [
+  {
+   "name": "ctl-z0",
+   "library": "zeebra",
+   "contract": "T-GB",
+   "configuration": "dispatcher",
+   "commit": "7c194615dbc4f5d875fb2a78a1a71ddc3fdb3922",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/15273c653ba9271fd4b7ece9b631dfbfdee45973d9f70e471308a4885489aa5a/m34_matrix",
+   "sha256": "15273c653ba9271fd4b7ece9b631dfbfdee45973d9f70e471308a4885489aa5a",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 7c194615dbc4f5d875fb2a78a1a71ddc3fdb3922 | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix (research/2277-combined/build.sh, the recipe of research/2161-integration/build.sh)"
+   },
+   "workers": [
+    8,
+    32
+   ],
+   "instances": [
+    "goldilocks/pt-poseidon2-rf2-rp2-s0",
+    "koalabear/pt-poseidon2-rf2-rp2-s1",
+    "koalabear/pt-poseidon2-rf2-rp2-s0",
+    "gf31/mq-dense-18-s18",
+    "m31/mq-dense-14-s14",
+    "babybear/mq-full-11-s0"
+   ],
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--task",
+    "point",
+    "--engine",
+    "adaptive",
+    "--wall-s",
+    "1740",
+    "--live-budget-mb",
+    "68720",
+    "--matrix-side",
+    "100000000",
+    "--conversion-mb",
+    "68720",
+    "--conversion-dimension",
+    "40000"
+   ]
+  },
+  {
+   "name": "ctl-final",
+   "library": "zeebra",
+   "contract": "T-GB",
+   "configuration": "dispatcher",
+   "commit": "1d0cf1e03a3961b9b8013c3313f8d113527fd61f",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/3ae82ea448738f915695e319daed966a384858237e6b829058d36d68e6452101/m34_matrix",
+   "sha256": "3ae82ea448738f915695e319daed966a384858237e6b829058d36d68e6452101",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 1d0cf1e03a3961b9b8013c3313f8d113527fd61f | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix (research/2277-combined/build.sh, the recipe of research/2161-integration/build.sh)"
+   },
+   "workers": [
+    8,
+    32
+   ],
+   "instances": [
+    "goldilocks/pt-poseidon2-rf2-rp2-s0",
+    "koalabear/pt-poseidon2-rf2-rp2-s1",
+    "koalabear/pt-poseidon2-rf2-rp2-s0",
+    "gf31/mq-dense-18-s18",
+    "m31/mq-dense-14-s14",
+    "babybear/mq-full-11-s0"
+   ],
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--task",
+    "point",
+    "--engine",
+    "adaptive",
+    "--wall-s",
+    "1740",
+    "--live-budget-mb",
+    "68720",
+    "--matrix-side",
+    "100000000",
+    "--conversion-mb",
+    "68720",
+    "--conversion-dimension",
+    "40000"
+   ]
+  },
+  {
+   "name": "d2401-z0",
+   "library": "zeebra",
+   "contract": "T-GB",
+   "configuration": "dispatcher",
+   "commit": "7c194615dbc4f5d875fb2a78a1a71ddc3fdb3922",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/15273c653ba9271fd4b7ece9b631dfbfdee45973d9f70e471308a4885489aa5a/m34_matrix",
+   "sha256": "15273c653ba9271fd4b7ece9b631dfbfdee45973d9f70e471308a4885489aa5a",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 7c194615dbc4f5d875fb2a78a1a71ddc3fdb3922 | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix (research/2277-combined/build.sh, the recipe of research/2161-integration/build.sh)"
+   },
+   "workers": [
+    16,
+    32
+   ],
+   "instances": [
+    "goldilocks/pt-poseidon2-rf2-rp2-s0"
+   ],
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--task",
+    "point",
+    "--engine",
+    "adaptive",
+    "--wall-s",
+    "1740",
+    "--live-budget-mb",
+    "68720",
+    "--matrix-side",
+    "100000000",
+    "--conversion-mb",
+    "68720",
+    "--conversion-dimension",
+    "40000",
+    "--stages"
+   ]
+  },
+  {
+   "name": "d2401-final",
+   "library": "zeebra",
+   "contract": "T-GB",
+   "configuration": "dispatcher",
+   "commit": "1d0cf1e03a3961b9b8013c3313f8d113527fd61f",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/3ae82ea448738f915695e319daed966a384858237e6b829058d36d68e6452101/m34_matrix",
+   "sha256": "3ae82ea448738f915695e319daed966a384858237e6b829058d36d68e6452101",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 1d0cf1e03a3961b9b8013c3313f8d113527fd61f | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix (research/2277-combined/build.sh, the recipe of research/2161-integration/build.sh)"
+   },
+   "workers": [
+    16,
+    32
+   ],
+   "instances": [
+    "goldilocks/pt-poseidon2-rf2-rp2-s0"
+   ],
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--task",
+    "point",
+    "--engine",
+    "adaptive",
+    "--wall-s",
+    "1740",
+    "--live-budget-mb",
+    "68720",
+    "--matrix-side",
+    "100000000",
+    "--conversion-mb",
+    "68720",
+    "--conversion-dimension",
+    "40000",
+    "--stages"
+   ]
+  }
+ ],
+ "instances": [
+  {
+   "name": "goldilocks/pt-poseidon2-rf2-rp2-s0",
+   "params": {
+    "id": "pt-poseidon2-rf2-rp2-s0@goldilocks"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/2b9ff230194939b3b0ec378203e0e4d813cdd63cc430528a3c39a081e70f5bcd/goldilocks__pt-poseidon2-rf2-rp2-s0.record.json",
+     "sha256": "2b9ff230194939b3b0ec378203e0e4d813cdd63cc430528a3c39a081e70f5bcd"
+    }
+   }
+  },
+  {
+   "name": "koalabear/pt-poseidon2-rf2-rp2-s1",
+   "params": {
+    "id": "pt-poseidon2-rf2-rp2-s1@koalabear"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/36cc5416b1a809133dcc5663fee5aa5088736f29479cb3df2a9d40412fe33253/koalabear__pt-poseidon2-rf2-rp2-s1.record.json",
+     "sha256": "36cc5416b1a809133dcc5663fee5aa5088736f29479cb3df2a9d40412fe33253"
+    }
+   }
+  },
+  {
+   "name": "koalabear/pt-poseidon2-rf2-rp2-s0",
+   "params": {
+    "id": "pt-poseidon2-rf2-rp2-s0@koalabear"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/d77fec5e28c46390f405d424c50bfa5c3e1e7f18b338477eb050c6759363ea1f/koalabear__pt-poseidon2-rf2-rp2-s0.record.json",
+     "sha256": "d77fec5e28c46390f405d424c50bfa5c3e1e7f18b338477eb050c6759363ea1f"
+    }
+   }
+  },
+  {
+   "name": "gf31/mq-dense-18-s18",
+   "params": {
+    "id": "mq-dense-18-s18@gf31"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/5de2d068baca421d8e3859446881f3fc5410c868c414a0715181b499f76ccbb4/gf31__mq-dense-18-s18.record.json",
+     "sha256": "5de2d068baca421d8e3859446881f3fc5410c868c414a0715181b499f76ccbb4"
+    }
+   }
+  },
+  {
+   "name": "m31/mq-dense-14-s14",
+   "params": {
+    "id": "mq-dense-14-s14@m31"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/aa665a483ff847ac5cebbe81328505865dc31512920f82d8993a90850b1c1409/m31__mq-dense-14-s14.record.json",
+     "sha256": "aa665a483ff847ac5cebbe81328505865dc31512920f82d8993a90850b1c1409"
+    }
+   }
+  },
+  {
+   "name": "babybear/mq-full-11-s0",
+   "params": {
+    "id": "mq-full-11-s0@babybear"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/f83ce82a0da9e85181562f7324d1d82f85a89118d7a848361005db330a0f4c14/babybear__mq-full-11-s0.record.record.json",
+     "sha256": "f83ce82a0da9e85181562f7324d1d82f85a89118d7a848361005db330a0f4c14"
+    }
+   }
+  }
+ ],
+ "run": {
+  "workers": [
+   8,
+   16,
+   32
+  ],
+  "cpus": "8-39",
+  "placement": "whole-ccd",
+  "repetitions": 9,
+  "interleave": "rotate",
+  "seeds": [
+   0
+  ],
+  "retries": 0,
+  "mode_wait_seconds": 1800,
+  "limits": {
+   "wall_seconds": 1800,
+   "kill_after_seconds": 30,
+   "rss_bytes": 68719476736,
+   "memory_max_bytes": 73014444032,
+   "live_bytes": null,
+   "output_bytes": 1073741824,
+   "aggregate_wall_seconds": 2330
+  }
+ }
+}

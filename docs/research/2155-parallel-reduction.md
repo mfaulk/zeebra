@@ -1,16 +1,6 @@
 # M44 B: worker teams fitted to the workspace cap, and the Faugère–Lachartre team on Poseidon2 (#2155)
 
-**Verdict:** pending. `F4Reduction::fit_parallel_workers` (#2155, opt-in) runs a batch too wide for
-the whole team's 64 MiB workspace on the workers that fit instead of on one thread. On Poseidon2
-R_P = 4's batch 26 (240,996 columns, 4,807 pair rows), which the shipped 32-worker pass refuses and
-runs serially, it ran on 27 workers in 386 s of elimination, balanced to within 0.5%, with the
-candidates of the fitted Faugère–Lachartre arm. It changed no candidate in any replayed batch and no
-basis in any call, and where the cap does not bind (every batch of R_P ≤ 3 and of every control) it
-changes no dispatch, so its timings there are the shipped team's to within this host's noise. The
-scored whole-call read is the P620's (#2136, §7). The Faugère–Lachartre order on the same team computes the same candidates in
-every batch but gives no reliable gain over the shipped forward team here: 1.13 to 1.26× on R_P = 2
-at 8 and 16 workers, 0.95 to 1.24× on R_P = 3's two largest bounded batches, and still 0.67 to
-0.86× on `cyclic-7`, so it stays opt-in. The 2× elimination target was not shown on this host.
+**Verdict:** rejected as a default: `fit_parallel_workers` stays opt-in, by citation and with no M45 read ([`m45-a-baseline.md`](m45-a-baseline.md) §5; final table in [`m45-s-combined.md`](m45-s-combined.md) §5). Its row is Poseidon2 R_P = 4, which M45 does not attempt, where the peak was 80.1 GiB against 36.4 (#2136). When written: `F4Reduction::fit_parallel_workers` (#2155, opt-in) runs a batch too wide for the whole team's 64 MiB workspace on the workers that fit instead of on one thread. On Poseidon2 R_P = 4's batch 26 (240,996 columns, 4,807 pair rows), which the shipped 32-worker pass refuses and runs serially, it ran on 27 workers in 386 s of elimination, balanced to within 0.5%, with the candidates of the fitted Faugère–Lachartre arm. It changed no candidate in any replayed batch and no basis in any call, and where the cap does not bind (every batch of R_P ≤ 3 and of every control) it changes no dispatch, so its timings there are the shipped team's to within this host's noise. The scored whole-call read is the P620's (#2136, §7). The Faugère–Lachartre order on the same team computes the same candidates in every batch but gives no reliable gain over the shipped forward team here: 1.13 to 1.26× on R_P = 2 at 8 and 16 workers, 0.95 to 1.24× on R_P = 3's two largest bounded batches, and still 0.67 to 0.86× on `cyclic-7`, so it stays opt-in. The 2× elimination target was not shown on this host.
 
 **Status:** dev-mode evidence for M44 package B, 2026-12-15. One library change, opt-in; nothing
 default changed. Scored timings and any default belong to #2136.

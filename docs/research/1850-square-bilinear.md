@@ -1,6 +1,6 @@
 # `bilinear_conventional` with a generator count: square inputs stay on the signature engine (#1850)
 
-**Verdict:** pending the bench-host read. Requiring more generators than variables in `DispatchFeatures::partial_bilinear` leaves `gen-phosphorylation-7@p31` on the signature engine at 1, 8, 16 and 32 workers and still sends all 13 overdetermined Kipnis–Shamir rows to conventional F4 at every count; over the catalog it is the only row the clause moves. The rule stays off by default; there is no flip.
+**Verdict:** adopted: `SignatureTuning::bilinear_conventional`, with the square shape left on the signature route, is the default since #2334 ([`m45-s-dispatch.md`](m45-s-dispatch.md) §3; confirmed in [`m45-s-combined.md`](m45-s-combined.md) §3 and §4, where `gen-phosphorylation-7@p31` stays on the signature route and reads 0.940–1.012 of Z0 with the ranked rule). When written: Pending the bench-host read. Requiring more generators than variables in `DispatchFeatures::partial_bilinear` leaves `gen-phosphorylation-7@p31` on the signature engine at 1, 8, 16 and 32 workers and still sends all 13 overdetermined Kipnis–Shamir rows to conventional F4 at every count; over the catalog it is the only row the clause moves. The rule stays off by default; there is no flip.
 
 **Status:** laptop stage, 2026-12-16. Route counts only, which are machine-independent; no timing
 is taken here. The pinned adoption read stays on the bench host.

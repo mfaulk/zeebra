@@ -368,6 +368,17 @@ impl<T: TowerWord> KnownOrder for BinaryTower<T> {
         &[2]
     }
 
+    /// The prime subfield is zero and one.
+    fn prime_subfield_residue(&self) -> Option<Vec<u64>> {
+        if *self == Self::ZERO {
+            Some(Vec::new())
+        } else if *self == Self::ONE {
+            Some(vec![1])
+        } else {
+            None
+        }
+    }
+
     /// Through the cofactor, which needs `n` factored and not `q - 1`, and serves 128 bits.
     fn try_root_of_unity<R: RngCore + CryptoRng>(
         n: u64,
