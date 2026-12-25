@@ -222,7 +222,9 @@ impl<F: FiniteField> LaneBand<F> {
         );
         let lane = self.lane;
         let bound = lane.bound;
-        let block = self.block;
+        // The blocked sweep defers every pivot, or with the flag only the dense ones.
+        let dense_only = self.block & DENSE_ONLY != 0;
+        let block = self.block & !DENSE_ONLY;
         let mut probe = Probe::begin(self.columns);
         let cells = flat(&mut self.lines);
         let mut deferred: Vec<Deferred<'p>> = Vec::new();
@@ -335,7 +337,7 @@ impl<F: FiniteField> LaneBand<F> {
                         shared.columns.tail()
                     } else {
                         let body = Wide::unwrap(&row.body);
-                        if block == 0 {
+                        if block == 0 || (dense_only && matches!(body, Pivot::Sparse { .. })) {
                             apply_band(self.kernel, width, cells, body, negated, bound);
                         } else {
                             let cursor = apply_until(
@@ -416,6 +418,10 @@ impl<F: FiniteField> LaneBand<F> {
     }
 }
 
+/// Set in [`LaneBand::block`]: the blocked sweep defers dense pivots and applies sparse ones
+/// whole, as the shipped sweep does.
+pub(crate) const DENSE_ONLY: usize = 1 << 62;
+
 /// The blocked sweep's default: none, or under #2280's instrument what `ZEEBRA_BAND_BLOCK` says.
 fn block_override() -> usize {
     #[cfg(test)]
@@ -428,7 +434,10 @@ fn block_override() -> usize {
         *BLOCK.get_or_init(|| {
             std::env::var("ZEEBRA_BAND_BLOCK")
                 .ok()
-                .and_then(|v| v.parse().ok())
+                .and_then(|v| match v.strip_prefix('d') {
+                    Some(columns) => columns.parse::<usize>().ok().map(|c| c | DENSE_ONLY),
+                    None => v.parse().ok(),
+                })
                 .unwrap_or(0)
         })
     }
@@ -1043,8 +1052,8 @@ fn apply_lane(
 #[cfg(test)]
 mod tests {
     use super::{
-        apply_band, flat, BandLead, Kernel, LaneBand, Line, BAND_ROWS, FORCE_BLOCK, FORCE_PORTABLE,
-        MAX_BAND_ROWS,
+        apply_band, flat, BandLead, Kernel, LaneBand, Line, BAND_ROWS, DENSE_ONLY, FORCE_BLOCK,
+        FORCE_PORTABLE, MAX_BAND_ROWS,
     };
     use crate::linalg::dispatch::LaneOptions;
     use crate::{
@@ -1360,7 +1369,15 @@ mod tests {
     /// cascade, and where rows freeze.
     #[test]
     fn test_the_blocked_sweep_equals_one_row_at_a_time() {
-        for block in [1, 5, 32, 1000] {
+        for block in [
+            1,
+            5,
+            32,
+            1000,
+            1 | DENSE_ONLY,
+            7 | DENSE_ONLY,
+            64 | DENSE_ONLY,
+        ] {
             FORCE_BLOCK.with(|b| b.set(block));
             on_both_kernels(|| {
                 block_pass_agrees::<BabyBear>();
