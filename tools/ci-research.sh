@@ -78,6 +78,9 @@ case "$1" in
         python3 research/1991-cold-warm/run.py --self-test
         python3 research/1991-cold-warm/tables.py --self-test
         python3 research/1991-cold-warm/tables.py tables research/1991-cold-warm/records.jsonl.gz | diff - research/1991-cold-warm/tables.md
+        python3 research/2259-binary-fields/run.py --self-test
+        python3 research/2259-binary-fields/tables.py --self-test
+        python3 research/2259-binary-fields/tables.py tables research/2259-binary-fields/records.jsonl.gz | diff - research/2259-binary-fields/tables.md
         python3 tools/test/grobx-trajectory-test.py
         python3 tools/test/grobx-work-study-test.py
         python3 tools/test/pivot-discovery-study-test.py

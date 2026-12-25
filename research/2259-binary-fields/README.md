@@ -5,13 +5,14 @@ The finding is [`docs/research/2259-binary-fields.md`](../../docs/research/2259-
 **Measured at:** Zeebra `d610d884` (branch `feat/2259-binary-fields`, local tag
 `measured/2259-binary-fields`: `main` `8c3652bd` plus the msolve adapter's binary field lines and
 this directory's instruments), with `rows.rs` copied into `examples/` as `binary_field_rows.rs`.
-msolve 0.12.0 from Homebrew (`/opt/homebrew/Cellar/msolve/0.12.0`, reached through
-`~/.local/opt/zeebra-ext/bin/msolve`). Apple M4 Pro laptop (10 performance and 4 efficiency
+msolve 0.12.0 from Homebrew (`/opt/homebrew/Cellar/msolve/0.12.0`). Apple M4 Pro laptop (10 performance and 4 efficiency
 cores, 48 GiB, macOS 15 arm64), rustc 1.95.0, `--release --features research-sigf4` (the
 repository's release profile), 2026-12-24. **Unpinned, and another session was timing and
 building on the machine: every time and every memory figure here is a development figure.** The
 one-minute load at each attempt's start is in its record. The counts and the basis digests are
-machine-independent.
+machine-independent. The branch was rebased after the measurement, so the tag and not the
+branch holds that commit; `run.py` and `tables.py` changed after it only in what they record and
+print (a home directory is written as `$HOME`; table 5's pair column).
 
 ## Rows
 
@@ -71,6 +72,17 @@ python3 research/2259-binary-fields/tables.py tables \
 ```
 
 `examples/binary_field_rows.rs` is a build copy and is not committed.
+
+## Reading a record
+
+An attempt's `line` is the driver's own output. Under `adaptive` and `f4`,
+`signature_remainder_ns` is `F4Statistics::signature_stages` summed: on the signature route the
+signature engine's own split, and under conventional F4 its clock for setup, selection,
+criteria, pair update and basis insert (#1935). `sampled_tree_rss_bytes` is the runner's
+quarter-second sample over the driver and its child, the figure the memory bound is applied to.
+
+No attempt reached the memory bound. One reached the wall: conventional F4 over GF(256) at
+thirteen variables and one worker.
 
 ## What the records do not hold
 
