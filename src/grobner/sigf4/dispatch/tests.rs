@@ -1843,6 +1843,44 @@ fn seeded_bilinear<const N: usize, F: FiniteField>(
     bilinear::<N, F>(&spec).generators
 }
 
+/// The dispatch decision at `count` workers with #1850's switch cleared: the dispatcher as it was
+/// before the rule became a default.
+fn decide_without_bilinear<const N: usize, F: FiniteField>(
+    system: &[MultivariatePolynomial<N, F>],
+    count: usize,
+) -> SignatureDispatch {
+    let mut options = workers(count);
+    options.signature.bilinear_conventional = false;
+    signature_route(system, GREVLEX, &options).expect("graded")
+}
+
+/// #1850, #2277: the rule is on at every preset, so an overdetermined Kipnis-Shamir row takes the
+/// shipping F4 with no option set; clearing the switch gives the signature route back.
+#[test]
+fn test_the_bilinear_rule_is_on_by_default() {
+    for options in [
+        F4Options::default(),
+        F4Options::recommended(),
+        F4Options::conventional(),
+    ] {
+        assert!(options.signature.bilinear_conventional);
+    }
+    assert!(crate::grobner::sigf4::SignatureTuning::default().bilinear_conventional);
+    let system = kipnis_shamir::<14, Zp32003>(6, 6, 5, 3, 1);
+    for count in [1, 8, 32] {
+        assert_eq!(
+            decide(&system, count).route,
+            SignatureRoute::Shipping(ShippingReason::Bilinear),
+            "{count}"
+        );
+        assert_eq!(
+            decide_without_bilinear(&system, count).route,
+            SignatureRoute::Signature,
+            "{count}"
+        );
+    }
+}
+
 /// The dispatch decision at `count` workers with #1850's switch set.
 fn decide_bilinear<const N: usize, F: FiniteField>(
     system: &[MultivariatePolynomial<N, F>],
@@ -1925,7 +1963,10 @@ fn test_the_bilinear_feature_reads_the_block_split() {
 fn test_the_bilinear_rule_sends_a_bilinear_input_to_the_shipping_f4() {
     fn moved<const N: usize, F: FiniteField>(system: &[MultivariatePolynomial<N, F>]) {
         for count in [1, 8, 32] {
-            assert_eq!(decide(system, count).route, SignatureRoute::Signature);
+            assert_eq!(
+                decide_without_bilinear(system, count).route,
+                SignatureRoute::Signature
+            );
             let on = decide_bilinear(system, count);
             assert_eq!(
                 on.route,
@@ -1946,7 +1987,8 @@ fn test_the_bilinear_rule_sends_a_bilinear_input_to_the_shipping_f4() {
 fn test_the_bilinear_rule_leaves_other_shapes_alone() {
     fn unmoved<const N: usize, F: FiniteField>(system: &[MultivariatePolynomial<N, F>]) {
         for count in [1, 8, 32] {
-            let (off, on) = (decide(system, count), decide_bilinear(system, count));
+            let off = decide_without_bilinear(system, count);
+            let on = decide_bilinear(system, count);
             assert!(!on.features.partial_bilinear());
             assert_eq!((on.route, on.workers), (off.route, off.workers), "{count}");
         }
@@ -2041,7 +2083,8 @@ fn phosphorylation<const N: usize, F: FiniteField>(n: usize) -> Vec<Multivariate
 fn test_the_bilinear_rule_leaves_a_square_input_to_the_signature_engine() {
     fn square<const N: usize, F: FiniteField>(system: &[MultivariatePolynomial<N, F>]) {
         for count in [1, 8, 16, 32] {
-            let (off, on) = (decide(system, count), decide_bilinear(system, count));
+            let off = decide_without_bilinear(system, count);
+            let on = decide_bilinear(system, count);
             let f = on.features;
             assert!(f.bilinear && f.generators == f.variables, "{f:?}");
             assert!(
@@ -2067,7 +2110,7 @@ fn test_the_bilinear_rule_needs_more_generators_than_variables() {
     system.pop();
     let under = decide_bilinear(&system, 1);
     assert!(under.features.generators < under.features.variables);
-    assert_eq!(under.route, decide(&system, 1).route);
+    assert_eq!(under.route, decide_without_bilinear(&system, 1).route);
     system.push(extra);
     system.push(
         phosphorylation::<24, crate::fields::Mersenne31>(7)
@@ -2091,6 +2134,7 @@ fn test_entry_point_equals_shipping_f4_on_the_bilinear_route() {
     let expected = f4_with_options(&system, GREVLEX, &F4Options::conventional())
         .expect("completes")
         .0;
+    options.signature.bilinear_conventional = false;
     let (basis, report) = f4_signature_reported(&system, GREVLEX, &options);
     assert_eq!(report.route, SignatureRoute::Signature);
     assert_eq!(basis.as_ref(), Ok(&expected));
