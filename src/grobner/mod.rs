@@ -19,6 +19,7 @@ pub mod memory_forecast;
 mod monomial_probe;
 pub mod pairs;
 pub mod planning;
+pub mod primary;
 pub mod probabilistic;
 pub mod radical;
 pub mod record;
@@ -110,6 +111,10 @@ pub use pairs::{
 pub use planning::{
     analyze, solve_one_planned, Attempt, Choice, Opening, OutcomeClass, PlanBudget, PlanObjective,
     PlannedSolveOptions, SolvePlan, SolvePolicy, SystemShape,
+};
+pub use primary::{
+    minimal_primes_zero_dimensional, primary_decomposition_zero_dimensional, PrimaryComponent,
+    PrimaryDecomposition, PrimaryError, PrimaryOptions, PrimaryRoute,
 };
 pub use probabilistic::{
     randomized_output_check, OutputCheckOutcome, OutputCheckReport, ProbabilisticBasis,

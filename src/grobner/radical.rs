@@ -208,7 +208,7 @@ fn squarefree_parts_of_repeated_eliminants<const N: usize, F: KnownOrder>(
 }
 
 /// The polynomial in `x_variable` alone with these `(power, coefficient)` terms.
-fn in_variable<const N: usize, F: KnownOrder>(
+pub(super) fn in_variable<const N: usize, F: KnownOrder>(
     powers: impl Iterator<Item = (u32, F)>,
     variable: usize,
 ) -> MultivariatePolynomial<N, F> {
