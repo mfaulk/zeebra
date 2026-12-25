@@ -835,7 +835,7 @@ let ideal = [parse("x^4+x^2+1"), parse("y^2+x^2")];
 assert!(!is_radical_zero_dimensional(&ideal, &options).unwrap());
 
 let radical = radical_zero_dimensional(&ideal, order, &options).unwrap();
-assert_eq!(radical, vec![parse("x+y"), parse("y^2+y+1")]);
+assert_eq!(radical, vec![parse("y^2+y+1"), parse("x+y")]);
 assert!(is_radical_zero_dimensional(&radical, &options).unwrap());
 
 // Two points over GF(4), where the ideal itself has a quotient of dimension eight.

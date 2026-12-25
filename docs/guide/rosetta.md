@@ -510,7 +510,8 @@ widths: `saturate::<N, M, _>` with `M = N + 1`.
 | Multiplication in `R/I` | `R.quotient(I)` | `R/I` | `qring q = std(I);` | `grobner::QuotientAlgebra` |
 | Hilbert series | `I.hilbert_series()` | `HilbertSeries(I)` | `hilb(std(I), 1)` | `HilbertSeries::of_basis(&G, order)`, then `numerator()`, `values(d)` |
 | Hilbert polynomial, degree | `I.hilbert_polynomial()` | `HilbertPolynomial(I)` | `hilbPoly(I)`, `mult(std(I))` | `series.hilbert_polynomial()`, `series.degree()`, `series.dimension()` on a `HilbertSeries`; `grobner::affine_hilbert_series(&G, order)` builds it when `I` is not homogeneous |
-| Radical | `I.radical()` | `Radical(I)` | `radical(I)` (`primdec.lib`) | not yet ([#2354](https://github.com/mfaulk/zeebra/issues/2354)), zero-dimensional ideals first |
+| Radical | `I.radical()` | `Radical(I)` | `radical(I)` (`primdec.lib`) | `grobner::radical_zero_dimensional(&I, order, &RadicalOptions::default())`, zero-dimensional ideals only |
+| Is a radical ideal | `I.radical() == I` | `IsRadical(I)` | `size(reduce(radical(I), std(I))) == 0` | `grobner::is_radical_zero_dimensional(&I, &RadicalOptions::default())`, zero-dimensional ideals only |
 | Primary decomposition | `I.primary_decomposition()` | `PrimaryDecomposition(I)` | `primdecGTZ(I)` (`primdec.lib`) | not yet ([#2355](https://github.com/mfaulk/zeebra/issues/2355)), zero-dimensional ideals only |
 | Syzygies | `I.syzygy_module()` | `SyzygyModule([f, g])` | `syz(I)` | not yet ([#2357](https://github.com/mfaulk/zeebra/issues/2357)) |
 | Cofactors of a member | `f.lift(I)` | `Coordinates(I, f)` | `lift(I, f)` | not yet ([#2357](https://github.com/mfaulk/zeebra/issues/2357)); `multi_div_rem` gives them against a Gröbner basis |
@@ -522,8 +523,9 @@ use zeebra::{
         affine_hilbert_series, buchberger, classify_ideal, eliminate, f4, f4_with_options,
         fglm_to_lex, hilbert::HilbertSeries, ideal_contains, ideal_power, ideal_product,
         ideal_quotient, ideal_sum, ideals_equal, intersect, is_grobner_basis, is_proper,
-        is_subideal, krull_dimension, radical_contains, saturate, saturate_by_variable, F4Options,
-        FglmOptions, IdealClass, QuotientAlgebra, QuotientBasis,
+        is_radical_zero_dimensional, is_subideal, krull_dimension, radical_contains,
+        radical_zero_dimensional, saturate, saturate_by_variable, F4Options, FglmOptions,
+        IdealClass, QuotientAlgebra, QuotientBasis, RadicalOptions,
     },
     Monomial, MonomialOrder, MultivariatePolynomial,
 };
@@ -578,6 +580,12 @@ assert_eq!(affine.hilbert_polynomial().unwrap().to_string(), "6");
 assert_eq!(affine.degree().unwrap(), 6);
 // x + y is nilpotent modulo it and not in it.
 assert!(radical_contains::<2, 3, _>(&squares, &parse("x + y"), &options).unwrap());
+// Its radical is the origin, which is radical; the six points above are simple, so `ideal` is too.
+let limits = RadicalOptions::default();
+let origin = radical_zero_dimensional(&squares, grevlex, &limits).unwrap();
+assert_eq!(origin, vec![parse("x"), parse("y")]);
+assert!(!is_radical_zero_dimensional(&squares, &limits).unwrap());
+assert!(is_radical_zero_dimensional(&ideal, &limits).unwrap());
 
 // The origin and the line x = 0.
 let (point, line) = ([parse("x"), parse("y")], [parse("x")]);
