@@ -12,13 +12,14 @@
 //! factor therefore still reaches every true factor as the product of a subset, and the subsets
 //! are of as many factors as the bivariate image has, not as many as the univariate image has.
 //! The bivariate image of an irreducible polynomial is irreducible for most points (Hilbert's
-//! irreducibility theorem over `F(y)`, and Bertini's theorem for a generic line), but not for
-//! all: `x^q - x - z` over `GF(q)` in `x`, `y`-free, splits at every point. The subset search on
-//! the lifted groups is what keeps the answer exact there.
+//! irreducibility theorem over `F(y)`), but not for all: over `GF(q)` with `q` odd,
+//! `x^2 - y^4 - (z^q - z)*y` is irreducible and its image is `(x - y^2)*(x + y^2)` at every `z`.
+//! The subset search on the lifted groups is what keeps the answer exact there.
 //!
 //! # References
-//! * Modern Computer Algebra by von zur Gathen and Gerhard, 16.6 (notes on the reduction from
-//!   many variables to two)
+//! * E. Kaltofen, Effective Hilbert irreducibility, Information and Control 66 (1985)
+//! * J. von zur Gathen, Irreducibility of multivariate polynomials, Journal of Computer and
+//!   System Sciences 31 (1985)
 //! * Algorithms for Computer Algebra by Geddes, Czapor and Labahn, 6.8
 
 use super::{image, FactorizeBudget, Lift, MultivariateFactorizeError, Poly};
