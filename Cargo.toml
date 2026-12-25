@@ -92,6 +92,14 @@ external-runners = []
 # `zeebra` solver.
 differential-tool = []
 
+# `runtime_ring::PolynomialRing`, its elements and its ideals (#2393): a ring whose field, variable
+# names and order are values.
+#
+# Off by default, and **not for the library's own tests**: its functions are not generic, so they
+# compile every engine at every (field, width) of the dispatch into whichever crate holds them
+# (`docs/research/2358-runtime-ring-rfc.md`, §3). Its tests are `tests/runtime_ring.rs`.
+runtime-ring = []
+
 # Opt-in work/GCD-size diagnostics and owned FGLM executor measurements.
 # Production defaults stay unchanged; diagnostic scopes must also be explicitly enabled.
 # Standing: the work counters F4, linalg and GCD share; `tools/ci-research.sh` runs a set on it.
@@ -212,6 +220,10 @@ test = true
 [[example]]
 name = "f4_matrix_files"
 test = true
+
+[[test]]
+name = "runtime_ring"
+required-features = ["runtime-ring"]
 
 [[example]]
 name = "batch_order_study"
