@@ -109,7 +109,9 @@ def _text(polynomial, variables, field):
         terms = []
         for coefficient, exponents in polynomial:
             if len(exponents) != len(variables):
-                raise InputError(f"a term has {len(exponents)} exponents for {len(variables)} variables")
+                raise InputError(
+                    f"a term has {len(exponents)} exponents for {len(variables)} variables"
+                )
             factors = [str(operator.index(coefficient) % field)]
             for name, exponent in zip(variables, exponents):
                 if _exponent(exponent):

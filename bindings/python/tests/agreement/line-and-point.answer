@@ -1,0 +1,16 @@
+saturate: x+12, y
+ideal_quotient: x+12, y
+intersect: x*y, x^2+12*x
+krull_dimension: 1
+classify_ideal: positive_dimensional
+hilbert_series: (1 + t - t^2) / (1 - t)
+hilbert_numerator: 1,0,-2,1
+hilbert_values: 1,2,1,1,1,1,1,1,1
+hilbert_reduced: 1,1,-1 / 1
+hilbert_dimension: 1
+hilbert_degree: 1
+hilbert_polynomial: 1/1
+index_of_regularity: 2
+normal_form: x+y+5
+normal_form_by_basis: x+y+5
+is_groebner_basis: true
