@@ -4,8 +4,8 @@
 //! that the origin is a good point: the leading coefficient in `x` survives there and `g(x, 0)`
 //! is squarefree. One of the other variables, `y`, is kept, and the rest are set to zero. The
 //! image `g(x, y, 0)` is then squarefree and separable in `x` apart from a factor in `y` alone,
-//! and it is factored by the route for two variables, with its own lifting and its own subset
-//! search on bivariate candidates.
+//! and it is factored as a polynomial in two variables is: the factors of `g(x, 0)`, which are
+//! known, are lifted in `y` and the subsets of them are searched, on bivariate candidates.
 //!
 //! The image of a true factor of `g` is a product of factors of the bivariate image, so its image
 //! at the origin is a product of the images of those. Lifting one univariate factor per bivariate
@@ -21,13 +21,11 @@
 //!   many variables to two)
 //! * Algorithms for Computer Algebra by Geddes, Czapor and Labahn, 6.8
 
-use rand::{CryptoRng, RngCore};
+use super::{image, FactorizeBudget, Lift, MultivariateFactorizeError, Poly};
+use crate::{FiniteField, Monomial, Polynomial, UnivariatePolynomial};
 
-use super::{image, FactorizeBudget, MultivariateFactorizeError, Poly};
-use crate::{FiniteField, KnownOrder, Monomial, Polynomial, UnivariatePolynomial};
-
-/// The variable of `others` that `g` has the highest degree in once the rest of them are zero,
-/// and that degree.
+/// The variable of `others` that `g` has the highest degree in once the rest of them are zero:
+/// the one whose bivariate image keeps the most of `g`.
 fn second_variable<const N: usize, F: FiniteField>(g: &Poly<N, F>, others: &[usize]) -> usize {
     let mut degrees = [0u32; N];
     for monomial in g.terms().keys() {
@@ -67,26 +65,38 @@ fn bivariate_image<const N: usize, F: FiniteField>(
 /// subset of them as its image.
 ///
 /// `g` must be squarefree and primitive in `x`, with a leading coefficient in `x` that does not
-/// vanish at the origin and a squarefree image there, and `others` must be the variables besides
-/// `x` that occur in it, at least two.
+/// vanish at the origin and a squarefree image there, whose monic irreducible factors are
+/// `univariate`. `others` must be the variables besides `x` that occur in `g`, at least two.
 ///
 /// # Errors
 /// [`MultivariateFactorizeError::RecombinationBudgetExceeded`] from the subset search on the
 /// bivariate image.
-pub(super) fn grouped_images<const N: usize, F: KnownOrder, R: RngCore + CryptoRng>(
+pub(super) fn grouped_images<const N: usize, F: FiniteField>(
     g: &Poly<N, F>,
     x: usize,
     others: &[usize],
+    univariate: &[UnivariatePolynomial<F>],
     budget: &FactorizeBudget,
-    rng: &mut R,
 ) -> Result<Vec<UnivariatePolynomial<F>>, MultivariateFactorizeError> {
-    let _ = (second_variable::<N, F>, bivariate_image::<N, F>, budget);
-    let _ = others;
+    let y = second_variable(g, others);
+    // A factor in y alone is a unit at the origin, where the leading coefficient survives.
+    let bivariate = bivariate_image(g, y, others).primitive_part(x);
+    // The degrees seen at other points bound the factors of g, not those of its image.
+    let possible = vec![true; bivariate.degree_in(x) as usize + 1];
+    let factors = Lift::new(&bivariate, x, univariate).recombine(&bivariate, &possible, budget)?;
+
     let mut origin = [F::zero(); N];
     origin[x] = F::one();
-    Ok(crate::factorize(&image(g, x, &origin), rng)
-        .into_iter()
-        .map(|(factor, _)| factor)
+    Ok(factors
+        .iter()
+        .map(|factor| {
+            let at_origin = image(factor, x, &origin);
+            let leading = *at_origin
+                .coefficients()
+                .last()
+                .expect("a factor of a polynomial that is nonzero at the origin");
+            at_origin.scale(&leading.inverse())
+        })
         .collect())
 }
 
@@ -97,7 +107,7 @@ mod tests {
     use super::{bivariate_image, grouped_images, second_variable};
     use crate::{
         fields::{Bn254Fr, Zp32003},
-        poly::multivariate::factorize::{tests::parse, FactorizeBudget},
+        poly::multivariate::factorize::{image, tests::parse, FactorizeBudget},
         KnownOrder, Polynomial,
     };
 
@@ -109,8 +119,14 @@ mod tests {
     fn grouped_degrees<const N: usize, F: KnownOrder>(f: &str) -> Vec<u32> {
         let f = parse::<N, F>(f);
         let others: Vec<usize> = (1..N).filter(|&i| f.degree_in(i) > 0).collect();
+        let mut origin = [F::zero(); N];
+        origin[0] = F::one();
+        let univariate: Vec<_> = crate::factorize(&image(&f, 0, &origin), &mut rng())
+            .into_iter()
+            .map(|(factor, _)| factor)
+            .collect();
         let images =
-            grouped_images(&f, 0, &others, &FactorizeBudget::default(), &mut rng()).unwrap();
+            grouped_images(&f, 0, &others, &univariate, &FactorizeBudget::default()).unwrap();
         let mut degrees: Vec<u32> = images.iter().map(|image| image.degree()).collect();
         degrees.sort_unstable();
         degrees
