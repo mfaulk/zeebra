@@ -237,9 +237,8 @@ fn check_crt_round_trip<F: FiniteField>() {
         // Unrelated residues: solvable exactly when every pair agrees modulo its gcd.
         let residues: Vec<P<F>> = moduli.iter().map(|_| random(3, &mut rng)).collect();
         let compatible = (0..count).all(|i| {
-            (0..i).all(|j| {
-                (&(&residues[i] - &residues[j]) % &gcd(&moduli[i], &moduli[j])).is_zero()
-            })
+            (0..i)
+                .all(|j| (&(&residues[i] - &residues[j]) % &gcd(&moduli[i], &moduli[j])).is_zero())
         });
         let congruences: Vec<_> = residues.into_iter().zip(moduli).collect();
         match crt(&congruences) {
@@ -258,7 +257,8 @@ fn check_crt_round_trip<F: FiniteField>() {
     }
 }
 
-/// Over the moduli `x - a_i` the Chinese remainder is the interpolant.
+/// Over the moduli `x - a_i` the Chinese remainder is the interpolant. The abscissae are the
+/// integers below `points`, so the field needs that many elements in its prime subfield.
 fn check_crt_over_linear_moduli_is_interpolation<F: FiniteField>(points: u64) {
     let mut rng = StdRng::seed_from_u64(2351);
     let values: Vec<(F, F)> = (0..points)
@@ -387,7 +387,6 @@ fn test_crt_over_linear_moduli_is_interpolation() {
     check_crt_over_linear_moduli_is_interpolation::<Zp13>(13);
     check_crt_over_linear_moduli_is_interpolation::<Goldilocks>(200);
     check_crt_over_linear_moduli_is_interpolation::<Bn254Fr>(70);
-    check_crt_over_linear_moduli_is_interpolation::<Gf256>(256);
 }
 
 #[test]
@@ -456,10 +455,16 @@ fn test_degenerate_inputs_are_typed_errors_or_defined_values() {
         Err(PolynomialModularError::ZeroModulus)
     );
     // One congruence: the residue, reduced.
-    assert_eq!(crt(&[(poly(&[0, 0, 0, 1]), poly(&[1, 0, 1]))]), Ok(poly(&[0, 12])));
+    assert_eq!(
+        crt(&[(poly(&[0, 0, 0, 1]), poly(&[1, 0, 1]))]),
+        Ok(poly(&[0, 12]))
+    );
     assert_eq!(crt(&[(x.clone(), poly(&[5]))]), Ok(zero.clone()));
     assert_eq!(
-        crt(&[(one.clone(), poly(&[0, 0, 1])), (x.clone(), poly(&[0, 0, 0, 1]))]),
+        crt(&[
+            (one.clone(), poly(&[0, 0, 1])),
+            (x.clone(), poly(&[0, 0, 0, 1]))
+        ]),
         Err(PolynomialModularError::NoSolution)
     );
 
