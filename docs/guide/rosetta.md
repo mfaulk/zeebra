@@ -21,8 +21,22 @@ fields only.
 **Not writing Rust?** The Gröbner and solving rows are reachable without it: the
 [`zeebra` command line](cli.md) reads msolve's input format, the [Python package](python.md) runs
 in process, [`sage-zeebra`](sage.md) takes a Sage ideal and returns Sage objects, and
-[`Zeebra.jl`](julia.md) does the same for Oscar. The fields, polynomial and matrix rows are Rust
-only today ([#2361](https://github.com/mfaulk/zeebra/issues/2361) adds them to Python).
+[`Zeebra.jl`](julia.md) does the same for Oscar.
+
+The Python package has `GF`, `Poly` and `Matrix` objects over a prime field
+([Elements, polynomials and matrices](python.md#elements-polynomials-and-matrices)). They reach
+these rows of [Finite fields](#finite-fields): `GF(p)` for a prime up to `2^31 - 1` and the three
+named fields, an element from an integer, its integer representative, order and characteristic,
+inverse and power, generator of `F*`, is a square, square root, multiplicative order, is a
+generator, discrete logarithm, and `r`-th root. Of [Univariate polynomials](#univariate-polynomials):
+a polynomial, degree and leading coefficient, evaluate (at one point and at many), arithmetic,
+quotient and remainder, GCD and LCM, extended GCD, resultant, `f^n mod h`, factor, roots,
+irreducibility test, interpolate, discriminant, squarefree test, inverse modulo `h`, an
+irreducible polynomial of degree `n`, and cyclotomic polynomial. Of
+[Linear algebra](#linear-algebra): a matrix, identity, shape and entry, product and power,
+transpose, rank, determinant, inverse, row space and column space, both kernels, solve
+`A x = b`, characteristic and minimal polynomial, and eigenvalues in the field. The other rows of
+those three tables, and the multivariate polynomial rows, are Rust only.
 
 The Python package also reaches these rows of [Ideals and Gröbner bases](#ideals-and-gröbner-bases):
 is this a Gröbner basis, normal form, membership, radical membership, inclusion and equality, is a

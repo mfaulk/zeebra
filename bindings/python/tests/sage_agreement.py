@@ -1,17 +1,20 @@
-"""The ideal operations (#2360, #2384) against Sage's own answers. Needs Sage, and the `zeebra`
-package built into its Python:
+"""The ideal operations (#2360, #2384) and the field elements, univariate polynomials and
+matrices (#2361) against Sage's own answers. Needs Sage, and the `zeebra` package built into its
+Python:
 
     sage -python bindings/python/tests/sage_agreement.py
 
-Each `agreement/<case>.ideal` is run, and a few systems written here. pytest does not collect this
-file, and nothing in it runs where Sage is not installed.
+Each `agreement/<case>.ideal` and `agreement/<case>.algebra` is run, and a few systems and seeded
+random cases written here. pytest does not collect this file, and nothing in it runs where Sage is
+not installed.
 """
 
+import random
 import unittest
 from fractions import Fraction
 from pathlib import Path
 
-from sage.all import GF, ZZ, PolynomialRing, PowerSeriesRing
+from sage.all import GF, ZZ, PolynomialRing, PowerSeriesRing, cyclotomic_polynomial, matrix, vector
 from sage.rings.ideal import Cyclic, Katsura
 
 import zeebra
@@ -240,6 +243,233 @@ class Agreement(unittest.TestCase):
             ideal = [ring(g) for g in generators]
             with self.subTest(p=p):
                 self.check(ring, ideal, x - y, [x - 1, y * z], x * y - z, [y], 2)
+
+
+#: A small prime, GF(2) and GF(3), the largest runtime prime, a 64-bit prime, and two 4-limb ones.
+ALGEBRA_FIELDS = (2, 3, 13, 32003, M31, "Goldilocks", "BN254", "BLS12-381")
+
+
+class Algebra(unittest.TestCase):
+    """`zeebra.GF`, `Poly` and `Matrix` against Sage's `GF(p)`, `GF(p)[x]` and matrices."""
+
+    def fields(self):
+        for field in ALGEBRA_FIELDS:
+            ours = zeebra.GF(field)
+            with self.subTest(field=field):
+                yield ours, GF(ours.characteristic), random.Random(2361)
+
+    def poly(self, ring, polynomial):
+        """A polynomial the package returned, in the Sage ring."""
+        return ring([int(c) for c in polynomial.coefficients()])
+
+    def ours(self, field, polynomial):
+        return zeebra.Poly(field, [int(c) for c in polynomial.list()])
+
+    def rows(self, ours):
+        return [[int(entry) for entry in row] for row in ours.rows()]
+
+    def assert_row_space(self, ours, theirs):
+        """`ours` is the reduced echelon basis of the Sage row module `theirs`."""
+        columns = theirs.degree()
+        basis = matrix(theirs.base_ring(), ours.shape[0], columns, self.rows(ours))
+        self.assertEqual(ours.shape, (theirs.dimension(), columns))
+        self.assertEqual(basis.row_module(), theirs)
+        self.assertEqual(basis, theirs.basis_matrix().echelon_form())
+
+    def test_elements(self):
+        for F, K, rng in self.fields():
+            p = F.characteristic
+            order = p - 1
+            for _ in range(12):
+                x, y, e = rng.randrange(p), rng.randrange(1, p), rng.randrange(-p, p * p)
+                a, b, s, t = F(x), F(y), K(x), K(y)
+                self.assertEqual(int(a + b), int(s + t))
+                self.assertEqual(int(a - b), int(s - t))
+                self.assertEqual(int(a * b), int(s * t))
+                self.assertEqual(int(a / b), int(s / t))
+                self.assertEqual(int(-a), int(-s))
+                self.assertEqual(int(b.inverse()), int(~t))
+                self.assertEqual(int(b**e), int(t**e))
+                self.assertEqual(a.is_square(), s.is_square())
+                root = a.sqrt()
+                self.assertEqual(root is None, not s.is_square())
+                if root is not None:
+                    self.assertEqual(K(int(root)) ** 2, s)
+                self.assertEqual(b.multiplicative_order(), int(t.multiplicative_order()))
+                self.assertEqual(b.is_primitive(), t.multiplicative_order() == order)
+                for n in (2, 3, 5, 12):
+                    theirs = sorted(int(r) for r in s.nth_root(n, all=True))
+                    self.assertEqual([int(r) for r in a.nth_roots(n)], theirs)
+                    one = a.nth_root(n)
+                    self.assertEqual(one is None, not theirs)
+                    if one is not None:
+                        self.assertIn(int(one), theirs)
+            generator = F.primitive_element()
+            self.assertEqual(K(int(generator)).multiplicative_order(), order)
+
+    def test_discrete_logarithms(self):
+        """Where the largest prime factor of p - 1 is within the default budget."""
+        for field in (13, 32003, M31, "Goldilocks"):
+            F = zeebra.GF(field)
+            K, rng = GF(F.characteristic), random.Random(2361)
+            with self.subTest(field=field):
+                for _ in range(8):
+                    x, y = (rng.randrange(1, F.characteristic) for _ in range(2))
+                    base, target = K(y), K(x)
+                    ours = F(x).log(F(y))
+                    # Sage's log is defined when the target is in the subgroup of the base.
+                    inside = target ** base.multiplicative_order() == 1
+                    self.assertEqual(ours is not None, inside)
+                    if inside:
+                        self.assertEqual(ours, int(target.log(base)))
+
+    def test_polynomials(self):
+        for F, K, rng in self.fields():
+            p = F.characteristic
+            R = PolynomialRing(K, "x")
+            x = R.gen()
+
+            def sample(degree):
+                return R([rng.randrange(p) for _ in range(degree)] + [rng.randrange(1, p)])
+
+            for _ in range(6):
+                f, g, h = sample(rng.randrange(1, 7)), sample(rng.randrange(1, 5)), sample(2)
+                # A repeated factor, a shared factor and some planted roots.
+                planted = [K(rng.randrange(p)) for _ in range(2)]
+                f = f * h**2 * (x - planted[0]) * (x - planted[1])
+                g = g * h
+                a, b = self.ours(F, f), self.ours(F, g)
+                self.assertEqual(self.poly(R, a + b), f + g)
+                self.assertEqual(self.poly(R, a - b), f - g)
+                self.assertEqual(self.poly(R, a * b), f * g)
+                self.assertEqual(self.poly(R, b**3), g**3)
+                quotient, remainder = divmod(a, b)
+                self.assertEqual((self.poly(R, quotient), self.poly(R, remainder)), f.quo_rem(g))
+                self.assertEqual(self.poly(R, a.gcd(b)), f.gcd(g))
+                self.assertEqual(self.poly(R, a.lcm(b)), f.lcm(g).monic())
+                d, u, v = (self.poly(R, part) for part in a.xgcd(b))
+                self.assertEqual((d, u * f + v * g), (f.gcd(g), f.gcd(g)))
+                ours = [(self.poly(R, factor), m) for factor, m in a.factor()]
+                self.assertEqual(sorted(ours), sorted(f.factor()))
+                self.assertEqual(int(a.leading_coefficient()), int(f.factor().unit()))
+                theirs = sorted(int(r) for r in f.roots(multiplicities=False))
+                self.assertEqual([int(r) for r in a.roots()], theirs)
+                points = [rng.randrange(p) for _ in range(5)]
+                self.assertEqual([int(v) for v in a(points)], [int(f(t)) for t in points])
+                self.assertEqual(int(a(points[0])), int(f(points[0])))
+                for polynomial, sage in ((a, f), (b, g), (a // b, f // g)):
+                    self.assertEqual(polynomial.is_irreducible(), sage.is_irreducible())
+                    self.assertEqual(polynomial.is_squarefree(), sage.is_squarefree())
+                    self.assertEqual(int(polynomial.discriminant()), int(sage.discriminant()))
+                self.assertEqual(int(a.resultant(b)), int(f.resultant(g)))
+                c = sample(4)
+                self.assertEqual(int(self.ours(F, c).resultant(b)), int(c.resultant(g)))
+                modulus = sample(5)
+                e = rng.randrange(p**3)
+                ours = self.ours(F, c).pow_mod(e, self.ours(F, modulus))
+                self.assertEqual(self.poly(R, ours), pow(c, e, modulus))
+                if c.gcd(modulus) == 1:
+                    ours = self.ours(F, c).inverse_mod(self.ours(F, modulus))
+                    self.assertEqual(self.poly(R, ours), c.inverse_mod(modulus))
+                else:
+                    with self.assertRaises(ZeroDivisionError):
+                        self.ours(F, c).inverse_mod(self.ours(F, modulus))
+                abscissae = sorted({rng.randrange(p) for _ in range(6)})
+                data = [(t, rng.randrange(p)) for t in abscissae]
+                ours = zeebra.Poly.interpolate(F, data)
+                self.assertEqual(self.poly(R, ours), R.lagrange_polynomial(data))
+            for degree in (1, 2, 3, 6):
+                ours = self.poly(R, zeebra.Poly.irreducible(F, degree))
+                self.assertTrue(ours.is_irreducible() and ours.is_monic())
+                self.assertEqual(ours.degree(), degree)
+                if p < 2**16:
+                    least = R.irreducible_element(degree, algorithm="first_lexicographic")
+                    self.assertEqual(ours, least)
+            for n in (1, 2, 12, 15, 26, 105):
+                ours = self.poly(R, zeebra.Poly.cyclotomic(F, n))
+                self.assertEqual(ours, R(cyclotomic_polynomial(n)))
+
+    def check_matrix(self, F, K, entries, right_hand_sides):
+        A = matrix(K, entries)
+        M = zeebra.Matrix(F, entries)
+        R = PolynomialRing(K, "x")
+        self.assertEqual(M.rank(), A.rank())
+        self.assert_row_space(M.kernel(), A.right_kernel())
+        self.assert_row_space(M.left_kernel(), A.left_kernel())
+        self.assert_row_space(M.row_space(), A.row_module())
+        self.assert_row_space(M.column_space(), A.column_module())
+        self.assertEqual(self.rows(M.transpose()), [list(map(int, r)) for r in A.transpose()])
+        for b in right_hand_sides:
+            ours = M.solve(b)
+            try:
+                A.solve_right(vector(K, b))
+                consistent = True
+            except ValueError:
+                consistent = False
+            self.assertEqual(ours is not None, consistent)
+            if consistent:
+                self.assertEqual(A * vector(K, [int(v) for v in ours]), vector(K, b))
+        if A.is_square():
+            self.assertEqual(int(M.det()), int(A.det()))
+            self.assertEqual(self.poly(R, M.charpoly()), A.charpoly())
+            self.assertEqual(self.poly(R, M.minpoly()), A.minpoly())
+            theirs = sorted({int(v) for v in A.eigenvalues(extend=False)})
+            self.assertEqual([int(v) for v in M.eigenvalues()], theirs)
+            self.assertEqual(self.rows(M * M), [list(map(int, r)) for r in A * A])
+            self.assertEqual(self.rows(M**5 + M), [list(map(int, r)) for r in A**5 + A])
+            if A.is_invertible():
+                self.assertEqual(self.rows(M.inverse()), [list(map(int, r)) for r in ~A])
+            else:
+                with self.assertRaises(ZeroDivisionError):
+                    M.inverse()
+
+    def test_matrices(self):
+        for F, K, rng in self.fields():
+            p = F.characteristic
+
+            def sample(rows, columns):
+                return [[rng.randrange(p) for _ in range(columns)] for _ in range(rows)]
+
+            def product(left, right):
+                return [list(map(int, row)) for row in matrix(K, left) * matrix(K, right)]
+
+            def column(entries):
+                return sample(len(entries[0]), 1)
+
+            cases = [sample(n, n) for n in (1, 2, 4, 6)]
+            # Singular and rectangular ones of low rank, and a matrix with planted eigenvalues.
+            cases += [product(sample(5, 2), sample(2, 5)), product(sample(6, 3), sample(3, 4))]
+            cases += [product(sample(3, 2), sample(2, 6)), sample(3, 5), sample(5, 3)]
+            change = matrix(K, sample(4, 4))
+            if change.is_invertible():
+                diagonal = matrix(K, 4, 4, lambda i, j: [3, 3, 7, 10][i] if i == j else 0)
+                cases.append([list(map(int, r)) for r in change * diagonal * ~change])
+            for entries in cases:
+                inside = [int(v) for (v,) in product(entries, column(entries))]
+                outside = [rng.randrange(p) for _ in entries]
+                self.check_matrix(F, K, entries, [inside, outside])
+
+    def test_the_recorded_cases(self):
+        """The inputs `tests/python_agreement.rs` records the Rust API's answers on."""
+        for path in sorted(AGREEMENT.glob("*.algebra")):
+            field, *lines = path.read_text().strip().split("\n")
+            values = dict(line.split(": ", 1) for line in lines)
+            F, K = zeebra.GF(int(field)), GF(int(field))
+            R = PolynomialRing(K, "x")
+            with self.subTest(path.stem):
+                f, g = (R([int(c) for c in values[name].split(",")]) for name in "fg")
+                product = self.ours(F, f) * self.ours(F, g)
+                ours = [(self.poly(R, h), m) for h, m in product.factor()]
+                self.assertEqual(sorted(ours), sorted((f * g).factor()))
+                a, e = int(values["a"]), int(values["exponent"])
+                self.assertEqual(int(F(a) ** e), int(K(a) ** e))
+                shape, _, entries = values["matrix"].partition(": ")
+                rows, columns = map(int, shape.split("x"))
+                entries = [int(v) for v in entries.split(",")]
+                entries = [entries[i * columns : (i + 1) * columns] for i in range(rows)]
+                _, _, rhs = values["rhs"].partition(": ")
+                rhs = [int(v) for v in rhs.split(",")]
+                self.check_matrix(F, K, entries, [rhs[0::2], rhs[1::2]])
 
 
 if __name__ == "__main__":
