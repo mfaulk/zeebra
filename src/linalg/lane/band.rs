@@ -136,6 +136,12 @@ thread_local! {
     pub(crate) static FORCE_PORTABLE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
+#[cfg(test)]
+thread_local! {
+    /// Builds this thread's bands with the blocked sweep at this many columns to a block.
+    static FORCE_BLOCK: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 /// Four or eight working rows of a 31-bit lane.
 #[derive(Clone, Debug)]
 pub(crate) struct LaneBand<F> {
@@ -412,6 +418,10 @@ impl<F: FiniteField> LaneBand<F> {
 
 /// The blocked sweep's default: none, or under #2280's instrument what `ZEEBRA_BAND_BLOCK` says.
 fn block_override() -> usize {
+    #[cfg(test)]
+    if FORCE_BLOCK.with(std::cell::Cell::get) != 0 {
+        return FORCE_BLOCK.with(std::cell::Cell::get);
+    }
     #[cfg(feature = "research-band-trace")]
     {
         static BLOCK: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
@@ -1033,7 +1043,7 @@ fn apply_lane(
 #[cfg(test)]
 mod tests {
     use super::{
-        apply_band, flat, BandLead, Kernel, LaneBand, Line, BAND_ROWS, FORCE_PORTABLE,
+        apply_band, flat, BandLead, Kernel, LaneBand, Line, BAND_ROWS, FORCE_BLOCK, FORCE_PORTABLE,
         MAX_BAND_ROWS,
     };
     use crate::linalg::dispatch::LaneOptions;
@@ -1343,6 +1353,24 @@ mod tests {
             // In an eight-row band, the sixth row freezes the last two.
             cascade_agrees::<BabyBear>(|i| (i % 8 == 5).then_some(6));
         });
+    }
+
+    /// The blocked sweep (#2280), at blocks of one column, a few, and more than the batch has,
+    /// returns the rows and product counts of one row at a time: against the block, in the
+    /// cascade, and where rows freeze.
+    #[test]
+    fn test_the_blocked_sweep_equals_one_row_at_a_time() {
+        for block in [1, 5, 32, 1000] {
+            FORCE_BLOCK.with(|b| b.set(block));
+            on_both_kernels(|| {
+                block_pass_agrees::<BabyBear>();
+                cascade_agrees::<Mersenne31>(|_| None);
+                cascade_agrees::<BabyBear>(|i| (i % 4 == 2).then_some(3));
+                cascade_agrees::<KoalaBear>(|i| (i % 3 == 0).then_some(i % 4 + 1));
+                cascade_agrees::<BabyBear>(|i| (i % 8 == 5).then_some(6));
+            });
+            FORCE_BLOCK.with(|b| b.set(0));
+        }
     }
 
     #[test]
