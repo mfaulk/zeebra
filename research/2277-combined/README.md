@@ -118,6 +118,11 @@ rows. Never the guards or the nine-pair 4×12 cells.
   because that is where the candidate failed and where the revert could cost a gain;
   `confirm-4x12` is the held-out row at 8 and 32 workers on nine pairs, and gives the tier's
   T32 ÷ T8. The second staging of `long` (`735f902aed78`) was cancelled with no attempt.
+- **`confirm-wide`, added when the final tree was frozen.** `main` took eleven merges between the
+  candidate and the final tree, five of them new modules under `src/` (fields, linear algebra,
+  polynomial factoring, ideal operations). None touches a file the guards run, but the binary is
+  a different link, so the guards are read on it at 1 and 32 workers as well as the declared 8.
+  It runs last and is the first job dropped if the budget is short.
 
 ## Files
 
