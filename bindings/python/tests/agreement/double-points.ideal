@@ -1,0 +1,8 @@
+x,y,z
+32003
+ideal: x^2-1, y^2-2*x*y+1, z-x*y
+by: y-x
+second: z-x*y, x^2-1, y^2-2*x*y+x^2
+polynomial: x*z-y
+eliminate: x
+exponent: 2

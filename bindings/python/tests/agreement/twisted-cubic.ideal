@@ -4,3 +4,5 @@ ideal: x*z-y^2, y*w-z^2, x*w-y*z
 by: x
 second: x, y
 polynomial: x^2*w^2+y^3*z+z
+eliminate: x
+exponent: 2

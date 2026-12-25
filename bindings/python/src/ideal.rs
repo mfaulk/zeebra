@@ -1,5 +1,5 @@
-//! Ideal operations, dimension and Hilbert series (#2360): one generic function over the field and
-//! the width, and the dispatch that picks them from a modulus and a variable count.
+//! Ideal operations, dimension and Hilbert series (#2360, #2384): one generic function over the
+//! field and the width, and the dispatch that picks them from a modulus and a variable count.
 //!
 //! Everything is under grevlex, the order the package's bases are in.
 
@@ -10,11 +10,14 @@ use zeebra::fields::{
 };
 use zeebra::grobner::differential::polynomial_to_string;
 use zeebra::grobner::{
-    classify_ideal, f4_with_options, ideal_quotient, intersect, is_grobner_basis, krull_dimension,
-    saturate, F4Error, F4Options, HilbertError, HilbertSeries, IdealClass, IdealOperationError,
-    StopKind,
+    affine_hilbert_series, classify_ideal, f4_with_options, ideal_contains, ideal_power,
+    ideal_product, ideal_quotient, ideal_sum, ideals_equal, intersect, is_grobner_basis, is_proper,
+    is_radical_zero_dimensional, is_subideal, krull_dimension, radical_contains,
+    radical_zero_dimensional, saturate, AffineHilbertError, F4Error, F4Options, FglmError,
+    HilbertError, HilbertSeries, IdealClass, IdealOperationError, RadicalError, RadicalOptions,
+    SpectralError, StopKind,
 };
-use zeebra::{FiniteField, MonomialOrder, MultivariatePolynomial};
+use zeebra::{BlockOrder, BlockOrderKind, KnownOrder, MonomialOrder, MultivariatePolynomial};
 
 const GREVLEX: MonomialOrder = MonomialOrder::GradedReverseLexicographic;
 
@@ -36,18 +39,44 @@ pub enum Operation<'a> {
     Intersect(&'a [String]),
     KrullDimension,
     Classify,
-    HilbertSeries,
+    /// Of the leading terms, or with `affine` of the ideal's homogenization.
+    HilbertSeries {
+        affine: bool,
+    },
     /// The remainder of this polynomial on division by `system` as it stands.
     NormalForm(&'a str),
     /// Whether `system` as it stands is a Gröbner basis.
     IsGroebnerBasis,
+    /// `I ∩ k[the other variables]`, the variables to eliminate by name. The answer is printed in
+    /// the variables that remain.
+    Eliminate(&'a [String]),
+    /// Whether this polynomial is in `I`.
+    Contains(&'a str),
+    /// Whether this polynomial is in `√I`.
+    RadicalContains(&'a str),
+    /// Whether `I ⊆ J`.
+    IsSubideal(&'a [String]),
+    /// Whether `I = J`.
+    Equal(&'a [String]),
+    IsProper,
+    /// `I + J`.
+    Sum(&'a [String]),
+    /// `I·J`.
+    Product(&'a [String]),
+    /// `I^exponent`.
+    Power(u32),
+    /// `√I`, for a zero-dimensional `I`.
+    Radical,
+    /// Whether a zero-dimensional `I` is radical.
+    IsRadical,
 }
 
 pub struct Request<'a> {
     pub variables: &'a [String],
     pub system: &'a [String],
     pub operation: Operation<'a>,
-    pub options: &'a F4Options,
+    /// The radical's limits; `radical.f4` is what every operation computes its bases under.
+    pub radical: &'a RadicalOptions,
 }
 
 pub enum Answer {
@@ -63,6 +92,8 @@ pub enum Answer {
 pub enum Failure {
     Input(String),
     Unsupported(String),
+    /// The operation needs a zero-dimensional ideal.
+    PositiveDimensional(String),
     Budget {
         message: String,
         limit: Option<&'static str>,
@@ -98,6 +129,49 @@ impl From<IdealOperationError> for Failure {
     }
 }
 
+impl From<AffineHilbertError> for Failure {
+    fn from(error: AffineHilbertError) -> Self {
+        match error {
+            AffineHilbertError::Hilbert(error) => error.into(),
+            other => Self::Internal(other.to_string()),
+        }
+    }
+}
+
+impl From<RadicalError> for Failure {
+    fn from(error: RadicalError) -> Self {
+        let message = error.to_string();
+        let budget = |limit: Option<&'static str>| Self::Budget {
+            message: match limit {
+                Some(limit) => format!("{message} ({limit})"),
+                None => message.clone(),
+            },
+            limit,
+        };
+        match error {
+            RadicalError::PositiveDimensional => Self::PositiveDimensional(message),
+            RadicalError::Grobner(error) => error.into(),
+            RadicalError::Fglm(FglmError::QuotientDimensionExceeded { .. })
+            | RadicalError::Spectral(SpectralError::DimensionExceeded { .. }) => {
+                budget(Some("max_quotient_dimension"))
+            }
+            RadicalError::Spectral(SpectralError::WorkspaceExceeded { .. }) => {
+                budget(Some("max_workspace_bytes"))
+            }
+            RadicalError::Spectral(SpectralError::WorkExceeded { .. }) => {
+                budget(Some("max_work_units"))
+            }
+            RadicalError::Spectral(SpectralError::DeadlineExceeded) => budget(Some("time_limit")),
+            RadicalError::Spectral(
+                SpectralError::InvalidVariable { .. } | SpectralError::SizeOverflow,
+            )
+            | RadicalError::Fglm(FglmError::NotAGrobnerBasis) => Self::Internal(message),
+            // A limit of the quotient algebra that no keyword raises.
+            RadicalError::Fglm(_) => budget(None),
+        }
+    }
+}
+
 impl From<HilbertError> for Failure {
     fn from(error: HilbertError) -> Self {
         match error {
@@ -110,8 +184,8 @@ impl From<HilbertError> for Failure {
     }
 }
 
-/// `M` is `N + 1`: saturation, quotient and intersection add a variable.
-fn run<const N: usize, const M: usize, F: FiniteField>(
+/// `M` is `N + 1`: saturation, quotient, intersection and radical membership add a variable.
+fn run<const N: usize, const M: usize, F: KnownOrder>(
     request: &Request,
 ) -> Result<Answer, Failure> {
     let names: Vec<&str> = request.variables.iter().map(String::as_str).collect();
@@ -122,17 +196,19 @@ fn run<const N: usize, const M: usize, F: FiniteField>(
         MultivariatePolynomial::<N, F>::parse(text, names)
             .map_err(|error| Failure::Input(format!("cannot parse a generator: {text}: {error}")))
     };
+    let parsed = |texts: &[String]| -> Result<Vec<MultivariatePolynomial<N, F>>, Failure> {
+        texts.iter().map(|text| parse(text)).collect()
+    };
     let show = |polynomial: &MultivariatePolynomial<N, F>| {
         polynomial_to_string(polynomial, &names, GREVLEX)
     };
     let shown =
         |basis: Vec<MultivariatePolynomial<N, F>>| Answer::Basis(basis.iter().map(show).collect());
-    let system: Vec<MultivariatePolynomial<N, F>> = request
-        .system
-        .iter()
-        .map(|text| parse(text))
-        .collect::<Result<_, _>>()?;
-    let options = request.options;
+    let options = &request.radical.f4;
+    if let Operation::Eliminate(eliminated) = request.operation {
+        return eliminate::<N, F>(request.system, names, eliminated, options);
+    }
+    let system = parsed(request.system)?;
     let basis = || Ok::<_, Failure>(f4_with_options(&system, GREVLEX, options)?.0);
 
     Ok(match request.operation {
@@ -145,27 +221,109 @@ fn run<const N: usize, const M: usize, F: FiniteField>(
             GREVLEX,
             options,
         )?),
-        Operation::Intersect(second) => {
-            let second: Vec<_> = second
-                .iter()
-                .map(|text| parse(text))
-                .collect::<Result<_, _>>()?;
-            shown(intersect::<N, M, F>(&system, &second, GREVLEX, options)?)
-        }
+        Operation::Intersect(second) => shown(intersect::<N, M, F>(
+            &system,
+            &parsed(second)?,
+            GREVLEX,
+            options,
+        )?),
         Operation::KrullDimension => Answer::Dimension(krull_dimension(&basis()?, GREVLEX)),
         Operation::Classify => Answer::Class(match classify_ideal(&basis()?, GREVLEX) {
             IdealClass::Unit => "unit",
             IdealClass::ZeroDimensional => "zero_dimensional",
             IdealClass::PositiveDimensional => "positive_dimensional",
         }),
-        Operation::HilbertSeries => Answer::Series(HilbertSeries::of_basis(&basis()?, GREVLEX)?),
+        Operation::HilbertSeries { affine: false } => {
+            Answer::Series(HilbertSeries::of_basis(&basis()?, GREVLEX)?)
+        }
+        Operation::HilbertSeries { affine: true } => {
+            Answer::Series(affine_hilbert_series(&basis()?, GREVLEX)?)
+        }
         Operation::NormalForm(polynomial) => {
             // Dividing by zero removes nothing.
             let divisors: Vec<_> = system.into_iter().filter(|p| !p.is_zero()).collect();
             Answer::Polynomial(show(&parse(polynomial)?.normal_form(&divisors, GREVLEX)))
         }
         Operation::IsGroebnerBasis => Answer::Flag(is_grobner_basis(&system, GREVLEX)),
+        Operation::Eliminate(_) => unreachable!("answered above"),
+        Operation::Contains(polynomial) => {
+            Answer::Flag(ideal_contains(&system, &parse(polynomial)?, options)?)
+        }
+        Operation::RadicalContains(polynomial) => Answer::Flag(radical_contains::<N, M, F>(
+            &system,
+            &parse(polynomial)?,
+            options,
+        )?),
+        Operation::IsSubideal(second) => {
+            Answer::Flag(is_subideal(&system, &parsed(second)?, options)?)
+        }
+        Operation::Equal(second) => Answer::Flag(ideals_equal(&system, &parsed(second)?, options)?),
+        Operation::IsProper => Answer::Flag(is_proper(&system, options)?),
+        Operation::Sum(second) => shown(ideal_sum(&system, &parsed(second)?, GREVLEX, options)?),
+        Operation::Product(second) => {
+            shown(ideal_product(&system, &parsed(second)?, GREVLEX, options)?)
+        }
+        Operation::Power(exponent) => shown(ideal_power(&system, exponent, GREVLEX, options)?),
+        Operation::Radical => shown(radical_zero_dimensional(&system, GREVLEX, request.radical)?),
+        Operation::IsRadical => {
+            Answer::Flag(is_radical_zero_dimensional(&system, request.radical)?)
+        }
     })
+}
+
+/// `⟨system⟩ ∩ k[the variables not in eliminated]`, as its reduced grevlex basis.
+///
+/// The library's `eliminate::<N, K, _>` answers in a ring of `K` variables, which would need every
+/// pair `(N, K)` compiled. This is its construction at the one width `N`: with the eliminated
+/// variables first, the elements of the reduced basis under the two-block order that hold none of
+/// them are the reduced grevlex basis of the elimination ideal. Their text names only the
+/// variables that remain, so the Python half reads it in that ring.
+fn eliminate<const N: usize, F: KnownOrder>(
+    system: &[String],
+    names: [&str; N],
+    eliminated: &[String],
+    options: &F4Options,
+) -> Result<Answer, Failure> {
+    let mut sources = Vec::with_capacity(N);
+    for name in eliminated {
+        let variable = names
+            .iter()
+            .position(|declared| declared == name)
+            .ok_or_else(|| Failure::Input(format!("{name} is not a variable of the ring")))?;
+        if sources.contains(&variable) {
+            return Err(Failure::Input(format!("{name} is eliminated twice")));
+        }
+        sources.push(variable);
+    }
+    let split = sources.len();
+    let kept: Vec<usize> = (0..N).filter(|v| !sources.contains(v)).collect();
+    sources.extend(kept);
+    let permuted: [&str; N] = std::array::from_fn(|i| names[sources[i]]);
+    let generators: Vec<MultivariatePolynomial<N, F>> = system
+        .iter()
+        .map(|text| {
+            MultivariatePolynomial::parse(text, permuted).map_err(|error| {
+                Failure::Input(format!("cannot parse a generator: {text}: {error}"))
+            })
+        })
+        .collect::<Result<_, _>>()?;
+    let grevlex = BlockOrderKind::GradedReverseLexicographic;
+    // With either block empty the order is grevlex itself.
+    let order =
+        BlockOrder::checked(N, split, grevlex, grevlex).map_or(GREVLEX, MonomialOrder::Block);
+    let (basis, _) = f4_with_options(&generators, order, options)?;
+    let free_of_the_eliminated = |p: &&MultivariatePolynomial<N, F>| {
+        p.terms()
+            .keys()
+            .all(|m| m.exponents()[..split].iter().all(|&e| e == 0))
+    };
+    Ok(Answer::Basis(
+        basis
+            .iter()
+            .filter(free_of_the_eliminated)
+            .map(|p| polynomial_to_string(p, &permuted, GREVLEX))
+            .collect(),
+    ))
 }
 
 /// [`run`] at the width of the request, or `None` past the last width listed.
@@ -199,7 +357,7 @@ fn run_runtime(request: &Request) -> Option<Result<Answer, Failure>> {
     )
 }
 
-fn run_wide<F: FiniteField>(request: &Request) -> Option<Result<Answer, Failure>> {
+fn run_wide<F: KnownOrder>(request: &Request) -> Option<Result<Answer, Failure>> {
     widths!(
         F,
         request,
@@ -258,7 +416,9 @@ fn raise(py: Python<'_>, error: HilbertError) -> PyErr {
     let (class, arguments) = match Failure::from(error) {
         Failure::Budget { message, .. } => ("BudgetExceeded", message),
         Failure::Unsupported(message) => ("UnsupportedError", message),
-        Failure::Input(message) | Failure::Internal(message) => ("InternalError", message),
+        Failure::Input(message)
+        | Failure::Internal(message)
+        | Failure::PositiveDimensional(message) => ("InternalError", message),
     };
     match py
         .import("zeebra")
