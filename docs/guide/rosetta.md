@@ -42,9 +42,9 @@ The Python package also reaches these rows of [Ideals and Gröbner bases](#ideal
 is this a Gröbner basis, normal form, membership, radical membership, inclusion and equality, is a
 proper ideal, sum, product and power, intersection, quotient, saturation, elimination ideal, Krull
 dimension, zero-dimensional or not, Hilbert series, Hilbert polynomial and degree (the affine
-series too), radical, and is a radical ideal ([Ideal operations](python.md#ideal-operations)). The
-rows on `R/I` and the primary decomposition and minimal primes rows are Rust only today
-([#2389](https://github.com/mfaulk/zeebra/issues/2389) adds the last two to Python).
+series too), radical, is a radical ideal, primary decomposition, and minimal primes
+([Ideal operations](python.md#ideal-operations)). The last two are `primary_decomposition` and
+`minimal_primes` there, for a zero-dimensional ideal as in Rust. The rows on `R/I` are Rust only.
 
 ## What is different in Zeebra
 

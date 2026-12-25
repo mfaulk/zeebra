@@ -12,6 +12,7 @@ zeebra.saturate(["x", "y"], 32003, ["x*y", "x^2 - x"], "x")    # [y, x - 1] as t
 zeebra.hilbert_series(["x", "y"], 7, ["x^2", "y^2"]).degree()  # 4
 zeebra.eliminate(["t", "x", "y"], 7, ["x - t^2", "y - t^3"], ["t"])  # (['x', 'y'], [x^3 - y^2])
 zeebra.radical(["x", "y"], 2, ["x^2 + 1", "y^2 + x"])          # [y + 1, x + 1]
+zeebra.minimal_primes(["x", "y"], 7, ["x^2 - 1", "y - x"])     # [[y - 1, x - 1], [y + 1, x + 1]]
 
 F = zeebra.GF(13)
 x = F.x()
@@ -38,6 +39,7 @@ for the solving tasks and a `.ideal` case the arguments of the ideal operations.
 is the input of the field, polynomial and matrix operations, and `tests/test_algebra.py` holds the
 package to its `.algebra.answer`.
 
-Where Sage is installed, `sage -python tests/sage_agreement.py` compares the ideal operations and
+Where Sage is installed, `sage -python tests/sage_agreement.py` (or Sage's own `python` where the
+launcher has no `-python`) compares the ideal operations and
 the field, polynomial and matrix objects with Sage's own answers, with this package built into
 Sage's Python.

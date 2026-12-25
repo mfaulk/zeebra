@@ -23,7 +23,7 @@ use zeebra::grobner::external::{
     ExternalSolver, FieldSpec, Instance, LimitStop, Limits, Measurement, RunFailure, RunStatus,
     Task, Unsupported, ZeebraSolver,
 };
-use zeebra::grobner::{F4Limits, F4Options, ParallelForward, ParallelSymbolic, RadicalOptions};
+use zeebra::grobner::{F4Limits, F4Options, ParallelForward, ParallelSymbolic, PrimaryOptions};
 use zeebra::integers::big_uint::BigUInt;
 use zeebra::MonomialOrder;
 
@@ -303,9 +303,10 @@ fn f4_options(limits: F4Limits, workers: usize) -> F4Options {
     })
 }
 
-/// The radical's options, with its limits that are not F4's taken out of `budgets`.
-fn radical_options(budgets: &mut Vec<(String, usize)>) -> RadicalOptions {
-    let mut options = RadicalOptions::default();
+/// The options of the radical and of the primary decomposition, with their limits that are not
+/// F4's taken out of `budgets`.
+fn primary_options(budgets: &mut Vec<(String, usize)>) -> PrimaryOptions {
+    let mut options = PrimaryOptions::default();
     budgets.retain(|(name, value)| {
         match name.as_str() {
             // One dimension, bounded once where the quotient is built and once where it is used.
@@ -315,6 +316,8 @@ fn radical_options(budgets: &mut Vec<(String, usize)>) -> RadicalOptions {
             }
             "max_workspace_bytes" => options.spectral.max_workspace_bytes = *value,
             "max_work_units" => options.spectral.max_work_units = *value,
+            "max_form_draws" => options.max_form_draws = *value,
+            "max_element_draws" => options.max_element_draws = *value,
             _ => return true,
         }
         false
@@ -339,13 +342,13 @@ fn operate(
     threads: Option<usize>,
     mut budgets: Vec<(String, usize)>,
 ) -> PyResult<Outcome> {
-    let mut radical = radical_options(&mut budgets);
+    let mut primary = primary_options(&mut budgets);
     let (p, limits) = budgeted(modulus, time_limit, budgets)?;
     // Without a time limit each minimal polynomial keeps the library's own.
     if let Some(time_limit) = limits.max_wall_time {
-        radical.spectral.max_duration = time_limit;
+        primary.spectral.max_duration = time_limit;
     }
-    radical.f4 = f4_options(limits, available_threads(threads).max(1));
+    primary.f4 = f4_options(limits, available_threads(threads).max(1));
     let reduce = |texts: &[String]| -> Vec<String> {
         texts
             .iter()
@@ -393,6 +396,8 @@ fn operate(
         }
         "radical" => ideal::Operation::Radical,
         "is_radical" => ideal::Operation::IsRadical,
+        "primary_decomposition" => ideal::Operation::PrimaryDecomposition,
+        "minimal_primes" => ideal::Operation::MinimalPrimes,
         other => {
             return Err(PyValueError::new_err(format!(
                 "unknown operation {other:?}"
@@ -403,7 +408,7 @@ fn operate(
         variables: &variables,
         system: &system,
         operation,
-        radical: &radical,
+        limits: &primary,
     };
     let modulus = p.to_dec_str();
     let answer = py.detach(|| ideal::dispatch(&modulus, &request));
@@ -423,6 +428,8 @@ fn operate(
         Ok(ideal::Answer::Dimension(dimension)) => value(dimension.into_pyobject(py)?),
         Ok(ideal::Answer::Class(class)) => value(class.into_pyobject(py)?.into_any()),
         Ok(ideal::Answer::Flag(flag)) => value(flag.into_pyobject(py)?.to_owned().into_any()),
+        Ok(ideal::Answer::Components(components)) => value(components.into_pyobject(py)?),
+        Ok(ideal::Answer::Bases(bases)) => value(bases.into_pyobject(py)?),
         Ok(ideal::Answer::Series(series)) => {
             value(Bound::new(py, ideal::PyHilbertSeries(series))?.into_any())
         }

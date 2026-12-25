@@ -5,9 +5,11 @@
 //! answer to the Rust API, and `bindings/python/tests/test_zeebra.py` holds the Python package to
 //! the same file. To write a new case, run with `ZEEBRA_WRITE_AGREEMENT=1` and review the diff.
 //!
-//! `<case>.ideal` is the input of the ideal operations (#2360, #2384): the variables, the modulus,
+//! `<case>.ideal` is the input of the ideal operations (#2360, #2384, #2389): the variables, the modulus,
 //! then `ideal`, `by`, `second`, `polynomial`, `eliminate` and `exponent` lines. Its `.answer` is
-//! one `name: value` line for each operation, everything under grevlex.
+//! one `name: value` line for each operation, everything under grevlex. A primary component is
+//! `primary | prime | multiplicity | residue degree`; components and primes are separated by `; `
+//! and stand in the library's order.
 //!
 //! `<case>.algebra` is the input of the field, polynomial and matrix operations (#2361): the
 //! modulus, then the elements `a` and `b`, an `exponent`, a `root` degree, the polynomials `f` and
@@ -26,8 +28,9 @@ use zeebra::grobner::{
     affine_hilbert_series, classify_ideal, differential::polynomial_to_string, eliminate, f4,
     ideal_contains, ideal_power, ideal_product, ideal_quotient, ideal_sum, ideals_equal, intersect,
     is_grobner_basis, is_proper, is_radical_zero_dimensional, is_subideal, krull_dimension,
-    radical_contains, radical_zero_dimensional, saturate, solve, F4Options, HilbertSeries,
-    IdealClass, RadicalError, RadicalOptions,
+    minimal_primes_zero_dimensional, primary_decomposition_zero_dimensional, radical_contains,
+    radical_zero_dimensional, saturate, solve, F4Options, HilbertSeries, IdealClass, PrimaryError,
+    PrimaryOptions, RadicalError, RadicalOptions,
 };
 use zeebra::integers::big_uint::BigUInt;
 use zeebra::linalg::{Error as MatrixError, LinearSolution, Matrix};
@@ -153,6 +156,37 @@ fn check_ideal<const N: usize, const M: usize, const K: usize, F: KnownOrder>(ca
         .collect();
     let limits = RadicalOptions::default();
     let positive = "positive_dimensional".to_string();
+    // The unit ideal has no component and no prime.
+    let several = |parts: Vec<String>| match parts.len() {
+        0 => "none".to_string(),
+        _ => parts.join("; "),
+    };
+    let draws = PrimaryOptions::default();
+    let mut rng = rand::rngs::OsRng;
+    let primary = match primary_decomposition_zero_dimensional(&ideal, order, &mut rng, &draws) {
+        Ok(found) => several(
+            found
+                .components
+                .iter()
+                .map(|c| {
+                    format!(
+                        "{} | {} | {} | {}",
+                        shown(&c.primary),
+                        shown(&c.prime),
+                        c.multiplicity,
+                        c.residue_degree
+                    )
+                })
+                .collect(),
+        ),
+        Err(PrimaryError::PositiveDimensional) => positive.clone(),
+        Err(error) => panic!("{case}: {error}"),
+    };
+    let primes = match minimal_primes_zero_dimensional(&ideal, order, &mut rng, &draws) {
+        Ok(primes) => several(primes.iter().map(|prime| shown(prime)).collect()),
+        Err(PrimaryError::PositiveDimensional) => positive.clone(),
+        Err(error) => panic!("{case}: {error}"),
+    };
     let radical = match radical_zero_dimensional(&ideal, order, &limits) {
         Ok(radical) => shown(&radical),
         Err(RadicalError::PositiveDimensional) => positive.clone(),
@@ -265,6 +299,8 @@ fn check_ideal<const N: usize, const M: usize, const K: usize, F: KnownOrder>(ca
             affine.degree().unwrap().to_string(),
         ),
         ("affine_hilbert_polynomial", fractions(&affine)),
+        ("primary_decomposition", primary),
+        ("minimal_primes", primes),
     ];
     let answer: String = rows
         .iter()
@@ -468,6 +504,8 @@ fn test_the_recorded_ideal_operations_are_the_rust_apis() {
     check_ideal::<3, 4, 2, Zp32003>("double-points");
     check_ideal::<3, 4, 2, Zp18446744069414584321>("goldilocks");
     check_ideal::<3, 4, 1, Bn254Fr>("bn254-points");
+    check_ideal::<2, 3, 1, Zp13>("conjugate-points");
+    check_ideal::<3, 4, 2, Zp18446744069414584321>("goldilocks-points");
 }
 
 #[test]

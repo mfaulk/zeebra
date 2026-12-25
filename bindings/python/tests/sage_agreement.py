@@ -1,4 +1,4 @@
-"""The ideal operations (#2360, #2384) and the field elements, univariate polynomials and
+"""The ideal operations (#2360, #2384, #2389) and the field elements, univariate polynomials and
 matrices (#2361) against Sage's own answers. Needs Sage, and the `zeebra` package built into its
 Python:
 
@@ -69,6 +69,59 @@ def radical(ideal):
         (eliminant,) = ideal.elimination_ideal([y for y in variables if y != x]).gens()
         parts.append(ring(eliminant.univariate_polynomial().radical()(x)))
     return ideal + ring.ideal(parts)
+
+
+def minimal_polynomial(ideal, u):
+    """Of multiplication by `u` on the quotient by `ideal`, from its matrix on the normal basis."""
+    ring = ideal.ring()
+    basis = list(ideal.normal_basis())
+    index = {b: i for i, b in enumerate(basis)}
+    operator = matrix(ring.base_ring(), len(basis), len(basis))
+    for j, b in enumerate(basis):
+        for coefficient, monomial in ideal.reduce(u * b):
+            operator[index[monomial], j] = coefficient
+    return operator.minimal_polynomial()
+
+
+def decomposition_by_form(ideal):
+    """`[(primary, prime)]` of a zero-dimensional ideal, by a linear form checked to separate.
+
+    A form `u` is accepted only when, for each factor `g^e` of its minimal polynomial, the radical
+    of `I + <g(u)>` has a quotient of dimension `deg g`, which makes that quotient the field
+    `k[t]/g`. This is `tools/reference/2355-primary.sage`'s construction: the method the library
+    uses, carried out with Sage's linear algebra and factorization, so a weaker check than
+    Singular's. `agrees_with_singular` holds the two together where both run.
+    """
+    ring = ideal.ring()
+    k = ring.base_ring()
+    for _ in range(64):
+        u = sum(k.random_element() * x for x in ring.gens())
+        found = []
+        for g, e in minimal_polynomial(ideal, u).factor():
+            prime = radical(ideal + ring.ideal(g(u)))
+            if prime.vector_space_dimension() != g.degree():
+                break
+            found.append((ideal + ring.ideal(g(u) ** e), prime))
+        else:
+            return found
+    raise ValueError("no linear form in general position")
+
+
+def primary_decomposition(ideal):
+    """`([(primary, prime)], oracle)` of a zero-dimensional Sage ideal, or of the unit ideal.
+
+    Singular's `primdec.lib` is the reference below 2^31: `primdecSY` in characteristic below 13,
+    where `primdecGTZ` warns that the characteristic is too small for it and does not return on
+    some ideals over GF(2), and `primdecGTZ` from 13 on. Above 2^31 `primdec.lib` refuses the
+    field and the reference is `decomposition_by_form`.
+    """
+    if ideal.is_one():
+        return [], "unit"
+    p = ideal.ring().characteristic()
+    if p >= 2**31:
+        return decomposition_by_form(ideal), "form"
+    algorithm = "sy" if p < 13 else "gtz"
+    return ideal.complete_primary_decomposition(algorithm=algorithm), "singular-" + algorithm
 
 
 class Agreement(unittest.TestCase):
@@ -157,6 +210,13 @@ class Agreement(unittest.TestCase):
                 for function in (zeebra.radical, zeebra.is_radical):
                     with self.assertRaises(zeebra.PositiveDimensionalError):
                         function(*arguments, text(ideal))
+        with self.subTest("primary_decomposition"):
+            if I.is_one() or I.dimension() == 0:
+                self.check_primary_decomposition(arguments, ideal, I)
+            else:
+                for function in (zeebra.primary_decomposition, zeebra.minimal_primes):
+                    with self.assertRaises(zeebra.PositiveDimensionalError):
+                        function(*arguments, text(ideal))
         with self.subTest("affine_hilbert_series"):
             # The affine series is the series of the homogenization, which a basis under a degree
             # order generates when each element is homogenized.
@@ -167,6 +227,47 @@ class Agreement(unittest.TestCase):
             ours = zeebra.hilbert_series(*arguments, text(ideal), affine=True)
             self.assertEqual(ours.variables, ring.ngens() + 1)
             self.check_hilbert_series(ours, closure)
+
+    def check_primary_decomposition(self, arguments, ideal, I):
+        """The components and the minimal primes of the zero-dimensional or unit `I`."""
+        ring = I.ring()
+        theirs, oracle = primary_decomposition(I)
+        ORACLES[oracle] = ORACLES.get(oracle, 0) + 1
+        ours = zeebra.primary_decomposition(*arguments, text(ideal))
+        self.assertEqual(len(ours), len(theirs))
+        by_prime = {frozenset(P.groebner_basis()): (Q, P) for Q, P in theirs}
+        for component in ours:
+            Q, P = by_prime.pop(frozenset(lifted(ring, g) for g in component.prime))
+            self.assert_basis_of(component.primary, Q)
+            self.assert_basis_of(component.prime, P)
+            self.assertEqual(component.multiplicity, int(Q.vector_space_dimension()))
+            self.assertEqual(component.residue_degree, int(P.vector_space_dimension()))
+        self.assertEqual(by_prime, {})
+        # Whatever the oracle: the components intersect in the ideal, and are sorted.
+        meet = ring.ideal(1)
+        for component in ours:
+            meet = meet.intersection(ring.ideal([lifted(ring, g) for g in component.primary]))
+        self.assertEqual(meet, I)
+        degrees = [component.residue_degree for component in ours]
+        self.assertEqual(degrees, sorted(degrees))
+        primes = zeebra.minimal_primes(*arguments, text(ideal))
+        self.assertEqual(primes, [component.prime for component in ours])
+        if oracle.startswith("singular"):
+            # Singular's own list of the primes, by the other of its two routines where it runs.
+            if oracle == "singular-gtz":
+                listed = I.minimal_associated_primes()
+            else:
+                listed = I.associated_primes(algorithm="sy")
+            self.assertEqual(
+                {frozenset(P.groebner_basis()) for P in listed},
+                {frozenset(lifted(ring, g) for g in prime) for prime in primes},
+            )
+            if ring.base_ring().order() > 1000:
+                again = decomposition_by_form(I)
+                self.assertEqual(
+                    {(frozenset(Q.groebner_basis()), frozenset(P.groebner_basis())) for Q, P in again},
+                    {(frozenset(Q.groebner_basis()), frozenset(P.groebner_basis())) for Q, P in theirs},
+                )
 
     def check_hilbert_series(self, ours, ideal):
         """`ours` against the series of the leading ideal, which is the ideal's when homogeneous."""
@@ -244,6 +345,47 @@ class Agreement(unittest.TestCase):
             with self.subTest(p=p):
                 self.check(ring, ideal, x - y, [x - 1, y * z], x * y - z, [y], 2)
 
+
+    def test_primary_decompositions(self):
+        """Shapes of `tools/reference/2355-primary.sage`, over each kind of field the package
+        serves: components that share a residue field, the rational points no linear form over a
+        small field separates, repeated factors, and generators whose derivatives vanish."""
+        fields = (2, 3, 5, 13, 32003, M31, 2**64 - 2**32 + 1, zeebra.FIELDS["BN254"])
+        for p in fields:
+            k = GF(p)
+            t = PolynomialRing(k, "t").gen()
+            g = t.parent().irreducible_element(2)
+            ring = PolynomialRing(k, "x, y", order="degrevlex")
+            x, y = ring.gens()
+            ring3 = PolynomialRing(k, "x, y, z", order="degrevlex")
+            u, v, w = ring3.gens()
+            shapes = {
+                "conjugate": [g(x) ** 2, g(y)],
+                "conjugate in three": [g(u) ** 2, g(v), (w - u) * (w - v) ** 2],
+                "triangular": [(x - 1) ** 2 * g(x) ** 2 * (x + 1), (y - 2 * x) ** 2 * (y - 1)],
+                "product": [f * h for f in (x**2 - y, y**2 - 2) for h in (x - 1, y - x)],
+            }
+            if p <= 5:
+                shapes["grid"] = [(x**p - x) ** 2, y**p - y]
+                shapes["frobenius"] = [x**p - 2, (y**2 - x) ** p * (y - 1)]
+            for name, generators in shapes.items():
+                I = generators[0].parent().ideal(generators)
+                self.assertEqual(I.dimension(), 0)
+                with self.subTest(p=p, shape=name):
+                    arguments = system(I.ring())
+                    self.check_primary_decomposition(arguments, generators, I)
+                    self.assertEqual(
+                        zeebra.primary_decomposition(*arguments, text(generators), max_form_draws=0),
+                        zeebra.primary_decomposition(*arguments, text(generators)),
+                    )
+
+    @classmethod
+    def tearDownClass(cls):
+        print("primary decompositions by oracle:", dict(sorted(ORACLES.items())))
+
+
+#: How many primary decompositions each reference answered.
+ORACLES = {}
 
 #: A small prime, GF(2) and GF(3), the largest runtime prime, a 64-bit prime, and two 4-limb ones.
 ALGEBRA_FIELDS = (2, 3, 13, 32003, M31, "Goldilocks", "BN254", "BLS12-381")
