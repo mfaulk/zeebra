@@ -283,6 +283,15 @@ pub struct SignatureTuning {
     /// That loss was phase A run unbanded and is removed (`docs/research/2242-ranked-phase-a.md`);
     /// the default waits on a pinned guard read.
     pub ranked_cascade: bool,
+    /// #2277: a dispatch rule that sets [`ranked_cascade`](Self::ranked_cascade) for an input the
+    /// dispatcher keeps on the signature route and whose
+    /// [`DispatchFeatures::bilinear`](dispatch::DispatchFeatures::bilinear) holds, and for no
+    /// other. On the seeded bilinear 4x12 row the ranked cascade took 0.52-0.64 of the kept
+    /// cascade's wall, while its one blocking guard, BabyBear Eco-14, is not bilinear
+    /// (`docs/research/m45-s-signature.md`). No effect under the forced signature engine, which
+    /// reads no features. The basis is unchanged. Off by default: a candidate, not yet read
+    /// pinned.
+    pub ranked_on_bilinear: bool,
     /// #1652: above one worker, build symbolic preprocessing's rounds on the team. Each round's
     /// reducer searches run on the calling thread in the serial order; its rows are read by the
     /// workers against the monomial table, and what the table cannot answer yet is looked up after
@@ -361,6 +370,7 @@ impl Default for SignatureTuning {
             pairs_team: true,
             keep_cascade: true,
             ranked_cascade: false,
+            ranked_on_bilinear: false,
             lead_ideal_stop: true,
             lead_index: true,
             shared_lane_reducers: false,

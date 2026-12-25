@@ -368,6 +368,10 @@ pub struct SignatureDispatch {
     /// Workers the chosen engine was allowed: on the signature route the team, never more than
     /// [`DispatchFeatures::workers`]; on the shipping route the caller's cap, unchanged.
     pub workers: usize,
+    /// Whether [`SignatureTuning::ranked_on_bilinear`](super::SignatureTuning::ranked_on_bilinear)
+    /// fired: the switch is set, the route is the signature engine's and the input is
+    /// [`bilinear`](DispatchFeatures::bilinear). A size fallback keeps it.
+    pub ranked_on_bilinear: bool,
     pub features: DispatchFeatures,
     /// Wall time spent computing the features and the decisions.
     pub dispatch: Duration,
@@ -494,6 +498,9 @@ pub fn signature_route<const N: usize, F: FiniteField>(
     };
     Ok(SignatureDispatch {
         signature_attempt: None,
+        ranked_on_bilinear: route == SignatureRoute::Signature
+            && options.signature.ranked_on_bilinear
+            && features.bilinear,
         route,
         cascade,
         workers,
@@ -606,6 +613,7 @@ fn dispatched<const N: usize, F: FiniteField>(
                 route: SignatureRoute::Signature,
                 cascade: None,
                 workers: 0,
+                ranked_on_bilinear: false,
                 features: DispatchFeatures::default(),
                 dispatch: started.elapsed(),
             };
@@ -621,7 +629,7 @@ fn dispatched<const N: usize, F: FiniteField>(
     let result = engine::run_as(
         generators,
         order,
-        &signature_options::<F>(options, report.workers),
+        &routed_options::<F>(options, &report),
         &mut statistics,
         None,
         as_columns,
@@ -752,6 +760,17 @@ pub(super) fn signature_options<F: FiniteField>(
         measure_stages: options.diagnostics.measure_stages,
         ..SigF4Options::default()
     }
+}
+
+/// [`signature_options`] for the team `report` decided, with the ranked cascade set where
+/// [`SignatureDispatch::ranked_on_bilinear`] fired.
+pub(super) fn routed_options<F: FiniteField>(
+    options: &F4Options,
+    report: &SignatureDispatch,
+) -> SigF4Options {
+    let mut signature = signature_options::<F>(options, report.workers);
+    signature.tuning.ranked_cascade |= report.ranked_on_bilinear;
+    signature
 }
 
 /// Limits on quantities the signature engine holds more of than the shipping F4 does: its
