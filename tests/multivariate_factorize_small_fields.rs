@@ -1,11 +1,13 @@
 //! Factoring multivariate polynomials over small fields, where the coefficient field has no
 //! usable evaluation point and the factorization goes through an extension of it, and
-//! `is_absolutely_irreducible`, against SageMath (#2370).
+//! `is_absolutely_irreducible`, against SageMath (#2370); and the two routes of the factorization
+//! against SageMath and each other, in three and four variables (#2371).
 //!
 //! The values in `tests/fixtures/poly/2370-small-fields.txt` come from
-//! `tools/reference/2370-small-fields.py`, which also documents the format. CI has no Sage, so
-//! the file is committed and this test only reads it. Every field type the checks need is
-//! instantiated here and not in the library's own test binary.
+//! `tools/reference/2370-small-fields.py`, which also documents the format, and those in
+//! `tests/fixtures/poly/2371-bivariate-image.txt` from `tools/reference/2371-bivariate-image.py`.
+//! CI has no Sage, so the files are committed and this test only reads them. Every field type
+//! the checks need is instantiated here and not in the library's own test binary.
 
 use rand::{prelude::StdRng, SeedableRng};
 use zeebra::{
@@ -13,8 +15,8 @@ use zeebra::{
         BinaryFieldElement, Bn254Fr, ExtensionFieldElement, Gf13Pow4, Gf256, IrreduciblePolynomial,
         PrimeFieldElement32, Zp18446744069414584321, Zp2, Zp32003, Zp7,
     },
-    FactorizeBudget, FiniteField, KnownOrder, Monomial, MonomialOrder, MultivariateFactorizeError,
-    MultivariatePolynomial,
+    FactorizeBudget, FactorizeRoute, FiniteField, KnownOrder, Monomial, MonomialOrder,
+    MultivariateFactorizeError, MultivariatePolynomial,
 };
 
 type Zp3 = PrimeFieldElement32<3>;
@@ -34,6 +36,7 @@ impl IrreduciblePolynomial<3, 2> for X2Plus1 {
 type Gf9 = ExtensionFieldElement<3, 2, X2Plus1>;
 
 const REFERENCE: &str = include_str!("fixtures/poly/2370-small-fields.txt");
+const ROUTES: &str = include_str!("fixtures/poly/2371-bivariate-image.txt");
 
 /// What one field's section of the reference was checked on.
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -76,6 +79,7 @@ fn monic<const N: usize, F: FiniteField>(
 fn check_reference<const N: usize, F: KnownOrder>(name: &str, tally: &mut Tally) {
     let mut rng = StdRng::seed_from_u64(0x2370);
     let inside = FactorizeBudget::default().with_extension_degree(1);
+    let grouped = FactorizeBudget::default().with_route(FactorizeRoute::BivariateImage);
     let mut in_section = false;
     let mut in_case = false;
     let mut context = String::new();
@@ -125,6 +129,16 @@ fn check_reference<const N: usize, F: KnownOrder>(name: &str, tally: &mut Tally)
                         "{context}: {f} factored into {found:?}, the reference has {expected:?}"
                     );
                     tally.factored += 1;
+                    let through_a_bivariate_image = f
+                        .factorize_with_budget(&grouped, &mut rng)
+                        .unwrap_or_else(|error| panic!("{context}: {error}"));
+                    assert!(
+                        through_a_bivariate_image.factors().len() == found.len()
+                            && found
+                                .iter()
+                                .all(|factor| through_a_bivariate_image.factors().contains(factor)),
+                        "{context}: the factors differ through a bivariate image"
+                    );
                     match f.factorize_with_budget(&inside, &mut rng) {
                         Ok(within) => assert!(
                             within.factors().len() == found.len()
@@ -166,6 +180,122 @@ fn check_field<F: KnownOrder>(name: &str) -> (usize, usize, usize, usize) {
         tally.absolute,
         tally.not_absolute,
     )
+}
+
+/// The number of `N`-variable cases of the section `field <name>` of the #2371 reference, each
+/// of which factors by both routes into the reference's factors.
+fn check_routes<const N: usize, F: KnownOrder>(name: &str) -> usize {
+    let mut rng = StdRng::seed_from_u64(0x2371);
+    let mut in_section = false;
+    let mut in_case = false;
+    let mut context = String::new();
+    let mut f: Option<MultivariatePolynomial<N, F>> = None;
+    let mut unit: Option<F> = None;
+    let mut expected: Vec<(MultivariatePolynomial<N, F>, u32)> = Vec::new();
+    let mut cases = 0;
+
+    for line in ROUTES.lines().filter(|line| !line.starts_with('#')) {
+        let mut tokens = line.split(' ');
+        let record = tokens.next().unwrap();
+        if record == "field" {
+            in_section = tokens.next() == Some(name);
+            continue;
+        }
+        if !in_section {
+            continue;
+        }
+        match record {
+            "case" => {
+                let index = tokens.next().unwrap();
+                let variables: usize = tokens.next().unwrap().parse().unwrap();
+                in_case = variables == N;
+                context = format!("{name} case {index} ({})", tokens.next().unwrap());
+                expected.clear();
+            }
+            _ if !in_case => {}
+            "f" => f = Some(parse_terms(tokens)),
+            "unit" => unit = Some(F::from_str(tokens.next().unwrap()).ok().unwrap()),
+            "factor" => {
+                let multiplicity = tokens.next().unwrap().parse().unwrap();
+                expected.push((parse_terms(tokens), multiplicity));
+            }
+            "end" => {
+                let f = f.take().unwrap();
+                let reference_unit = expected.iter().fold(unit.take().unwrap(), |u, (g, m)| {
+                    u * g
+                        .leading_coefficient(MonomialOrder::Lexicographic)
+                        .pow(u128::from(*m))
+                });
+                for route in [
+                    FactorizeRoute::UnivariateImage,
+                    FactorizeRoute::BivariateImage,
+                ] {
+                    let budget = FactorizeBudget::default().with_route(route);
+                    let factorization = f
+                        .factorize_with_budget(&budget, &mut rng)
+                        .unwrap_or_else(|error| panic!("{context}, {route:?}: {error}"));
+                    assert_eq!(factorization.expand(), f, "{context}, {route:?}");
+                    assert_eq!(factorization.unit(), reference_unit, "{context}, {route:?}");
+                    let found = factorization.factors();
+                    assert!(
+                        found.len() == expected.len()
+                            && expected.iter().all(|(factor, multiplicity)| found
+                                .contains(&(monic(factor), *multiplicity))),
+                        "{context}, {route:?}: {f} factored into {found:?}, the reference has \
+                         {expected:?}"
+                    );
+                }
+                cases += 1;
+            }
+            other => panic!("unknown record {other}"),
+        }
+    }
+    cases
+}
+
+/// The cases in three and in four variables.
+fn check_routes_of<F: KnownOrder>(name: &str) -> (usize, usize) {
+    (check_routes::<3, F>(name), check_routes::<4, F>(name))
+}
+
+#[test]
+fn test_routes_gf2() {
+    assert_eq!(check_routes_of::<Zp2>("gf2"), (10, 4));
+}
+
+#[test]
+fn test_routes_zp3() {
+    assert_eq!(check_routes_of::<Zp3>("zp3"), (15, 6));
+}
+
+#[test]
+fn test_routes_zp7() {
+    assert_eq!(check_routes_of::<Zp7>("zp7"), (12, 6));
+}
+
+#[test]
+fn test_routes_zp32003() {
+    assert_eq!(check_routes_of::<Zp32003>("zp32003"), (9, 6));
+}
+
+#[test]
+fn test_routes_goldilocks() {
+    assert_eq!(check_routes_of::<Goldilocks>("goldilocks"), (4, 4));
+}
+
+#[test]
+fn test_routes_bn254_fr() {
+    assert_eq!(check_routes_of::<Bn254Fr>("bn254_fr"), (4, 4));
+}
+
+#[test]
+fn test_routes_gf13pow4() {
+    assert_eq!(check_routes_of::<Gf13Pow4>("gf13pow4"), (6, 6));
+}
+
+#[test]
+fn test_routes_gf256() {
+    assert_eq!(check_routes_of::<Gf256>("gf256"), (4, 4));
 }
 
 #[test]
@@ -221,4 +351,225 @@ fn test_reference_goldilocks() {
 #[test]
 fn test_reference_bn254_fr() {
     assert_eq!(check_field::<Bn254Fr>("bn254_fr"), (0, 0, 6, 12));
+}
+
+/// The shapes `route_timings` reads, built from the public API alone.
+mod shapes {
+    use zeebra::{KnownOrder, Monomial, MultivariatePolynomial};
+
+    pub type Poly<const N: usize, F> = MultivariatePolynomial<N, F>;
+
+    /// A sum of terms in `x`, `y`, `z` and `w`.
+    pub fn p<const N: usize, F: KnownOrder>(s: &str) -> Poly<N, F> {
+        Poly::parse(s, std::array::from_fn(|i| ["x", "y", "z", "w"][i])).unwrap()
+    }
+
+    pub fn product<const N: usize, F: KnownOrder>(factors: &[Poly<N, F>]) -> Poly<N, F> {
+        factors.iter().fold(Poly::one(), |product, f| &product * f)
+    }
+
+    /// `x^4 - 2*(2*h + 1)*x^2 + 1`, the minimal polynomial of `sqrt(h) + sqrt(h + 1)`.
+    pub fn quartic<const N: usize, F: KnownOrder>(h: &str) -> Poly<N, F> {
+        let middle = &(&p::<N, F>(h).scale(&F::new(4)) + &p("2")) * &p("x^2");
+        &(&p::<N, F>("x^4") - &middle) + &p("1")
+    }
+
+    /// The polynomial whose roots in `x` are the sums `± sqrt(c_1) ± ... ± sqrt(c_k)` over the
+    /// `radicands` `c_i`, which are free of `x`: of degree `2^k`, irreducible when no product of
+    /// the radicands is a square, with every univariate image a product of factors of degree at
+    /// most two.
+    pub fn sum_of_square_roots<const N: usize, F: KnownOrder>(radicands: &[&str]) -> Poly<N, F> {
+        let mut minimal = p::<N, F>("x");
+        for radicand in radicands {
+            // P(x + r) = E + r*O with r^2 = c, and P(x + r)*P(x - r) = E^2 - c*O^2.
+            let c = p::<N, F>(radicand);
+            let (mut even, mut odd) = (Poly::zero(), Poly::zero());
+            let mut power = Poly::<N, F>::one();
+            for j in 0..=minimal.degree_in(0) {
+                let part = &hasse_derivative(&minimal, j) * &power;
+                if j % 2 == 0 {
+                    even = &even + &part;
+                } else {
+                    odd = &odd + &part;
+                    power = &power * &c;
+                }
+            }
+            minimal = &(&even * &even) - &(&c * &(&odd * &odd));
+        }
+        minimal
+    }
+
+    /// The coefficient of `t^j` in `f(x + t)`.
+    fn hasse_derivative<const N: usize, F: KnownOrder>(f: &Poly<N, F>, j: u32) -> Poly<N, F> {
+        let terms: Vec<(Monomial<N>, F)> = f
+            .terms()
+            .iter()
+            .filter(|(monomial, _)| monomial.exponents()[0] >= j)
+            .map(|(monomial, coefficient)| {
+                let mut exponents = [0u32; N];
+                exponents.copy_from_slice(monomial.exponents());
+                let e = u64::from(exponents[0]);
+                let binomial = (0..u64::from(j)).fold(1u64, |b, i| b * (e - i) / (i + 1));
+                exponents[0] -= j;
+                (Monomial::new(&exponents), *coefficient * F::new(binomial))
+            })
+            .collect();
+        Poly::new(&terms)
+    }
+}
+
+/// One row of the table of `docs/research/2371-bivariate-image-route.md`: the median of three
+/// reads of each route and of the squarefree decomposition the reference begins with, or a
+/// single read of whichever takes more than two seconds.
+fn time_routes<const N: usize, F: KnownOrder>(
+    shape: &str,
+    field: &str,
+    f: &MultivariatePolynomial<N, F>,
+) {
+    use std::time::Instant;
+
+    /// The median of up to three reads in milliseconds, and how many were taken.
+    fn read(mut once: impl FnMut() -> f64) -> (f64, usize) {
+        let mut reads = vec![once()];
+        if reads[0] < 2e3 {
+            reads.extend([once(), once()]);
+            reads.sort_by(f64::total_cmp);
+        }
+        (reads[reads.len() / 2], reads.len())
+    }
+
+    let mut rng = StdRng::seed_from_u64(0x2371);
+    let (squarefree, _) = read(|| {
+        let start = Instant::now();
+        std::hint::black_box(f.squarefree_decomposition().unwrap());
+        start.elapsed().as_secs_f64() * 1e3
+    });
+    let mut factors = Vec::new();
+    let [(reference, reference_reads), (grouped, grouped_reads)] = [
+        FactorizeRoute::UnivariateImage,
+        FactorizeRoute::BivariateImage,
+    ]
+    .map(|route| {
+        let budget = FactorizeBudget::default().with_route(route);
+        read(|| {
+            let start = Instant::now();
+            let factorization = f.factorize_with_budget(&budget, &mut rng).unwrap();
+            let elapsed = start.elapsed().as_secs_f64() * 1e3;
+            let mut found = factorization.into_factors();
+            found.sort_by_key(|(factor, _)| format!("{factor}"));
+            factors.push(found);
+            elapsed
+        })
+    });
+    assert!(factors.iter().all(|found| found == &factors[0]), "{shape}");
+    println!(
+        "| {shape} | {field} | {N} | {} | {} | {} | {squarefree:.2} | {reference:.2} ({reference_reads}) | \
+         {grouped:.2} ({grouped_reads}) | {:.3} |",
+        f.terms().len(),
+        f.degree(),
+        factors[0].len(),
+        grouped / reference
+    );
+}
+
+fn time_field<F: KnownOrder>(field: &str) {
+    use shapes::{p, product, quartic, sum_of_square_roots};
+
+    time_routes::<2, F>("quartic-2", field, &quartic("y"));
+    time_routes::<3, F>(
+        "quartic-pair-3",
+        field,
+        &product(&[quartic("y + z"), quartic("y + z^2 + 3")]),
+    );
+    time_routes::<4, F>(
+        "quartic-pair-4",
+        field,
+        &product(&[
+            quartic("y + z*w"),
+            quartic("z + y*w + 2"),
+            p("x^2 + y*z + w"),
+        ]),
+    );
+    time_routes::<3, F>(
+        "roots-8-3",
+        field,
+        &sum_of_square_roots(&["y", "y + 1", "y + z"]),
+    );
+    time_routes::<4, F>(
+        "roots-8-4",
+        field,
+        &sum_of_square_roots(&["y", "z + 1", "w + y*z"]),
+    );
+    time_routes::<3, F>(
+        "roots-16-3",
+        field,
+        &sum_of_square_roots(&["y", "y + 1", "z", "y + z + 2"]),
+    );
+    time_routes::<3, F>(
+        "sparse-3",
+        field,
+        &product(&[
+            p("x^5 + 2*y^3*z^2 + 3*z + 1"),
+            p("x^4*y + z^5 + 2*y^2 + x + 5"),
+            p("x^3 + y*z^4 + 5*y^3 + z + 2"),
+        ]),
+    );
+    time_routes::<3, F>(
+        "sparse-3-no-constant",
+        field,
+        &product(&[
+            p("x^5 + 2*y^3*z^2 + 3*z"),
+            p("x^4*y + z^5 + 2*y^2 + x"),
+            p("x^3 + y*z^4 + 5*y^3 + z"),
+        ]),
+    );
+    time_routes::<4, F>(
+        "sparse-4",
+        field,
+        &product(&[
+            p("x^3 + y*z*w + 2*w^2 + 1"),
+            p("x^2*y + z^3 + w + 3"),
+            p("x^3*w + y^2*z + 5"),
+        ]),
+    );
+    time_routes::<4, F>(
+        "sparse-4-no-constant",
+        field,
+        &product(&[
+            p("x^3 + y*z*w + 2*w^2"),
+            p("x^2*y + z^3 + w"),
+            p("x^3*w + y^2*z + z"),
+        ]),
+    );
+    time_routes::<3, F>(
+        "repeated-3",
+        field,
+        &product(&[
+            p("x^2*y + z^3 + 1"),
+            p("x^2*y + z^3 + 1"),
+            p("x*z + y^2 + 2"),
+            p("x*z + y^2 + 2"),
+            p("x*z + y^2 + 2"),
+            p("x^3 + y + z"),
+        ]),
+    );
+}
+
+/// The development figures of `docs/research/2371-bivariate-image-route.md`:
+///
+/// ```text
+/// cargo test --release --test multivariate_factorize_small_fields -- --ignored --nocapture \
+///     --test-threads 1 route_timings
+/// ```
+#[test]
+#[ignore = "a timing harness for the research note of #2371, not a check"]
+fn route_timings() {
+    println!(
+        "| shape | field | variables | terms | degree | factors | squarefree ms | \
+         univariate image ms (reads) | bivariate image ms (reads) | ratio |"
+    );
+    println!("|---|---|---|---|---|---|---|---|---|---|");
+    time_field::<Zp32003>("GF(32003)");
+    time_field::<Goldilocks>("Goldilocks");
+    time_field::<Bn254Fr>("BN254 Fr");
 }

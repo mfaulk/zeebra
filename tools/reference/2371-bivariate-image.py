@@ -17,8 +17,9 @@ which this script imports. Sage factors through libSingular, so the vectors are 
 
 The kinds:
 
-    sparse      two to four random factors of two to four terms each
-    repeated    the same with multiplicities up to two
+    sparse      two to four random factors of two to four terms each (two or three factors of
+                degree at most two in four variables)
+    repeated    the same with multiplicities up to two, of lower degree
     split       `A(x0, h) * A(x0, h')`, or one of them times a sparse factor, where
                 `A(x, t) = x^4 - 2*(2*t + 1)*x^2 + 1` and `h`, `h'` are polynomials in the other
                 variables of degree one in one of them. `A` is the minimal polynomial of
@@ -90,9 +91,12 @@ def main():
         for variables in (3, 4):
             ring = PolynomialRing(field, variables, "x")
             per_kind = max(2, count // 2) if variables == 3 else 2
+            # Four variables are kept small: a debug build spends seconds in the squarefree
+            # decomposition and in the subset search of the reference route otherwise.
+            degree, most = (3, 4) if variables == 3 else (2, 3)
             if p > 2**29:
                 for _ in range(per_kind):
-                    f, known = base.certified_case(ring, 2, 1, 3)
+                    f, known = base.certified_case(ring, 2, 1, most - 1)
                     base.emit_case(index, "certified", f, token, known)
                     index += 1
                 small = PolynomialRing(GF(32003), variables, "x")
@@ -101,25 +105,26 @@ def main():
                     assert len(split(small, h).factor()) == 1
                     h = ring(str(h))
                     a = split(ring, h)
-                    f, (unit, factors) = base.certified_case(ring, 2, 1, 2)
+                    f, (unit, factors) = base.certified_case(ring, degree - 1, 1, 2)
                     assert all(g != a for g, _ in factors)
                     base.emit_case(index, "certified-split", f * a, token, (unit, factors + [(a, 1)]))
                     index += 1
                 continue
             cases = []
             for _ in range(per_kind):
-                factors = [draw_sparse(ring, 3) for _ in range(int(ZZ.random_element(2, 5)))]
+                factors = [draw_sparse(ring, degree) for _ in range(int(ZZ.random_element(2, most + 1)))]
                 cases.append(("sparse", prod(factors)))
             for _ in range(per_kind):
                 factors = [
-                    draw_sparse(ring, 2) ** int(ZZ.random_element(1, 3))
-                    for _ in range(int(ZZ.random_element(2, 4)))
+                    draw_sparse(ring, degree - 1) ** int(ZZ.random_element(1, 3))
+                    for _ in range(int(ZZ.random_element(2, most)))
                 ]
                 cases.append(("repeated", prod(factors)))
             if p > 2:
                 for i in range(per_kind):
                     a = split(ring, draw_inner(ring))
-                    b = split(ring, draw_inner(ring)) if i % 2 == 0 else draw_sparse(ring, 2)
+                    pair = i % 2 == 0 and variables == 3
+                    b = split(ring, draw_inner(ring)) if pair else draw_sparse(ring, degree - 1)
                     cases.append(("split", a * b))
             for kind, f in cases:
                 if f == 0:
