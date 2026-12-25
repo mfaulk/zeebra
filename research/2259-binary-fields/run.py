@@ -140,6 +140,12 @@ def attempt(argv, wall_s, rss_bytes, grace_s=90.0):
     }
 
 
+def placed(path):
+    """`path` with the home directory written as `$HOME`: a record names no user."""
+    home = os.path.expanduser('~')
+    return '$HOME' + path[len(home):] if path == home or path.startswith(home + os.sep) else path
+
+
 def session(args):
     def text(argv):
         try:
@@ -156,7 +162,7 @@ def session(args):
         'logical_cpus': os.cpu_count(),
         'memory_bytes': int(text(['sysctl', '-n', 'hw.memsize']) or 0),
         'rustc': text(['rustc', '--version']),
-        'msolve': os.path.realpath(args.msolve),
+        'msolve': placed(os.path.realpath(args.msolve)),
         'msolve_version': text([args.msolve, '-V']),
         'wall_s': args.wall_s,
         'rss_gib': args.rss_gib,
@@ -238,6 +244,8 @@ def self_test():
     assert classify(None, None) == 'error'
     assert ladder('gf2', 'mq-n12-m12-s1', 'sig', 8) == ladder('gf2', 'mq-n13-m13-s1', 'sig', 8)
     assert ladder('gf2', 'mq-n12-m12-s1', 'sig', 8) != ladder('gf2', BOOLEAN_ROWS[0], 'sig', 8)
+    assert placed(os.path.expanduser('~/opt/bin/msolve')) == '$HOME/opt/bin/msolve'
+    assert placed('/opt/homebrew/bin/msolve') == '/opt/homebrew/bin/msolve'
     plan = cells()
     assert len(plan) == 11 and plan[0][1] == 'mq-n10-m10-s1'
     assert all('msolve' in arms for _, _, arms in plan)

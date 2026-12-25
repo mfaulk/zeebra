@@ -284,13 +284,16 @@ def tables(records):
     out.append('')
     out.append('Zeebra: one `--stages` read per arm, shares of the engine\'s total. msolve: its '
                'own `TIMINGS` lines over its F4\'s `overall(elapsed)`, from the first timed '
-               'attempt; below a few tenths of a second the 10 ms resolution decides them.')
+               'attempt; below a few tenths of a second the 10 ms resolution decides them. '
+               '"Of other: pairs" is conventional F4\'s clock for setup, selection, criteria, '
+               'pair update and basis insert.')
     out.append('')
-    out.append('| Field | Row | Workers | Arm | Total s | Symbolic | Elimination | Other |')
-    out.append('|---|---|--:|---|--:|--:|--:|--:|')
+    out.append('| Field | Row | Workers | Arm | Total s | Symbolic | Elimination | Other | Of other: pairs |')
+    out.append('|---|---|--:|---|--:|--:|--:|--:|--:|')
     for field, row in rows:
         for workers in sorted({key[3] for key in cells}):
             for arm in ZEEBRA + MSOLVE:
+                pairs = None
                 if arm in ZEEBRA:
                     r = first(records, field, row, arm, workers, stages=True)
                     if not r or not r['line'].get('engine_total_ns'):
@@ -300,6 +303,10 @@ def tables(records):
                     symbolic, eliminated = line['symbolic_ns'], line['elimination_ns']
                     if not eliminated:
                         continue
+                    # Conventional F4's clock outside its stages (#1935). On the signature
+                    # route the same field is the signature engine's own split, already counted.
+                    if arm != 'sig' and line.get('route') != 'Signature':
+                        pairs = line.get('signature_remainder_ns')
                 else:
                     r = first(records, field, row, arm, workers)
                     if not r or not r['line'].get('f4_overall_ns'):
@@ -310,7 +317,8 @@ def tables(records):
                 pct = lambda part: f'{100 * part / total:.0f}%'
                 out.append(f'| {FIELDS[field]} | `{row}` | {workers} | {arm} | {fmt(total / 1e9)} | '
                            f'{pct(symbolic)} | {pct(eliminated)} | '
-                           f'{pct(max(total - symbolic - eliminated, 0))} |')
+                           f'{pct(max(total - symbolic - eliminated, 0))} | '
+                           f'{pct(pairs) if pairs else ""} |')
     out.append('')
 
     out.append('## 6. Peak resident memory')
@@ -380,6 +388,9 @@ def pack(raw, routes, out):
         records.append({'kind': 'route', **line})
     for r in records:
         r.pop('stderr_tail', None)
+    home = str(pathlib.Path.home())
+    if home in json.dumps(records):
+        raise ValueError('a record names the home directory; write $HOME in its place')
     with gzip.GzipFile(out, 'wb', mtime=0) as stream:
         for r in records:
             stream.write((json.dumps(r, sort_keys=True) + '\n').encode())
