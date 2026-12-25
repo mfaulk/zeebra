@@ -106,11 +106,15 @@ cargo test --release --lib -- --ignored --exact \
 
 ### Ideal operations
 
-`--ideal-operations` sweeps `saturate`, `ideal_quotient`, `intersect` and `saturate_by_variable`
-(#1356) at 2 to 4 variables instead. Singular answers with its kernel `quotient` and `intersect`,
-and saturates by repeating the quotient until it stops growing. Zeebra eliminates an added
-variable, so the two constructions are different. The sweep takes no `--jobs` and does not shrink a
-failure; it prints the question. `--fixtures` writes a text table:
+`--ideal-operations` sweeps the operations on ideals (#1356, #2353) at 2 to 4 variables instead:
+`saturate`, `ideal_quotient`, `intersect`, `saturate_by_variable`, `eliminate` on one variable and
+on two, `ideal_sum`, `ideal_product`, `ideal_power`, and the questions `ideal_contains`,
+`radical_contains`, `is_subideal`, `ideals_equal` and `is_proper`. Singular answers with its kernel
+`quotient` and `intersect`, and saturates by repeating the quotient until it stops growing. Zeebra
+eliminates an added variable, so the two constructions are different. Radical membership is asked
+of Singular as "the saturation by the probe is the unit ideal"; elimination, sums, products, powers
+and membership are its `eliminate`, `+`, `*`, `^` and `reduce`. The sweep takes no `--jobs` and
+does not shrink a failure; it prints the question. `--fixtures` writes a text table:
 
 ```sh
 cargo run --release --features differential-tool --bin zeebra-differential -- \
@@ -119,7 +123,17 @@ cargo run --release --features differential-tool --bin zeebra-differential -- \
 ```
 
 The 48 committed cases cover every supported field at 2, 3 and 4 variables. A 2,400-system sweep
-from seed 500,000 agreed on every one (Singular build 44105, 2026-12-02).
+from seed 500,000 agreed on every one (Singular build 44105, 2026-12-24).
+
+Singular's `ring` takes a characteristic below 2^31, so the sweep stops at 2147483647.
+`src/grobner/differential/ideal_operations_large_fields.txt` holds 8 cases in the same layout over
+the 64-bit prime 2^64 − 2^32 + 1 and BN254's scalar field, at 2 and 3 variables. SageMath 10.10
+wrote them, and a test beside the table replays them:
+
+```sh
+sage tools/reference/2353-ideal-operations.sage \
+    > src/grobner/differential/ideal_operations_large_fields.txt
+```
 
 ## Completed processes and RSS evidence
 

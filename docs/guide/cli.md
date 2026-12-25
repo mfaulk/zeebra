@@ -78,7 +78,7 @@ A positive-dimensional ideal is an answer here, not an error. The zero-dimension
 
 `saturate` computes `I : g^∞`, which removes the components of `V(I)` on which `g` vanishes. It
 uses the Rabinowitsch construction that `grobner::saturate` uses
-([grobner-bases.md](grobner-bases.md), *Saturation, ideal quotients and intersections*). The
+([grobner-bases.md](grobner-bases.md), *Operations on ideals*). The
 command line adds a variable `t` that the input does not use, adds the generator `1 − t·g`, and
 eliminates `t` exactly as `eliminate` does. So `saturate` serves one variable fewer than the other
 tasks: up to 13 at a prime outside the built-in pairs. `--by` takes `g` in the input's grammar, such
