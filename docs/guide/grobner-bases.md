@@ -811,6 +811,59 @@ and an operator with no eigenbasis. `cargo run --release --example fglm_operator
 storage the operators need — 0.34% of a dense matrix on planted-8, but 57% on the katsura family,
 where the sparse representation does not pay for itself.
 
+### The radical, and whether an ideal is radical
+
+`grobner::radical_zero_dimensional(generators, order, &RadicalOptions)` returns the radical `√I`,
+the ideal of every polynomial that vanishes on `V(I)` over the algebraic closure, as a reduced
+basis under `order`. `grobner::is_radical_zero_dimensional(generators, &RadicalOptions)` says
+whether `I = √I`, which is whether every one of those points is simple. The quotient by the
+radical has one dimension for each point, so its `D` is the count that the `D` of `I` only bounds.
+
+```rust
+use zeebra::fields::Zp2;
+use zeebra::grobner::{
+    is_radical_zero_dimensional, radical_zero_dimensional, QuotientBasis, RadicalOptions,
+};
+use zeebra::{MonomialOrder, MultivariatePolynomial};
+
+let order = MonomialOrder::GradedReverseLexicographic;
+let options = RadicalOptions::default();
+let parse = |s| MultivariatePolynomial::<2, Zp2>::parse(s, ["x", "y"]).unwrap();
+
+// Over GF(2): x^4 + x^2 + 1 = (x^2 + x + 1)^2, and (y + x)^2 = y^2 + x^2.
+let ideal = [parse("x^4+x^2+1"), parse("y^2+x^2")];
+assert!(!is_radical_zero_dimensional(&ideal, &options).unwrap());
+
+let radical = radical_zero_dimensional(&ideal, order, &options).unwrap();
+assert_eq!(radical, vec![parse("x+y"), parse("y^2+y+1")]);
+assert!(is_radical_zero_dimensional(&radical, &options).unwrap());
+
+// Two points over GF(4), where the ideal itself has a quotient of dimension eight.
+let dimension = |basis: &[_]| QuotientBasis::new(basis, order, 1 << 20).unwrap().dimension();
+assert_eq!(dimension(&radical), 2);
+```
+
+The method is Seidenberg's: for each variable, the generator of `I ∩ k[x_i]` is the minimal
+polynomial of multiplication by `x_i` on `R/I`, and `√I` is `I` with the squarefree part of each
+adjoined. `I` is radical exactly when all of them are squarefree already, which is how
+`is_radical_zero_dimensional` answers without computing a second basis. Both are exact over a
+finite field in every characteristic. Dividing by the gcd with the derivative is not: over GF(2)
+that quotient is 1 on `x^2 + 1`, whose derivative is zero. The squarefree part used here takes the
+`p`-th root of what the derivative cannot see, coefficients included, so `x^p − a` gives
+`x − a^(q/p)` over GF(q).
+
+`RadicalOptions` holds an `F4Options`, an `FglmOptions` and a `SpectralOptions`, one for each
+stage, and `RadicalError` names the stage whose limit stopped the computation. The default
+`SpectralOptions` admits a quotient dimension of 128; raise `spectral.max_dimension` for a larger
+ideal. A positive-dimensional ideal, the zero ideal included, is `RadicalError::PositiveDimensional`:
+the general radical is not computed. The unit ideal is its own radical.
+
+The radicals agree with Singular 4.4's `radical` (`primdec.lib`, through Sage 10.10) on 34
+recorded ideals over GF(2), GF(3), GF(7), GF(32003), GF(2⁸) and GF(13⁴). `primdec.lib` refuses a
+prime above 2³¹, so the 6 recorded ideals over a 64-bit prime and BN254's scalar field are checked
+against the same construction carried out in Sage, with Singular's elimination ideals and Sage's
+univariate squarefree parts. `tools/reference/2354-radical.sage` writes the file, which CI replays.
+
 ## Monomial-order conversion (FGLM)
 
 `grobner::fglm_to_lex` converts a zero-dimensional Gröbner basis under any order into the
