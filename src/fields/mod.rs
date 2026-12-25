@@ -10,6 +10,7 @@ mod element_algebra;
 mod extension_field;
 mod finite_field;
 mod irreducible_polynomials;
+pub mod runtime_extension;
 mod montgomery_256;
 mod montgomery_384;
 mod nth_root;

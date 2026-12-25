@@ -33,6 +33,7 @@ mod poly;
 #[cfg(feature = "research-work")]
 pub use poly::gcd_profile;
 pub mod r1cs;
+pub mod ring;
 mod rings;
 mod sorting;
 pub mod uniqueness;

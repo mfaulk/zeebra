@@ -9,6 +9,7 @@ use zeebra::fields::{
     BN254_FR_MODULUS_DECIMAL,
 };
 use zeebra::grobner::external::{Limits, Measurement, RunStatus, Task, ZeebraSolver};
+use zeebra::ring::{at_width, RingJob};
 use zeebra::{KnownOrder, MonomialOrder};
 
 /// Goldilocks, `2^64 - 2^32 + 1`.
@@ -35,26 +36,37 @@ pub struct Problem<'a> {
     pub task: Task,
 }
 
+struct Solve<'a> {
+    solver: &'a ZeebraSolver,
+    problem: &'a Problem<'a>,
+    limits: &'a Limits,
+}
+
+impl RingJob for Solve<'_> {
+    type Output = (RunStatus, Measurement);
+
+    fn run<const N: usize, const M: usize, F: KnownOrder>(self) -> Self::Output {
+        self.solver.run_over::<N, F>(
+            self.problem.variables,
+            self.problem.system,
+            self.problem.order,
+            self.problem.task,
+            self.limits,
+        )
+    }
+}
+
 fn run_over<F: KnownOrder>(
     solver: &ZeebraSolver,
     problem: &Problem,
     limits: &Limits,
 ) -> Option<(RunStatus, Measurement)> {
-    macro_rules! widths {
-        ($($n:literal),+) => {
-            match problem.variables.len() {
-                $( $n => Some(solver.run_over::<$n, F>(
-                    problem.variables,
-                    problem.system,
-                    problem.order,
-                    problem.task,
-                    limits,
-                )), )+
-                _ => None,
-            }
-        };
-    }
-    widths!(1, 2, 3, 4, 5, 6, 7, 8, 9, 10)
+    let job = Solve {
+        solver,
+        problem,
+        limits,
+    };
+    at_width::<F, _>(problem.variables.len(), MAX_WIDTH, job)
 }
 
 /// Solve over the wide field of this `modulus`, or `None` if the pair is not compiled.

@@ -21,6 +21,7 @@ use std::{
 };
 
 use zeebra::fields::{ModulusError, RuntimePrimeField, MAX_RUNTIME_MODULUS};
+use zeebra::ring::{at_width, RingJob};
 use zeebra::grobner::external::{
     ExternalSolver, FieldSpec, Instance, LimitStop, Limits, RunFailure, RunStatus, Task,
     Unsupported, ZeebraSolver,
@@ -81,16 +82,25 @@ fn serve_at_runtime(solver: ZeebraSolver, p: u64, width: usize) -> Result<Zeebra
         ModulusError::NotPrime(_) => Exit::new(EXIT_BAD_INPUT, error.to_string()),
         _ => Exit::new(EXIT_FAILURE, error.to_string()),
     })?;
-    macro_rules! register {
-        ($($n:literal),+) => {
-            match width {
-                $( $n => solver.with_instantiation::<$n, RuntimePrimeField>(), )+
-                _ => unreachable!("the width was checked against MAX_RUNTIME_WIDTH"),
-            }
-        };
+    #[cfg(feature = "proto-ring-facade")]
+    {
+        let _ = solver;
+        Err(unsupported("the façade build serves runtime primes in the library".into()))
     }
-    register!(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14)
+    #[cfg(not(feature = "proto-ring-facade"))]
+    {
+    struct Register(ZeebraSolver);
+    impl RingJob for Register {
+        type Output = Result<ZeebraSolver, RunFailure>;
+
+        fn run<const N: usize, const M: usize, F: zeebra::KnownOrder>(self) -> Self::Output {
+            self.0.with_instantiation::<N, F>()
+        }
+    }
+    at_width::<RuntimePrimeField, _>(width, MAX_RUNTIME_WIDTH, Register(solver))
+        .expect("the width was checked against MAX_RUNTIME_WIDTH")
         .map_err(|failure| Exit::new(EXIT_FAILURE, failure.to_string()))
+    }
 }
 
 /// A task the command line answers from a basis, beyond the contract's [`Task`]s (#1357).
@@ -634,7 +644,20 @@ fn run(arguments: &Arguments, clocks: &mut Clocks) -> Result<String, Exit> {
         order,
         task: arguments.task,
     };
-    let (status, measurement) = match (wide::run(&solver, &modulus, &problem, &limits), small) {
+    // PROTOTYPE (#2358): with the façade compiled into the library, the binary instantiates nothing.
+    #[cfg(feature = "proto-ring-facade")]
+    let served = {
+        let _ = &problem;
+        let names: Vec<&str> = run_variables.iter().map(String::as_str).collect();
+        zeebra::ring::Field::from_decimal(&modulus).and_then(|field| {
+            zeebra::ring::PolynomialRing::new(field, &names, order)
+                .run_task(&solver, &system, arguments.task, &limits)
+                .ok()
+        })
+    };
+    #[cfg(not(feature = "proto-ring-facade"))]
+    let served = wide::run(&solver, &modulus, &problem, &limits);
+    let (status, measurement) = match (served, small) {
         (Some(finished), _) => finished,
         (None, Some(p)) => {
             let built_in = ZeebraSolver::built_in_instantiations()
@@ -876,22 +899,23 @@ fn hilbert_numerator(leading: &[String], variables: &[String]) -> Result<Vec<i12
             })?;
         exponents.push(vector);
     }
-    macro_rules! series {
-        ($($n:literal),+) => {
-            match variables.len() {
-                $( $n => HilbertSeries::of_monomial_ideal(
-                    &exponents.iter().map(|e| Monomial::<$n>::new(e)).collect::<Vec<_>>(),
-                ), )+
-                width => {
-                    return Err(Exit::new(
-                        EXIT_UNSUPPORTED,
-                        format!("--task dimension serves 1 to 14 variables, not {}", width),
-                    ))
-                }
-            }
-        };
+    struct Series<'a>(&'a [Vec<u32>]);
+    impl RingJob for Series<'_> {
+        type Output = Result<HilbertSeries, zeebra::grobner::HilbertError>;
+
+        fn run<const N: usize, const M: usize, F: zeebra::KnownOrder>(self) -> Self::Output {
+            let monomials: Vec<Monomial<N>> = self.0.iter().map(|e| Monomial::new(e)).collect();
+            HilbertSeries::of_monomial_ideal(&monomials)
+        }
     }
-    let series = series!(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14)
+    // A monomial ideal has no field; the dispatch wants one named.
+    let series = at_width::<RuntimePrimeField, _>(variables.len(), MAX_RUNTIME_WIDTH, Series(&exponents))
+        .ok_or_else(|| {
+            Exit::new(
+                EXIT_UNSUPPORTED,
+                format!("--task dimension serves 1 to 14 variables, not {}", variables.len()),
+            )
+        })?
         .map_err(|error| Exit::new(EXIT_LIMIT, format!("the Hilbert series: {}", error)))?;
     Ok(series.numerator().to_vec())
 }

@@ -12,19 +12,18 @@ mod input;
 #[allow(dead_code)]
 mod wide;
 
-use std::sync::RwLock;
 use std::time::Duration;
 
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
-use zeebra::fields::{ModulusError, RuntimePrimeField, MAX_RUNTIME_MODULUS};
 use zeebra::grobner::external::{
     ExternalSolver, FieldSpec, Instance, LimitStop, Limits, Measurement, RunFailure, RunStatus,
     Task, Unsupported, ZeebraSolver,
 };
 use zeebra::grobner::{F4Limits, F4Options, ParallelForward, ParallelSymbolic, RadicalOptions};
 use zeebra::integers::big_uint::BigUInt;
-use zeebra::MonomialOrder;
+use zeebra::ring::{with_ring, Field as RingField, RingError, RingJob};
+use zeebra::{KnownOrder, MonomialOrder};
 
 use input::Field;
 
@@ -97,51 +96,25 @@ impl From<RunStatus> for Outcome {
     }
 }
 
-/// Held shared while a solve uses [`RuntimePrimeField`], and exclusively to change its modulus.
-///
-/// Solves over one prime run side by side; a solve over another prime waits for them.
-static RUNTIME_MODULUS: RwLock<()> = RwLock::new(());
-
-/// Run `solve` with `p` as the runtime modulus.
-fn with_modulus<T>(p: u64, solve: impl Fn() -> T) -> Result<T, ModulusError> {
-    loop {
-        {
-            let _reading = RUNTIME_MODULUS.read().unwrap_or_else(|e| e.into_inner());
-            if RuntimePrimeField::modulus().map(u64::from) == Some(p) {
-                return Ok(solve());
-            }
-        }
-        let _writing = RUNTIME_MODULUS.write().unwrap_or_else(|e| e.into_inner());
-        // SAFETY: this module is the field's only user in the process, and it uses the field only
-        // under the read lock. With the write lock held no solve is running. No element survives
-        // one, because a solve returns strings and joins its worker threads before it returns.
-        // Every later use takes the read lock, and so is ordered after this call.
-        unsafe { RuntimePrimeField::replace_modulus(p) }?;
-    }
+/// A solve as a job for the shared dispatch (#2358 prototype).
+struct Solve<'a> {
+    solver: &'a ZeebraSolver,
+    problem: &'a wide::Problem<'a>,
+    limits: &'a Limits,
 }
 
-/// `problem` over `GF(p)` for a prime up to [`MAX_RUNTIME_MODULUS`], or `None` at a width outside
-/// the compiled range.
-fn run_runtime(
-    solver: &ZeebraSolver,
-    problem: &wide::Problem,
-    limits: &Limits,
-) -> Option<(RunStatus, Measurement)> {
-    macro_rules! widths {
-        ($($n:literal),+) => {
-            match problem.variables.len() {
-                $( $n => Some(solver.run_over::<$n, RuntimePrimeField>(
-                    problem.variables,
-                    problem.system,
-                    problem.order,
-                    problem.task,
-                    limits,
-                )), )+
-                _ => None,
-            }
-        };
+impl RingJob for Solve<'_> {
+    type Output = (RunStatus, Measurement);
+
+    fn run<const N: usize, const M: usize, F: KnownOrder>(self) -> Self::Output {
+        self.solver.run_over::<N, F>(
+            self.problem.variables,
+            self.problem.system,
+            self.problem.order,
+            self.problem.task,
+            self.limits,
+        )
     }
-    widths!(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14)
 }
 
 fn dispatch(
@@ -150,9 +123,6 @@ fn dispatch(
     problem: &wide::Problem,
     limits: &Limits,
 ) -> Outcome {
-    if let Some((status, _)) = wide::run(solver, modulus, problem, limits) {
-        return status.into();
-    }
     let unsupported = || {
         Outcome::error(
             "unsupported",
@@ -163,16 +133,21 @@ fn dispatch(
             ),
         )
     };
+    if let Some(field) = RingField::from_decimal(modulus) {
+        let job = Solve {
+            solver,
+            problem,
+            limits,
+        };
+        return match with_ring(field, problem.variables.len(), job) {
+            Ok((status, _)) => status.into(),
+            Err(RingError::Width { .. }) => unsupported(),
+            Err(RingError::Modulus(error)) => Outcome::error("input", error.to_string()),
+        };
+    }
     let Ok(p) = modulus.parse::<u64>() else {
         return unsupported();
     };
-    if p <= u64::from(MAX_RUNTIME_MODULUS) {
-        return match with_modulus(p, || run_runtime(solver, problem, limits)) {
-            Ok(Some((status, _))) => status.into(),
-            Ok(None) => unsupported(),
-            Err(error) => Outcome::error("input", error.to_string()),
-        };
-    }
     // The other 64-bit primes the library compiles, at their fixed widths.
     let built_in = ZeebraSolver::built_in_instantiations()
         .iter()

@@ -74,6 +74,10 @@ required-features = ["differential-tool"]
 [features]
 default = ["external-runners"]
 
+# PROTOTYPE for #2358, on the prototype branch only.
+proto-ring-facade = []
+proto-ring-harness-test = []
+
 # Driving external Gröbner engines (msolve, Groebner.jl, Sagebrush, Singular) as subprocesses.
 #
 # **Adds no dependency**, and is on by default for that reason: the interface to every one of
@@ -640,6 +644,10 @@ test = true
 [[example]]
 name = "accumulator_bookkeeping"
 test = true
+
+[[test]]
+name = "proto_ring_facade"
+required-features = ["proto-ring-facade"]
 
 [[test]]
 name = "cli"
