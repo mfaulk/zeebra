@@ -34,6 +34,7 @@ mod poly;
 pub use poly::gcd_profile;
 pub mod r1cs;
 mod rings;
+pub mod runtime_ring;
 mod sorting;
 pub mod uniqueness;
 
@@ -113,6 +114,7 @@ pub use poly::unstable::*;
 #[doc = include_str!("../docs/guide/reed-solomon.md")]
 #[doc = include_str!("../docs/guide/r1cs.md")]
 #[doc = include_str!("../docs/guide/rosetta.md")]
+#[doc = include_str!("../docs/guide/runtime-ring.md")]
 #[doc = include_str!("../docs/guide/sage.md")]
 #[doc = include_str!("../docs/guide/solving-systems.md")]
 #[doc = include_str!("../docs/guide/status.md")]
