@@ -1,9 +1,10 @@
-//! Ideal operations, dimension and Hilbert series (#2360, #2384): one generic function over the
+//! Ideal operations, dimension and Hilbert series (#2360, #2384, #2389): one generic function over the
 //! field and the width, and the dispatch that picks them from a modulus and a variable count.
 //!
 //! Everything is under grevlex, the order the package's bases are in.
 
 use pyo3::prelude::*;
+use rand::rngs::OsRng;
 use zeebra::fields::{
     Bls12_381Fr, Bn254Fr, RuntimePrimeField, Zp18446744069414584321, BLS12_381_FR_MODULUS_DECIMAL,
     BN254_FR_MODULUS_DECIMAL, MAX_RUNTIME_MODULUS,
@@ -12,10 +13,11 @@ use zeebra::grobner::differential::polynomial_to_string;
 use zeebra::grobner::{
     affine_hilbert_series, classify_ideal, f4_with_options, ideal_contains, ideal_power,
     ideal_product, ideal_quotient, ideal_sum, ideals_equal, intersect, is_grobner_basis, is_proper,
-    is_radical_zero_dimensional, is_subideal, krull_dimension, radical_contains,
-    radical_zero_dimensional, saturate, AffineHilbertError, F4Error, F4Options, FglmError,
-    HilbertError, HilbertSeries, IdealClass, IdealOperationError, RadicalError, RadicalOptions,
-    SpectralError, StopKind,
+    is_radical_zero_dimensional, is_subideal, krull_dimension, minimal_primes_zero_dimensional,
+    primary_decomposition_zero_dimensional, radical_contains, radical_zero_dimensional, saturate,
+    AffineHilbertError, F4Error, F4Options, FglmError, HilbertError, HilbertSeries, IdealClass,
+    IdealOperationError, PrimaryError, PrimaryOptions, RadicalError, RadicalOptions, SpectralError,
+    StopKind,
 };
 use zeebra::{BlockOrder, BlockOrderKind, KnownOrder, MonomialOrder, MultivariatePolynomial};
 
@@ -69,15 +71,24 @@ pub enum Operation<'a> {
     Radical,
     /// Whether a zero-dimensional `I` is radical.
     IsRadical,
+    /// The primary components of a zero-dimensional `I`.
+    PrimaryDecomposition,
+    /// The minimal primes of a zero-dimensional `I`.
+    MinimalPrimes,
 }
 
 pub struct Request<'a> {
     pub variables: &'a [String],
     pub system: &'a [String],
     pub operation: Operation<'a>,
-    /// The radical's limits; `radical.f4` is what every operation computes its bases under.
-    pub radical: &'a RadicalOptions,
+    /// The limits of the radical and of the primary decomposition; `limits.f4` is what every
+    /// operation computes its bases under.
+    pub limits: &'a PrimaryOptions,
 }
+
+/// One primary component: the bases of the primary ideal and of its prime, the multiplicity and
+/// the residue degree.
+pub type Component = (Vec<String>, Vec<String>, usize, usize);
 
 pub enum Answer {
     Basis(Vec<String>),
@@ -86,6 +97,8 @@ pub enum Answer {
     Class(&'static str),
     Series(HilbertSeries),
     Flag(bool),
+    Components(Vec<Component>),
+    Bases(Vec<Vec<String>>),
 }
 
 /// Why there is no answer, as the exception the Python half raises.
@@ -138,37 +151,68 @@ impl From<AffineHilbertError> for Failure {
     }
 }
 
-impl From<RadicalError> for Failure {
-    fn from(error: RadicalError) -> Self {
-        let message = error.to_string();
-        let budget = |limit: Option<&'static str>| Self::Budget {
+/// The stage of a radical or of a primary decomposition that gave no answer.
+enum Stage {
+    PositiveDimensional,
+    Grobner(F4Error),
+    Fglm(FglmError),
+    Spectral(SpectralError),
+    /// The random elements drawn on one piece ran out.
+    Draws,
+}
+
+impl Stage {
+    fn failure(self, message: String) -> Failure {
+        let budget = |limit: Option<&'static str>| Failure::Budget {
             message: match limit {
                 Some(limit) => format!("{message} ({limit})"),
                 None => message.clone(),
             },
             limit,
         };
-        match error {
-            RadicalError::PositiveDimensional => Self::PositiveDimensional(message),
-            RadicalError::Grobner(error) => error.into(),
-            RadicalError::Fglm(FglmError::QuotientDimensionExceeded { .. })
-            | RadicalError::Spectral(SpectralError::DimensionExceeded { .. }) => {
+        match self {
+            Self::PositiveDimensional => Failure::PositiveDimensional(message),
+            Self::Grobner(error) => error.into(),
+            Self::Fglm(FglmError::QuotientDimensionExceeded { .. })
+            | Self::Spectral(SpectralError::DimensionExceeded { .. }) => {
                 budget(Some("max_quotient_dimension"))
             }
-            RadicalError::Spectral(SpectralError::WorkspaceExceeded { .. }) => {
+            Self::Spectral(SpectralError::WorkspaceExceeded { .. }) => {
                 budget(Some("max_workspace_bytes"))
             }
-            RadicalError::Spectral(SpectralError::WorkExceeded { .. }) => {
-                budget(Some("max_work_units"))
-            }
-            RadicalError::Spectral(SpectralError::DeadlineExceeded) => budget(Some("time_limit")),
-            RadicalError::Spectral(
-                SpectralError::InvalidVariable { .. } | SpectralError::SizeOverflow,
-            )
-            | RadicalError::Fglm(FglmError::NotAGrobnerBasis) => Self::Internal(message),
+            Self::Spectral(SpectralError::WorkExceeded { .. }) => budget(Some("max_work_units")),
+            Self::Spectral(SpectralError::DeadlineExceeded) => budget(Some("time_limit")),
+            Self::Spectral(SpectralError::InvalidVariable { .. } | SpectralError::SizeOverflow)
+            | Self::Fglm(FglmError::NotAGrobnerBasis) => Failure::Internal(message),
             // A limit of the quotient algebra that no keyword raises.
-            RadicalError::Fglm(_) => budget(None),
+            Self::Fglm(_) => budget(None),
+            Self::Draws => budget(Some("max_element_draws")),
         }
+    }
+}
+
+impl From<RadicalError> for Failure {
+    fn from(error: RadicalError) -> Self {
+        let stage = match error {
+            RadicalError::PositiveDimensional => Stage::PositiveDimensional,
+            RadicalError::Grobner(error) => Stage::Grobner(error),
+            RadicalError::Fglm(error) => Stage::Fglm(error),
+            RadicalError::Spectral(error) => Stage::Spectral(error),
+        };
+        stage.failure(error.to_string())
+    }
+}
+
+impl From<PrimaryError> for Failure {
+    fn from(error: PrimaryError) -> Self {
+        let stage = match error {
+            PrimaryError::PositiveDimensional => Stage::PositiveDimensional,
+            PrimaryError::Grobner(error) => Stage::Grobner(error),
+            PrimaryError::Fglm(error) => Stage::Fglm(error),
+            PrimaryError::Spectral(error) => Stage::Spectral(error),
+            PrimaryError::NotSeparated { .. } => Stage::Draws,
+        };
+        stage.failure(error.to_string())
     }
 }
 
@@ -204,7 +248,13 @@ fn run<const N: usize, const M: usize, F: KnownOrder>(
     };
     let shown =
         |basis: Vec<MultivariatePolynomial<N, F>>| Answer::Basis(basis.iter().map(show).collect());
-    let options = &request.radical.f4;
+    let texts = |basis: &[MultivariatePolynomial<N, F>]| basis.iter().map(show).collect();
+    let options = &request.limits.f4;
+    let radical = || RadicalOptions {
+        f4: request.limits.f4.clone(),
+        fglm: request.limits.fglm,
+        spectral: request.limits.spectral,
+    };
     let system = parsed(request.system)?;
     let basis = || Ok::<_, Failure>(f4_with_options(&system, GREVLEX, options)?.0);
 
@@ -263,10 +313,29 @@ fn run<const N: usize, const M: usize, F: KnownOrder>(
             shown(ideal_product(&system, &parsed(second)?, GREVLEX, options)?)
         }
         Operation::Power(exponent) => shown(ideal_power(&system, exponent, GREVLEX, options)?),
-        Operation::Radical => shown(radical_zero_dimensional(&system, GREVLEX, request.radical)?),
-        Operation::IsRadical => {
-            Answer::Flag(is_radical_zero_dimensional(&system, request.radical)?)
-        }
+        Operation::Radical => shown(radical_zero_dimensional(&system, GREVLEX, &radical())?),
+        Operation::IsRadical => Answer::Flag(is_radical_zero_dimensional(&system, &radical())?),
+        // The draws choose the route and never the components, so the source is not the caller's.
+        Operation::PrimaryDecomposition => Answer::Components(
+            primary_decomposition_zero_dimensional(&system, GREVLEX, &mut OsRng, request.limits)?
+                .components
+                .iter()
+                .map(|c| {
+                    (
+                        texts(&c.primary),
+                        texts(&c.prime),
+                        c.multiplicity,
+                        c.residue_degree,
+                    )
+                })
+                .collect(),
+        ),
+        Operation::MinimalPrimes => Answer::Bases(
+            minimal_primes_zero_dimensional(&system, GREVLEX, &mut OsRng, request.limits)?
+                .iter()
+                .map(|prime| texts(prime))
+                .collect(),
+        ),
     })
 }
 

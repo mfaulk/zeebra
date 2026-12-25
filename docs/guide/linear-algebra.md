@@ -224,11 +224,75 @@ assert_eq!(c.minimal_polynomial(), Ok(polynomial(&[10, 534, 1]))); // (x - 2)(x 
 assert_eq!(c.is_diagonalizable_over_base(&mut rng), Ok(true));
 ```
 
-The Frobenius (rational canonical) form and its transform are not provided. The multiplication
-operators of a quotient algebra have their own budgeted calls,
+The multiplication operators of a quotient algebra have their own budgeted calls,
 `QuotientAlgebra::variable_minimal_polynomial` and `variable_characteristic_polynomial`
 ([Gröbner bases](grobner-bases.md)), which agree with these on the operator written out as a
 dense matrix.
+
+## Frobenius (rational canonical) form, invariant factors, similarity
+
+The same matrices have their Frobenius form (`src/linalg/matrix/frobenius.rs`), with
+`Err(NotSquare)` for a matrix that is not square.
+
+| Method | Returns |
+|---|---|
+| `frobenius_form()` | a `FrobeniusForm`: `form()`, `transform()` and `invariant_factors()` (Sage's `rational_form()`) |
+| `invariant_factors()` | the monic `f_1 \| f_2 \| ... \| f_k`, each of degree at least one and dividing the next |
+| `is_similar(&other)` | whether `other = P^-1 A P` for some invertible `P` over the field |
+
+The form is the direct sum of the companion matrices of the invariant factors, smallest first.
+The companion matrix of `x^d + c_{d-1} x^{d-1} + ... + c_0` has ones on its subdiagonal and
+`-c_0, ..., -c_{d-1}` down its last column. That is the ordering and the block shape of Sage's
+`A.rational_form()` (its `format='right'`), so the two matrices are equal entry for entry. The
+last invariant factor is the minimal polynomial and the product of all of them is the
+characteristic polynomial. The transform `P` satisfies `P^-1 A P = form`; the form is unique and
+`P` is not, and the call returns the same `P` every time.
+
+Two matrices are similar exactly when their invariant factors agree, which needs no eigenvalue
+and so gives the same answer over the field as over any extension of it.
+
+The construction is the one in the proof of the cyclic decomposition theorem, and it is exact and
+deterministic. With `W` the sum of the cyclic subspaces found so far, a round takes the conductor
+of each standard basis vector into `W` (the monic `f` of least degree with `f(A) v` in `W`),
+merges the vectors into one whose conductor is the least common multiple of theirs, and stops
+taking vectors once their Krylov spaces and `W` fill the space. It then subtracts from that
+vector the element of `W` that makes `f(A)` annihilate it outright, so that its cyclic subspace
+is a complement and not only a supplement. No random vector is drawn and nothing is factored. A
+matrix whose first basis vector is cyclic, the generic case over a large field, costs `O(n^3)`
+operations; the cost grows with the number of invariant factors and the start vectors each one
+needs, to `O(n^5)` at worst. It is a textbook dense routine and is not tuned.
+
+```rust
+use zeebra::{fields::Zp541, linalg::Matrix, matrix, FiniteField, UnivariatePolynomial};
+
+type F = Zp541;
+let f = F::new;
+let polynomial = |coefficients: &[u64]| {
+    UnivariatePolynomial::new(&coefficients.iter().map(|c| f(*c)).collect::<Vec<F>>())
+};
+
+// diag(2, 2, 3): the invariant factors are x - 2 and (x - 2)(x - 3) = x^2 - 5x + 6.
+let a = Matrix::from_diag(&[f(2), f(2), f(3)]);
+let frobenius = a.frobenius_form().unwrap();
+assert_eq!(frobenius.invariant_factors(), [polynomial(&[539, 1]), polynomial(&[6, 536, 1])]);
+let form: Matrix<F> = matrix![
+    f(2), f(0), f(0);
+    f(0), f(0), f(535);
+    f(0), f(1), f(5)
+];
+assert_eq!(frobenius.form(), &form);
+let p = frobenius.transform();
+assert_eq!(&(&p.inverse().unwrap() * &a) * p, form);
+
+// Same characteristic polynomial x^2, different invariant factors: not similar.
+let zero = Matrix::<F>::zero(2, 2);
+let nilpotent: Matrix<F> = matrix![f(0), f(1); f(0), f(0)];
+assert_eq!(zero.invariant_factors(), Ok(vec![polynomial(&[0, 1]); 2]));
+assert_eq!(nilpotent.invariant_factors(), Ok(vec![polynomial(&[0, 0, 1])]));
+assert_eq!(zero.is_similar(&nilpotent), Ok(false));
+// A matrix is similar to its transpose.
+assert_eq!(nilpotent.is_similar(&nilpotent.transpose()), Ok(true));
+```
 
 ## Bit-packed GF(2)
 

@@ -14,8 +14,8 @@ pub(crate) use multivariate::PreparedDivisors;
 pub use multivariate::{
     kronecker_selected, multiply_bivariate, try_multiply_kronecker, BlockOrder, BlockOrderError,
     BlockOrderKind, BuildMonomialHasher, CrossCallRepeats, DivisionRoute, FactorizeBudget,
-    GcdError, GcdRoute, Monomial, MonomialHasher, MonomialMap, MonomialOrder, MonomialSet,
-    MultivariateFactorization, MultivariateFactorizeError, MultivariatePolynomial,
+    FactorizeRoute, GcdError, GcdRoute, Monomial, MonomialHasher, MonomialMap, MonomialOrder,
+    MonomialSet, MultivariateFactorization, MultivariateFactorizeError, MultivariatePolynomial,
     NormalFormCounts, NormalFormError, SquarefreeError, WeightedOrder, WeightedOrderError,
     WeightedTieBreak, KRONECKER_CROSSOVER,
 };

@@ -306,6 +306,16 @@ impl<F: KnownOrder + 'static, const D: usize, M: BinomialModulus<F, D>> KnownOrd
         F::characteristic_limbs()
     }
 
+    /// The constant coefficient's coordinate, when every other coefficient is zero. The base may
+    /// itself be an extension, and then its own coordinate decides.
+    fn prime_subfield_residue(&self) -> Option<Vec<u64>> {
+        if self.coefficients[1..].iter().all(|c| c.is_zero()) {
+            self.coefficients[0].prime_subfield_residue()
+        } else {
+            None
+        }
+    }
+
     /// The base-`q` digits of `index` as coefficients, constant first, as for
     /// [`ExtensionFieldElement`](super::ExtensionFieldElement). `None` past the field's order.
     fn element_at(index: u128) -> Option<Self> {
