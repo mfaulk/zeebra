@@ -514,7 +514,8 @@ def _primary_limits(
     ]
     limits = [(name, _positive(name, value)) for name, value in limits if value is not None]
     # Zero draws is a choice, not a missing budget.
-    for name, value in (("max_form_draws", max_form_draws), ("max_element_draws", max_element_draws)):
+    draws = (("max_form_draws", max_form_draws), ("max_element_draws", max_element_draws))
+    for name, value in draws:
         if value is not None:
             value = operator.index(value)
             if value < 0:
@@ -549,11 +550,15 @@ def primary_decomposition(
     forms are tried for one that separates every component, before the ideal is split
     recursively; 0 splits recursively at once. ``max_element_draws`` (default 64) is how many
     random elements are tried on one piece the variables do not split; running out raises
-    :class:`BudgetExceeded`, never a partial answer, and 0 refuses such a piece at once. The other three limits are
-    :func:`radical`'s, applied to each minimal polynomial.
+    :class:`BudgetExceeded`, never a partial answer, and 0 refuses such a piece at once. The
+    other three limits are :func:`radical`'s, applied to each minimal polynomial.
     """
     limits = _primary_limits(
-        max_quotient_dimension, max_workspace_bytes, max_work_units, max_form_draws, max_element_draws
+        max_quotient_dimension,
+        max_workspace_bytes,
+        max_work_units,
+        max_form_draws,
+        max_element_draws,
     )
     variables, outcome = _operate(
         "primary_decomposition", variables, field, system, checked=limits, **budgets
@@ -586,9 +591,15 @@ def minimal_primes(
     and raises as it does.
     """
     limits = _primary_limits(
-        max_quotient_dimension, max_workspace_bytes, max_work_units, max_form_draws, max_element_draws
+        max_quotient_dimension,
+        max_workspace_bytes,
+        max_work_units,
+        max_form_draws,
+        max_element_draws,
     )
-    variables, outcome = _operate("minimal_primes", variables, field, system, checked=limits, **budgets)
+    variables, outcome = _operate(
+        "minimal_primes", variables, field, system, checked=limits, **budgets
+    )
     return [_sorted(variables, prime) for prime in outcome["value"]]
 
 

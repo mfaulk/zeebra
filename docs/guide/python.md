@@ -189,9 +189,9 @@ ring = ["x", "y"], 32003
 ideal = ["x^3 - x^2", "y^2 - x"]     # the origin four times over, and the points (1, 1), (1, -1)
 for c in zeebra.primary_decomposition(*ring, ideal):
     print(c.prime, c.multiplicity, c.residue_degree)
-# [[(1, (0, 1)), (32002, (0, 0))], [(1, (1, 0)), (32002, (0, 0))]] 1 1     <y - 1, x - 1>
-# [[(1, (0, 1)), (1, (0, 0))], [(1, (1, 0)), (32002, (0, 0))]] 1 1         <y + 1, x - 1>
 # [[(1, (0, 1))], [(1, (1, 0))]] 4 1                                       <y, x>
+# [[(1, (0, 1)), (1, (0, 0))], [(1, (1, 0)), (32002, (0, 0))]] 1 1         <y + 1, x - 1>
+# [[(1, (0, 1)), (32002, (0, 0))], [(1, (1, 0)), (32002, (0, 0))]] 1 1     <y - 1, x - 1>
 zeebra.minimal_primes(*ring, ideal)  # those three primes, in that order
 ```
 

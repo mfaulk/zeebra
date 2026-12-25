@@ -333,11 +333,11 @@ def test_the_primary_decomposition_of_a_zero_dimensional_ideal():
     minus = (32002, (0, 0))
     components = zeebra.primary_decomposition(*ring, ideal)
     assert components == [
-        ([[y, minus], [x, minus]], [[y, minus], [x, minus]], 1, 1),
-        ([[y, one], [x, minus]], [[y, one], [x, minus]], 1, 1),
         ([[(1, (0, 2)), (32002, (1, 0))], [(1, (2, 0))]], [[y], [x]], 4, 1),
+        ([[y, one], [x, minus]], [[y, one], [x, minus]], 1, 1),
+        ([[y, minus], [x, minus]], [[y, minus], [x, minus]], 1, 1),
     ]
-    origin = components[2]
+    origin = components[0]
     assert isinstance(origin, zeebra.PrimaryComponent)
     assert (origin.primary, origin.prime) == (origin[0], origin[1])
     assert (origin.multiplicity, origin.residue_degree) == (4, 1)

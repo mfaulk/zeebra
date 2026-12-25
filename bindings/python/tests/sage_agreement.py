@@ -71,6 +71,12 @@ def radical(ideal):
     return ideal + ring.ideal(parts)
 
 
+def quotient_dimension(ideal):
+    """The dimension of the quotient by a zero-dimensional ideal, by counting its normal basis.
+    `vector_space_dimension` passes a prime above 2^29 to Singular through its image in Q."""
+    return len(ideal.normal_basis())
+
+
 def minimal_polynomial(ideal, u):
     """Of multiplication by `u` on the quotient by `ideal`, from its matrix on the normal basis."""
     ring = ideal.ring()
@@ -99,7 +105,7 @@ def decomposition_by_form(ideal):
         found = []
         for g, e in minimal_polynomial(ideal, u).factor():
             prime = radical(ideal + ring.ideal(g(u)))
-            if prime.vector_space_dimension() != g.degree():
+            if quotient_dimension(prime) != g.degree():
                 break
             found.append((ideal + ring.ideal(g(u) ** e), prime))
         else:
@@ -110,15 +116,16 @@ def decomposition_by_form(ideal):
 def primary_decomposition(ideal):
     """`([(primary, prime)], oracle)` of a zero-dimensional Sage ideal, or of the unit ideal.
 
-    Singular's `primdec.lib` is the reference below 2^31: `primdecSY` in characteristic below 13,
+    Singular's `primdec.lib` is the reference below 2^29: `primdecSY` in characteristic below 13,
     where `primdecGTZ` warns that the characteristic is too small for it and does not return on
-    some ideals over GF(2), and `primdecGTZ` from 13 on. Above 2^31 `primdec.lib` refuses the
-    field and the reference is `decomposition_by_form`.
+    some ideals over GF(2), and `primdecGTZ` from 13 on. Above 2^29 `primdec.lib` refuses the
+    field (`ASSUME(0, hasFieldCoefficient(basering))`), GF(2^31 - 1) included, and the reference
+    is `decomposition_by_form`.
     """
     if ideal.is_one():
         return [], "unit"
     p = ideal.ring().characteristic()
-    if p >= 2**31:
+    if p >= 2**29:
         return decomposition_by_form(ideal), "form"
     algorithm = "sy" if p < 13 else "gtz"
     return ideal.complete_primary_decomposition(algorithm=algorithm), "singular-" + algorithm
@@ -240,8 +247,8 @@ class Agreement(unittest.TestCase):
             Q, P = by_prime.pop(frozenset(lifted(ring, g) for g in component.prime))
             self.assert_basis_of(component.primary, Q)
             self.assert_basis_of(component.prime, P)
-            self.assertEqual(component.multiplicity, int(Q.vector_space_dimension()))
-            self.assertEqual(component.residue_degree, int(P.vector_space_dimension()))
+            self.assertEqual(component.multiplicity, quotient_dimension(Q))
+            self.assertEqual(component.residue_degree, quotient_dimension(P))
         self.assertEqual(by_prime, {})
         # Whatever the oracle: the components intersect in the ideal, and are sorted.
         meet = ring.ideal(1)
@@ -263,11 +270,11 @@ class Agreement(unittest.TestCase):
                 {frozenset(lifted(ring, g) for g in prime) for prime in primes},
             )
             if ring.base_ring().order() > 1000:
-                again = decomposition_by_form(I)
-                self.assertEqual(
-                    {(frozenset(Q.groebner_basis()), frozenset(P.groebner_basis())) for Q, P in again},
-                    {(frozenset(Q.groebner_basis()), frozenset(P.groebner_basis())) for Q, P in theirs},
-                )
+                def pairs(found):
+                    bases = [(Q.groebner_basis(), P.groebner_basis()) for Q, P in found]
+                    return {(frozenset(Q), frozenset(P)) for Q, P in bases}
+
+                self.assertEqual(pairs(decomposition_by_form(I)), pairs(theirs))
 
     def check_hilbert_series(self, ours, ideal):
         """`ours` against the series of the leading ideal, which is the ideal's when homogeneous."""
@@ -374,10 +381,11 @@ class Agreement(unittest.TestCase):
                 with self.subTest(p=p, shape=name):
                     arguments = system(I.ring())
                     self.check_primary_decomposition(arguments, generators, I)
-                    self.assertEqual(
-                        zeebra.primary_decomposition(*arguments, text(generators), max_form_draws=0),
-                        zeebra.primary_decomposition(*arguments, text(generators)),
+                    ours = zeebra.primary_decomposition(*arguments, text(generators))
+                    split = zeebra.primary_decomposition(
+                        *arguments, text(generators), max_form_draws=0
                     )
+                    self.assertEqual(split, ours)
 
     @classmethod
     def tearDownClass(cls):

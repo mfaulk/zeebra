@@ -12,7 +12,7 @@ zeebra.saturate(["x", "y"], 32003, ["x*y", "x^2 - x"], "x")    # [y, x - 1] as t
 zeebra.hilbert_series(["x", "y"], 7, ["x^2", "y^2"]).degree()  # 4
 zeebra.eliminate(["t", "x", "y"], 7, ["x - t^2", "y - t^3"], ["t"])  # (['x', 'y'], [x^3 - y^2])
 zeebra.radical(["x", "y"], 2, ["x^2 + 1", "y^2 + x"])          # [y + 1, x + 1]
-zeebra.minimal_primes(["x", "y"], 7, ["x^2 - 1", "y - x"])     # [[y - 1, x - 1], [y + 1, x + 1]]
+zeebra.minimal_primes(["x", "y"], 7, ["x^2 - 1", "y - x"])     # [[y + 1, x + 1], [y - 1, x - 1]]
 
 F = zeebra.GF(13)
 x = F.x()
