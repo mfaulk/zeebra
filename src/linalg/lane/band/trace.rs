@@ -677,7 +677,7 @@ fn mix(h: u64, x: u64) -> u64 {
     (h ^ x).wrapping_mul(0x9E37_79B9_7F4A_7C15).rotate_left(29)
 }
 
-impl<F: FiniteField> Prepared<F> {
+impl<F: FiniteField + Send + Sync> Prepared<F> {
     /// Saved sweeps.
     pub fn sweeps(&self) -> usize {
         self.sweeps.len()
