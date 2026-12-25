@@ -173,12 +173,18 @@ JOBS = {
     # candidate, ten of them adding modules under `src/`, so the guards are read on the final binary at the
     # other two counts as well. Last in the order, and the first job to go if the budget is short.
     'confirm-wide': (3, 2200, 330, [('guard', GUARD, [1, 32], Z0_FINAL, guard_rows)]),
+    # Added after `confirm` was scored: `eco-14@babybear` at 8 workers read 1.026 [1.015, 1.026] of
+    # Z0 on three pairs, over 1.02 with an interval that reaches it, so it is re-read to nine with
+    # the two next cells (`eco-12` 1.015, `katsura-12` 1.013). The candidate runs as a third arm, to
+    # say whether the final tree differs from it.
+    'confirm-near': (6, 600, 330, [('guard', GUARD, [8], Z0_FINAL + [('cand', 'cand', [])],
+                                    lambda: ['babybear/eco-14', 'babybear/eco-12', 'babybear/katsura-12'])]),
     'confirm-point': (9, 500, 1800, [
         ('ctl', point_argv('point', None, False), [8, 32], Z0_FINAL, lambda: CONTROLS),
         ('d2401', point_argv('point', None, True), [16, 32], Z0_FINAL, lambda: [point_name(POINT.D2401)])]),
     'confirm-4x12': (9, 900, 270, [('wide', WIDE, [8, 32], Z0_FINAL, lambda: [BB])]),
 }
-ORDER = ['guards', 'guards-reread', 'guards-near', 'small9', 'bisect-kb', 'h412', 'claims', 'long', 'sparse', 'b8x8', 'confirm', 'confirm-point', 'confirm-4x12', 'confirm-wide']
+ORDER = ['guards', 'guards-reread', 'guards-near', 'small9', 'bisect-kb', 'h412', 'claims', 'long', 'sparse', 'b8x8', 'confirm', 'confirm-point', 'confirm-4x12', 'confirm-near', 'confirm-wide']
 
 
 def manifest(name, agent, mode, only=None, reps=None):

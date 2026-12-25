@@ -126,6 +126,10 @@ rows. Never the guards or the nine-pair 4×12 cells.
 - **One more repetition of `confirm-4x12`.** A bench-clock flag cost the final arm one attempt at
   32 workers, leaving eight pairs where the tier clause asks for nine. The job was staged again
   with `--repetitions 1`; its attempts pool with the first nine.
+- **`confirm-near`, added after `confirm` was scored.** On the final tree `eco-14@babybear` at 8
+  workers read 1.026 [1.015, 1.026] of Z0 on three pairs: over 1.02, the interval reaching it. By
+  the rule it is re-read to nine pairs, with `eco-12` (1.015) and `katsura-12` (1.013), and with
+  the candidate as a third arm so the table says whether the final tree differs from it.
 
 ## Files
 
