@@ -1,7 +1,8 @@
 # Python
 
 The `zeebra` Python package computes Gröbner bases, solves polynomial systems and operates on ideals
-over prime fields, in process and without writing Rust. It lives in `bindings/python`, a separate crate built with
+over prime fields, in process and without writing Rust. It also has
+[field elements, univariate polynomials and matrices](#elements-polynomials-and-matrices). It lives in `bindings/python`, a separate crate built with
 PyO3, so the core crate gains no dependency.
 
 ## Installing
@@ -224,6 +225,122 @@ degree of the Krull dimension, and `dimension()` is the Krull dimension **plus o
 Python integers, counted in 128 bits: one that does not fit raises `UnsupportedError`, and a
 request for more than a million values raises `BudgetExceeded`.
 
+## Elements, polynomials and matrices
+
+For work that does not go through an ideal: an element of `GF(p)`, a univariate polynomial to
+factor, a matrix to take the kernel of.
+
+```python
+from zeebra import GF, Poly, Matrix
+
+F = GF(13)                      # or GF("BN254")
+a = F(5)
+a * a + 1, a ** -1, a.sqrt()
+# (GF(13)(0), GF(13)(8), None)
+
+x = F.x()
+f = x**4 - 1
+f.factor()                      # (x + 1)(x + 5)(x + 8)(x + 12)
+# [(Poly(GF(13), [1, 1]), 1), (Poly(GF(13), [5, 1]), 1), (Poly(GF(13), [8, 1]), 1), (Poly(GF(13), [12, 1]), 1)]
+f.roots(), f(2), str(f.gcd(x**2 + 1))
+# ([GF(13)(1), GF(13)(5), GF(13)(8), GF(13)(12)], GF(13)(2), 'x^2 + 1')
+Poly.interpolate(F, [(1, 1), (2, 4), (3, 9)]) == x**2
+# True
+
+M = Matrix(F, [[1, 2, 3], [4, 5, 6], [7, 8, 9]])
+M.rank(), M.det(), M.kernel()
+# (2, GF(13)(0), Matrix(GF(13), [[1, 11, 1]]))
+M.solve([6, 2, 11])             # one x with M * x == [6, 2, 11], or None
+# [GF(13)(8), GF(13)(12), GF(13)(0)]
+str(M.charpoly())
+# 'x^3 + 11*x^2 + 8*x'
+```
+
+**These are convenience objects, not a NumPy replacement.** Every operation, a single addition
+included, is one call into the Rust library with its operands written out in decimal and read
+back. That is right for a notebook and for checking a computation, and wrong for a loop over a
+million elements: do bulk arithmetic in Rust, or with Python integers and `%`.
+
+The field is a prime up to `2^31 - 1` or one of the [named fields](#fields), by name or by its
+modulus; any other field raises `UnsupportedError`, and a modulus that is not prime `InputError`.
+An integer is accepted wherever an element is and is reduced modulo `p`. Objects of different
+fields do not mix (`InputError`). Everything is immutable and hashable, and every answer is exact.
+
+### Field elements
+
+`F(value)` makes an element; `int(a)` is its residue in `[0, p)`, and `a == 5` compares residues.
+`+`, `-`, `*`, `/` and `**` (any integer exponent) are the field's. Dividing by zero raises
+`ZeroDivisionError`.
+
+| Call | Returns |
+|---|---|
+| `a.inverse()` | `1 / a` |
+| `a.is_square()`, `a.sqrt()` | Whether `a` is a square, and one square root or `None` |
+| `a.multiplicative_order()` | The least `e >= 1` with `a^e = 1` |
+| `a.is_primitive()`, `F.primitive_element()` | Whether `a` generates the multiplicative group, and a generator of it |
+| `a.log(base)` | The least `x >= 0` with `base^x = a`, or `None` if there is none |
+| `a.nth_root(n)`, `a.nth_roots(n, max_roots=65536)` | One `n`-th root or `None`, and all of them in increasing order |
+| `F.characteristic`, `F.order` | `p`, twice: the fields are prime fields |
+
+Orders, generators, logarithms and roots factor `p - 1` or solve a discrete logarithm, under the
+library's default budgets ([finite fields](finite-fields.md)): they raise `BudgetExceeded`, with
+`limit` `None`, past them. The default factors `p - 1` for each named field. A logarithm is by a
+generic-group method, practical while the largest prime factor of the order of the base is under
+about `2^50`, so `a.log(g)` for a generator `g` of BN254 is refused at once and one in a subgroup
+of smooth order is answered. Trace, norm and minimal polynomial over the prime field are the
+element itself and `x - a` here, and are not bound.
+
+### Univariate polynomials
+
+`Poly(F, coefficients)` takes the coefficients lowest degree first; `F.x()` is `x`, and arithmetic
+builds the rest: `2*x**3 - x + 1`. `f.coefficients()` gives them back as elements, `f[i]` is the
+coefficient of `x^i`, and `f.degree()` is -1 for zero. `str(f)` is `2*x^3 + 12*x + 1`.
+`+`, `-`, `*`, `**`, `//`, `%` and `divmod` are the ring's; a scalar on either side is a constant.
+
+| Call | Returns |
+|---|---|
+| `f(a)`, `f([a, b, ...])` | The value at a point, and the values at each point of a list |
+| `Poly.interpolate(F, points)` | The polynomial of least degree through pairs `(x, y)` with distinct `x` |
+| `f.gcd(g)`, `f.lcm(g)` | Monic |
+| `f.xgcd(g)` | `(d, u, v)` with `d` the monic gcd and `d = u*f + v*g` |
+| `f.factor()` | `(factor, multiplicity)` pairs, the factors monic and irreducible, by increasing degree. With `f.leading_coefficient()` they multiply back to `f` |
+| `f.roots()` | The distinct roots in the field, in increasing order |
+| `f.is_irreducible()`, `f.is_squarefree()` | |
+| `f.resultant(g)`, `f.discriminant()` | Elements |
+| `f.inverse_mod(m)`, `f.pow_mod(e, m)` | The inverse and a power modulo `m`. `ZeroDivisionError` when `f` and `m` share a factor |
+| `Poly.irreducible(F, n)` | The lexicographically least monic irreducible polynomial of degree `n` |
+| `Poly.cyclotomic(F, n)` | The `n`-th cyclotomic polynomial, reduced into the field |
+
+`factor` and `roots` raise `InputError` on the zero polynomial. The factorization is Cantor–
+Zassenhaus and takes no budget: its cost grows with the degree and with `log p`, and like a solve
+it is not interrupted by Ctrl-C. The random choices are seeded, so a call returns the same value
+each time.
+
+### Matrices
+
+`Matrix(F, rows)` takes a list of rows; `Matrix.identity(F, n)` is the identity. `M.shape` is
+`(rows, columns)`, `M[i, j]` an entry, `M.rows()` the rows as lists of elements. `+`, `-`, `*` and
+`**` (a nonnegative power) are the ring's; `*` also takes a scalar, or a list as a column vector
+and returns a list. `M.transpose()` is the transpose.
+
+| Call | Returns |
+|---|---|
+| `M.rank()`, `M.det()` | An integer, and an element |
+| `M.inverse()` | `ZeroDivisionError` if `M` is singular |
+| `M.kernel()` | A basis of the right kernel, every `v` with `M * v = 0`, as the rows of a matrix in reduced row echelon form. No rows for a trivial kernel |
+| `M.left_kernel()` | The same for every `w` with `w * M = 0` |
+| `M.row_space()`, `M.column_space()` | Bases in reduced row echelon form, as rows. The column space is the image of `v -> M * v` |
+| `M.solve(b)` | One `x` with `M * x = b`, or `None` if there is none. `b` is a list and so is `x`; or a matrix of right-hand sides, one a column, and `x` is a matrix. Of several solutions it is the one that is zero at the non-pivot columns; the others are it plus the row span of `M.kernel()` |
+| `M.charpoly()`, `M.minpoly()` | The characteristic and the minimal polynomial, as `Poly` |
+| `M.eigenvalues()` | The distinct eigenvalues in the field, in increasing order |
+
+An operation that needs a square matrix, or shapes that agree, raises `InputError` otherwise.
+Sage's `M.kernel()` is the left kernel; here it is the right one, the solutions of `M * v = 0`.
+
+These are the Rust functions of [finite fields](finite-fields.md), [polynomials](polynomials.md)
+and [linear algebra](linear-algebra.md), called over `RuntimePrimeField` or the named field's own
+type.
+
 ## Fields
 
 | Field | Variables |
@@ -231,6 +348,9 @@ request for more than a million values raises `BudgetExceeded`.
 | Any prime up to `2^31 - 1` | 1 to 14 |
 | `"Goldilocks"`, `"BN254"`, `"BLS12-381"` (the scalar fields), or the modulus as an integer | 1 to 10 |
 | The other 64-bit primes the library compiles ([cli.md](cli.md)) | Their fixed widths. Solving tasks only |
+
+[Elements, polynomials and matrices](#elements-polynomials-and-matrices) serve the first two rows,
+where the number of variables does not enter.
 
 Extension fields and characteristic 0 are not served. The [ideal operations](#ideal-operations)
 serve the first two rows, and raise `UnsupportedError` on the third: those primes are compiled for
@@ -268,4 +388,5 @@ anything that might run long.
 | `BudgetExceeded` | A budget ran out. `limit` is its keyword, or `None` for a limit that no keyword raises, such as one of the order conversion. Says nothing about the ideal |
 | `InternalError` | The engine failed. Please report it with the system |
 
-All derive from `ZeebraError`.
+All derive from `ZeebraError`. Division by zero, of an element, by the zero polynomial, or the
+inverse of a singular matrix, raises Python's own `ZeroDivisionError`.

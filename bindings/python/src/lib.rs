@@ -4,6 +4,7 @@
 //! tuples and typed exceptions. The input format and the wide-field dispatch are the command line's
 //! own modules, so the two front ends serve the same wide fields.
 
+mod algebra;
 mod ideal;
 #[path = "../../../src/bin/zeebra/input.rs"]
 #[allow(dead_code)]
@@ -438,6 +439,48 @@ fn operate(
     })
 }
 
+/// Run an operation on field elements, univariate polynomials or matrices over `GF(modulus)`.
+///
+/// `operands` are lists of residues in decimal: elements, the coefficients of a polynomial lowest
+/// degree first, or the entries of a matrix by rows. `integers` are the arguments that are not
+/// residues: an exponent, a degree, or the shape of each matrix. The answer comes back in
+/// `Outcome::value` in the same form.
+#[pyfunction]
+fn compute(
+    py: Python<'_>,
+    operation: &str,
+    modulus: &str,
+    operands: Vec<Vec<String>>,
+    integers: Vec<String>,
+) -> PyResult<Outcome> {
+    let answer = py.detach(|| algebra::dispatch(modulus, operation, &operands, &integers));
+    let value = match answer {
+        Ok(algebra::Answer::Nothing) => py.None().into_bound(py),
+        Ok(algebra::Answer::Flag(flag)) => flag.into_pyobject(py)?.to_owned().into_any(),
+        Ok(algebra::Answer::Integer(text)) => text.into_pyobject(py)?.into_any(),
+        Ok(algebra::Answer::List(list)) => list.into_pyobject(py)?,
+        Ok(algebra::Answer::Lists(lists)) => lists.into_pyobject(py)?,
+        Ok(algebra::Answer::Factors(factors)) => factors.into_pyobject(py)?,
+        Ok(algebra::Answer::Matrix(rows, columns, entries)) => {
+            (rows, columns, entries).into_pyobject(py)?.into_any()
+        }
+        Err(algebra::Failure::Input(message)) => return Ok(Outcome::error("input", message)),
+        Err(algebra::Failure::Unsupported(message)) => {
+            return Ok(Outcome::error("unsupported", message))
+        }
+        Err(algebra::Failure::ZeroDivision(message)) => {
+            return Ok(Outcome::error("zero_division", message))
+        }
+        Err(algebra::Failure::Budget(message)) => return Ok(Outcome::error("budget", message)),
+        Err(algebra::Failure::Internal(message)) => return Ok(Outcome::error("internal", message)),
+    };
+    Ok(Outcome {
+        kind: "ok",
+        value: Some(value.unbind()),
+        ..Outcome::default()
+    })
+}
+
 /// msolve-format text as `(variables, characteristic, generators)`.
 #[pyfunction]
 fn parse_msolve(text: &str) -> PyResult<(Vec<String>, String, Vec<String>)> {
@@ -461,5 +504,6 @@ fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<ideal::PyHilbertSeries>()?;
     module.add_function(wrap_pyfunction!(solve, module)?)?;
     module.add_function(wrap_pyfunction!(operate, module)?)?;
+    module.add_function(wrap_pyfunction!(compute, module)?)?;
     module.add_function(wrap_pyfunction!(parse_msolve, module)?)
 }
