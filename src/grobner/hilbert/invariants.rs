@@ -201,7 +201,39 @@ impl HilbertSeries {
     /// # Errors
     /// [`HilbertError::Overflow`] if a coefficient of the reduced numerator exceeds `i128`.
     pub fn reduced(&self) -> Result<ReducedHilbertSeries, HilbertError> {
-        Err(HilbertError::Overflow)
+        let mut numerator = self.numerator.clone();
+        while numerator.last() == Some(&0) {
+            numerator.pop();
+        }
+        if numerator.is_empty() {
+            return Ok(ReducedHilbertSeries {
+                numerator: vec![0],
+                pole_order: 0,
+            });
+        }
+        let mut pole_order = self.variables;
+        while pole_order > 0 {
+            // a(t) = (1 − t)·q(t) exactly when a(1) = 0, and then q's coefficients are a's
+            // partial sums.
+            let mut sums = Vec::with_capacity(numerator.len());
+            let mut sum: i128 = 0;
+            for coefficient in &numerator {
+                sum = sum
+                    .checked_add(*coefficient)
+                    .ok_or(HilbertError::Overflow)?;
+                sums.push(sum);
+            }
+            if sum != 0 {
+                break;
+            }
+            sums.pop();
+            numerator = sums;
+            pole_order -= 1;
+        }
+        Ok(ReducedHilbertSeries {
+            numerator,
+            pole_order,
+        })
     }
 
     /// The Krull dimension of `R/I`, or `None` for the zero series, which is the unit ideal's.
@@ -391,9 +423,20 @@ pub fn affine_hilbert_series<const N: usize, F: FiniteField>(
     basis: &[MultivariatePolynomial<N, F>],
     order: MonomialOrder,
 ) -> Result<HilbertSeries, AffineHilbertError> {
-    let _ = basis;
-    Err(AffineHilbertError::OrderNotDegreeCompatible {
-        order: order.name(),
+    let by_degree = match order {
+        MonomialOrder::GradedLexicographic | MonomialOrder::GradedReverseLexicographic => true,
+        MonomialOrder::Weighted(weighted) => weighted.weights().windows(2).all(|w| w[0] == w[1]),
+        MonomialOrder::Lexicographic | MonomialOrder::Block(_) => false,
+    };
+    if !by_degree && N > 1 {
+        return Err(AffineHilbertError::OrderNotDegreeCompatible {
+            order: order.name(),
+        });
+    }
+    let leading = HilbertSeries::of_basis(basis, order)?;
+    Ok(HilbertSeries {
+        numerator: leading.numerator,
+        variables: N + 1,
     })
 }
 
@@ -484,20 +527,48 @@ mod tests {
             krull_dimension,
         },
         poly::MonomialOrder,
-        FiniteField, Monomial, MultivariatePolynomial, WeightedTieBreak,
+        FiniteField, Monomial, MultivariatePolynomial, One, WeightedTieBreak, Zero,
     };
 
     const GREVLEX: MonomialOrder = MonomialOrder::GradedReverseLexicographic;
     const NAMES: [&str; 6] = ["x", "y", "z", "w", "u", "v"];
 
+    /// Reads `13*x^2 - y*z + 1` with an integer `k` as `k·1`.
+    ///
+    /// Not `MultivariatePolynomial::parse`: the reference systems name integers, and the image of
+    /// an integer in an extension field has to be the prime field's.
     fn parsed<const N: usize, F: FiniteField>(
         generators: &[&str],
     ) -> Vec<MultivariatePolynomial<N, F>> {
-        let names: [&str; N] = std::array::from_fn(|i| NAMES[i]);
-        generators
-            .iter()
-            .map(|text| MultivariatePolynomial::parse(text, names).expect("parses"))
-            .collect()
+        let polynomial = |text: &str| {
+            let mut sum = MultivariatePolynomial::<N, F>::zero();
+            let mut negative = false;
+            for token in text.split(' ') {
+                if token == "+" || token == "-" {
+                    negative = token == "-";
+                    continue;
+                }
+                let mut exponents = [0u32; N];
+                let mut coefficient = F::one();
+                for factor in token.split('*') {
+                    let (name, power) = factor.split_once('^').unwrap_or((factor, "1"));
+                    match NAMES.iter().position(|n| *n == name) {
+                        Some(variable) => exponents[variable] += power.parse::<u32>().unwrap(),
+                        None => {
+                            let count: u32 = name.parse().expect("an integer");
+                            coefficient = (0..count).fold(F::zero(), |sum, _| sum + F::one());
+                        }
+                    }
+                }
+                if negative {
+                    coefficient = F::zero() - coefficient;
+                }
+                let term = MultivariatePolynomial::new(&[(Monomial::new(&exponents), coefficient)]);
+                sum = &sum + &term;
+            }
+            sum
+        };
+        generators.iter().map(|text| polynomial(text)).collect()
     }
 
     fn trimmed(values: &[i128]) -> Vec<i128> {
@@ -839,16 +910,25 @@ mod tests {
                 .into_iter()
                 .find(|e| e.name == name)
                 .expect("in the ladder");
+            // The recorded invariants are claims about the characteristics a rung is published at.
+            if entry.digest_at(characteristic).is_none() {
+                return true;
+            }
+            let context = format!("{name} at {characteristic}: {series}");
             assert_eq!(
                 dimension == Some(0),
                 entry.zero_dimensional_at(characteristic),
-                "{name}"
+                "{context}"
             );
             if let Some(recorded) = degeneracy(name, characteristic) {
-                assert_eq!(dimension, Some(recorded.krull_dimension as usize), "{name}");
+                assert_eq!(
+                    dimension,
+                    Some(recorded.krull_dimension as usize),
+                    "{context}"
+                );
             }
             if let Some(quotient) = entry.quotient_dimension_at(characteristic) {
-                assert_eq!(series.degree().unwrap(), i128::from(quotient), "{name}");
+                assert_eq!(series.degree().unwrap(), i128::from(quotient), "{context}");
             }
             true
         }
@@ -905,7 +985,7 @@ mod tests {
 
             let polynomials: Vec<MultivariatePolynomial<4, Zp32003>> = generators
                 .iter()
-                .map(|m| MultivariatePolynomial::new(&[(*m, <Zp32003 as crate::identities::One>::one())]))
+                .map(|m| MultivariatePolynomial::new(&[(*m, Zp32003::one())]))
                 .collect();
             let dimension = series.dimension().unwrap();
             proptest::prop_assert_eq!(dimension, krull_dimension(&polynomials, GREVLEX));
