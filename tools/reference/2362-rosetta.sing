@@ -140,6 +140,8 @@ row("hilbPoly, mult", size(hilbPoly(line)) >= 1 and mult(std(I)) == 6);
 row("radical", size(reduce(radical(squares), std(point))) == 0);
 row("is radical", size(reduce(radical(I), std(I))) == 0 and size(reduce(radical(squares), std(squares))) != 0);
 row("primdecGTZ", size(primdecGTZ(mixed)) == 2);
+row("primdecGTZ, primdecSY, zero-dimensional", size(primdecGTZ(I)) == 4 and size(primdecSY(I)) == 4 and size(primdecGTZ(squares)) == 1);
+row("minAssGTZ", size(minAssGTZ(I)) == 4);
 row("syz", size(syz(I)) >= 1);
 row("lift", matrix(I) * lift(I, x6-1) == matrix(ideal(x6-1)));
 qring quo = std(I);

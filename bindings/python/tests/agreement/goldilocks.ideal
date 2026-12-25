@@ -1,0 +1,8 @@
+x,y,z
+18446744069414584321
+ideal: x*y-z^2, x*z, y^3-18446744069414584320*z^3
+by: z
+second: x-1, y-2
+polynomial: x^2*y^2+18446744069414584320*z^4+x
+eliminate: y
+exponent: 2

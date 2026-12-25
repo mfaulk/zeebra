@@ -4,6 +4,7 @@
 //! tuples and typed exceptions. The input format and the wide-field dispatch are the command line's
 //! own modules, so the two front ends serve the same wide fields.
 
+mod ideal;
 #[path = "../../../src/bin/zeebra/input.rs"]
 #[allow(dead_code)]
 mod input;
@@ -21,7 +22,7 @@ use zeebra::grobner::external::{
     ExternalSolver, FieldSpec, Instance, LimitStop, Limits, Measurement, RunFailure, RunStatus,
     Task, Unsupported, ZeebraSolver,
 };
-use zeebra::grobner::{F4Limits, F4Options};
+use zeebra::grobner::{F4Limits, F4Options, ParallelForward, ParallelSymbolic, RadicalOptions};
 use zeebra::integers::big_uint::BigUInt;
 use zeebra::MonomialOrder;
 
@@ -37,6 +38,8 @@ struct Outcome {
     basis: Option<Vec<String>>,
     solutions: Option<Vec<Vec<String>>>,
     eliminant: Option<String>,
+    /// What an ideal operation that returns no basis came to.
+    value: Option<Py<PyAny>>,
 }
 
 impl Outcome {
@@ -188,7 +191,39 @@ fn dispatch(
     solver.run(&instance, problem.task, limits).status.into()
 }
 
-/// Run `task` on `system`. `budgets` are F4 limits by name; the Python half validates its arguments.
+/// The modulus and the F4 limits of a call: `budgets` are F4 limits by name.
+fn budgeted(
+    modulus: &str,
+    time_limit: Option<f64>,
+    budgets: Vec<(String, usize)>,
+) -> PyResult<(BigUInt, F4Limits)> {
+    let bad = |what: String| PyValueError::new_err(what);
+    let p = BigUInt::from_dec_str(modulus).map_err(|e| bad(format!("modulus: {e:?}")))?;
+    let max_wall_time = time_limit
+        .map(Duration::try_from_secs_f64)
+        .transpose()
+        .map_err(|e| bad(format!("time_limit: {e}")))?;
+    let mut limits = F4Limits {
+        max_wall_time,
+        ..F4Limits::default()
+    };
+    for (name, value) in budgets {
+        match name.as_str() {
+            "max_matrix_rows" => limits.max_matrix_rows = value,
+            "max_matrix_columns" => limits.max_matrix_columns = value,
+            "max_live_nonzeros" => limits.max_live_nonzeros = value,
+            "max_live_bytes" => limits.max_live_bytes = value,
+            other => return Err(bad(format!("unknown budget {other:?}"))),
+        }
+    }
+    Ok((p, limits))
+}
+
+fn available_threads(threads: Option<usize>) -> usize {
+    threads.unwrap_or_else(|| std::thread::available_parallelism().map_or(1, usize::from))
+}
+
+/// Run `task` on `system`. The Python half validates its arguments.
 #[pyfunction]
 #[pyo3(signature = (task, variables, modulus, system, time_limit, threads, budgets))]
 #[allow(clippy::too_many_arguments)]
@@ -210,28 +245,10 @@ fn solve(
         "one_solution" => Task::OneFiniteFieldSolution,
         other => return Err(PyValueError::new_err(format!("unknown task {other:?}"))),
     };
-    let bad = |what: String| PyValueError::new_err(what);
-    let p = BigUInt::from_dec_str(modulus).map_err(|e| bad(format!("modulus: {e:?}")))?;
+    let (p, limits) = budgeted(modulus, time_limit, budgets)?;
     let modulus = p.to_dec_str();
-    let max_wall_time = time_limit
-        .map(Duration::try_from_secs_f64)
-        .transpose()
-        .map_err(|e| bad(format!("time_limit: {e}")))?;
-    let mut limits = F4Limits {
-        max_wall_time,
-        ..F4Limits::default()
-    };
-    for (name, value) in budgets {
-        match name.as_str() {
-            "max_matrix_rows" => limits.max_matrix_rows = value,
-            "max_matrix_columns" => limits.max_matrix_columns = value,
-            "max_live_nonzeros" => limits.max_live_nonzeros = value,
-            "max_live_bytes" => limits.max_live_bytes = value,
-            other => return Err(bad(format!("unknown budget {other:?}"))),
-        }
-    }
-    let threads =
-        threads.unwrap_or_else(|| std::thread::available_parallelism().map_or(1, usize::from));
+    let max_wall_time = limits.max_wall_time;
+    let threads = available_threads(threads);
     // Without a time limit nothing stops the run on the clock; the contract still needs a value.
     let wall = max_wall_time.unwrap_or(Duration::from_secs(100 * 365 * 24 * 3600));
 
@@ -256,6 +273,171 @@ fn solve(
     }))
 }
 
+/// The default F4 options under `limits`, on at most `workers` threads: what the solving tasks run
+/// with.
+fn f4_options(limits: F4Limits, workers: usize) -> F4Options {
+    let within = |max_workers: usize| match max_workers {
+        0 => workers,
+        cap => cap.min(workers),
+    };
+    F4Options::default().configured(|options| {
+        options.limits = limits;
+        options.parallel.forward = match options.parallel.forward {
+            ParallelForward::Auto { .. } if workers == 1 => ParallelForward::Serial,
+            ParallelForward::Auto { max_workers } => ParallelForward::Auto {
+                max_workers: within(max_workers),
+            },
+            ParallelForward::Forced { workers: forced } => ParallelForward::Forced {
+                workers: forced.min(workers),
+            },
+            ParallelForward::Serial => ParallelForward::Serial,
+        };
+        options.parallel.symbolic = match options.parallel.symbolic {
+            ParallelSymbolic::Auto { .. } if workers == 1 => ParallelSymbolic::Serial,
+            ParallelSymbolic::Auto { max_workers } => ParallelSymbolic::Auto {
+                max_workers: within(max_workers),
+            },
+            ParallelSymbolic::Serial => ParallelSymbolic::Serial,
+        };
+    })
+}
+
+/// The radical's options, with its limits that are not F4's taken out of `budgets`.
+fn radical_options(budgets: &mut Vec<(String, usize)>) -> RadicalOptions {
+    let mut options = RadicalOptions::default();
+    budgets.retain(|(name, value)| {
+        match name.as_str() {
+            // One dimension, bounded once where the quotient is built and once where it is used.
+            "max_quotient_dimension" => {
+                options.fglm.max_quotient_dimension = *value;
+                options.spectral.max_dimension = *value;
+            }
+            "max_workspace_bytes" => options.spectral.max_workspace_bytes = *value,
+            "max_work_units" => options.spectral.max_work_units = *value,
+            _ => return true,
+        }
+        false
+    });
+    options
+}
+
+/// Run an ideal operation on `system`. `other` is the operation's second argument: the polynomial
+/// to saturate, divide, reduce or test, the second ideal's generators, the names of the variables
+/// to eliminate, or the exponent of a power.
+#[pyfunction]
+#[pyo3(signature = (operation, variables, modulus, system, other, time_limit, threads, budgets))]
+#[allow(clippy::too_many_arguments)]
+fn operate(
+    py: Python<'_>,
+    operation: &str,
+    variables: Vec<String>,
+    modulus: &str,
+    system: Vec<String>,
+    other: Vec<String>,
+    time_limit: Option<f64>,
+    threads: Option<usize>,
+    mut budgets: Vec<(String, usize)>,
+) -> PyResult<Outcome> {
+    let mut radical = radical_options(&mut budgets);
+    let (p, limits) = budgeted(modulus, time_limit, budgets)?;
+    // Without a time limit each minimal polynomial keeps the library's own.
+    if let Some(time_limit) = limits.max_wall_time {
+        radical.spectral.max_duration = time_limit;
+    }
+    radical.f4 = f4_options(limits, available_threads(threads).max(1));
+    let reduce = |texts: &[String]| -> Vec<String> {
+        texts
+            .iter()
+            .map(|text| input::reduce_coefficients(text, &p))
+            .collect()
+    };
+    let system = reduce(&system);
+    // Polynomials, except for the two operations whose second argument is not.
+    let polynomials = match operation {
+        "eliminate" | "ideal_power" => Vec::new(),
+        _ => reduce(&other),
+    };
+    let one = || match polynomials.as_slice() {
+        [polynomial] => Ok(polynomial.as_str()),
+        _ => Err(PyValueError::new_err(format!(
+            "{operation} takes one polynomial"
+        ))),
+    };
+    let operation = match operation {
+        "saturate" => ideal::Operation::Saturate(one()?),
+        "ideal_quotient" => ideal::Operation::Quotient(one()?),
+        "intersect" => ideal::Operation::Intersect(&polynomials),
+        "krull_dimension" => ideal::Operation::KrullDimension,
+        "classify_ideal" => ideal::Operation::Classify,
+        "hilbert_series" => ideal::Operation::HilbertSeries { affine: false },
+        "affine_hilbert_series" => ideal::Operation::HilbertSeries { affine: true },
+        "normal_form" => ideal::Operation::NormalForm(one()?),
+        "is_groebner_basis" => ideal::Operation::IsGroebnerBasis,
+        "eliminate" => ideal::Operation::Eliminate(&other),
+        "ideal_contains" => ideal::Operation::Contains(one()?),
+        "radical_contains" => ideal::Operation::RadicalContains(one()?),
+        "is_subideal" => ideal::Operation::IsSubideal(&polynomials),
+        "ideals_equal" => ideal::Operation::Equal(&polynomials),
+        "is_proper" => ideal::Operation::IsProper,
+        "ideal_sum" => ideal::Operation::Sum(&polynomials),
+        "ideal_product" => ideal::Operation::Product(&polynomials),
+        "ideal_power" => {
+            let exponent = match other.as_slice() {
+                [exponent] => exponent.parse::<u32>().ok(),
+                _ => None,
+            };
+            ideal::Operation::Power(
+                exponent.ok_or_else(|| PyValueError::new_err("ideal_power takes one exponent"))?,
+            )
+        }
+        "radical" => ideal::Operation::Radical,
+        "is_radical" => ideal::Operation::IsRadical,
+        other => {
+            return Err(PyValueError::new_err(format!(
+                "unknown operation {other:?}"
+            )))
+        }
+    };
+    let request = ideal::Request {
+        variables: &variables,
+        system: &system,
+        operation,
+        radical: &radical,
+    };
+    let modulus = p.to_dec_str();
+    let answer = py.detach(|| ideal::dispatch(&modulus, &request));
+
+    let value = |value: Bound<'_, PyAny>| Outcome {
+        kind: "ok",
+        value: Some(value.unbind()),
+        ..Outcome::default()
+    };
+    Ok(match answer {
+        Ok(ideal::Answer::Basis(basis)) => Outcome {
+            kind: "ok",
+            basis: Some(basis),
+            ..Outcome::default()
+        },
+        Ok(ideal::Answer::Polynomial(text)) => value(text.into_pyobject(py)?.into_any()),
+        Ok(ideal::Answer::Dimension(dimension)) => value(dimension.into_pyobject(py)?),
+        Ok(ideal::Answer::Class(class)) => value(class.into_pyobject(py)?.into_any()),
+        Ok(ideal::Answer::Flag(flag)) => value(flag.into_pyobject(py)?.to_owned().into_any()),
+        Ok(ideal::Answer::Series(series)) => {
+            value(Bound::new(py, ideal::PyHilbertSeries(series))?.into_any())
+        }
+        Err(ideal::Failure::Input(message)) => Outcome::error("input", message),
+        Err(ideal::Failure::Unsupported(message)) => Outcome::error("unsupported", message),
+        Err(ideal::Failure::PositiveDimensional(message)) => {
+            Outcome::error("positive_dimensional", message)
+        }
+        Err(ideal::Failure::Internal(message)) => Outcome::error("internal", message),
+        Err(ideal::Failure::Budget { message, limit }) => Outcome {
+            limit: limit.map(String::from),
+            ..Outcome::error("budget", message)
+        },
+    })
+}
+
 /// msolve-format text as `(variables, characteristic, generators)`.
 #[pyfunction]
 fn parse_msolve(text: &str) -> PyResult<(Vec<String>, String, Vec<String>)> {
@@ -276,6 +458,8 @@ fn parse_msolve(text: &str) -> PyResult<(Vec<String>, String, Vec<String>)> {
 fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add("__version__", env!("CARGO_PKG_VERSION"))?;
     module.add("FIELDS", wide::FIELDS.to_vec())?;
+    module.add_class::<ideal::PyHilbertSeries>()?;
     module.add_function(wrap_pyfunction!(solve, module)?)?;
+    module.add_function(wrap_pyfunction!(operate, module)?)?;
     module.add_function(wrap_pyfunction!(parse_msolve, module)?)
 }

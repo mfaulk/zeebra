@@ -1,0 +1,8 @@
+x,y
+2
+ideal: x^2+1, y^2+x
+by: x+y
+second: x+1, y+1
+polynomial: x*y+1
+eliminate: x
+exponent: 3

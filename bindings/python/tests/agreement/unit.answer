@@ -1,0 +1,34 @@
+saturate: 1
+ideal_quotient: 1
+intersect: x, y
+krull_dimension: none
+classify_ideal: unit
+hilbert_series: 0
+hilbert_numerator: 0
+hilbert_values: 0,0,0,0,0,0,0,0,0
+hilbert_reduced: 0 / 0
+hilbert_dimension: none
+hilbert_degree: 0
+hilbert_polynomial: 
+index_of_regularity: 0
+normal_form: y
+normal_form_by_basis: 0
+is_groebner_basis: false
+eliminate: 1
+ideal_contains: true
+radical_contains: true
+is_subideal: false
+ideals_equal: false
+is_proper: false
+ideal_sum: 1
+ideal_product: x, y
+ideal_power: 1
+radical: 1
+is_radical: true
+affine_hilbert_series: 0
+affine_hilbert_numerator: 0
+affine_hilbert_variables: 3
+affine_hilbert_values: 0,0,0,0,0,0,0,0,0
+affine_hilbert_dimension: none
+affine_hilbert_degree: 0
+affine_hilbert_polynomial: 

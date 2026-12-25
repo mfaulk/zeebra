@@ -864,6 +864,103 @@ prime above 2³¹, so the 6 recorded ideals over a 64-bit prime and BN254's scal
 against the same construction carried out in Sage, with Singular's elimination ideals and Sage's
 univariate squarefree parts. `tools/reference/2354-radical.sage` writes the file, which CI replays.
 
+### Primary decomposition and minimal primes
+
+`grobner::primary_decomposition_zero_dimensional(generators, order, &mut rng, &PrimaryOptions)`
+writes a zero-dimensional ideal as the intersection `I = Q_1 ∩ … ∩ Q_r` of its primary
+components. Each `PrimaryComponent` holds the reduced basis of `Q_j` under `order`, that of its
+prime `P_j = √Q_j`, the `multiplicity` `dim R/Q_j`, and the `residue_degree` `dim R/P_j`. The
+multiplicities sum to the `D` of `I`. A component is one Galois orbit of points of `V(I)` over the
+algebraic closure: `residue_degree` counts the points, and `multiplicity / residue_degree` is the
+multiplicity of each. `grobner::minimal_primes_zero_dimensional` returns the `P_j` alone, from
+the radical. A zero-dimensional ideal has no embedded prime, so the decomposition is unique and
+the minimal primes are all the associated primes.
+
+```rust
+use rand::{rngs::StdRng, SeedableRng};
+use zeebra::fields::{Zp2, Zp32003};
+use zeebra::grobner::{
+    ideals_equal, intersect, minimal_primes_zero_dimensional,
+    primary_decomposition_zero_dimensional, F4Options, PrimaryOptions, PrimaryRoute,
+};
+use zeebra::{MonomialOrder, MultivariatePolynomial};
+
+let order = MonomialOrder::GradedReverseLexicographic;
+let options = PrimaryOptions::default();
+let mut rng = StdRng::seed_from_u64(1);
+let parse = |s| MultivariatePolynomial::<2, Zp32003>::parse(s, ["x", "y"]).unwrap();
+
+// x = 0 doubled, or x = 1; and y^2 = x.
+let ideal = [parse("x^3-x^2"), parse("y^2-x")];
+let found = primary_decomposition_zero_dimensional(&ideal, order, &mut rng, &options).unwrap();
+// One linear form told the three components apart, and was checked to.
+assert!(matches!(found.route, PrimaryRoute::GeneralPosition { .. }));
+let origin = found.components.iter().find(|c| c.multiplicity == 4).unwrap();
+assert_eq!(origin.primary, vec![parse("x^2"), parse("y^2-x")]);
+assert_eq!(origin.prime, vec![parse("x"), parse("y")]);
+
+// The components intersect to the ideal, and their multiplicities sum to its D = 6.
+let limits = F4Options::default();
+let mut meet = vec![parse("1")];
+for c in &found.components {
+    meet = intersect::<2, 3, _>(&meet, &c.primary, order, &limits).unwrap();
+}
+assert!(ideals_equal(&meet, &ideal, &limits).unwrap());
+assert_eq!(found.components.iter().map(|c| c.multiplicity).sum::<usize>(), 6);
+
+// Over GF(2) a linear form takes two values and cannot tell four points apart.
+let parse = |s| MultivariatePolynomial::<2, Zp2>::parse(s, ["x", "y"]).unwrap();
+let square = [parse("x^2+x"), parse("y^2+y")];
+let found = primary_decomposition_zero_dimensional(&square, order, &mut rng, &options).unwrap();
+assert!(matches!(found.route, PrimaryRoute::Splitting { .. }));
+assert_eq!(found.components.len(), 4);
+// A prime need not be a point of the field: x^2 + x + 1 has its roots in GF(4).
+let ideal = [parse("x^4+x^3+x+1"), parse("y+x")];
+let primes = minimal_primes_zero_dimensional(&ideal, order, &mut rng, &options).unwrap();
+assert_eq!(primes, vec![
+    vec![parse("x+1"), parse("y+1")],
+    vec![parse("y^2+y+1"), parse("x+y")],
+]);
+```
+
+**Splitting.** If an element `u` of `R/I` has minimal polynomial `∏ g_j^(e_j)` with the `g_j`
+distinct irreducibles, the Chinese remainder theorem gives `I = ∩ (I + ⟨g_j(u)^(e_j)⟩)`, the
+pieces pairwise comaximal. The exponent belongs there: `I + ⟨g_j(u)⟩` is in general larger, and
+is the right ideal only on the way to the prime.
+
+**Certifying.** A piece `Q` is primary exactly when `√Q` is maximal. When each variable's
+minimal polynomial on `R/Q` is a power of one irreducible `g_i`, `√Q = Q + ⟨g_i(x_i)⟩` by the
+radical formula above, and `R/√Q` is a product of fields that are all the compositum of the
+`GF(q^(deg g_i))`, of degree `L = lcm(deg g_i)`. So `√Q` is prime exactly when `dim R/√Q = L`.
+That equality is the certificate. It is equivalent to finding an element of `R/√Q` whose minimal
+polynomial is irreducible of full degree, which is how the tests check each prime, and it needs
+no draw. Nothing is returned that has not passed it, so the draws from `rng` change the route and
+the time and never the components, which come back in an order fixed by the primes.
+
+**Routes.** A linear form is in general position when its minimal polynomial has one irreducible
+factor for each prime. That is checked and not assumed: a form is drawn, the ideal split on it,
+and every piece certified. If a piece fails, a fresh form is drawn, `max_form_draws` times (4).
+`PrimaryRoute::GeneralPosition` reports the form and the number drawn. Over a small field there
+may be no such form, as over GF(2) above. The field is not extended. The ideal is split
+recursively instead, on each variable whose minimal polynomial has two factors and, where the
+variables do not separate two components with the same residue field, on random elements of the
+quotient algebra, which are not confined to linear forms. Each such draw splits the piece with
+probability at least one half. `PrimaryRoute::Splitting` counts the splits and the draws, and a
+piece that outlasts `max_element_draws` (64) is `PrimaryError::NotSeparated`, never a
+decomposition that was not certified.
+
+`PrimaryOptions` holds the same three stage limits as `RadicalOptions` beside the two draw
+budgets, and `PrimaryError` names the stage that stopped. A positive-dimensional ideal is
+`PrimaryError::PositiveDimensional`, and the unit ideal has no component.
+
+The components agree, as sets of `(primary, prime, multiplicity)`, with Singular 4.4 through Sage
+10.10 on 38 recorded ideals: `primdecGTZ` on 11 over GF(32003) and GF(13⁴), and `primdecSY` on 27
+over GF(2), GF(3), GF(7) and GF(2⁸), where `primdecGTZ` warns that the characteristic may be too
+small for it and did not return on the first GF(2) ideal. `primdec.lib` refuses a prime above
+2³¹, so the 8 recorded ideals over a 64-bit prime and BN254's scalar field are checked against a
+decomposition by a checked linear form carried out in Sage. That is this method in other code,
+and a weaker check. `tools/reference/2355-primary.sage` writes the file, which CI replays.
+
 ## Monomial-order conversion (FGLM)
 
 `grobner::fglm_to_lex` converts a zero-dimensional Gröbner basis under any order into the

@@ -24,6 +24,14 @@ in process, [`sage-zeebra`](sage.md) takes a Sage ideal and returns Sage objects
 [`Zeebra.jl`](julia.md) does the same for Oscar. The fields, polynomial and matrix rows are Rust
 only today ([#2361](https://github.com/mfaulk/zeebra/issues/2361) adds them to Python).
 
+The Python package also reaches these rows of [Ideals and Gröbner bases](#ideals-and-gröbner-bases):
+is this a Gröbner basis, normal form, membership, radical membership, inclusion and equality, is a
+proper ideal, sum, product and power, intersection, quotient, saturation, elimination ideal, Krull
+dimension, zero-dimensional or not, Hilbert series, Hilbert polynomial and degree (the affine
+series too), radical, and is a radical ideal ([Ideal operations](python.md#ideal-operations)). The
+rows on `R/I` and the primary decomposition and minimal primes rows are Rust only today
+([#2389](https://github.com/mfaulk/zeebra/issues/2389) adds the last two to Python).
+
 ## What is different in Zeebra
 
 Four conventions account for most of the differences in the tables.
@@ -215,10 +223,11 @@ root, and `degree`, `eval` and `compose` come from the `Polynomial` trait.
 | Transform on roots of unity | — | — | — | `evaluate(&f, &domain)`, `interpolate(&values, &domain)` over an `FFTDomain` |
 | Minimal recurrence of a sequence | `berlekamp_massey(s)`, from `sage.matrix.berlekamp_massey` | `BerlekampMassey(s)` | — | `berlekamp_massey(&s)` |
 | Derivative | `f.derivative()` | `Derivative(f)` | `diff(f, x)` | — (multivariate: `f.derivative(i)`) |
-| Discriminant | `f.discriminant()` | `Discriminant(f)` | — | not yet ([#2351](https://github.com/mfaulk/zeebra/issues/2351)) |
-| Inverse modulo `h` | `f.inverse_mod(h)` | — | — | not yet ([#2351](https://github.com/mfaulk/zeebra/issues/2351)); `xgcd` gives the cofactor |
-| Chinese remainder | `crt([a, b], [m, n])` | — | — | not yet ([#2351](https://github.com/mfaulk/zeebra/issues/2351)) |
-| Rational function reconstruction | `f.rational_reconstruction(m, n, d)` | — | — | not yet ([#2351](https://github.com/mfaulk/zeebra/issues/2351)); `partial_bezout(&m, &f, bound)` is the halted Euclid under it |
+| Discriminant | `f.discriminant()` | `Discriminant(f)` | — | `discriminant(&f)` |
+| Squarefree test | `f.is_squarefree()` | — | — | `is_squarefree(&f)`; `false` for the zero polynomial, where Sage answers `True` |
+| Inverse modulo `h` | `f.inverse_mod(h)` | — | — | `inverse_mod(&f, &h)`, `Err` if they share a factor |
+| Chinese remainder | `crt([a, b], [m, n])` | — | — | `crt(&[(a, m), (b, n)])`, reduced modulo the lcm; the moduli need not be coprime |
+| Rational function reconstruction | `f.rational_reconstruction(m, n, d)` | — | — | `rational_reconstruct(&f, &m, n)`, with `d = deg m - 1 - n`; `Err` unless the fraction is in lowest terms, where Sage returns the row of `partial_bezout(&m, &f, n + 1)` |
 | An irreducible polynomial of degree `n` | `R.irreducible_element(n)`, `R.irreducible_element(n, algorithm='first_lexicographic')` | `IrreduciblePolynomial(F, n)`, `RandomIrreduciblePolynomial(F, n)` | — | `first_irreducible::<F>(n)`, the lexicographically least; `random_irreducible::<F, _>(n, &mut rng)` |
 | How many irreducible polynomials of degree `n` | `pari.ffnbirred(q, n)` | `NumberOfPrimePolynomials(q, n)` | — | `count_irreducibles(&q, n)`, a `BigUInt` |
 | A primitive polynomial | `R.irreducible_element(n, algorithm='primitive')` | `PrimitivePolynomial(F, n)` | — | `random_primitive::<F, _>(n, &budget, &mut rng)` |
@@ -231,14 +240,15 @@ root, and `degree`, `eval` and `compose` come from the `Polynomial` trait.
 use rand::{prelude::StdRng, SeedableRng};
 use zeebra::{
     berlekamp_massey, compose_mod, conway_polynomial, conway_polynomial_coefficients,
-    count_irreducibles, cyclotomic_factor_pattern, cyclotomic_polynomial, evaluate, factorize,
+    count_irreducibles, crt, cyclotomic_factor_pattern, cyclotomic_polynomial, discriminant,
+    evaluate, factorize,
     fields::Zp13,
     first_irreducible, gcd,
     integers::{big_uint::BigUInt, EcmBudget},
-    interpolate, is_irreducible, is_primitive_polynomial, lagrange_interpolate, lcm,
-    multipoint_evaluate, partial_bezout, pow_mod, random_irreducible, random_primitive, resultant,
-    roots, xgcd, FFTDomain, FiniteField, KnownOrder, ModularComposer, One, Polynomial,
-    UnivariatePolynomial, Zero,
+    interpolate, inverse_mod, is_irreducible, is_primitive_polynomial, is_squarefree,
+    lagrange_interpolate, lcm, multipoint_evaluate, partial_bezout, pow_mod, random_irreducible,
+    random_primitive, rational_reconstruct, resultant, roots, xgcd, FFTDomain, FiniteField,
+    KnownOrder, ModularComposer, One, Polynomial, UnivariatePolynomial, Zero,
 };
 
 type F = Zp13;
@@ -269,6 +279,21 @@ assert_eq!(resultant(&f, &g), F::zero());
 let x4 = poly(&[0, 0, 0, 0, 1]);
 let (v, r) = partial_bezout(&x4, &g, 1);
 assert_eq!((&(&v * &g) % &x4, r.degree()), (r.clone(), 0));
+
+// The discriminant of x^2 - 1 is b^2 - 4ac = 4, and a square is not squarefree.
+assert_eq!(discriminant(&f), F::new(4));
+assert!(is_squarefree(&g) && !is_squarefree(&f.pow(2)));
+// g is a unit modulo h = x^3 + 2, and shares x + 1 with f.
+let h = poly(&[2, 0, 0, 1]);
+assert!((&(&g * &inverse_mod(&g, &h).unwrap()) % &h).is_one());
+assert!(inverse_mod(&g, &f).is_err());
+// 1 modulo x and 2 modulo x + 1: that is 1 - x.
+let system = [(poly(&[1]), poly(&[0, 1])), (poly(&[2]), x_plus_1.clone())];
+assert_eq!(crt(&system), Ok(poly(&[1, 12])));
+// x^3 + x^2 is x^2 / (1 - x) modulo x^4, written with a monic denominator.
+let series = poly(&[0, 0, 1, 1]);
+assert_eq!(rational_reconstruct(&series, &x4, 2), Ok((poly(&[0, 0, 12]), poly(&[12, 1]))));
+assert!(rational_reconstruct(&series, &x4, 1).is_err());
 
 let x = poly(&[0, 1]);
 assert_eq!(f.compose(&x_plus_1), poly(&[0, 2, 1])); // (x + 1)^2 - 1
@@ -561,7 +586,8 @@ widths: `saturate::<N, M, _>` with `M = N + 1`.
 | Hilbert polynomial, degree | `I.hilbert_polynomial()` | `HilbertPolynomial(I)` | `hilbPoly(I)`, `mult(std(I))` | `series.hilbert_polynomial()`, `series.degree()`, `series.dimension()` on a `HilbertSeries`; `grobner::affine_hilbert_series(&G, order)` builds it when `I` is not homogeneous |
 | Radical | `I.radical()` | `Radical(I)` | `radical(I)` (`primdec.lib`) | `grobner::radical_zero_dimensional(&I, order, &RadicalOptions::default())`, zero-dimensional ideals only |
 | Is a radical ideal | `I.radical() == I` | `IsRadical(I)` | `size(reduce(radical(I), std(I))) == 0` | `grobner::is_radical_zero_dimensional(&I, &RadicalOptions::default())`, zero-dimensional ideals only |
-| Primary decomposition | `I.primary_decomposition()` | `PrimaryDecomposition(I)` | `primdecGTZ(I)` (`primdec.lib`) | not yet ([#2355](https://github.com/mfaulk/zeebra/issues/2355)), zero-dimensional ideals only |
+| Primary decomposition | `I.primary_decomposition()`, `I.complete_primary_decomposition()` | `PrimaryDecomposition(I)` | `primdecGTZ(I)`, `primdecSY(I)` (`primdec.lib`) | `grobner::primary_decomposition_zero_dimensional(&I, order, &mut rng, &PrimaryOptions::default())?.components`, zero-dimensional ideals only |
+| Minimal primes | `I.minimal_associated_primes()` | `RadicalDecomposition(I)` | `minAssGTZ(I)` (`primdec.lib`) | `grobner::minimal_primes_zero_dimensional(&I, order, &mut rng, &PrimaryOptions::default())`, zero-dimensional ideals only |
 | Syzygies | `I.syzygy_module()` | `SyzygyModule([f, g])` | `syz(I)` | not yet ([#2357](https://github.com/mfaulk/zeebra/issues/2357)) |
 | Cofactors of a member | `f.lift(I)` | `Coordinates(I, f)` | `lift(I, f)` | not yet ([#2357](https://github.com/mfaulk/zeebra/issues/2357)); `multi_div_rem` gives them against a Gröbner basis |
 
@@ -572,9 +598,10 @@ use zeebra::{
         affine_hilbert_series, buchberger, classify_ideal, eliminate, f4, f4_with_options,
         fglm_to_lex, hilbert::HilbertSeries, ideal_contains, ideal_power, ideal_product,
         ideal_quotient, ideal_sum, ideals_equal, intersect, is_grobner_basis, is_proper,
-        is_radical_zero_dimensional, is_subideal, krull_dimension, radical_contains,
-        radical_zero_dimensional, saturate, saturate_by_variable, F4Options, FglmOptions,
-        IdealClass, QuotientAlgebra, QuotientBasis, RadicalOptions,
+        is_radical_zero_dimensional, is_subideal, krull_dimension, minimal_primes_zero_dimensional,
+        primary_decomposition_zero_dimensional, radical_contains, radical_zero_dimensional,
+        saturate, saturate_by_variable, F4Options, FglmOptions, IdealClass, PrimaryOptions,
+        QuotientAlgebra, QuotientBasis, RadicalOptions,
     },
     Monomial, MonomialOrder, MultivariatePolynomial,
 };
@@ -635,6 +662,17 @@ let origin = radical_zero_dimensional(&squares, grevlex, &limits).unwrap();
 assert_eq!(origin, vec![parse("x"), parse("y")]);
 assert!(!is_radical_zero_dimensional(&squares, &limits).unwrap());
 assert!(is_radical_zero_dimensional(&ideal, &limits).unwrap());
+// `squares` is primary, the origin four times. The six points are four primes over GF(32003):
+// (±1, 1), and two conjugate pairs where y is a primitive cube root of one.
+let mut rng = rand::rngs::OsRng;
+let budget = PrimaryOptions::default();
+let primary = primary_decomposition_zero_dimensional(&squares, grevlex, &mut rng, &budget).unwrap();
+assert_eq!(primary.components.len(), 1);
+assert_eq!(primary.components[0].prime, origin);
+assert_eq!(primary.components[0].multiplicity, 4);
+let primes = minimal_primes_zero_dimensional(&ideal, grevlex, &mut rng, &budget).unwrap();
+assert_eq!(primes.len(), 4);
+assert!(primes.contains(&vec![parse("x - 1"), parse("y - 1")]));
 
 // The origin and the line x = 0.
 let (point, line) = ([parse("x"), parse("y")], [parse("x")]);
@@ -727,7 +765,9 @@ assert!(enumerated.contains(&first.unwrap()));
 ## Codes
 
 [Error-correcting codes](reed-solomon.md) is the guide. `codes::ReedSolomon` is a code in
-evaluation form over an `FFTDomain` the caller builds.
+evaluation form over an `FFTDomain` the caller builds. `codes::LinearCode` is a code given by a
+matrix, and `codes::BchCode<F, E>` names its root field `E` as a type and takes the primitive
+root, where Sage and Magma choose both.
 
 | Operation | Sage | Magma | Singular | Zeebra |
 |---|---|---|---|---|
@@ -737,8 +777,17 @@ evaluation form over an `FFTDomain` the caller builds.
 | Decode errors | `C.decode_to_code(r)`, `C.decode_to_message(r)` | `Decode(C, r)` | — | `code.decode(&r)`, a `Correction` with the message, codeword and error positions |
 | Recover erasures | `C.decoder('ErrorErasure')` | — | — | `code.recover_erasures(&r, &positions)` |
 | Syndrome, codeword test | `C.syndrome(r)`, `r in C` | `Syndrome(r, C)`, `r in C` | — | `code.syndromes(&r)`, `code.is_codeword(&r)` |
-| A linear code from a matrix | `codes.LinearCode(G)` | `LinearCode(G)` | — | not yet ([#2359](https://github.com/mfaulk/zeebra/issues/2359)) |
-| A BCH code | `codes.BCHCode(GF(2), 15, 5)` | `BCHCode(GF(2), 15, 5)` | — | not yet ([#2359](https://github.com/mfaulk/zeebra/issues/2359)) |
+| A linear code from a matrix | `C = codes.LinearCode(G)`, `codes.from_parity_check_matrix(H)` | `LinearCode(G)`, `Dual(LinearCode(H))` | — | `LinearCode::from_generator(&g)`, `LinearCode::from_parity_check(&h)` |
+| Generator, parity check, dual | `C.generator_matrix()`, `C.parity_check_matrix()`, `C.dual_code()` | `GeneratorMatrix(C)`, `ParityCheckMatrix(C)`, `Dual(C)` | — | `code.generator()`, `code.parity_check()`, `code.dual()` |
+| Systematic form | `C.systematic_generator_matrix()`, `C.standard_form()` | `StandardForm(C)` | — | `code.systematic_generator()`, `code.information_set()`, `code.standard_form()` |
+| Minimum distance | `C.minimum_distance()` | `MinimumDistance(C)` | — | `code.minimum_distance(max_codewords)`, the bounds in `BudgetExceeded` past the budget |
+| Weight distribution | `C.weight_distribution()` | `WeightDistribution(C)` | — | `code.weight_distribution(max_codewords)` |
+| Syndrome decoding | `C.decoder("Syndrome").decode_to_code(r)` | `Decode(C, r)` | — | `code.syndrome_table(budget)?.decode(&r)`, `.decode_to_nearest(&r)` |
+| Covering radius | `C.decoder("Syndrome").maximum_error_weight()` | `CoveringRadius(C)` | — | `code.syndrome_table(budget)?.covering_radius()` |
+| Hamming, simplex, repetition codes | `H = codes.HammingCode(GF(2), 3)`, `H.dual_code()`, `codes.LinearCode(ones_matrix(GF(2), 1, 5))` | `HammingCode(GF(2), 3)`, `SimplexCode(3)`, `RepetitionCode(GF(2), 5)` | — | `LinearCode::<F>::hamming(3)`, `LinearCode::<F>::simplex(3)`, `LinearCode::<F>::repetition(5)` |
+| A cyclic code | `codes.CyclicCode(generator_pol=g, length=n)` | `CyclicCode(n, g)` | — | `LinearCode::cyclic(n, &g)` |
+| A BCH code | `codes.BCHCode(GF(2), 15, 5, offset=1, primitive_root=a)` | `BCHCode(GF(2), 15, 5)` | — | `BchCode::<Zp2, Gf16>::new(15, root, 1, 5)`, `BchCode::narrow_sense(15, root, 5)` |
+| Decode a BCH code | `C.decode_to_code(r)` | `Decode(C, r)` | — | `code.decode(&r)`, up to `(δ - 1) / 2` errors |
 
 ```rust
 use rand::{prelude::StdRng, SeedableRng};
@@ -772,6 +821,59 @@ let erased = [0, 1, 4, 9, 11, 15];
 let mut punctured = codeword.clone();
 erased.iter().for_each(|&position| punctured[position] = F::new(0));
 assert_eq!(code.recover_erasures(&punctured, &erased).unwrap().codeword, codeword);
+```
+
+```rust
+use zeebra::{
+    codes::{BchCode, LinearCode},
+    fields::{Gf16, Zp2},
+    linalg::Matrix,
+    FiniteField, UnivariatePolynomial,
+};
+
+let bits = |bits: &[u64]| bits.iter().map(|&b| Zp2::new(b)).collect::<Vec<_>>();
+
+// A [5, 2] code from its generator, and the same code from its parity-check matrix.
+let g = Matrix::new(2, 5, &bits(&[1, 0, 1, 1, 0, 0, 1, 0, 1, 1]));
+let code = LinearCode::from_generator(&g);
+assert_eq!((code.length(), code.dimension()), (5, 2));
+assert_eq!(code.generator() * &code.parity_check().transpose(), Matrix::zero(2, 3));
+let same = LinearCode::from_parity_check(code.parity_check());
+assert_eq!(same.systematic_generator(), code.systematic_generator());
+assert_eq!(code.information_set(), [0, 1]);
+assert_eq!(code.standard_form().0.generator(), code.systematic_generator());
+assert_eq!(code.dual().dimension(), 3);
+
+assert_eq!(code.minimum_distance(1_000), Ok(3));
+assert_eq!(code.weight_distribution(1_000), Ok(vec![1, 0, 0, 2, 1, 0]));
+
+// One error is corrected through the table of the 2^3 coset leaders.
+let table = code.syndrome_table(1_000).unwrap();
+assert_eq!(table.covering_radius(), 2);
+let codeword = code.encode(&bits(&[1, 1])).unwrap();
+let mut received = codeword.clone();
+received[4] += Zp2::new(1);
+assert_eq!(table.decode(&received).unwrap().codeword, codeword);
+assert_eq!(table.decode_to_nearest(&received).unwrap().error_positions, vec![4]);
+
+// The families.
+let hamming = LinearCode::<Zp2>::hamming(3).unwrap();
+assert_eq!((hamming.length(), hamming.dimension()), (7, 4));
+assert_eq!(LinearCode::<Zp2>::simplex(3).unwrap().dimension(), 3);
+assert_eq!(LinearCode::<Zp2>::repetition(5).unwrap().minimum_distance(10), Ok(5));
+let cyclic = LinearCode::cyclic(7, &UnivariatePolynomial::new(&bits(&[1, 1, 0, 1]))).unwrap();
+assert_eq!(cyclic.dimension(), 4);
+
+// The binary [15, 7] BCH code of designed distance 5, on the class of x in GF(16).
+let root = Gf16::new(2);
+let bch = BchCode::<Zp2, Gf16>::new(15, root, 1, 5).unwrap();
+assert_eq!(bch, BchCode::narrow_sense(15, root, 5).unwrap());
+assert_eq!((bch.length(), bch.dimension()), (15, 7));
+let codeword = bch.encode(&bits(&[1, 0, 1, 1, 0, 0, 1])).unwrap();
+let mut received = codeword.clone();
+received[3] += Zp2::new(1);
+received[11] += Zp2::new(1);
+assert_eq!(bch.decode(&received).unwrap().codeword, codeword);
 ```
 
 ## Not planned

@@ -26,6 +26,14 @@ def row(name, check):
         print(f"FAIL  {name}")
 
 
+def raises(call):
+    try:
+        call()
+    except Exception:
+        return True
+    return False
+
+
 # ---- Finite fields ----
 F = GF(13)
 a = F(5)
@@ -86,9 +94,12 @@ row("lagrange_polynomial", lambda: R.lagrange_polynomial(points) == f)
 row("berlekamp_massey", lambda: berlekamp_massey(fib) == x^2 - x - 1)
 row("derivative", lambda: f.derivative() == 2*x)
 row("discriminant", lambda: f.discriminant() == 4)
-row("inverse_mod", lambda: (g2.inverse_mod(h) * g2) % h == 1)
-row("crt", lambda: crt([R(1), R(2)], [x, x + 1]) % x == 1)
-row("rational_reconstruction", lambda: (lambda n, d: (n - d * (x + 1)) % x^4 == 0)(*(x + 1).rational_reconstruction(x^4, 2, 1)))
+row("is_squarefree", lambda: g2.is_squarefree() and not (f^2).is_squarefree() and R(0).is_squarefree())
+row("inverse_mod", lambda: (g2.inverse_mod(h) * g2) % h == 1 and raises(lambda: g2.inverse_mod(f)))
+row("crt", lambda: crt([R(1), R(2)], [x, x + 1]) == 1 - x)
+row("rational_reconstruction", lambda: (x^3 + x^2).rational_reconstruction(x^4, 2, 1) == (-x^2, x - 1))
+# Sage returns the Euclidean row whether or not it is a fraction in lowest terms.
+row("rational_reconstruction, not reduced", lambda: (x^3 + x^2).rational_reconstruction(x^4, 1, 2) == (0, x^2))
 row("irreducible_element", lambda: R.irreducible_element(5).is_irreducible())
 row("first_lexicographic", lambda: R.irreducible_element(5, algorithm="first_lexicographic") == x^5 + 4*x + 2)
 row("ffnbirred", lambda: pari.ffnbirred(13, 5) == 74256)
@@ -180,6 +191,8 @@ row("hilbert_polynomial", lambda: line.homogenize().hilbert_polynomial().degree(
 row("radical", lambda: squares.radical() == point)
 row("is radical", lambda: squares.radical() != squares and I.radical() == I)
 row("primary_decomposition", lambda: len(mixed.primary_decomposition()) == 2)
+row("primary decomposition, zero-dimensional", lambda: len(I.primary_decomposition()) == 4 and [(Q.vector_space_dimension(), P == point) for Q, P in squares.complete_primary_decomposition()] == [(4, True)])
+row("minimal_associated_primes", lambda: len(I.minimal_associated_primes()) == 4)
 row("syzygy_module", lambda: I.syzygy_module().nrows() >= 1)
 row("lift", lambda: (lambda c: c[0]*(x^2 - y) + c[1]*(y^3 - 1) == x^6 - 1)((x^6 - 1).lift(I)))
 
@@ -189,14 +202,6 @@ x, y = Rs.gens()
 S = Rs.ideal([x^2 - 4, y - x])
 Rb = PolynomialRing(GF(2), "x, y")
 xb, yb = Rb.gens()
-
-
-def raises(call):
-    try:
-        call()
-    except Exception:
-        return True
-    return False
 
 
 row("variety", lambda: len(S.variety()) == 2 and S.variety()[0][x] in GF(2147483647))
@@ -223,7 +228,23 @@ row("decode_to_code, decode_to_message", lambda: C.decode_to_code(received) == w
 row("ErrorErasure decoder", lambda: C.decoder("ErrorErasure") is not None)
 row("syndrome, membership", lambda: C.syndrome(word).is_zero() and received not in C)
 row("LinearCode", lambda: codes.LinearCode(C.generator_matrix()).dimension() == 10)
-row("BCHCode", lambda: codes.BCHCode(GF(2), 15, 5).length() == 15)
+
+# The [5, 2] binary code and the BCH code of the page's second codes block.
+Gl = matrix(GF(2), [[1, 0, 1, 1, 0], [0, 1, 0, 1, 1]])
+L = codes.LinearCode(Gl)
+row("generator, parity check, dual", lambda: (L.generator_matrix() * L.parity_check_matrix().transpose()).is_zero() and L.dual_code().dimension() == 3)
+row("from_parity_check_matrix", lambda: codes.from_parity_check_matrix(L.parity_check_matrix()) == L)
+row("systematic_generator_matrix, standard_form", lambda: L.systematic_generator_matrix() == Gl and L.standard_form()[0].generator_matrix() == Gl)
+row("linear code minimum_distance", lambda: L.minimum_distance() == 3)
+row("weight_distribution", lambda: L.weight_distribution() == [1, 0, 0, 2, 1, 0])
+row("Syndrome decoder", lambda: (lambda w: L.decoder("Syndrome").decode_to_code(w + vector(GF(2), [0, 0, 0, 0, 1])) == w)(vector(GF(2), [1, 1]) * Gl))
+row("covering radius", lambda: L.decoder("Syndrome").maximum_error_weight() == 2)
+row("HammingCode, its dual, a repetition code", lambda: (codes.HammingCode(GF(2), 3).dimension(), codes.HammingCode(GF(2), 3).dual_code().dimension(), codes.LinearCode(ones_matrix(GF(2), 1, 5)).minimum_distance()) == (4, 3, 5))
+row("CyclicCode", lambda: (lambda x: codes.CyclicCode(generator_pol=x^3 + x + 1, length=7).dimension() == 4)(polygen(GF(2))))
+F16 = GF(16, "a", modulus=polygen(GF(2))^4 + polygen(GF(2)) + 1)
+B = codes.BCHCode(GF(2), 15, 5, offset=1, primitive_root=F16.gen())
+row("BCHCode", lambda: (B.length(), B.dimension()) == (15, 7))
+row("BCH decode_to_code", lambda: (lambda w, e: B.decode_to_code(w + e) == w)(vector(GF(2), [1, 0, 1, 1, 0, 0, 1]) * B.generator_matrix(), vector(GF(2), [0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0])))
 
 # ---- Not planned ----
 row("characteristic 0", lambda: PolynomialRing(QQ, "x, y, z").characteristic() == 0)
