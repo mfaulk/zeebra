@@ -73,7 +73,11 @@ def extract(a):
 
 def load(path):
     records = [json.loads(line) for line in gzip.open(path, 'rt')]
+    # Attempts left out by hand, with the reason (README, *Changed after staging*).
+    excluded = json.loads((HERE / 'excluded.json').read_text()) if (HERE / 'excluded.json').exists() else {}
     for r in records:
+        if r['attempt'] in excluded:
+            r['flagged'], r['reasons'] = True, (r.get('reasons') or []) + [excluded[r['attempt']]]
         r['pair'] = r['rep']
         r['rep'] = f"{r['job']}:{r['rep']}"
         r['group'], _, r['arm'] = r['arm'].partition('-')

@@ -84,6 +84,19 @@ it. Order of cuts if it runs short: the sparse rows, then the `cand` arm of `b8x
 becomes the on arm against #2273's `ranked` attempt and M44's Z0 attempt), then three-pair claimed
 rows. Never the guards or the nine-pair 4×12 cells.
 
+## Changed after staging
+
+- **`guards-reread`, added while `guards` ran.** Another session's `scripts/preflight` ran rustdoc,
+  both clippy passes and the start of a test build on the unreserved CPUs from about 07:03Z to
+  07:12Z on 2026-12-25, while `guards` held the bench lock (its comment on #2278). The harness saw
+  the compilers once: it flagged attempt 37 and held attempt 38 for 246 s until they were gone.
+  rustdoc and clippy before that were not counted as compilers, so every attempt that started
+  before 07:12:36Z, 38 in all, is left out by hand (`excluded.json`): repetition 0 of BabyBear
+  Eco-12, -13, -14 and Chandrasekhar-H 11, 12, 13, and H-14 at one worker. `guards-reread` reads
+  one more repetition of those seven rows at 1, 8 and 32 workers, both arms, so each cell has
+  three pairs again (four where repetition 0 was clean). Declared before any of its attempts and
+  before `guards` was scored.
+
 ## Files
 
 | File | What |
@@ -94,6 +107,7 @@ rows. Never the guards or the nine-pair 4×12 cells.
 | `jobs/` | the manifests as staged, named with their job id at submit |
 | `run.sh` | the attended chain with the budget check |
 | `tables.py` | `extract`, `ledger`, `tables` |
+| `excluded.json` | attempts left out by hand, with the reason |
 | `records.jsonl.gz`, `tables.md` | the read: one line an attempt, and the tables generated from it |
 
 ## Reproduce

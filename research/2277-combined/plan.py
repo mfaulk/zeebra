@@ -154,12 +154,15 @@ JOBS = {
     # Bilinear 8x8 at BabyBear, one pair at 32 workers. `--only b8-ranked` reads the on arm alone.
     'b8x8': (1, 3900, 3630, [('b8', walled(SIG.WIDE_ARGV, 3600), [32],
                               [('ranked', 'cand', RANKED), ('cand', 'cand', [])], lambda: [B8])]),
+    # Added after `guards` had started: another session compiled beside its first 38 attempts
+    # (README, *Changed after staging*). One more repetition of the seven rows those attempts read.
+    'guards-reread': (1, 450, 330, [('guard', GUARD, [1, 8, 32], Z0_CAND, lambda: guard_rows()[:7])]),
     # Only if the ranked rule is adopted: the final tree with no flag.
     'confirm': (3, 700, 330, [('guard', GUARD, [8], [('z0', 'z0', []), ('final', 'final', [])], guard_rows)]),
     'confirm-4x12': (9, 900, 270, [('wide', WIDE, [8, 32], [('z0', 'z0', []), ('final', 'final', [])],
                                     lambda: [BB])]),
 }
-ORDER = ['guards', 'small9', 'h412', 'claims', 'long', 'sparse', 'b8x8', 'confirm', 'confirm-4x12']
+ORDER = ['guards', 'guards-reread', 'small9', 'h412', 'claims', 'long', 'sparse', 'b8x8', 'confirm', 'confirm-4x12']
 
 
 def manifest(name, agent, mode, only=None, reps=None):
@@ -210,7 +213,7 @@ def main():
             print(f'{name}: {reps} repetitions, estimate {estimate} s ({estimate / 3600:.2f} h), attempt cap {cap} s; '
                   + '; '.join(f"{g[0]}: {', '.join(x[0] for x in g[3])} on {len(g[4]())} rows at {g[2]}"
                               for g in groups))
-        first = ORDER[:7]
+        first = ORDER[:8]
         print(f"the read ({', '.join(first)}): {sum(JOBS[n][1] for n in first)} s of {BUDGET} s")
         return
     print(json.dumps(manifest(a.job, a.agent, a.mode, a.only.split(',') if a.only else None, a.repetitions),
