@@ -305,12 +305,13 @@ first name is the greatest variable.
 | Exact division | `f // g` | `ExactQuotient(f, g)` | `f / g` | `f.exact_div(&g)`, an `Option` |
 | Content in a variable | `f.polynomial(y).content_ideal().gen(0)` | — | — | `f.content(1)`, `f.primitive_part(1)` |
 | Squarefree decomposition | — | `SquarefreeFactorization(f)` | `sqrfree(f)` | `f.squarefree_decomposition()`, `f.squarefree_part()` |
-| Factor | `f.factor()` | `Factorization(f)` | `factorize(f)` | not yet ([#2352](https://github.com/mfaulk/zeebra/issues/2352)) |
+| Factor | `f.factor()` | `Factorization(f)` | `factorize(f)` | `f.factorize(&mut rng)`, a `Result`: a small field can refuse ([polynomials](polynomials.md#factoring-multivariate-polynomials)) |
 | Division by several polynomials | `f.reduce([g1, g2])` | — | `reduce(f, ideal(g1, g2))`, `division(f, ideal(g1, g2))` | `f.normal_form(&[g1, g2], order)`, `f.multi_div_rem(&[g1, g2], order)` |
 | S-polynomial | — | `SPolynomial(f, g)` | `spoly(f, g)` (`teachstd.lib`) | `grobner::s_polynomial(&f, &g, order)` |
 | Named variables, arity chosen at run time | `PolynomialRing(F, names)` | `PolynomialRing(F, n)` | `ring r = p,(x(1..n)),dp;` | not yet ([#2358](https://github.com/mfaulk/zeebra/issues/2358)) |
 
 ```rust
+use rand::{prelude::StdRng, SeedableRng};
 use zeebra::{
     fields::Zp32003, grobner::s_polynomial, BlockOrder, BlockOrderKind, FiniteField, Monomial,
     MonomialOrder, MultivariatePolynomial, WeightedTieBreak,
@@ -362,6 +363,12 @@ assert_eq!((c.content(1), c.primitive_part(1)), (parse("x"), parse("y^2 + 1")));
 let square = &shared * &shared;
 assert_eq!(square.squarefree_decomposition().unwrap(), vec![(shared.clone(), 2)]);
 assert_eq!(square.squarefree_part().unwrap(), shared);
+// (x + y)^2 * (x - z): the irreducible factors with multiplicities, in no fixed order.
+let mut rng = StdRng::seed_from_u64(0);
+let product = &square * &parse("x - z");
+let mut factors = product.factorize(&mut rng).unwrap().into_factors();
+factors.sort_by_key(|(_, multiplicity)| *multiplicity);
+assert_eq!(factors, vec![(parse("x - z"), 1), (shared.clone(), 2)]);
 
 // x*y under x -> x + y, y -> x - y.
 let substituted = parse("x*y").compose(&[parse("x + y"), parse("x - y"), parse("z")]);

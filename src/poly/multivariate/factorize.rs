@@ -366,7 +366,8 @@ fn image<const N: usize, F: FiniteField>(
     UnivariatePolynomial::new(&coefficients)
 }
 
-/// `p` with `x_i + sign * point[i]` for every variable in `others`.
+/// `p` with `x_i + point[i]` in place of `x_i` for every variable in `others`, or
+/// `x_i - point[i]` when `negate` is set.
 fn translate<const N: usize, F: FiniteField>(
     p: &Poly<N, F>,
     others: &[usize],
