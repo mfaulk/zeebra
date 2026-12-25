@@ -312,8 +312,8 @@ sides of every one:
 | prime, 1515531528 ≤ p < 2^31 | yes | yes | exit 1, `Prime <p> is too large.` |
 | prime, 2^31 ≤ p < 2^62 | yes | exit 255 | exit 255 |
 | p ≥ 2^62 | exit 1 | exit 1 | exit 1 |
-| GF(16), GF(256) (`2^4`, `2^8` on line 2) | yes | exit 255 | exit 255 |
-| boolean ring (`boolean` on line 2) | yes | exit 255 | exit 255 |
+| GF(16), GF(256) (`2^4`, `2^8` on line 2) | yes, served under msolve's moduli | exit 255 | exit 255 |
+| boolean ring (`boolean` on line 2) | yes, served by `in_boolean_ring()` | exit 255 | exit 255 |
 
 * `msolve::MAX_CHARACTERISTIC` is `2^62`. A basis is returned at 2147483659, 4294967311 and
   2^62 − 57 and agrees with Zeebra's there; `2^62` on line 2 exits 1 with
@@ -325,9 +325,20 @@ sides of every one:
   `2`. At or above the bound 0.12.0 stops with an error; 0.11.0 guarded at `1518500213` and then
   retried without bound. Below 2^15 the default mode writes the reduced lex basis inside the
   parametrization's envelope, which the adapter reads the eliminant from; 0.11.0 looped at GF(2).
-* msolve's GF(16), GF(256) and boolean-ring modes exist but the adapter still answers an
-  extension field `Unsupported::ExtensionField`: its moduli and coefficient syntax need a
-  translation that is not written (#2259). Any other `q^k` is `Bad file format`.
+* GF(16) and GF(256) are served for `Task::ReducedGrobnerBasis` under msolve's own moduli
+  (#2259): `msolve::GF16_MODULUS` is t^4 + t + 1 (`Gf16`) and `msolve::GF256_MODULUS` is
+  t^8 + t^4 + t^3 + t + 1 (`0x11B`, `Gf256`). The table under *Binary extension fields* below has
+  the `FieldSpec` for each. Any other task there is `Unsupported::Task`, another modulus
+  `Unsupported::Representation`, and any other `q^k` `Unsupported::ExtensionField` (msolve calls
+  it `Bad file format`).
+* The boolean ring GF(2)[x]/(x^2 + x) is served by `MsolveSolver::in_boolean_ring()` (#2259), for
+  a GF(2) instance that carries `x^2 + x` for every variable. Line 2 reads `boolean`, the field
+  equations are left out of the file, and the answer puts back `x^2 + x` for each variable that
+  is not a leading monomial, so it is the reduced basis of the instance's ideal: the one an
+  unswitched solver returns from the same instance over GF(2). An instance without the field
+  equations is refused, and so is `--boolean` as a tool cap, by the `#boolean ring:` header.
+* A solver whose `probe_version` found a release before `msolve::MIN_VERSION_BINARY_FIELDS`
+  (0.12.0) refuses the two extension lines and `boolean`.
 
 msolve has **two** failure modes that exit 0, and one it lost. On a staircase that is not generic
 enough it permutes the variables and appends a new one carrying a random linear form, then writes
@@ -514,9 +525,26 @@ verified on Singular 4.4.1 and M4GB `01860a52`
 
 Every other defining polynomial is refused by name with `Unsupported::Representation`. That
 includes AES's `t^8+t^4+t^3+t+1` (`0x11B`, `Gf256`): a basis compared across two moduli disagrees
-for no mathematical reason. Other extensions stay `Unsupported::ExtensionField`. msolve keeps
-refusing every extension: given `16` it computes over ℤ/16 without a warning, and its own `2^4`
-and `2^8` fields use other moduli (`t^8+t^4+t^3+t+1` at GF(256)) and hexadecimal coefficients.
+for no mathematical reason. Other extensions stay `Unsupported::ExtensionField`.
+
+msolve 0.12.0 reads two extension fields of its own, and `MsolveSolver` serves exactly those
+(#2259). Its GF(256) is the other modulus, so msolve and M4GB or Singular never answer the same
+GF(256) instance; OpenF4, which takes the modulus as input, serves both:
+
+| `FieldSpec` | Zeebra type | msolve, line 2 | OpenF4 |
+|---|---|---|---|
+| `FieldSpec::extension(2, 4, "t^4+t+1")` | `Gf16` | `2^4` | yes |
+| `FieldSpec::extension(2, 8, "t^8+t^4+t^3+t+1")` | `Gf256` (`0x11B`, AES's) | `2^8` | yes |
+| `FieldSpec::extension(2, 8, "t^8+t^4+t^3+t^2+1")` | `Gf256Mq` (`0x11D`) | refused by name | yes |
+
+msolve reads a decimal integer modulo 2 over these fields and exits 0: `2*x` is zero and `15*x`
+is `x`. The adapter therefore writes every coefficient as a hexadecimal byte (`0x57*x1`),
+refuses one that is not a reduced element, and reads the basis back from hexadecimal bytes. The
+basis header names the modulus (`coefficient byte encoding via: @^8 + @^4 + @^3 + @ + 1`) and
+the adapter checks it against the instance's. Given `16` on line 2 msolve computes over ℤ/16
+without a warning, which is why line 2 is never the field's order. When every coefficient lies
+in GF(2) msolve computes over GF(2) and prints over the field named.
+`msolve::ring_input_file` is the writer.
 
 An instance writes each coefficient as the decimal of its bit pattern. M4GB reads that format,
 so its input passes through unchanged. Singular gets each coefficient as a polynomial in `a`
