@@ -64,3 +64,22 @@ manifest's frozen identity; the two permutation rows are generated in Python.
 - The scored grobx driver `--parse-only` reads both lex requests (`grobx_order: lex`,
   `lex_route: auto`). Under a 20 s wall at four workers all three cells are `timeout` with
   `solve_returned: false`.
+
+## Records
+
+| File | Holds |
+|---|---|
+| `records/attempts.jsonl` | Each attempt's record as its runner printed it, with the job, attempt id, verdict and start and end times, and each job's stop record |
+| `records/report-<job>.md` | `tools/bench-job report <job>` |
+| `records/point-from-reply.json` | The point read from grobx's kept lex basis by `point_from_reply.py` (`point-from-reply-2278-v1`) |
+
+Outcomes: grobx completes the point cell's lex basis (8,539.1 s) and the bilinear basis
+(9,578.8 s) and is stopped at the wall on Feistel-MiMC r10 (`timeout`, solve not returned). The
+bilinear job stopped at its aggregate wall before the two msolve cells, which are refusals and
+were not resubmitted. The replies and work directories are under
+`/buildcache/bench-jobs/work-2278/kept/` on the bench host and are not committed.
+
+```sh
+python3 research/2278-matched-cells/point_from_reply.py --reply <kept dir>/reply.json \
+    --record <job inputs>/record.json --roots ~/.local/opt/zeebra-ext/bin/flint-primitives-driver
+```
