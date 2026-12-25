@@ -303,6 +303,12 @@ macro_rules! wide_prime_field {
                 trim_limbs(&Self::ORDER_LIMBS)
             }
 
+            fn prime_subfield_residue(&self) -> Option<Vec<u64>> {
+                Some($crate::fields::finite_field::residue_limbs(
+                    &self.canonical_limbs(),
+                ))
+            }
+
             #[inline]
             fn two_sylow_generator() -> Option<Self> {
                 match Self::TWO_SYLOW_GENERATOR {

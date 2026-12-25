@@ -513,6 +513,12 @@ impl<const P: u32> KnownOrder for PrimeFieldElement32<P> {
         trim_limbs(&Self::ORDER_LIMBS)
     }
 
+    fn prime_subfield_residue(&self) -> Option<Vec<u64>> {
+        Some(crate::fields::finite_field::residue_limbs(&[u64::from(
+            self.value(),
+        )]))
+    }
+
     fn try_primitive_element<R: RngCore + CryptoRng>(
         rng: &mut R,
     ) -> Result<Self, RootOfUnityError> {
