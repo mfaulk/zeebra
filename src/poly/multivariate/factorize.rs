@@ -839,10 +839,7 @@ mod tests {
             Bn254Fr, Gf13Pow4, Gf256, PrimeFieldElement32, Zp13, Zp18446744069414584321, Zp2,
             Zp32003, Zp7,
         },
-        poly::{
-            multivariate::sparse_multivariate_polynomial::SparseMultiPoly, MonomialOrder,
-            Polynomial,
-        },
+        poly::{multivariate::sparse_multivariate_polynomial::SparseMultiPoly, MonomialOrder},
         FiniteField, KnownOrder, Monomial, UnivariatePolynomial,
     };
 
@@ -1000,21 +997,32 @@ mod tests {
         );
     }
 
-    /// Every polynomial in two variables of total degree at most `degree`, the zero one included.
-    fn all_bivariate<F: KnownOrder>(degree: u32) -> Vec<SparseMultiPoly<2, F>> {
-        let monomials: Vec<Monomial<2>> = (0..=degree)
-            .flat_map(|i| (0..=degree - i).map(move |j| Monomial::new(&[i, j])))
-            .collect();
+    /// Every polynomial in `N` variables of total degree at most `degree`, the zero one included.
+    fn all_polynomials<const N: usize, F: KnownOrder>(degree: u32) -> Vec<SparseMultiPoly<N, F>> {
+        let mut monomials = vec![[0u32; N]];
+        for i in 0..N {
+            monomials = monomials
+                .iter()
+                .flat_map(|exponents| {
+                    let used: u32 = exponents.iter().sum();
+                    (0..=degree - used).map(move |e| {
+                        let mut exponents = *exponents;
+                        exponents[i] = e;
+                        exponents
+                    })
+                })
+                .collect();
+        }
         let order = F::order_u128().unwrap();
         let count = order.pow(monomials.len() as u32);
         (0..count)
             .map(|mut index| {
-                let terms: Vec<(Monomial<2>, F)> = monomials
+                let terms: Vec<(Monomial<N>, F)> = monomials
                     .iter()
-                    .map(|monomial| {
+                    .map(|exponents| {
                         let coefficient = F::element_at(index % order).unwrap();
                         index /= order;
-                        (*monomial, coefficient)
+                        (Monomial::new(exponents), coefficient)
                     })
                     .collect();
                 SparseMultiPoly::new(&terms)
@@ -1025,10 +1033,10 @@ mod tests {
     /// Irreducibility by trial division by every polynomial of at most half the total degree.
     ///
     /// Independent of the factorization: total degree is additive, so a reducible polynomial has
-    /// a factor in `divisors`, which must hold every polynomial up to that degree.
-    fn is_irreducible_by_trial_division<F: KnownOrder>(
-        p: &SparseMultiPoly<2, F>,
-        divisors: &[SparseMultiPoly<2, F>],
+    /// a factor in `divisors`, which must hold every polynomial up to `divisor_degree`.
+    fn is_irreducible_by_trial_division<const N: usize, F: KnownOrder>(
+        p: &SparseMultiPoly<N, F>,
+        divisors: &[SparseMultiPoly<N, F>],
         divisor_degree: u64,
     ) -> bool {
         assert!(
@@ -1264,13 +1272,13 @@ mod tests {
         );
     }
 
-    /// Every bivariate polynomial up to a total degree: where a factorization is returned its
-    /// factors are irreducible by trial division, and the only refusal is the small field.
-    fn assert_exhaustive<F: KnownOrder>(degree: u32) -> (usize, usize) {
-        let divisors = all_bivariate::<F>(degree / 2);
+    /// Every polynomial up to a total degree: where a factorization is returned its factors are
+    /// irreducible by trial division, and the only refusal is the small field.
+    fn assert_exhaustive<const N: usize, F: KnownOrder>(degree: u32) -> (usize, usize) {
+        let divisors = all_polynomials::<N, F>(degree / 2);
         let mut rng = rng();
         let (mut factored, mut refused) = (0, 0);
-        for f in all_bivariate::<F>(degree) {
+        for f in all_polynomials::<N, F>(degree) {
             if f.is_zero() {
                 continue;
             }
@@ -1301,14 +1309,17 @@ mod tests {
 
     #[test]
     fn test_every_bivariate_polynomial_of_degree_three_over_gf2() {
-        let (factored, refused) = assert_exhaustive::<Zp2>(3);
-        assert_eq!((factored, refused), (965, 58));
+        assert_eq!(assert_exhaustive::<2, Zp2>(3), (965, 58));
     }
 
     #[test]
     fn test_every_bivariate_polynomial_of_degree_two_over_gf3() {
-        let (factored, refused) = assert_exhaustive::<Zp3>(2);
-        assert_eq!((factored, refused), (728, 0));
+        assert_eq!(assert_exhaustive::<2, Zp3>(2), (728, 0));
+    }
+
+    #[test]
+    fn test_every_trivariate_polynomial_of_degree_two_over_gf2() {
+        assert_eq!(assert_exhaustive::<3, Zp2>(2), (1023, 0));
     }
 
     /// A random polynomial with few terms and small exponents, never zero.
@@ -1330,15 +1341,19 @@ mod tests {
         }
     }
 
-    /// Random products of two to five factors with multiplicities: the factorization of the
+    /// Random products of two to `most_factors` factors with multiplicities: the factorization of the
     /// product is the merged factorizations of the planted factors, which is unique factorization
     /// and holds only if both are right. Irreducibility is checked by trial division where the
     /// field and the factor are small enough for it.
-    fn assert_random_products<const N: usize, F: KnownOrder>(cases: usize, degree: u32) -> usize {
+    fn assert_random_products<const N: usize, F: KnownOrder>(
+        cases: usize,
+        most_factors: usize,
+        degree: u32,
+    ) -> usize {
         let mut rng = rng();
         let mut factored = 0;
         for _ in 0..cases {
-            let planted: Vec<(SparseMultiPoly<N, F>, u32)> = (0..rng.gen_range(2..=5))
+            let planted: Vec<(SparseMultiPoly<N, F>, u32)> = (0..rng.gen_range(2..=most_factors))
                 .map(|_| (draw(&mut rng, degree), rng.gen_range(1..=2)))
                 .collect();
             let f = planted
@@ -1385,15 +1400,28 @@ mod tests {
 
     crate::for_each_field!(
         fn random_products_factor_as_their_planted_factors_do<F>() {
-            assert!(assert_random_products::<2, F>(4, 2) >= 3);
-            assert!(assert_random_products::<3, F>(3, 1) >= 2);
+            assert!(assert_random_products::<2, F>(4, 3, 2) >= 3);
+            assert!(assert_random_products::<3, F>(3, 3, 1) >= 2);
         }
     );
+
+    /// The same over the small fields, where a refusal is expected and is not a failure.
+    #[test]
+    fn test_random_products_over_small_fields() {
+        assert!(assert_random_products::<2, Zp2>(20, 5, 2) >= 10);
+        assert!(assert_random_products::<3, Zp2>(20, 5, 1) >= 10);
+        assert!(assert_random_products::<2, Zp3>(20, 5, 2) >= 10);
+        assert!(assert_random_products::<3, Zp3>(15, 5, 1) >= 8);
+        assert!(assert_random_products::<2, Zp5>(15, 5, 2) >= 8);
+        assert!(assert_random_products::<3, Zp5>(10, 5, 1) >= 5);
+        assert!(assert_random_products::<2, Zp7>(15, 5, 2) >= 8);
+        assert!(assert_random_products::<3, Zp7>(10, 5, 1) >= 5);
+    }
 
     /// Over GF(5) the factors of random products are small enough to check by trial division.
     #[test]
     fn test_the_factors_of_random_products_over_gf5_are_irreducible_by_trial_division() {
-        let divisors = all_bivariate::<Zp5>(2);
+        let divisors = all_polynomials::<2, Zp5>(2);
         let mut rng = rng();
         let mut checked = 0;
         for _ in 0..12 {

@@ -548,21 +548,22 @@ use zeebra::{
 let mut rng = StdRng::seed_from_u64(0);
 let parse = |s| MultivariatePolynomial::<3, Zp13>::parse(s, ["x", "y", "z"]).unwrap();
 
-let f = parse("3*(x*y + z)^2*(x^2 + y^2 + z^2)*(x + y + z)");
+// 3 * (x*y + z)^2 * (x^2 + y^2 + z^2) * (x + y + z)
+let (repeated, quadric, plane) = (parse("x*y + z"), parse("x^2 + y^2 + z^2"), parse("x + y + z"));
+let f = (&(&repeated * &repeated) * &(&quadric * &plane)).scale(&Zp13::new(3));
+
 let factorization = f.factorize(&mut rng).unwrap();
 assert_eq!(factorization.unit(), Zp13::new(3));
 assert_eq!(factorization.expand(), f);
 
 let mut factors = factorization.into_factors();
 factors.sort_by_key(|(factor, multiplicity)| (*multiplicity, factor.degree()));
-assert_eq!(
-    factors,
-    vec![(parse("x + y + z"), 1), (parse("x^2 + y^2 + z^2"), 1), (parse("x*y + z"), 2)]
-);
+assert_eq!(factors, vec![(plane, 1), (quadric, 1), (repeated, 2)]);
 
-// Over GF(2) this polynomial has no usable evaluation point, and the refusal says so.
-let small = MultivariatePolynomial::<2, Zp2>::parse("(x + y)*(x + y + 1)*(x*y + 1)", ["x", "y"])
-    .unwrap();
+// Over GF(2), (x + y)*(x + y + 1)*(x*y + 1) has no usable evaluation point, and the refusal
+// says so.
+let parse = |s| MultivariatePolynomial::<2, Zp2>::parse(s, ["x", "y"]).unwrap();
+let small = &(&parse("x + y") * &parse("x + y + 1")) * &parse("x*y + 1");
 assert!(matches!(
     small.factorize(&mut rng),
     Err(MultivariateFactorizeError::FieldTooSmall { exhaustive: true, .. })
