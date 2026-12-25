@@ -1,0 +1,55 @@
+// The fixed cases of the unit tests of `src/poly/multivariate/factorize.rs` that go through an
+// extension field (#2370), for standalone Singular:
+//
+//     Singular -q < tools/reference/2370-small-fields.sing
+//
+// `factorize` prints the factors, the first of them the unit, and then the multiplicities.
+// The expected values in the tests were read from the output of Singular 4.4.1.
+
+// GF(2) has no usable evaluation point for either product.
+ring r2 = 2, (x, y), dp;
+factorize((x + y) * (x + y + 1) * (xy + 1));
+factorize((x2 + xy + y2) * (x + y) * (x + y + 1) * (xy + 1));
+// Irreducible over GF(2); whether they stay so is read off the rings below.
+factorize(x2 + xy + y2);
+factorize(x2 + xy + y2 + x);
+factorize(x2y2 + xy + x + y + 1);
+factorize(x4 + x2y + y2 + y + 1);
+factorize(x3 + xy2 + y3 + xy + x + y + 1);
+
+// GF(4): the first and the fourth split, the second and third do not.
+ring r4 = (2, a), (x, y), dp;
+minpoly = a2 + a + 1;
+factorize(x2 + xy + y2);
+factorize(x2 + xy + y2 + x);
+factorize(x2y2 + xy + x + y + 1);
+factorize(x4 + x2y + y2 + y + 1);
+
+// GF(8): a norm of three conjugates.
+ring r8 = (2, a), (x, y), dp;
+minpoly = a3 + a + 1;
+factorize(x3 + xy2 + y3 + xy + x + y + 1);
+
+// GF(13) and GF(13^2), where 2 becomes a square.
+ring r13 = 13, (x, y, z), dp;
+factorize(x2 - 2y2);
+factorize(x2 + y2 + 1);
+factorize((x + z)^2 - 2 * (y + xz)^2);
+factorize(x2 + y2 + z2 + 1);
+ring r169 = (13, a), (x, y, z), dp;
+minpoly = a2 - 2;
+factorize(x2 - 2y2);
+factorize(x2 + y2 + 1);
+factorize((x + z)^2 - 2 * (y + xz)^2);
+factorize(x2 + y2 + z2 + 1);
+
+// GF(7) and GF(7^3), where 2 becomes a cube.
+ring r7 = 7, (x, y), dp;
+factorize(x3 - 2y3);
+factorize(x3 + y3 + 1);
+ring r343 = (7, a), (x, y), dp;
+minpoly = a3 - 2;
+factorize(x3 - 2y3);
+factorize(x3 + y3 + 1);
+
+quit;
