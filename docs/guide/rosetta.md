@@ -95,7 +95,7 @@ Four conventions account for most of the differences in the tables.
 | Is a generator of `F*` | `a.multiplicative_order() == F.order() - 1` | `Order(a) eq #F - 1` | — | `fields::is_primitive(&a, &budget, &mut rng)` |
 | Discrete logarithm | `a.log(g)` | `Log(a)` | — | `fields::discrete_log(&g, &a, &budget, &mut rng)`, a `DiscreteLog` holding a `BigUInt` |
 | `r`-th root | `a.nth_root(r)` | `Root(a, r)` | — | `fields::nth_root(&a, r, &budget, &mut rng)`; `all_nth_roots(&a, r, max_roots, ..)`, `is_nth_power(&a, r)` |
-| A run-time `GF(p^k)` | `GF(p^k)` | `GF(p, k)` | `ring r = (p^k,a),x,dp;` | not yet ([#2358](https://github.com/mfaulk/zeebra/issues/2358)) |
+| A run-time `GF(p^k)` | `GF(p^k)` | `GF(p, k)` | `ring r = (p^k,a),x,dp;` | `fields::RuntimeExtensionField`, after `set_field(p, &default_modulus(p, k)?)`: one field per process, `p < 2^31`, `k <= 8` |
 | Factor an integer | `factor(n)` | `Factorization(n)` | `primefactors(n)` | `integers::factor(&n, &mut rng)` ([integers](number-theory.md)) |
 
 ```rust
@@ -108,7 +108,8 @@ use zeebra::{
         multiplicative_order, nth_root, try_primitive_element_with_budget, BabyBear, BabyBear4,
         BinaryFieldElement, Bls12_381Fq, Bls12_381Fr, Bn254Fr, DiscreteLog, DiscreteLogBudget,
         ExtensionFieldElement, Gf13Pow4, Gf16, Gf256, Gf32, Modulus13Pow4, PrimeFieldElement256,
-        PrimeFieldElement32, PrimeFieldElement64, PrimeModulus256, Zp13, Zp2, X8_X4_X3_X_1,
+        PrimeFieldElement32, PrimeFieldElement64, PrimeModulus256, RuntimeExtensionField, Zp13,
+        Zp2, X8_X4_X3_X_1,
     },
     integers::{big_uint::BigUInt, factor, EcmBudget},
     FiniteField, KnownOrder, One, Polynomial, UnivariatePolynomial, Zero,
@@ -195,6 +196,14 @@ assert!(is_nth_power(&eight, 3) && !is_nth_power(&two, 3));
 let quartic: ExtensionFieldElement<13, 4, Modulus13Pow4> = Gf13Pow4::new([1, 0, 1, 0]);
 assert_eq!(quartic * quartic.inverse(), Gf13Pow4::one());
 assert_eq!((Gf13Pow4::order_u128(), Gf13Pow4::characteristic_u128()), (Some(28561), Some(13)));
+
+// GF(7^2) named at run time, with the Conway polynomial a^2 + 6a + 3 that Sage's GF(49) uses.
+let modulus = RuntimeExtensionField::default_modulus(7, 2).unwrap();
+// SAFETY: this is the only thread, and no element of the type exists yet.
+unsafe { RuntimeExtensionField::set_field(7, &modulus) }.unwrap();
+let a = RuntimeExtensionField::generator();
+assert_eq!((a * a).to_polynomial_string("a"), "a + 4");
+assert_eq!(RuntimeExtensionField::order_u128(), Some(49));
 
 // Frobenius and the norm on a binomial extension, BabyBear[x]/(x^4 - 11).
 let b = BabyBear4::new([1, 2, 3, 4].map(BabyBear::new));

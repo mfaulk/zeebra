@@ -99,7 +99,7 @@ unsafe fn install(p: u64) {
 }
 
 /// `p` if it is a prime this field can hold.
-fn validated(p: u64) -> Result<u64, ModulusError> {
+pub(super) fn validated(p: u64) -> Result<u64, ModulusError> {
     if !(2..=u64::from(MAX_RUNTIME_MODULUS)).contains(&p) {
         return Err(ModulusError::OutOfRange(p));
     }
