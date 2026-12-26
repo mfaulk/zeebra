@@ -110,6 +110,15 @@ pub struct SignatureTuning {
     /// than the signature route, which on some rows did not finish in 120 s. The basis is
     /// unchanged. Off by default (M42 freezes the defaults).
     pub sparse_bilinear_conventional: bool,
+    /// #2459: [`sparse_bilinear_conventional`](Self::sparse_bilinear_conventional)'s rule from
+    /// [`DispatchFeatures::SPARSE_BILINEAR_MIN_WORKERS`](dispatch::DispatchFeatures::SPARSE_BILINEAR_MIN_WORKERS)
+    /// workers and at no count below
+    /// ([`DispatchFeatures::sparse_bilinear_parallel`](dispatch::DispatchFeatures::sparse_bilinear_parallel)).
+    /// The one cell M45's read lost under the unconditioned rule is a one-worker cell,
+    /// `bilinear-7x7-s3-m17-d50` at 2.10 of the signature route, and the same row is the rule's
+    /// from five workers (`docs/research/m46-r-rules.md`). The basis is unchanged. Off by
+    /// default until the pinned read.
+    pub sparse_bilinear_parallel: bool,
     /// #1878: hold [`sparse_high_degree`](Self::sparse_high_degree)'s rule from degree 3
     /// ([`DispatchFeatures::sparse_cubic`](dispatch::DispatchFeatures::sparse_cubic)), sending a
     /// sparse cubic input to the shipping F4 at every worker count
@@ -138,6 +147,16 @@ pub struct SignatureTuning {
     /// Checked only when a new minimal lead has arrived; the check's products are counted in
     /// [`SigF4Statistics::coprime_stop_products`]. Off by default (M42 freezes the defaults).
     pub coprime_stop: bool,
+    /// #2459: a dispatch rule that sets [`coprime_stop`](Self::coprime_stop) for an input the
+    /// dispatcher keeps on the signature route and that has more nonzero generators than
+    /// appearing variables
+    /// ([`DispatchFeatures::overdetermined`](dispatch::DispatchFeatures::overdetermined)), and
+    /// for no other. A square system's check can only cost: M45's two rows over the bound with
+    /// the unconditioned switch, Chandrasekhar-H 13 and Katsura-12, are square, and the stop has
+    /// fired only on planted overdetermined input (`docs/research/m46-r-rules.md`). No effect
+    /// under the forced signature engine, which reads no features. The basis is unchanged. Off
+    /// by default until the pinned read.
+    pub coprime_stop_on_overdetermined: bool,
     /// #1183: reduce each batch in the 31-bit lane (`u32` values, `u64` cells; see
     /// [`crate::linalg::lane`]) when the field is a prime above
     /// [`crate::linalg::lane::MAX_LANE_PRIME`] and below 2^31; ignored otherwise. Every row is
@@ -225,6 +244,15 @@ pub struct SignatureTuning {
     /// many nonzeros per column on average before packing the small-prime sweep. Zero (default)
     /// admits every matrix. The 31-bit sweep and the elimination batches ignore this setting.
     pub interreduction_lane_min_column_entries: usize,
+    /// #2459: take the interreduction sweep's lane, either one, only for a matrix at least
+    /// [`INTERREDUCTION_LANE_MIN_FILL_PERCENT`](Self::INTERREDUCTION_LANE_MIN_FILL_PERCENT) full,
+    /// with [`interreduction_lane`](Self::interreduction_lane) itself left off.
+    /// [`interreduction_lane_min_column_entries`](Self::interreduction_lane_min_column_entries)
+    /// gates the small lane alone, so at a 31-bit prime such as BabyBear the lane ran on Noon's
+    /// sparse matrix whatever the gate, which is the row that blocked it in M45
+    /// (`docs/research/m46-r-rules.md`). The reduced basis and every counter are unchanged. Off
+    /// by default until the pinned read.
+    pub interreduction_lane_by_occupancy: bool,
     /// #1655: sweep the column-space final interreduction's minimal elements on
     /// [`workers`](SigF4Options::workers) threads, and build each reduced element there. No element's
     /// sweep reads another's result, so the reduced basis and every counter are unchanged; the
@@ -339,6 +367,13 @@ impl SignatureTuning {
     /// #1843: the reuse threshold the small-prime lane ships under, #1273's frozen value.
     pub const SMALL_PRIME_LANE_MIN_REUSE: u32 = 4;
 
+    /// #2459: the share of its cells, in percent, the interreduction matrix must fill for
+    /// [`interreduction_lane_by_occupancy`](Self::interreduction_lane_by_occupancy) to take a
+    /// lane. The rows the lane paid on are 59% to 69% full (dense MQ, MinRank) and the rows it
+    /// cost on 2% to 3% (Noon); Katsura, where it does nothing either way, is 46% and stays out
+    /// (`docs/research/m46-r-rules.md` §3).
+    pub const INTERREDUCTION_LANE_MIN_FILL_PERCENT: usize = 50;
+
     /// The default of `small_prime_lane` and of
     /// [`small_prime_lane_min_reuse`](Self::small_prime_lane_min_reuse) when the lane is
     /// `admitted` by default: on under the rule, or off with the threshold at 0, where setting
@@ -362,12 +397,15 @@ impl Default for SignatureTuning {
             band_min_sparse_percent: 50,
             bilinear_conventional: true,
             sparse_bilinear_conventional: false,
+            sparse_bilinear_parallel: false,
             check_signatures: false,
             column_scan: true,
             coprime_stop: false,
+            coprime_stop_on_overdetermined: false,
             id_terms: true,
             interreduction_lane: false,
             interreduction_lane_min_column_entries: 0,
+            interreduction_lane_by_occupancy: false,
             interreduction_team: true,
             pairs_team: true,
             keep_cascade: true,

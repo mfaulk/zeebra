@@ -457,6 +457,8 @@ struct Args {
     sparse_bilinear_conventional: bool,
     /// `--route-only`: report `signature_route`'s decision and features, and solve nothing.
     route_only: bool,
+    /// #2459's rule flags and `--m46-rules`.
+    rules: Rules,
     /// `--variable-count-rules`: clear the four row-sized rules the library turns on.
     variable_count_rules: bool,
     reference_pairs: bool,
@@ -665,6 +667,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         bilinear_conventional: None,
         sparse_bilinear_conventional: false,
         route_only: false,
+        rules: Rules::default(),
         resident_live_share: false,
         variable_count_rules: false,
         reference_pairs: false,
@@ -802,6 +805,11 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             "--no-bilinear-conventional" => a.bilinear_conventional = Some(false),
             "--sparse-bilinear-conventional" => a.sparse_bilinear_conventional = true,
             "--route-only" => a.route_only = true,
+            "--m46-rules" => a.rules.all = true,
+            "--coprime-stop-on-overdetermined" => a.rules.coprime_stop = true,
+            "--interreduction-lane-by-occupancy" => a.rules.interreduction_lane = true,
+            "--sparse-bilinear-parallel" => a.rules.sparse_bilinear = true,
+            "--promote-first-on-quadratic" => a.rules.promote_first = true,
             "--resident-live-share" => a.resident_live_share = true,
             "--band-min-sparse" => {
                 a.band_min_sparse = Some(value()?.parse().map_err(|_| "--band-min-sparse")?)
@@ -1547,7 +1555,7 @@ fn options(args: &Args) -> F4Options {
             },
         };
     });
-    match args.engine.as_str() {
+    let options = match args.engine.as_str() {
         "cap16" => shared.configured(|options| {
             options.pairs = F4Pairs {
                 max_pairs_per_batch: Some(16),
@@ -1561,6 +1569,53 @@ fn options(args: &Args) -> F4Options {
             };
         }),
         _ => shared,
+    };
+    args.rules.applied(options)
+}
+
+/// #2459: the shape rules a run asks for. Each flag sets one rule's option over whatever the
+/// library default is; `--m46-rules` is `F4Options::with_pending_defaults`, every switch that
+/// awaits M46's pinned read.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct Rules {
+    all: bool,
+    coprime_stop: bool,
+    interreduction_lane: bool,
+    sparse_bilinear: bool,
+    promote_first: bool,
+}
+
+impl Rules {
+    fn applied(self, options: F4Options) -> F4Options {
+        let mut options = if self.all {
+            options.with_pending_defaults()
+        } else {
+            options
+        };
+        options.signature.coprime_stop_on_overdetermined |= self.coprime_stop;
+        options.signature.interreduction_lane_by_occupancy |= self.interreduction_lane;
+        options.signature.sparse_bilinear_parallel |= self.sparse_bilinear;
+        options.reduction.promote_first_on_quadratic |= self.promote_first;
+        options
+    }
+
+    /// The reply's `rules` field: the flags given, or null.
+    fn json(self) -> Json {
+        let given: Vec<&str> = [
+            (self.all, "m46-rules"),
+            (self.coprime_stop, "coprime-stop-on-overdetermined"),
+            (self.interreduction_lane, "interreduction-lane-by-occupancy"),
+            (self.sparse_bilinear, "sparse-bilinear-parallel"),
+            (self.promote_first, "promote-first-on-quadratic"),
+        ]
+        .iter()
+        .filter_map(|&(set, name)| set.then_some(name))
+        .collect();
+        if given.is_empty() {
+            Json::Null
+        } else {
+            Json::string(given.join(" "))
+        }
     }
 }
 
@@ -1667,6 +1722,9 @@ fn sig_options(args: &Args, wall: Duration) -> zeebra::grobner::sigf4::SigF4Opti
             lead_index: !args.no_lead_index,
             interreduction_lane: args.interreduction_lane,
             interreduction_lane_min_column_entries: args.interreduction_min_column_entries,
+            interreduction_lane_by_occupancy: args.rules.all
+                || args.rules.interreduction_lane
+                || default.interreduction_lane_by_occupancy,
             interreduction_team: args
                 .interreduction_team
                 .unwrap_or(default.interreduction_team),
@@ -2777,6 +2835,18 @@ fn route_only<const N: usize, F: KnownOrder>(
         ("team", Json::size(decided.workers)),
         ("ranked_on_bilinear", Json::Bool(decided.ranked_on_bilinear)),
         (
+            "coprime_stop_on_overdetermined",
+            Json::Bool(decided.coprime_stop_on_overdetermined),
+        ),
+        (
+            "promote_first_on_quadratic",
+            Json::Bool(
+                matches!(decided.route, zeebra::grobner::SignatureRoute::Shipping(_))
+                    && options.reduction.promote_first_on_quadratic
+                    && F4Reduction::admits_quadratic(system),
+            ),
+        ),
+        (
             "features",
             Json::object([
                 ("variables", Json::size(f.variables)),
@@ -3206,6 +3276,7 @@ fn switch_fields(args: &Args) -> Vec<(&'static str, Json)> {
     let switch = |state: Option<bool>| state.map_or(Json::Null, Json::Bool);
     vec![
         ("coprime_stop", switch(args.coprime_stop)),
+        ("rules", args.rules.json()),
         ("shared_lane_reducers", switch(args.shared_lane_reducers)),
         (
             "dense_quadratic_fewest_fl",
@@ -4143,6 +4214,62 @@ mod tests {
         let features: String = get("features").unwrap().split_whitespace().collect();
         assert!(features.contains("\"linear_generators\":0"), "{features}");
         assert_eq!(get("basis_sha256"), None);
+    }
+
+    /// #2459: each rule flag sets its one option, `--m46-rules` is
+    /// `F4Options::with_pending_defaults`, and with no flag the options are the library's.
+    #[test]
+    fn rule_flags_reach_their_options() {
+        let base = options(&args(&["--engine", "adaptive"]).unwrap());
+        let with = |flag: &str| options(&args(&["--engine", "adaptive", flag]).unwrap());
+        let coprime = with("--coprime-stop-on-overdetermined");
+        assert!(coprime.signature.coprime_stop_on_overdetermined);
+        assert!(!base.signature.coprime_stop_on_overdetermined);
+        let lane = with("--interreduction-lane-by-occupancy");
+        assert!(lane.signature.interreduction_lane_by_occupancy);
+        assert!(!lane.signature.interreduction_lane);
+        let bilinear = with("--sparse-bilinear-parallel");
+        assert!(bilinear.signature.sparse_bilinear_parallel);
+        assert!(!bilinear.signature.sparse_bilinear_conventional);
+        let promote = with("--promote-first-on-quadratic");
+        assert!(promote.reduction.promote_first_on_quadratic && !promote.reduction.promote_first);
+        for one in [&coprime, &lane, &bilinear, &promote] {
+            assert_ne!(one, &base);
+            assert_ne!(one, &base.clone().with_pending_defaults());
+        }
+        assert_eq!(with("--m46-rules"), base.clone().with_pending_defaults());
+        let forced = args(&["--engine", "f4", "--m46-rules"]).unwrap();
+        assert!(
+            options(&forced).lanes.prime31_lane && options(&forced).reduction.uncounted_forward
+        );
+    }
+
+    /// #2459: `--route-only` says where the coprime-stop and promotion rules fire. The record is
+    /// two quadratics in two variables, which the dispatcher ships as small: the promotion
+    /// rule fires with its flag, and the coprime rule, which acts on the signature route, does not.
+    #[test]
+    fn route_only_reports_the_rules_that_fire() {
+        let fired = |flags: &[&str], key: &str| {
+            let argv = [&["--engine", "adaptive", "--route-only"], flags].concat();
+            let out = solve(&record_at("2147483647"), &args(&argv).unwrap()).unwrap();
+            field_of(&out, key).map(Json::to_json)
+        };
+        let promote = "promote_first_on_quadratic";
+        let coprime = "coprime_stop_on_overdetermined";
+        assert_eq!(fired(&[], promote).as_deref(), Some("false"));
+        assert_eq!(fired(&["--m46-rules"], promote).as_deref(), Some("true"));
+        let one = ["--promote-first-on-quadratic"];
+        assert_eq!(fired(&one, promote).as_deref(), Some("true"));
+        assert_eq!(fired(&["--m46-rules"], coprime).as_deref(), Some("false"));
+        let named = |flags: &[&str]| {
+            let fields = switch_fields(&args(flags).unwrap());
+            field_of(&fields, "rules").map(Json::to_json)
+        };
+        assert_eq!(named(&[]).as_deref(), Some("null"));
+        assert_eq!(
+            named(&["--m46-rules", "--sparse-bilinear-parallel"]).as_deref(),
+            Some("\"m46-rules sparse-bilinear-parallel\"")
+        );
     }
 
     /// M35's characteristic ladder: GF(2) and GF(32003) records solve, not refuse.
@@ -5279,6 +5406,7 @@ mod tests {
                     bilinear_conventional: None,
                     sparse_bilinear_conventional: false,
                     route_only: false,
+                    rules: Rules::default(),
                     variable_count_rules: false,
                 };
                 let out = solve(&record, &a).unwrap();
