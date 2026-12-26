@@ -1174,3 +1174,82 @@ fn recombination_timings() {
     time_recombination_field::<Goldilocks>("Goldilocks");
     time_recombination_field::<Bn254Fr>("BN254 Fr");
 }
+
+/// The median of three reads of `run`, in milliseconds.
+fn median_ms<T>(mut run: impl FnMut() -> T) -> (f64, T) {
+    let mut reads = Vec::new();
+    let mut last = None;
+    for _ in 0..3 {
+        let start = std::time::Instant::now();
+        last = Some(run());
+        reads.push(start.elapsed().as_secs_f64() * 1e3);
+    }
+    reads.sort_by(f64::total_cmp);
+    (reads[1], last.expect("three reads"))
+}
+
+/// One row of the tables of `docs/research/2450-heap-exact-division.md`: a product of `count`
+/// polynomials divided by the product of the first `divisor` of them by each route, the same
+/// with one added to the dividend so that nothing divides, and the GCD of the products of the
+/// first and of the last `count - 1` of them.
+fn time_division<const N: usize, F: KnownOrder>(
+    field: &str,
+    count: usize,
+    degree: u32,
+    other: u32,
+    divisor: usize,
+) {
+    use zeebra::DivisionRoute;
+
+    let factors = many_factors::<N, F>(count, degree, other);
+    let f = shapes::product(&factors);
+    let d = shapes::product(&factors[..divisor]);
+    let [merge, heap] = [DivisionRoute::Merge, DivisionRoute::Heap].map(|route| {
+        let (ms, quotient) = median_ms(|| f.exact_div_with(&d, route).expect("it divides"));
+        assert_eq!(&quotient * &d, f);
+        ms
+    });
+    let off = &f + &shapes::p("1");
+    let [merge_off, heap_off] = [DivisionRoute::Merge, DivisionRoute::Heap].map(|route| {
+        let (ms, quotient) = median_ms(|| off.exact_div_with(&d, route));
+        assert!(quotient.is_none());
+        ms
+    });
+    let a = shapes::product(&factors[..count - 1]);
+    let b = shapes::product(&factors[1..]);
+    let (gcd, common) = median_ms(|| a.gcd(&b));
+    assert_eq!(
+        common.terms().len(),
+        shapes::product(&factors[1..count - 1]).terms().len()
+    );
+    println!(
+        "| {count} of degree {degree} in x, {other} in the rest, by {divisor} | {field} | {N} | {} | {} | {merge:.2} | {heap:.2} | {:.3} | {merge_off:.2} | {heap_off:.2} | {gcd:.2} |",
+        f.terms().len(),
+        d.terms().len(),
+        heap / merge,
+    );
+}
+
+fn time_division_field<F: KnownOrder>(field: &str) {
+    time_division::<2, F>(field, 12, 2, 3, 1);
+    time_division::<2, F>(field, 12, 2, 3, 6);
+    time_division::<3, F>(field, 8, 2, 3, 1);
+    time_division::<3, F>(field, 8, 2, 3, 4);
+    time_division::<3, F>(field, 12, 2, 3, 6);
+    time_division::<4, F>(field, 6, 2, 3, 1);
+    time_division::<4, F>(field, 6, 2, 3, 3);
+    time_division::<4, F>(field, 8, 2, 4, 1);
+    time_division::<4, F>(field, 8, 2, 4, 4);
+}
+
+/// Exact division by the two routes, and a GCD, on the products of `lift_cost`
+/// (`docs/research/2450-heap-exact-division.md`).
+#[test]
+#[ignore = "a timing harness for the research note of #2450, not a check"]
+fn division_timings() {
+    println!("| shape | field | variables | terms | divisor terms | merge, ms | heap, ms | ratio | not dividing: merge | heap | gcd, ms |");
+    println!("|---|---|---|---|---|---|---|---|---|---|---|");
+    time_division_field::<Zp32003>("GF(32003)");
+    time_division_field::<Goldilocks>("Goldilocks");
+    time_division_field::<Bn254Fr>("BN254 Fr");
+}
