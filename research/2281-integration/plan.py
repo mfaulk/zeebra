@@ -49,8 +49,12 @@ JOBS = {
     # Six more pairs on every guard cell `guards` reads above NEAR; the rows are named at submission
     # (`--rows`), from `tables.py near`, and recorded in the README.
     'guards-near': (6, 600, 330, [('guard', C.GUARD, [8, 32], Z0_RC, lambda: [])]),
+    # Added after `guards` was scored: bench-clock flags left four of its cells at 32 workers with
+    # two pairs (none over 1.015). Three more repetitions of those cells (`--rows`), as #2277's
+    # `confirm-short` did.
+    'guards-short': (3, 60, 330, [('guard', C.GUARD, [32], Z0_RC, lambda: [])]),
 }
-ORDER = ['guards', 'h412', 'airpt', 'guards-near']
+ORDER = ['guards', 'h412', 'airpt', 'guards-near', 'guards-short']
 
 
 def manifest(name, agent, mode, reps=None, near=None):
@@ -72,7 +76,7 @@ def main():
     p.add_argument('--agent')
     p.add_argument('--mode', choices=('dev', 'publication'), default='publication')
     p.add_argument('--repetitions', type=int, help='in place of the declared count: a cut, recorded in the README')
-    p.add_argument('--rows', help='guards-near only: comma-separated ROW:WORKERS cells')
+    p.add_argument('--rows', help='guards-near and guards-short: comma-separated ROW:WORKERS cells')
     a = p.parse_args()
     if a.list or not a.job:
         for name in ORDER:
