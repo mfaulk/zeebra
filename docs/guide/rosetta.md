@@ -46,6 +46,13 @@ series too), radical, is a radical ideal, primary decomposition, and minimal pri
 ([Ideal operations](python.md#ideal-operations)). The last two are `primary_decomposition` and
 `minimal_primes` there, for a zero-dimensional ideal as in Rust. The rows on `R/I` are Rust only.
 
+The same rows are methods of an ideal of a Python `PolynomialRing`
+([Rings as objects](python.md#rings-as-objects)), which also reaches these rows of
+[Multivariate polynomials](#multivariate-polynomials): named variables with the arity chosen at
+run time, a ring over `GF(p^k)` with a named generator, a subfield's polynomial in the larger
+field's ring, arithmetic, total degree, leading term, evaluation and substitution. Over `GF(p^k)`
+it has every ideal row but the primary decomposition and the minimal primes.
+
 ## What is different in Zeebra
 
 Four conventions account for most of the differences in the tables.

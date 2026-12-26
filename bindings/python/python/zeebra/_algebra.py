@@ -7,7 +7,7 @@ and a loop over many elements pays that call each time.
 
 import operator
 
-from . import FIELDS, InputError, _answer, _native, _ring
+from . import FIELDS, InputError, UnsupportedError, _answer, _native, _positive, _ring
 
 _NAMES = {modulus: name for name, modulus in FIELDS.items()}
 
@@ -15,8 +15,19 @@ _NAMES = {modulus: name for name, modulus in FIELDS.items()}
 _CHECKED = set()
 
 
+def _prime(field):
+    """``field``, which the objects of this module need to be a prime field."""
+    if field.degree != 1:
+        raise UnsupportedError(
+            f"field elements, univariate polynomials and matrices are over prime fields; over "
+            f"{field!r} use PolynomialRing"
+        )
+    return field
+
+
 def _call(operation, field, operands=(), integers=()):
     """One operation of the native module over ``field``, as its value."""
+    _prime(field)
     outcome = _native.compute(
         operation,
         str(field.characteristic),
@@ -36,44 +47,81 @@ def _natural(name, value, bound=2**64):
 
 
 class GF:
-    """The prime field of ``p`` elements: a prime up to ``2^31 - 1``, or one of :data:`FIELDS` by
-    name or by its characteristic.
+    """A finite field.
 
-    Calling the field makes an element: ``GF(13)(5)``. An integer is reduced modulo ``p``.
+    ``GF(p)`` is the prime field of ``p`` elements: a prime up to ``2^31 - 1``, or one of
+    :data:`FIELDS` by name or by its characteristic. Calling it makes an element: ``GF(13)(5)``.
+    An integer is reduced modulo ``p``.
+
+    ``GF(p, k)`` is the field of ``p^k`` elements, ``GF(p)[a] / (m)``, for ``k`` up to 8. ``m`` is
+    the library's default modulus, the Conway polynomial where its table has one, or ``modulus``:
+    the coefficients of a monic irreducible polynomial of degree ``k``, the constant term first.
+    ``name`` is what the generator is written as. An extension field is the coefficient field of a
+    :class:`PolynomialRing`; field elements, :class:`Poly` and :class:`Matrix` are over prime
+    fields.
     """
 
-    __slots__ = ("characteristic",)
+    __slots__ = ("characteristic", "degree", "modulus", "name", "_default")
 
-    def __init__(self, field):
+    def __init__(self, field, degree=None, modulus=None, name="a"):
         if isinstance(field, GF):
-            field = field.characteristic
+            if degree is not None or modulus is not None:
+                raise InputError("a field is copied as it is, with no degree or modulus")
+            self._set(field.characteristic, field.degree, field.modulus, field.name, field._default)
+            return
         _, characteristic = _ring(["x"], field)
-        object.__setattr__(self, "characteristic", characteristic)
-        if characteristic not in _CHECKED:
-            _call("check", self)
-            _CHECKED.add(characteristic)
+        if modulus is not None:
+            if isinstance(modulus, (str, bytes)):
+                raise TypeError("a modulus is a sequence of coefficients, the constant term first")
+            modulus = [operator.index(c) % characteristic for c in modulus]
+        if degree is None:
+            degree = 1 if modulus is None else len(modulus) - 1
+        degree = _positive("degree", degree)
+        if degree == 1 and modulus is None:
+            self._set(characteristic, 1, None, None, True)
+            if characteristic not in _CHECKED:
+                _call("check", self)
+                _CHECKED.add(characteristic)
+            return
+        default = _native.extension_modulus(str(characteristic), degree, None)
+        if modulus is not None:
+            modulus = _native.extension_modulus(str(characteristic), degree, modulus)
+        self._set(characteristic, degree, tuple(modulus or default), str(name), modulus in (None, default))
+
+    def _set(self, characteristic, degree, modulus, name, default):
+        for slot, value in zip(self.__slots__, (characteristic, degree, modulus, name, default)):
+            object.__setattr__(self, slot, value)
 
     def __setattr__(self, name, value):
         raise AttributeError("a field is immutable")
 
     @property
     def order(self):
-        """The number of elements, which for a prime field is the characteristic."""
-        return self.characteristic
+        """The number of elements, ``p^k``."""
+        return self.characteristic**self.degree
+
+    def _key(self):
+        return self.characteristic, self.degree, self.modulus, self.name
 
     def __call__(self, value):
         return FieldElement(self, value)
 
     def __eq__(self, other):
-        return isinstance(other, GF) and other.characteristic == self.characteristic
+        return isinstance(other, GF) and other._key() == self._key()
 
     def __hash__(self):
-        return hash(("GF", self.characteristic))
+        return hash(("GF",) + self._key())
 
     def __repr__(self):
-        name = _NAMES.get(self.characteristic)
-        return f"GF({name!r})" if name else f"GF({self.characteristic})"
-
+        if self.degree == 1 and self.modulus is None:
+            name = _NAMES.get(self.characteristic)
+            return f"GF({name!r})" if name else f"GF({self.characteristic})"
+        text = f"GF({self.characteristic}, {self.degree}"
+        if not self._default:
+            text += f", modulus={list(self.modulus)}"
+        if self.name != "a":
+            text += f", name={self.name!r}"
+        return text + ")"
     def x(self):
         """The polynomial ``x`` over this field, to build others from: ``x**2 + 3*x + 1``."""
         return Poly(self, [0, 1])
@@ -91,6 +139,7 @@ class GF:
 
     def _residue(self, value):
         """``value`` as a residue: an element of this field, or an integer."""
+        _prime(self)
         if isinstance(value, FieldElement):
             if value.field != self:
                 raise InputError(f"an element of {value.field!r} is not one of {self!r}")
