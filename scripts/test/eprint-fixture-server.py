@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Local stand-in for the ePrint mirror, so fetch-eprint-test.sh never touches the network.
+"""Local stand-in for the ePrint mirror and the Internet Archive, so fetch-eprint-test.sh never
+touches the network.
 
-Each paper number selects a behaviour (see ROUTES). Every request path is appended to --log, which
+Each paper number selects a behaviour (see do_GET); a path under /web/ is an archive request. Every request path is appended to --log, which
 is how the tests count network hits. The bound port is written to --port-file.
 """
 import argparse
@@ -61,7 +62,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
             counts[self.path] = counts.get(self.path, 0) + 1
             n = counts[self.path]
         route = self.path.rsplit("/", 1)[-1]
-        if route in ("2340.pdf", "001.pdf"):
+        if self.path.startswith("/web/"):
+            self.archive(route)
+        elif route in ("523.pdf", "524.pdf"):
+            self.send(523, b"error code: 523", "text/plain")
+        elif route == "405.pdf":
+            self.send(404, b"not found", "text/plain")
+        elif route in ("2340.pdf", "001.pdf"):
             self.send(200, PDF, "application/pdf")
         elif route == "403.pdf":
             self.send(403, HTML, "text/html")
@@ -83,6 +90,19 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.send(200, PDF, "application/pdf")
         else:
             self.send(404, b"no route", "text/plain")
+
+    def archive(self, route):
+        """The Wayback Machine: an undated request redirects to the snapshot it has."""
+        if route in ("523.pdf", "405.pdf", "2340.pdf"):
+            if self.path.startswith("/web/2id_/"):
+                self.send_response(302)
+                self.send_header("Location", self.path.replace("/web/2id_/", "/web/20260924034644id_/", 1))
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+            else:
+                self.send(200, PDF, "application/pdf")
+        else:
+            self.send(404, HTML, "text/html")
 
 
 def main():
