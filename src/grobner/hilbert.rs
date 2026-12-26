@@ -57,7 +57,9 @@ use std::collections::BTreeMap;
 
 mod bigraded;
 mod invariants;
+mod weighted;
 pub use bigraded::BigradedHilbertSeries;
+pub use weighted::WeightedHilbertSeries;
 pub use invariants::{
     affine_hilbert_series, AffineHilbertError, HilbertPolynomial, ReducedHilbertSeries,
 };

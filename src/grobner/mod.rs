@@ -99,6 +99,7 @@ pub use hilbert::{
     affine_hilbert_series, is_homogeneous, leading_generators_by_degree, monomials_of_degree,
     top_forms, AffineHilbertError, BigradedHilbertSeries, DegreeAgreement, HilbertComparison,
     HilbertError, HilbertPolynomial, HilbertSeries, ReducedHilbertSeries, SemiregularSeries,
+    WeightedHilbertSeries,
 };
 pub use ideal_operations::{
     eliminate, ideal_contains, ideal_power, ideal_product, ideal_quotient, ideal_sum, ideals_equal,
