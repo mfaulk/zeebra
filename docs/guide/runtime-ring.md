@@ -84,11 +84,19 @@ binary. Each further width is another copy of every engine a job reaches, so the
 where they do for a measured reason, and widening one is a decision with a price.
 
 The module is generic over the job, so the library compiles none of it. A job is compiled in the
-crate that writes it. `PolynomialRing`'s own two jobs are compiled in the crate that calls its
-methods, which are all `#[inline]` for that reason: compiled into the library, they put every
-engine at every pair there, and a front end with jobs of its own then carried each engine twice
-([measured](../research/2420-facade-instantiations.md)). That is also why its tests are an integration test
-(`tests/runtime_ring_dispatch.rs`) and nothing in the library's own test harness calls it: one
+crate that writes it. `PolynomialRing`'s own two jobs are the exception, and where
+they are compiled depends on the build
+([measured](../research/2420-facade-instantiations.md)):
+
+- **Unoptimized**, they are compiled once, in the library, and every test and doctest links to
+  that copy. This is what makes the library with `runtime-ring` on expensive to build: rustc
+  peaks at 17.8 GiB on it.
+- **Optimized**, the façade's methods are `#[inline]` and the jobs are compiled in the crate
+  that calls them. An optimized build shares no instantiation across crates, so a front end
+  with jobs of its own would otherwise carry every engine twice.
+
+The dispatch's tests are an integration test (`tests/runtime_ring_dispatch.rs`) because a job is
+compiled where it is written, and nothing in the library's own test harness calls it: one
 solver job there costs the harness every pair (#2167).
 
 ## The runtime modulus

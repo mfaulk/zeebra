@@ -1155,9 +1155,9 @@ fn test_the_python_packages_recorded_ring_case_is_the_facades() {
     assert_eq!(recorded, answer, "{case}");
 }
 
-/// Every method of the façade is `#[inline]` (#2420). One that is not is compiled into the
-/// library with its job, at every (field, width) pair, and a crate with jobs of its own then
-/// holds each engine twice: `docs/research/2420-facade-instantiations.md`.
+/// Every method of the façade is inline in an optimized build (#2420). One that is not is
+/// compiled into the library with its job, at every (field, width) pair, and a crate with jobs of
+/// its own then holds each engine twice: `docs/research/2420-facade-instantiations.md`.
 #[test]
 fn test_the_facades_methods_are_inline() {
     for source in [
@@ -1178,7 +1178,11 @@ fn test_the_facades_methods_are_inline() {
                 || line.starts_with("    pub(super) fn ");
             if inherent && declares {
                 methods += 1;
-                assert_eq!(previous.trim(), "#[inline]", "{line}");
+                assert_eq!(
+                    previous.trim(),
+                    "#[cfg_attr(not(debug_assertions), inline)]",
+                    "{line}"
+                );
             }
             previous = line;
         }

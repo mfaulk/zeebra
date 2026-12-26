@@ -6,13 +6,20 @@
 //! operation that needs the field is one job for the dispatch, which converts on the way in and
 //! on the way out.
 //!
-//! **Every method of the façade is `#[inline]`, here and in `ideal.rs`, and has to stay so.** A
-//! job is compiled at every (field, width) pair the dispatch serves, in the crate that names it.
-//! A method that is not generic and not inline is compiled into this crate, and its job with
-//! it: the library then carries the engines at every pair, and a crate that also runs jobs of
-//! its own carries them a second time, since an optimized build shares no instantiation across
-//! crates. That was 46% of the Python wheel (#2420). Inline, a method is compiled where it is
-//! called, beside the caller's own jobs. `tests/runtime_ring.rs` checks the attribute.
+//! **Every method of the façade is `#[cfg_attr(not(debug_assertions), inline)]`, here and in
+//! `ideal.rs`, and has to stay so.** A job is compiled at every (field, width) pair the dispatch
+//! serves, in the crate that names it. A method that is not generic and not inline is compiled
+//! into this crate, and its job with it, so the library carries the engines at every pair.
+//!
+//! - An unoptimized build shares instantiations across crates, so that copy is the only one:
+//!   every test and doctest that uses a ring links to it. Inline there, each of them would
+//!   compile the engines again, 8.7 GiB and 100 seconds for one doctest that takes an ideal.
+//! - An optimized build shares none. A crate with jobs of its own carried the engines twice,
+//!   which was 46% of the Python wheel (#2420). Inline there, a method is compiled where it is
+//!   called, beside the caller's own jobs.
+//!
+//! `debug_assertions` stands for "unoptimized": no profile of this repository sets one without
+//! the other. `tests/runtime_ring.rs` checks the attribute.
 
 use std::fmt::{self, Write};
 use std::sync::Arc;
@@ -282,7 +289,7 @@ impl PolynomialRing {
     /// [`PolynomialRingError::Ring`] for a width the field is not served at, a modulus that is
     /// not prime or an extension that is not a field, and [`PolynomialRingError::Order`] for a
     /// block or weighted order of another width.
-    #[inline]
+    #[cfg_attr(not(debug_assertions), inline)]
     pub fn new(
         field: Field,
         names: &[&str],
@@ -297,7 +304,7 @@ impl PolynomialRing {
     /// # Errors
     /// As [`Self::new`], with the generator's name held to the rules of a variable's and
     /// distinct from every variable; and [`PolynomialRingError::NoGenerator`] over a prime field.
-    #[inline]
+    #[cfg_attr(not(debug_assertions), inline)]
     pub fn with_generator(
         field: Field,
         generator: &str,
@@ -310,7 +317,7 @@ impl PolynomialRing {
         Self::build(field, Some(generator), names, order)
     }
 
-    #[inline]
+    #[cfg_attr(not(debug_assertions), inline)]
     fn build(
         field: Field,
         generator: Option<&str>,
@@ -355,35 +362,35 @@ impl PolynomialRing {
     }
 
     /// The coefficient field.
-    #[inline]
+    #[cfg_attr(not(debug_assertions), inline)]
     pub fn field(&self) -> Field {
         self.shared.field
     }
 
     /// The variable names, in the ring's variable order.
-    #[inline]
+    #[cfg_attr(not(debug_assertions), inline)]
     pub fn names(&self) -> &[String] {
         &self.shared.names
     }
 
     /// The monomial order.
-    #[inline]
+    #[cfg_attr(not(debug_assertions), inline)]
     pub fn order(&self) -> MonomialOrder {
         self.shared.order
     }
 
     /// The name of the field's generator, over an extension.
-    #[inline]
+    #[cfg_attr(not(debug_assertions), inline)]
     pub fn generator_name(&self) -> Option<&str> {
         self.shared.generator.as_deref()
     }
 
-    #[inline]
+    #[cfg_attr(not(debug_assertions), inline)]
     pub(super) fn width(&self) -> usize {
         self.shared.names.len()
     }
 
-    #[inline]
+    #[cfg_attr(not(debug_assertions), inline)]
     pub(super) fn element(&self, plain: Plain) -> RingElement {
         RingElement {
             ring: self.clone(),
@@ -391,7 +398,7 @@ impl PolynomialRing {
         }
     }
 
-    #[inline]
+    #[cfg_attr(not(debug_assertions), inline)]
     pub(super) fn position(&self, name: &str) -> Result<usize, PolynomialRingError> {
         self.shared
             .names
@@ -400,7 +407,7 @@ impl PolynomialRing {
             .ok_or_else(|| PolynomialRingError::UnknownVariable(name.to_string()))
     }
 
-    #[inline]
+    #[cfg_attr(not(debug_assertions), inline)]
     fn run(&self, operation: Operation) -> Result<RingElement, PolynomialRingError> {
         let job = ElementJob {
             ring: &self.shared,
@@ -415,19 +422,19 @@ impl PolynomialRing {
     /// and sums in parentheses: `(x + 1)^2*(y - 3)`. An integer is its image in the field. Over
     /// an extension the generator's name is the generator, so a coefficient may be any
     /// expression in it: `(a^2 + 1)*x - a`.
-    #[inline]
+    #[cfg_attr(not(debug_assertions), inline)]
     pub fn parse(&self, text: &str) -> Result<RingElement, PolynomialRingError> {
         self.run(Operation::Parse(text))
     }
 
     /// Zero.
-    #[inline]
+    #[cfg_attr(not(debug_assertions), inline)]
     pub fn zero(&self) -> RingElement {
         self.element(Plain::default())
     }
 
     /// The image of the integer `value`.
-    #[inline]
+    #[cfg_attr(not(debug_assertions), inline)]
     pub fn constant(&self, value: u64) -> Result<RingElement, PolynomialRingError> {
         self.run(Operation::Constant(value))
     }
@@ -436,7 +443,7 @@ impl PolynomialRing {
     ///
     /// # Errors
     /// [`PolynomialRingError::NoGenerator`] over a prime field.
-    #[inline]
+    #[cfg_attr(not(debug_assertions), inline)]
     pub fn generator(&self) -> Result<RingElement, PolynomialRingError> {
         let name = self
             .generator_name()
@@ -455,7 +462,7 @@ impl PolynomialRing {
     /// # Errors
     /// [`PolynomialRingError::DifferentRings`] for other variables or another order, and
     /// [`PolynomialRingError::NoEmbedding`] for a pair of fields with no such map.
-    #[inline]
+    #[cfg_attr(not(debug_assertions), inline)]
     pub fn embed(&self, element: &RingElement) -> Result<RingElement, PolynomialRingError> {
         if element.ring == *self {
             return Ok(element.clone());
@@ -488,7 +495,7 @@ impl PolynomialRing {
     }
 
     /// The variable `name`.
-    #[inline]
+    #[cfg_attr(not(debug_assertions), inline)]
     pub fn variable(&self, name: &str) -> Result<RingElement, PolynomialRingError> {
         let mut exponents = vec![0; self.width()];
         exponents[self.position(name)?] = 1;
@@ -592,19 +599,19 @@ impl fmt::Display for RingElement {
 
 impl RingElement {
     /// The ring this element belongs to.
-    #[inline]
+    #[cfg_attr(not(debug_assertions), inline)]
     pub fn ring(&self) -> &PolynomialRing {
         &self.ring
     }
 
     /// Whether this is zero.
-    #[inline]
+    #[cfg_attr(not(debug_assertions), inline)]
     pub fn is_zero(&self) -> bool {
         self.plain.terms.is_empty()
     }
 
     /// Whether this is a constant, zero included.
-    #[inline]
+    #[cfg_attr(not(debug_assertions), inline)]
     pub fn is_constant(&self) -> bool {
         self.plain
             .terms
@@ -614,7 +621,7 @@ impl RingElement {
 
     /// The terms, descending under the ring's order: each an exponent vector and its
     /// coefficient's residue in `[0, p)` as little-endian 64-bit limbs.
-    #[inline]
+    #[cfg_attr(not(debug_assertions), inline)]
     pub fn terms(&self) -> impl Iterator<Item = (&[u32], &[u64])> {
         self.plain
             .terms
@@ -623,7 +630,7 @@ impl RingElement {
     }
 
     /// The total degree, and `None` for zero.
-    #[inline]
+    #[cfg_attr(not(debug_assertions), inline)]
     pub fn total_degree(&self) -> Option<u64> {
         self.plain
             .terms
@@ -633,7 +640,7 @@ impl RingElement {
     }
 
     /// The leading term under the ring's order, and `None` for zero.
-    #[inline]
+    #[cfg_attr(not(debug_assertions), inline)]
     pub fn leading_term(&self) -> Option<RingElement> {
         let leading = self.plain.terms.first()?.clone();
         Some(self.ring.element(Plain {
@@ -641,7 +648,7 @@ impl RingElement {
         }))
     }
 
-    #[inline]
+    #[cfg_attr(not(debug_assertions), inline)]
     pub(super) fn of(&self, ring: &PolynomialRing) -> Result<&Plain, PolynomialRingError> {
         if self.ring == *ring {
             Ok(&self.plain)
@@ -654,40 +661,40 @@ impl RingElement {
     ///
     /// # Errors
     /// [`PolynomialRingError::DifferentRings`], as for every operation on two elements.
-    #[inline]
+    #[cfg_attr(not(debug_assertions), inline)]
     pub fn add(&self, other: &Self) -> Result<Self, PolynomialRingError> {
         let other = other.of(&self.ring)?;
         self.ring.run(Operation::Add(&self.plain, other))
     }
 
     /// `self - other`.
-    #[inline]
+    #[cfg_attr(not(debug_assertions), inline)]
     pub fn sub(&self, other: &Self) -> Result<Self, PolynomialRingError> {
         let other = other.of(&self.ring)?;
         self.ring.run(Operation::Sub(&self.plain, other))
     }
 
     /// `self * other`.
-    #[inline]
+    #[cfg_attr(not(debug_assertions), inline)]
     pub fn mul(&self, other: &Self) -> Result<Self, PolynomialRingError> {
         let other = other.of(&self.ring)?;
         self.ring.run(Operation::Mul(&self.plain, other))
     }
 
     /// `-self`.
-    #[inline]
+    #[cfg_attr(not(debug_assertions), inline)]
     pub fn neg(&self) -> Result<Self, PolynomialRingError> {
         self.ring.run(Operation::Neg(&self.plain))
     }
 
     /// `self^exponent`, and one for an exponent of zero.
-    #[inline]
+    #[cfg_attr(not(debug_assertions), inline)]
     pub fn pow(&self, exponent: u32) -> Result<Self, PolynomialRingError> {
         self.ring.run(Operation::Pow(&self.plain, exponent))
     }
 
     /// This polynomial with `value` in place of the variable `name`.
-    #[inline]
+    #[cfg_attr(not(debug_assertions), inline)]
     pub fn substitute(&self, name: &str, value: &Self) -> Result<Self, PolynomialRingError> {
         let variable = self.ring.position(name)?;
         let value = value.of(&self.ring)?;
@@ -700,7 +707,7 @@ impl RingElement {
     /// # Errors
     /// [`PolynomialRingError::PointLength`] and [`PolynomialRingError::NotConstant`] for a point
     /// that is not one.
-    #[inline]
+    #[cfg_attr(not(debug_assertions), inline)]
     pub fn evaluate(&self, point: &[Self]) -> Result<Self, PolynomialRingError> {
         if point.len() != self.ring.width() {
             return Err(PolynomialRingError::PointLength {
