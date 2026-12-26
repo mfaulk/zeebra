@@ -13,7 +13,7 @@
 //!     [--carry restart@D|continue@D|restart@fall|continue@fall] [--task gb|lex|point]
 //!     [--reference-pairs] [--live-budget-mb N] [--matrix-side N] [--memory-ceiling SIZE]
 //!     [--conversion-dimension N] [--conversion-mb N] [--wiedemann-workers N] [--parked-products CELLS|--no-parked-products]
-//!     [--no-moment-certificate] [--dependence-workers N|--no-dependence-team]
+//!     [--no-moment-certificate] [--dependence-workers N|--no-dependence-team|--sized-dependence-team]
 //!     [--border-ceiling SIZE] [--conversion adaptive|classical|wiedemann]
 //!     [--column-basis] [--digest resident|streamed] [--id-terms|--no-id-terms]
 //!     [--frozen-basis] [--write-basis FILE]
@@ -297,7 +297,11 @@
 //! forward evaluation, as before M45; `--moment-certificate` is accepted and changes nothing.
 //! `--dependence-workers N` sets `FglmOptions::dependence_workers`, the same for the classical
 //! walk's dependence stage; the library's default (1, the serial walk) without it, which
-//! `--no-dependence-team` also names.
+//! `--no-dependence-team` also names. `--sized-dependence-team` (#2374) asks for the size rule,
+//! `FglmOptions::with_sized_dependence_team(16)`: a team of up to sixteen on a walk of the rule's
+//! dimension and the calling thread on a smaller one. The last of the three given stands. Under
+//! `--stages` the `lex` task's `fglm.dependence_team` is the team the options asked for on a
+//! classical walk of the reply's dimension, completed or stopped, and null on another route.
 //! `--border-ceiling SIZE` (#1778, opt-in) then replaces the border batch's limits with those
 //! `ResourcePolicy::border_batch` derives from `SIZE`: a quarter of it for the closures live at
 //! once, each closure's caps, and closures built as `ClosureRows::Multipliers`.
@@ -482,8 +486,10 @@ struct Args {
     parked_products: Option<usize>,
     moment_certificate: bool,
     /// `--dependence-workers`; 1 (`--no-dependence-team`) keeps the dependence stage on the
-    /// calling thread.
-    dependence_workers: usize,
+    /// calling thread, and `None` keeps the library default.
+    dependence_workers: Option<usize>,
+    /// `--sized-dependence-team`: the size rule decides the dependence stage's team (#2374).
+    sized_dependence_team: bool,
     /// `--border-ceiling`, in bytes; `None` keeps the border batch as the flags above leave it.
     border_ceiling: Option<usize>,
     /// `--conversion`; `None` keeps the library default.
@@ -681,7 +687,8 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         parked_products: Some(zeebra::grobner::PARKED_CELLS_PER_WORKER),
         moment_certificate: true,
         wiedemann_workers: FglmOptions::default().wiedemann_workers,
-        dependence_workers: FglmOptions::default().dependence_workers,
+        dependence_workers: None,
+        sized_dependence_team: false,
         border_ceiling: None,
         conversion: None,
         dense_operator_rule: None,
@@ -831,12 +838,17 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
                     Some(value()?.parse().map_err(|_| "--conversion-dimension")?)
             }
             "--dependence-workers" => {
-                a.dependence_workers = value()?.parse().map_err(|_| "--dependence-workers")?
+                a.dependence_workers = Some(value()?.parse().map_err(|_| "--dependence-workers")?);
+                a.sized_dependence_team = false;
             }
+            "--sized-dependence-team" => a.sized_dependence_team = true,
             "--parked-products" => {
                 a.parked_products = Some(value()?.parse().map_err(|_| "--parked-products")?)
             }
-            "--no-dependence-team" => a.dependence_workers = 1,
+            "--no-dependence-team" => {
+                a.dependence_workers = Some(1);
+                a.sized_dependence_team = false;
+            }
             "--no-parked-products" => a.parked_products = None,
             "--moment-certificate" => a.moment_certificate = true,
             "--no-moment-certificate" => a.moment_certificate = false,
@@ -2284,9 +2296,13 @@ fn fglm_options(args: &Args) -> FglmOptions {
     let mut options = FglmOptions {
         measure_stages: args.stages,
         wiedemann_workers: args.wiedemann_workers,
-        dependence_workers: args.dependence_workers,
         ..FglmOptions::default()
     };
+    if args.sized_dependence_team {
+        options = options.with_sized_dependence_team(16);
+    } else if let Some(workers) = args.dependence_workers {
+        options = options.with_dependence_workers(workers);
+    }
     if let Some(bytes) = args.memory_ceiling {
         options = options.with_memory_ceiling(bytes);
     }
@@ -2370,6 +2386,19 @@ fn finish_task<const N: usize, F: KnownOrder>(
                         .map_or(Json::Null, |stage| Json::string(format!("{stage:?}"))),
                 ),
                 ("quotient_dimension", Json::size(stats.quotient_dimension)),
+                (
+                    "dependence_team",
+                    if (lex.is_ok()
+                        && stats.conversion_route == zeebra::grobner::ConversionRoute::Classical)
+                        || stats.stopped_at == Some(zeebra::grobner::FglmStage::ClassicalWalk)
+                    {
+                        Json::size(
+                            fglm_options(args).dependence_workers_at::<F>(stats.quotient_dimension),
+                        )
+                    } else {
+                        Json::Null
+                    },
+                ),
                 ("operators_built", Json::size(stats.operators_built)),
                 ("operator_entries", Json::size(stats.operator_entries)),
                 (
@@ -3415,8 +3444,13 @@ mod tests {
         let default = args(&[]).unwrap();
         assert_eq!(default.parked_products, Some(25000));
         assert!(default.moment_certificate);
-        assert_eq!(default.dependence_workers, 1);
+        assert_eq!(default.dependence_workers, None);
+        assert!(!default.sized_dependence_team);
         assert_eq!(fglm_options(&default).dependence_workers, 1);
+        assert_eq!(
+            fglm_options(&default).dependence_team,
+            FglmOptions::default().dependence_team
+        );
         assert_eq!(
             args(&["--parked-products", "50000"])
                 .unwrap()
@@ -3438,6 +3472,25 @@ mod tests {
         assert_eq!(fglm_options(&serial).dependence_workers, 1);
         let eight = args(&["--dependence-workers", "8"]).unwrap();
         assert_eq!(fglm_options(&eight).dependence_workers, 8);
+        // #2374: the size rule is asked for by its flag, and a later worker count replaces it.
+        let sized = fglm_options(&args(&["--sized-dependence-team"]).unwrap());
+        assert_eq!(sized, FglmOptions::default().with_sized_dependence_team(16));
+        for later in [
+            &["--dependence-workers", "8"][..],
+            &["--no-dependence-team"],
+        ] {
+            let argv = [&["--sized-dependence-team"][..], later].concat();
+            let fixed = fglm_options(&args(&argv).unwrap());
+            assert_eq!(
+                fixed.dependence_team,
+                zeebra::grobner::DependenceTeam::Fixed
+            );
+        }
+        let last = args(&["--dependence-workers", "8", "--sized-dependence-team"]).unwrap();
+        assert_eq!(
+            fglm_options(&last).dependence_team,
+            zeebra::grobner::DependenceTeam::Sized { workers: 16 }
+        );
     }
 
     /// #1937: `--no-reducer-support-mask` reaches the options of every conventional arm, and the
@@ -5244,7 +5297,8 @@ mod tests {
                     parked_products: Some(zeebra::grobner::PARKED_CELLS_PER_WORKER),
                     moment_certificate: true,
                     wiedemann_workers: FglmOptions::default().wiedemann_workers,
-                    dependence_workers: FglmOptions::default().dependence_workers,
+                    dependence_workers: None,
+                    sized_dependence_team: false,
                     border_ceiling: None,
                     conversion: None,
                     dense_operator_rule: None,

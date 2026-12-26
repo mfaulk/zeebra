@@ -81,12 +81,12 @@ pub use fglm::{
     fglm_to_lex_resumable, fglm_to_lex_with_control, fglm_to_lex_with_isolated_factors,
     fglm_to_lex_with_options, is_grobner_basis, krull_dimension, largest_quotient_dimension_within,
     BorderIndex, BorderStatistics, ColumnTarget, ConversionRoute, ConversionStrategy,
-    DenseOperatorRule, FglmControl, FglmError, FglmMemory, FglmOptions, FglmResumableError,
-    FglmStage, FglmStageTimings, FglmStatistics, IdealClass, IsolatedFactorStatistics,
-    MultiplicationOperator, OperatorConstruction, OperatorStorage, QuotientAlgebra, QuotientBasis,
-    QuotientStatistics, SpectralError, SpectralOptions, SpectralStatistics, WiedemannCheckpoint,
-    WiedemannFallback, PARKED_CELLS_PER_WORKER, RECOMMENDED_MAX_QUOTIENT_DIMENSION,
-    RECOMMENDED_MAX_SPAN_ENTRIES,
+    DenseOperatorRule, DependenceTeam, FglmControl, FglmError, FglmMemory, FglmOptions,
+    FglmResumableError, FglmStage, FglmStageTimings, FglmStatistics, IdealClass,
+    IsolatedFactorStatistics, MultiplicationOperator, OperatorConstruction, OperatorStorage,
+    QuotientAlgebra, QuotientBasis, QuotientStatistics, SpectralError, SpectralOptions,
+    SpectralStatistics, WiedemannCheckpoint, WiedemannFallback, DEPENDENCE_TEAM_DIMENSION,
+    PARKED_CELLS_PER_WORKER, RECOMMENDED_MAX_QUOTIENT_DIMENSION, RECOMMENDED_MAX_SPAN_ENTRIES,
 };
 pub use field_equations::{
     field_equations, rational_points_by_enumeration, with_field_equations, FieldEquationError,

@@ -342,7 +342,8 @@ pub(super) fn convert<const N: usize, F: FiniteField>(
 
     let operators: Vec<&MultiplicationOperator<F>> =
         (0..N).map(|variable| algebra.operator(variable)).collect();
-    on_team(&operators, dimension, options.dependence_workers, |team| {
+    let workers = options.dependence_workers_at::<F>(dimension);
+    on_team(&operators, dimension, workers, |team| {
         let stage = match team {
             Some(team) => Stage::Team(team),
             None => Stage::Serial {
@@ -357,7 +358,7 @@ pub(super) fn convert<const N: usize, F: FiniteField>(
 }
 
 /// The classical walk's dependence stage: the serial form, or the one on a team that
-/// [`FglmOptions::dependence_workers`] asks for.
+/// [`FglmOptions::dependence_workers_at`] asks for.
 enum Stage<'a, 't, const N: usize, F: FiniteField> {
     Serial {
         algebra: &'a QuotientAlgebra<N, F>,
@@ -1719,6 +1720,54 @@ mod tests {
             "not-shape",
             &parse(&["x^2 - 1", "y^2 - 1", "z - 1"], ["x", "y", "z"]),
         );
+    }
+
+    // #2374: under the size rule a walk below the rule's dimension spawns no team where a fixed
+    // team of the same size spawns one, a walk at or above it spawns the fixed team's threads,
+    // and the lex basis and the counters are the serial walk's either way.
+    #[test]
+    fn test_the_size_rule_gives_a_team_only_to_a_walk_of_its_dimension() {
+        use crate::grobner::{
+            f4::options::available_parallelism,
+            fglm::{options::TeamDimension, wiedemann::CellsPerWorker, BorderBatch},
+        };
+        use crate::util::team::census::Census;
+
+        let order = MonomialOrder::GradedReverseLexicographic;
+        let source = f4(&katsura::<5, F>(), order).expect("within limits");
+        let options = FglmOptions {
+            conversion_strategy: ConversionStrategy::Classical,
+            border_batch: BorderBatch::recommended().with_workers(1),
+            ..FglmOptions::recommended()
+        };
+        // Every product passes the cells gate, so only the size rule can withhold the team.
+        let _gate = CellsPerWorker::set(1);
+        let run = |options: FglmOptions| {
+            let census = Census::arm(Duration::ZERO);
+            let (lex, statistics) =
+                fglm_to_lex_with_options(&source, order, &options).expect("convertible");
+            (lex, statistics, census.spawned())
+        };
+        let (serial, serial_statistics, spawned) = run(options);
+        assert_eq!(spawned, 0);
+        let dimension = serial_statistics.quotient_dimension;
+        assert_eq!(dimension, 16);
+        let team = 4.min(available_parallelism()) - 1;
+        assert_eq!(run(options.with_dependence_workers(4)).2, team);
+
+        let sized = options.with_sized_dependence_team(4);
+        // The shipped dimension, and one above this quotient's: the calling thread alone.
+        assert_eq!(
+            run(sized),
+            (serial.clone(), serial_statistics, 0),
+            "shipped rule"
+        );
+        {
+            let _rule = TeamDimension::set(dimension + 1);
+            assert_eq!(run(sized), (serial.clone(), serial_statistics, 0));
+        }
+        let _rule = TeamDimension::set(dimension);
+        assert_eq!(run(sized), (serial, serial_statistics, team));
     }
 
     // #1845: at 1, 2 and 8 dependence workers the classical walk and the routed conversion
