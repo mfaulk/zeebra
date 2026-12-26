@@ -350,7 +350,7 @@ struct DivmaskProbe<const N: usize> {
 }
 
 /// The variables `monomial` has a nonzero exponent in, folded onto 128 bits by index modulo 128.
-fn folded_support<const N: usize>(monomial: &Monomial<N>) -> u128 {
+pub(super) fn folded_support<const N: usize>(monomial: &Monomial<N>) -> u128 {
     let mut folded = 0u128;
     for (index, &exponent) in monomial.exponents().iter().enumerate() {
         folded |= u128::from(exponent != 0) << (index % 128);
@@ -687,7 +687,8 @@ impl<const N: usize, F: FiniteField> MonicBasis<N, F> {
 
     /// Element `index` as a polynomial: the form the returned basis and interreduction read.
     pub(crate) fn polynomial(&self, index: usize) -> MultivariatePolynomial<N, F> {
-        MultivariatePolynomial::new(&self.elements[index].terms)
+        // An element's monomials are distinct and its coefficients nonzero.
+        MultivariatePolynomial::from_distinct_terms(self.elements[index].terms.iter().copied())
     }
 
     /// Index the leading monomials' supports for the first-applicable reducer search (#1937).
