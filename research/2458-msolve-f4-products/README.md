@@ -33,7 +33,7 @@ work than the route Zeebra ships?
 | `records/<id>.json` | Zeebra's rounds, the same with `--coprime-stop` on the planted rows, and msolve's rounds |
 | `dev-timings.jsonl` | one line an attempt: planted MQ-20 at 8 workers, stop off, stop on, msolve's F4 |
 | `forced-f4/<id>.json` | `m34_matrix --engine f4 --workers 1 --stages` on the two rows, one attempt each, for §5 of the note; its clocks are development figures |
-| `tables.md` | every table, generated |
+| `tables.md` | every table, generated; the nightly `default` research set diffs it against the records (`tools/ci-research.sh`) |
 
 ## Reproduce
 
