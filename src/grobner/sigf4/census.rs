@@ -1,7 +1,7 @@
 //! #2443: who computes in the ranked cascade, instant by instant.
 //!
 //! The marks compile in every build. Without `research-cascade-census` they are zero-sized and
-//! empty, apart from the `team_idle` wait a [`wait`] guard carries, so a call site has no `cfg`.
+//! empty, apart from the `team_idle` wait a wait guard carries, so a call site has no `cfg`.
 //! Under the feature, [`start`] arms the calling thread; each ranked batch it then runs logs
 //! every worker's claims and waits and the count of rows no worker holds, and [`finish`] returns
 //! one [`BatchCensus`] a batch.
