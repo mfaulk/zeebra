@@ -83,6 +83,13 @@ ctx_expand_cpulist 'a' >/dev/null; check "cpulist: non-numeric refused" 64 $?
 # Only compiler and linker processes count as compiler activity, not the measured binary or a shell.
 check "compilers: rustc twice and the linker" 3 "$(ctx_compiler_count)"
 
+# rustdoc and clippy's driver are compilers too: a lint pass beside an attempt flags it (#2442).
+LINT_PROC="$ROOT/lint-proc" lint_pid=0
+for name in rustdoc clippy-driver cargo-clippy bash; do
+  mkdir -p "$LINT_PROC/$((++lint_pid))" && printf '%s\n' "$name" >"$LINT_PROC/$lint_pid/comm"
+done
+check "compilers: rustdoc and the clippy driver" 3 "$(ZEEBRA_CPU_CONTEXT_PROC="$LINT_PROC" ctx_compiler_count)"
+
 # A snapshot records load, each CPU's L3 domain and clock, and how many domains the list spans.
 out="$(ctx_snapshot 7-9)"
 check "snapshot: exit 0" 0 $?

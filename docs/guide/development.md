@@ -331,6 +331,7 @@ scripts/preflight                 # run what the diff needs
 scripts/preflight --list          # print the plan and run nothing
 scripts/preflight --scripts-only  # only the checks that need no cargo
 scripts/preflight --full          # also run the nightly-only suites it would print
+scripts/preflight --wait          # wait out a publication job or whole-box window, then compile
 scripts/preflight --docker        # off Linux: run the script suite in a container
 ```
 
@@ -346,7 +347,19 @@ and passed: 1 means a check failed, 2 that none failed but one did not run. Carg
 `NOT RUN` when `CARGO_TARGET_DIR` is unset, inside the checkout or, on Linux, under `$HOME`; they
 run with `TMPDIR=$CARGO_TARGET_DIR/tmp`. Off Linux the script suite is `NOT RUN` without
 `--docker`. `--allow-skips` exits 0 despite a `NOT RUN`, which the summary still shows.
-`bash scripts/test/preflight-test.sh` tests the plan and the target-directory rule.
+
+On Linux each cargo step first asks `tools/bench-job quiet-needed`, so `preflight` does not
+compile beside a measurement (#2442). While the command lists a publication job or an open
+whole-box window, that step and every later cargo step is `NOT RUN`, the list is printed, and the
+exit status is 2 even with `--allow-skips`; the checks that need no compiler still run. `--wait`
+polls instead, every `ZB_PREFLIGHT_QUIET_POLL` seconds (default 30), and compiles once the host is
+quiet. A `quiet-needed` that exits with anything but 0 or 1 could not be read, which is not a quiet
+host: the cargo steps are `NOT RUN`, with or without `--wait`. The gate is `quiet-needed` and not
+`bench-job build-lock` because only the drain takes the build lock, and an attended
+`bench-job run` appears in `quiet-needed` alone.
+
+`bash scripts/test/preflight-test.sh` tests the plan, the target-directory rule and the quiet
+gate, the last over a stubbed `quiet-needed`.
 
 The suites it prints under "also run before opening the PR" are chosen from the changed paths:
 the optimized suite for `src/`, the equality corpus and the comparand coverage assertion for
@@ -673,7 +686,8 @@ figure on a multi-limb field says which profile it was built with.
 - **On the bench host, run `tools/bench-job quiet-needed` before starting a build.** Exit 0 lists
   the publication jobs that are running or that the drain is holding for a quiet machine; a
   compiler started then holds or contaminates them, so wait (#1623; `docs/guide/benchmarking.md`,
-  *Submitting a benchmark job*). Exit 1 means none.
+  *Submitting a benchmark job*). Exit 1 means none. `scripts/preflight` makes this check itself
+  before each cargo step (*Before opening a PR*); a bare `cargo` command does not.
 
 Observed on rustc 1.99.1 with `cargo build -v` (#1173, at `12d80b2b` with the profile change
 applied): under `release` and `bench` the library
