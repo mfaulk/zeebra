@@ -1,0 +1,97 @@
+{
+ "schema": "bench-job-manifest-v1",
+ "mode": "publication",
+ "context": {
+  "issue": 2278,
+  "agent": "agent-a3c1eaa8368dcd564@worktree-agent-a3c1eaa8368dcd564",
+  "job": "m45-l-c-mq16-gl"
+ },
+ "arms": [
+  {
+   "name": "grobx-gb-selected",
+   "commit": "559a2b7f",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/7256d4c4906055824364d4cd5987488433485637f9b890172226d88706cc548e/comparand_arm",
+   "sha256": "7256d4c4906055824364d4cd5987488433485637f9b890172226d88706cc548e",
+   "contract": "T-GB",
+   "instances": [
+    "goldilocks/mq-full-16-s0"
+   ],
+   "workers": [
+    32
+   ],
+   "library": "grobx",
+   "configuration": "selected",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 559a2b7f | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked --example comparand_arm",
+    "comparand": "grobx at /buildcache/bench-jobs/pinned/sha256/eba286ec3b996d40e28fb56b6161af3541eee61775be2321a63306b8d36e456d/grobx-driver, sha256 eba286ec3b996d40e28fb56b6161af3541eee61775be2321a63306b8d36e456d"
+   },
+   "pinned": {
+    "grobx": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/eba286ec3b996d40e28fb56b6161af3541eee61775be2321a63306b8d36e456d/grobx-driver",
+     "sha256": "eba286ec3b996d40e28fb56b6161af3541eee61775be2321a63306b8d36e456d"
+    }
+   },
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--arm",
+    "grobx",
+    "--tier",
+    "selected",
+    "--wall-s",
+    "13920",
+    "--output-grace-s",
+    "450",
+    "--rss-bytes",
+    "274877906944",
+    "--binary",
+    "{pinned[grobx]}",
+    "--work-dir",
+    "/buildcache/bench-jobs/work-2278/kept/c-mq16-gl/grobx/{instance}-{workers}-{rep}"
+   ]
+  }
+ ],
+ "instances": [
+  {
+   "name": "goldilocks/mq-full-16-s0",
+   "params": {
+    "id": "mq-full-16-s0@goldilocks"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/89e315a3f73464119943a8ddbc4819c24fb3d69a343a445c339fd8aff3dc0fa1/goldilocks__mq-full-16-s0.record.record.json",
+     "sha256": "89e315a3f73464119943a8ddbc4819c24fb3d69a343a445c339fd8aff3dc0fa1"
+    }
+   }
+  }
+ ],
+ "run": {
+  "workers": [
+   32
+  ],
+  "cpus": "8-39",
+  "placement": "whole-ccd",
+  "repetitions": 1,
+  "interleave": "rotate",
+  "seeds": [
+   0
+  ],
+  "retries": 0,
+  "limits": {
+   "wall_seconds": 14400,
+   "rss_bytes": 274877906944,
+   "memory_max_bytes": 292057776128,
+   "kill_after_seconds": 60,
+   "live_bytes": null,
+   "aggregate_wall_seconds": 15060,
+   "output_bytes": 1073741824
+  },
+  "mode_wait_seconds": 3600
+ }
+}
