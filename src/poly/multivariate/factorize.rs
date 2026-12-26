@@ -1274,6 +1274,13 @@ impl<const N: usize, F: FiniteField> Lift<N, F> {
     /// product divides the image of what is left: a true factor's does, because the truncated
     /// product divides the leading coefficient times the factor and the leading coefficient's
     /// image is a nonzero constant. A point the leading coefficient vanishes at filters nothing.
+    ///
+    /// With a filter the search first runs without dividing (#2445): a subset whose image
+    /// divides is taken as a factor, what is left is followed through its image alone, and at
+    /// the end the factors are multiplied back, which costs far less than dividing each out of
+    /// a large polynomial. A product that is not `g` means the filter let a subset through that
+    /// does not divide, and the search is run again dividing at every candidate, as it is
+    /// without a filter.
     fn recombine(
         &self,
         g: &Poly<N, F>,
@@ -1288,6 +1295,28 @@ impl<const N: usize, F: FiniteField> Lift<N, F> {
                 .fold(F::zero(), |sum, part| sum + part.eval(&point[..]));
             !leading.is_zero()
         });
+        if filter_at.is_some() {
+            if let Ok(Some(found)) = self.search(g, possible, budget, filter_at, false) {
+                return Ok(found);
+            }
+        }
+        self.search(g, possible, budget, filter_at, true)
+            .map(|found| found.expect("a dividing search has an answer"))
+    }
+
+    /// The search of [`recombine`](Self::recombine), with `filter_at` already checked against the
+    /// leading coefficient. With `divide`, every candidate is divided out of what is left and the
+    /// answer is `Some`. Without it nothing is divided: the answer is `Some` when the factors
+    /// taken on their images multiply back to `g`, and `None` when they do not or when an image
+    /// could not be followed.
+    fn search(
+        &self,
+        g: &Poly<N, F>,
+        possible: &[bool],
+        budget: &FactorizeBudget,
+        filter_at: Option<&[F; N]>,
+        divide: bool,
+    ) -> Result<Option<Vec<Poly<N, F>>>, MultivariateFactorizeError> {
         let mut remaining_image = filter_at.map(|point| image(g, self.x, point));
         let count = self.factors.len();
         let mut found = Vec::new();
@@ -1323,12 +1352,35 @@ impl<const N: usize, F: FiniteField> Lift<N, F> {
                         _ => true,
                     };
                     let candidate = may_divide.then(|| self.primitive(product));
-                    let quotient = candidate
-                        .as_ref()
-                        .and_then(|candidate| remaining.exact_div(candidate));
-                    if let (Some(candidate), Some(quotient)) = (candidate, quotient) {
-                        remaining = quotient;
-                        remaining_image = filter_at.map(|point| image(&remaining, self.x, point));
+                    let taken = match (candidate, divide) {
+                        (None, _) => None,
+                        (Some(candidate), true) => {
+                            remaining.exact_div(&candidate).map(|quotient| {
+                                remaining = quotient;
+                                remaining_image =
+                                    filter_at.map(|point| image(&remaining, self.x, point));
+                                candidate
+                            })
+                        }
+                        (Some(candidate), false) => {
+                            // What is left is followed by its image: the image of a true factor
+                            // keeps its degree, the leading coefficient being nonzero there.
+                            let (Some(point), Some(whole)) = (filter_at, &remaining_image) else {
+                                return Ok(None);
+                            };
+                            let part = image(&candidate, self.x, point);
+                            if part.is_zero() || part.degree() as u32 != candidate.degree_in(self.x)
+                            {
+                                return Ok(None);
+                            }
+                            if !(whole % &part).is_zero() {
+                                return Ok(None);
+                            }
+                            remaining_image = Some(whole / &part);
+                            Some(candidate)
+                        }
+                    };
+                    if let Some(candidate) = taken {
                         found.push(candidate);
                         for &i in &subset {
                             removed[i] = true;
@@ -1357,10 +1409,36 @@ impl<const N: usize, F: FiniteField> Lift<N, F> {
             size += 1;
         }
 
-        if live > 0 {
-            found.push(remaining);
+        if divide {
+            if live > 0 {
+                found.push(remaining);
+            }
+            return Ok(Some(found));
         }
-        Ok(found)
+        if found.is_empty() {
+            // Nothing was taken, so nothing was assumed: `g` is irreducible.
+            return Ok(Some(vec![remaining]));
+        }
+        if live > 0 {
+            let rest: Vec<usize> = (0..count).filter(|&i| !removed[i]).collect();
+            found.push(self.primitive(self.truncated_product(&rest)));
+        }
+        // The factors multiply back to `g`, up to the constant the last one is scaled by.
+        let product = found
+            .iter()
+            .skip(1)
+            .fold(found[0].clone(), |product, factor| &product * factor);
+        if product.is_zero() || product.terms().len() != g.terms().len() {
+            return Ok(None);
+        }
+        let order = crate::poly::MonomialOrder::Lexicographic;
+        let scale = g.leading_coefficient(order) * product.leading_coefficient(order).inverse();
+        if product.scale(&scale) != *g {
+            return Ok(None);
+        }
+        let last = found.len() - 1;
+        found[last] = found[last].scale(&scale);
+        Ok(Some(found))
     }
 }
 
@@ -2020,6 +2098,62 @@ mod tests {
         let (with, without) = (smallest(true), smallest(false));
         assert!(with > 1, "the search tests more than one candidate: {with}");
         assert_eq!(with, without);
+    }
+
+    /// The search without divisions takes factors on their images and multiplies back (#2445).
+    /// Where the product is the polynomial it is the dividing search's answer; where the filter
+    /// let through a subset that does not divide it has none, and the dividing search answers.
+    #[test]
+    fn test_the_search_without_divisions_agrees_or_defers_to_the_dividing_one() {
+        let budget = FactorizeBudget::default();
+        let origin = [Zp13::new(1), Zp13::new(0)];
+        let lifted = |g: &SparseMultiPoly<2, Zp13>| {
+            let univariate: Vec<_> = crate::factorize(&image(g, 0, &origin), &mut rng())
+                .into_iter()
+                .map(|(factor, _)| factor)
+                .collect();
+            Lift::new(g, 0, &univariate)
+        };
+        let sorted = |mut factors: Vec<SparseMultiPoly<2, Zp13>>| {
+            factors
+                .iter_mut()
+                .for_each(|factor| *factor = super::lex_monic(factor));
+            factors.sort_by_key(|factor| format!("{factor:?}"));
+            factors
+        };
+
+        // Three true factors, filtered at a point off the one lifted at.
+        let g: SparseMultiPoly<2, Zp13> = parse("(x + y + 1)*(x + 2*y + 3)*(x^2 + y + 5)");
+        let lift = lifted(&g);
+        let possible = vec![true; 5];
+        let at = [Zp13::new(1), Zp13::new(4)];
+        let without = lift
+            .search(&g, &possible, &budget, Some(&at), false)
+            .unwrap()
+            .expect("the factors multiply back");
+        let product = without
+            .iter()
+            .fold(parse::<2, Zp13>("1"), |product, factor| &product * factor);
+        assert_eq!(product, g);
+        let dividing = lift
+            .search(&g, &possible, &budget, Some(&at), true)
+            .unwrap()
+            .unwrap();
+        assert_eq!(sorted(without), sorted(dividing));
+
+        // x^2 - y - 1 is irreducible and splits at the origin. Filtered at the origin itself,
+        // each lifted factor passes: the search without divisions has no answer.
+        let g: SparseMultiPoly<2, Zp13> = parse("x^2 - y - 1");
+        let lift = lifted(&g);
+        let possible = vec![true; 3];
+        assert_eq!(
+            lift.search(&g, &possible, &budget, Some(&origin), false),
+            Ok(None)
+        );
+        assert_eq!(
+            lift.recombine(&g, &possible, &budget, Some(&origin)),
+            Ok(vec![g.clone()])
+        );
     }
 
     /// A point the leading coefficient vanishes at says nothing about divisibility, and the
