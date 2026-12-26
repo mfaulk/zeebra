@@ -159,6 +159,111 @@ reason="$(bash "$PREFLIGHT" --check-target-dir "" /w /h Linux || true)"
 [[ "$reason" == *"CARGO_TARGET_DIR is unset"* ]] || fail "no reason for an unset target dir: $reason"
 checks=$((checks + 1))
 
+# The quiet gate (#2442), over a copy of the script in a stub checkout: `tools/bench-job
+# quiet-needed` is asked before every compiling step, and only its exit 1 lets one start.
+if [[ "$(uname -s)" == Linux ]]; then
+    scratch="$(mktemp -d "${TMPDIR:-/tmp}/zb-preflight-test.XXXXXX")"
+    trap 'rm -rf "$scratch"' EXIT
+    stub="$scratch/checkout"
+    mkdir -p "$stub/scripts" "$stub/tools" "$scratch/bin" "$scratch/home" "$scratch/target"
+    cp "$PREFLIGHT" "$stub/scripts/preflight"
+    printf '#!/usr/bin/env bash\ncat >/dev/null\necho "rust=true docs=false comparand=false"\n' >"$stub/tools/ci-scope.sh"
+    printf '#!/usr/bin/env bash\nexit 0\n' >"$stub/tools/check-agent-authorship.sh"
+    printf '#!/usr/bin/env bash\necho checks >>"$ZB_TEST_LOG"\n' >"$stub/scripts/agent-checks.sh"
+    printf '#!/usr/bin/env bash\necho "compile ci-lint" >>"$ZB_TEST_LOG"\n' >"$stub/scripts/ci-lint.sh"
+    printf '#!/usr/bin/env bash\necho "compile cargo" >>"$ZB_TEST_LOG"\n' >"$scratch/bin/cargo"
+    # The stub queue: `busy` and `failed` hold; `busy-once` is busy for the first ask only.
+    cat >"$stub/tools/bench-job" <<'EOF'
+#!/usr/bin/env bash
+[[ "$1" == quiet-needed ]] || exit 64
+echo ask >>"$ZB_TEST_LOG"
+case "$FAKE_QUEUE" in
+    busy) echo 'cbe0317103c4 running'; echo 'whole-box a window is open'; exit 0 ;;
+    busy-once)
+        [[ -e "$ZB_TEST_LOG.asked" ]] && exit 1
+        : >"$ZB_TEST_LOG.asked"; echo 'cbe0317103c4 running'; exit 0 ;;
+    empty) exit 1 ;;
+    failed) echo 'bench-job: the jobs root is unreadable' >&2; exit 2 ;;
+esac
+EOF
+    chmod +x "$stub/scripts/ci-lint.sh" "$stub/tools/bench-job" "$scratch/bin/cargo"
+
+    # `gate <queue> <flags>`: runs the stub checkout's preflight; leaves $gate_rc, $gate_out, $gate_log.
+    gate() {
+        local queue="$1" flags="$2"
+        gate_rc=0
+        rm -f "$scratch/log" "$scratch/log.asked"
+        : >"$scratch/log"
+        # shellcheck disable=SC2086  # the flags are words
+        gate_out="$(cd "$scratch" && FAKE_QUEUE="$queue" ZB_TEST_LOG="$scratch/log" HOME="$scratch/home" \
+            PATH="$scratch/bin:$PATH" CARGO_TARGET_DIR="$scratch/target" ZB_PREFLIGHT_QUIET_POLL=0 \
+            bash "$stub/scripts/preflight" $flags 2>&1)" || gate_rc=$?
+        gate_log="$(cat "$scratch/log")"
+    }
+
+    # A quiet host: every compiling step runs, each after its own ask.
+    gate empty ""
+    [[ $gate_rc -eq 0 ]] || fail "quiet host: preflight exited $gate_rc: $gate_out"
+    [[ "$(grep -c '^compile' <<<"$gate_log")" -eq 3 ]] || fail "quiet host: expected 3 compiling steps, log: $gate_log"
+    [[ "$(grep -c '^ask' <<<"$gate_log")" -eq 3 ]] || fail "quiet host: expected an ask per compiling step, log: $gate_log"
+    [[ "$(grep -m1 -n '^ask' <<<"$gate_log" | cut -d: -f1)" -lt "$(grep -m1 -n '^compile' <<<"$gate_log" | cut -d: -f1)" ]] \
+        || fail "quiet host: a compile started before the first ask, log: $gate_log"
+    checks=$((checks + 4))
+
+    # A publication job or a window is live: nothing compiles, the list is printed, the checks
+    # that need no compiler still run, and the exit is the NOT RUN status.
+    gate busy ""
+    [[ $gate_rc -eq 2 ]] || fail "busy host: preflight exited $gate_rc: $gate_out"
+    if grep -q '^compile' <<<"$gate_log"; then fail "busy host: something compiled, log: $gate_log"; fi
+    grep -q '^checks' <<<"$gate_log" || fail "busy host: the script suite did not run"
+    [[ "$gate_out" == *"cbe0317103c4 running"* && "$gate_out" == *"whole-box a window is open"* ]] \
+        || fail "busy host: the held jobs are not listed: $gate_out"
+    [[ "$gate_out" == *"NOT RUN"*"--wait"* ]] || fail "busy host: no NOT RUN line naming --wait: $gate_out"
+    checks=$((checks + 5))
+
+    # --allow-skips does not forgive a held compile: the diff was not checked.
+    gate busy "--allow-skips"
+    [[ $gate_rc -eq 2 ]] || fail "busy host with --allow-skips: preflight exited $gate_rc: $gate_out"
+    if grep -q '^compile' <<<"$gate_log"; then fail "busy host with --allow-skips: something compiled"; fi
+    checks=$((checks + 2))
+
+    # The read failed: that is not a quiet host. Nothing compiles and the failure is named.
+    gate failed ""
+    [[ $gate_rc -eq 2 ]] || fail "failed read: preflight exited $gate_rc: $gate_out"
+    if grep -q '^compile' <<<"$gate_log"; then fail "failed read: something compiled, log: $gate_log"; fi
+    [[ "$gate_out" == *"could not be read"*"exit 2"* ]] || fail "failed read: not reported as a failed read: $gate_out"
+    [[ "$gate_out" == *"the jobs root is unreadable"* ]] || fail "failed read: the tool's message is lost: $gate_out"
+    checks=$((checks + 4))
+
+    # A missing tool is a failed read too, not a quiet host.
+    mv "$stub/tools/bench-job" "$stub/tools/bench-job.away"
+    gate empty ""
+    [[ $gate_rc -eq 2 ]] || fail "missing bench-job: preflight exited $gate_rc: $gate_out"
+    if grep -q '^compile' <<<"$gate_log"; then fail "missing bench-job: something compiled"; fi
+    mv "$stub/tools/bench-job.away" "$stub/tools/bench-job"
+    checks=$((checks + 2))
+
+    # --wait holds the compile until the host is quiet, then runs everything.
+    gate busy-once "--wait"
+    [[ $gate_rc -eq 0 ]] || fail "--wait: preflight exited $gate_rc: $gate_out"
+    [[ "$(grep -c '^compile' <<<"$gate_log")" -eq 3 ]] || fail "--wait: expected 3 compiling steps, log: $gate_log"
+    [[ "$(grep -c '^ask' <<<"$gate_log")" -eq 4 ]] || fail "--wait: expected one repeated ask, log: $gate_log"
+    [[ "$gate_out" == *"waiting"*"cbe0317103c4 running"* ]] || fail "--wait: did not say what it waits for: $gate_out"
+    checks=$((checks + 4))
+
+    # --wait does not wait out a failed read.
+    gate failed "--wait"
+    [[ $gate_rc -eq 2 ]] || fail "--wait over a failed read: preflight exited $gate_rc: $gate_out"
+    if grep -q '^compile' <<<"$gate_log"; then fail "--wait over a failed read: something compiled"; fi
+    checks=$((checks + 2))
+
+    # --scripts-only plans no compile, so it does not ask.
+    gate busy "--scripts-only"
+    [[ $gate_rc -eq 0 ]] || fail "--scripts-only on a busy host: preflight exited $gate_rc: $gate_out"
+    if grep -q '^ask' <<<"$gate_log"; then fail "--scripts-only asked the queue"; fi
+    checks=$((checks + 2))
+fi
+
 # An unknown flag is a usage error, not a run.
 rc=0
 bash "$PREFLIGHT" --no-such-flag >/dev/null 2>&1 || rc=$?

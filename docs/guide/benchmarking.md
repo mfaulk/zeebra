@@ -1609,7 +1609,10 @@ frees it.
 with several submitters the queue is rarely empty, and listing it held builds for eight hours on
 2026-12-06. A build started without `build-lock` is still seen by the drain's load gate, which
 holds the job until that compiler is gone; `quiet-needed` is the check for such a build. Any other
-exit status is an error, not an answer.
+exit status is an error, not an answer. `scripts/preflight` asks `quiet-needed` before each of its
+cargo steps and compiles nothing while it lists anything (`--wait` waits instead; #2442). A process
+named `cargo`, `cargo-clippy`, `rustc`, `rustdoc`, `clippy-driver` or a C compiler or linker counts
+as a compiler in an attempt's contamination record (`CTX_COMPILERS` in `tools/cpu-context.sh`).
 
 A drain started before the build lock existed never asks for it. `quiet-needed` can tell (a drain
 that asks writes `build-lock` into `drain.lock`), and beside such a drain it lists the queued and

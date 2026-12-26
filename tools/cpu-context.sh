@@ -36,7 +36,7 @@ ctx_proc() { printf '%s' "${ZEEBRA_CPU_CONTEXT_PROC:-/proc}"; }
 ctx_class() { printf '%s' "${ZEEBRA_CPU_CONTEXT_CLASS:-/sys/class}"; }
 
 # Process names counted as compiler activity. /proc/<pid>/comm is truncated to 15 characters.
-CTX_COMPILERS="cargo rustc rustdoc cc1 cc1plus ld ld.lld ld.mold mold rust-lld lld clang gcc"
+CTX_COMPILERS="cargo cargo-clippy rustc rustdoc clippy-driver cc1 cc1plus ld ld.lld ld.mold mold rust-lld lld clang gcc"
 
 ctx_expand_cpulist() { # <list>  ->  space-separated CPU ids; rc 64 on a malformed list
   local list="$1" part lo hi out=()
