@@ -156,6 +156,7 @@ opening doc comment gives its arguments. `support/` holds modules that examples 
 | `cold_warm_batch` | Cold solves to a verified point against one learned trace and its applies, over seeds of one shape (#1991). |
 | `f4_checkpoint_sizes` | Checkpoint size and cost at quarter points of an F4 run. |
 | `weight_detector_study` | The weight-vector detector's hit rate, weighted against grevlex. |
+| `weighted_hilbert_study` | Weighted complete intersections under grevlex and their weighted order, against the weighted Hilbert series. |
 
 **Symbolic preprocessing and interreduction**
 

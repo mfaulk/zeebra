@@ -433,6 +433,44 @@ verified by the weighted reference tests, but its adapter does not yet emit them
 adapters have no verified weighted contract. Zeebra's own adapter accepts weighted orders.
 Substituting degrevlex would compare a correct basis against a different question.
 
+### What accepts a weighted order
+
+| Entry point | A weighted order |
+|---|---|
+| `buchberger`, `normal_form`, `normal_form_modulo` | accepted |
+| Conventional F4 (`F4Options::conventional()`) | accepted; pairs are still selected by total degree |
+| `f4_signature` | refused with `SigF4Error::Unsupported` |
+| F4 under `GradedEngine::Adaptive` | runs conventional F4; `graded_route` is `None` |
+| `fglm_to_lex` as the source order | accepted |
+| `HilbertSeries` | grades by total degree, whatever the order; use `WeightedHilbertSeries` |
+| `PolynomialRing` (the run-time ring) | accepted when the weight count equals the variable count |
+| `zeebra` command line | no option names one |
+| Python, Julia and Sage bindings | no spelling; an unknown order name is an error |
+| Subprocess comparand adapters | refused before a script is written |
+
+The Buchberger, F4, signature, adaptive and FGLM rows are exercised on 60 weighted complete
+intersections, with Singular under `wp(w)` as the second engine, in
+[`docs/research/2427-weighted-hilbert.md`](../research/2427-weighted-hilbert.md).
+
+For an ideal homogeneous under `deg x_j = w_j`, `WeightedHilbertSeries` is the series
+`numerator(z) / Π (1 − z^{w_j})` of its leading-term ideal. A regular sequence of weighted
+degrees `d_i` has numerator `Π (1 − z^{d_i})` and, when zero-dimensional, quotient dimension
+`Π d_i / Π w_j`:
+
+```rust
+use zeebra::{grobner::WeightedHilbertSeries, Monomial};
+
+// x^6, y^3 and z^2 each have weighted degree 6 under (1, 2, 3).
+let weights = [1, 2, 3];
+let ideal: Vec<Monomial<3>> = [[6, 0, 0], [0, 3, 0], [0, 0, 2]]
+    .iter()
+    .map(|exponents| Monomial::new(exponents))
+    .collect();
+let series = WeightedHilbertSeries::of_monomial_ideal(&ideal, &weights).unwrap();
+assert_eq!(series, WeightedHilbertSeries::of_regular_sequence(&weights, &[6, 6, 6]).unwrap());
+assert_eq!(series.quotient_dimension(&ideal).unwrap(), Some(36));
+```
+
 ## Reducing against a basis you already have
 
 `MultivariatePolynomial::normal_form_modulo` reduces by a basis the caller supplies rather than one
