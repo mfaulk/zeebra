@@ -1,8 +1,11 @@
 //! Conventional F4 on the Plonky3 Poseidon2 AIR chain, one basis per repetition (#1916).
 //!
 //! ```text
-//! wide_ring_counts DIRECTORY HEIGHT [--workers W] [--reps K] [--stages]
+//! wide_ring_counts DIRECTORY HEIGHT|GUARD [--workers W] [--reps K] [--stages]
 //! ```
+//!
+//! `GUARD` is `katsura7`, `katsura10`, `cyclic5`, `cyclic7` or `mq20`: narrow rings a wide-ring
+//! change must not slow. `DIRECTORY` is not read for one.
 //!
 //! `DIRECTORY` holds `poseidon2_chain.json` and its trace; heights 1 to 4 are 314 to 1,208
 //! variables. Prints one JSON line a repetition: the call's wall, a fingerprint of the returned
@@ -16,7 +19,7 @@ use zeebra::{
     fields::BabyBear,
     grobner::f4::{f4_reported, F4Options, F4Statistics, ParallelForward, ParallelSymbolic},
     grobner::{F4Diagnostics, F4Parallel, F4Reduction, GradedEngine},
-    MonomialOrder, MultivariatePolynomial,
+    FiniteField, MonomialOrder, MultivariatePolynomial,
 };
 
 #[path = "support/air_chain_system.rs"]
@@ -165,14 +168,50 @@ fn solve<const N: usize>(
     (basis.expect("a basis"), statistics)
 }
 
-fn run<const N: usize>(directory: &Path, height: usize, workers: usize, reps: usize, stages: bool) {
+/// The run's worker count, repetitions and whether to read the stage clocks.
+#[derive(Clone, Copy)]
+struct Run {
+    workers: usize,
+    reps: usize,
+    stages: bool,
+}
+
+fn chain<const N: usize>(directory: &Path, height: usize, run: Run) {
     let (system, _) = bound_chain::<N>(directory, height);
+    report(&height.to_string(), &system, run);
+}
+
+/// A narrow guard: the planted quadratic system's point is fixed, so every build solves the same
+/// one.
+fn guard(name: &str, run: Run) {
+    use zeebra::grobner::benchmark_systems::{cyclic, katsura, planted};
+    match name {
+        "katsura7" => report(name, &katsura::<8, BabyBear>(), run),
+        "cyclic5" => report(name, &cyclic::<5, BabyBear>(), run),
+        "katsura10" => report(name, &katsura::<11, BabyBear>(), run),
+        "cyclic7" => report(name, &cyclic::<7, BabyBear>(), run),
+        "mq20" => {
+            let point: Vec<BabyBear> = (0..20u64).map(|i| BabyBear::new(3 * i * i + 7)).collect();
+            report(name, &planted::<20, BabyBear>(&point), run)
+        }
+        _ => {
+            panic!("heights are 1 to 4; guards are katsura7, katsura10, cyclic5, cyclic7 and mq20")
+        }
+    }
+}
+
+fn report<const N: usize>(height: &str, system: &[MultivariatePolynomial<N, BabyBear>], run: Run) {
+    let Run {
+        workers,
+        reps,
+        stages,
+    } = run;
     for rep in 0..reps {
         let started = Instant::now();
-        let (basis, statistics) = solve(&system, GradedEngine::Adaptive, workers, stages);
+        let (basis, statistics) = solve(system, GradedEngine::Adaptive, workers, stages);
         let call = started.elapsed();
         println!(
-            "{{\"height\":{height},\"variables\":{N},\"workers\":{workers},\"rep\":{rep},\
+            "{{\"height\":\"{height}\",\"variables\":{N},\"workers\":{workers},\"rep\":{rep},\
              \"call_ms\":{:.2},\"elements\":{},\"fingerprint\":\"{:016x}\",\"batches\":{}{}{}{}}}",
             call.as_secs_f64() * 1e3,
             basis.len(),
@@ -205,15 +244,22 @@ fn main() {
         .map(|at| args.remove(at))
         .is_some();
     let [directory, height] = args.as_slice() else {
-        panic!("usage: wide_ring_counts DIRECTORY HEIGHT [--workers W] [--reps K] [--stages]");
+        panic!(
+            "usage: wide_ring_counts DIRECTORY HEIGHT|GUARD [--workers W] [--reps K] [--stages]"
+        );
     };
     let directory = Path::new(directory);
+    let run = Run {
+        workers,
+        reps,
+        stages,
+    };
     match height.as_str() {
-        "1" => run::<{ PUBLIC + WIDTH }>(directory, 1, workers, reps, stages),
-        "2" => run::<{ PUBLIC + 2 * WIDTH }>(directory, 2, workers, reps, stages),
-        "3" => run::<{ PUBLIC + 3 * WIDTH }>(directory, 3, workers, reps, stages),
-        "4" => run::<{ PUBLIC + 4 * WIDTH }>(directory, 4, workers, reps, stages),
-        _ => panic!("heights are 1 to 4"),
+        "1" => chain::<{ PUBLIC + WIDTH }>(directory, 1, run),
+        "2" => chain::<{ PUBLIC + 2 * WIDTH }>(directory, 2, run),
+        "3" => chain::<{ PUBLIC + 3 * WIDTH }>(directory, 3, run),
+        "4" => chain::<{ PUBLIC + 4 * WIDTH }>(directory, 4, run),
+        guard_name => guard(guard_name, run),
     }
 }
 
