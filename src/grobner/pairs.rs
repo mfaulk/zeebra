@@ -1400,14 +1400,21 @@ impl<const N: usize> PairQueue<N> {
             crate::grobner::wide_census::Event::PendingVisited,
             self.pending.len() + self.deferred.len(),
         );
+        // The degree is read before the removed set is probed: most pending pairs are below
+        // `LM h`'s degree, and a hash probe for each was most of this scan (#1916). A pair the
+        // degree turns away counts as decided only if it is live, which `self.live` knows.
+        let mut reached = 0usize;
         let stale: Vec<PairKey> = self
             .pending
             .iter()
             .map(|Reverse(entry)| &entry.pair)
+            .filter(|pair| degree_h <= pair.degree)
             .filter(|pair| !self.removed.contains(&(pair.left, pair.right)))
+            .inspect(|_| reached += 1)
             .filter(|pair| condition(pair))
             .map(|pair| (pair.left, pair.right))
             .collect();
+        let below = self.live - reached;
         for key in stale {
             self.removed.insert(key);
             self.live -= 1;
@@ -1481,7 +1488,7 @@ impl<const N: usize> PairQueue<N> {
         work.pairs_inserted += inserted;
         work.lcms += inserted;
         work.divisibility_tests += tests + full;
-        work.prefiltered += skipped + decided;
+        work.prefiltered += skipped + decided + below;
 
         self.sparse = Some(sparse);
         self.scratch_sparse = lcms;
