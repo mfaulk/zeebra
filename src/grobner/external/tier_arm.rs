@@ -1107,8 +1107,12 @@ mod tests {
     #[test]
     fn test_an_attempt_separates_the_solve_from_the_output() {
         let dir = scratch("grace");
-        let wall = Limits::wall(Duration::from_millis(300)).with_workers(1);
-        let run = |name: &str, body: &str, grace: Duration| {
+        // The supervisor reads the log at the wall, so an arm that announces needs its script
+        // started and its first lines written by then. A 300 ms wall lost that race once on a
+        // loaded machine (#2419); these arms get seconds and run side by side.
+        let wall = Limits::wall(Duration::from_secs(5)).with_workers(1);
+        let short = Limits::wall(Duration::from_millis(300)).with_workers(1);
+        let run = |name: &str, body: &str, limits: &Limits, grace: Duration| {
             let work = dir.join(name);
             std::fs::create_dir_all(&work).unwrap();
             let binary = script(&work, body);
@@ -1117,7 +1121,7 @@ mod tests {
                 &binary,
                 &work,
                 &instance(31),
-                &wall,
+                limits,
                 grace,
             )
         };
@@ -1125,26 +1129,43 @@ mod tests {
         let returned = r#"echo '{"event":"solve_returned","solve_ns":42,"stopped":null}' >&2"#;
         let reply = r#"echo '{"stopped":null,"basis_reduced_v1":"ab12","solve_ns":42}'"#;
 
-        let body = format!("{started}; {returned}; sleep 1; {reply}");
-        let a = run("late-reply", &body, Duration::from_secs(60));
+        // The sleep outlasts the wall, which started no later than the script did.
+        let late_body = format!("{started}; {returned}; sleep 6; {reply}");
+        let digesting_body = format!("{started}; {returned}; sleep 30; {reply}");
+        let solving_body = format!("{started}; sleep 30");
+        let (late, digesting, solving) = std::thread::scope(|scope| {
+            let late = scope.spawn(|| run("late-reply", &late_body, &wall, GRACE));
+            let digesting = scope.spawn(|| {
+                let grace = Duration::from_millis(200);
+                run("digesting", &digesting_body, &wall, grace)
+            });
+            let solving = scope.spawn(|| run("solving", &solving_body, &wall, GRACE));
+            (
+                late.join().unwrap(),
+                digesting.join().unwrap(),
+                solving.join().unwrap(),
+            )
+        });
+
+        let a = late;
         assert_eq!(a.outcome, Outcome::Completed, "{a:?}");
         assert_eq!(a.basis_sha256.as_deref(), Some("ab12"));
         assert!(a.wall > wall.wall, "the reply came inside the grace");
 
-        let body = format!("{started}; {returned}; sleep 30; {reply}");
-        let a = run("digesting", &body, Duration::from_millis(200));
+        let a = digesting;
         assert_eq!(a.outcome, Outcome::OutputUnfinished, "{a:?}");
         assert_eq!(a.limit.as_deref(), Some("output_grace_seconds=0"));
         assert_eq!(a.engine.solve, Some(Duration::from_nanos(42)));
         assert_eq!(a.engine.solve_returned, Some(true));
         assert_eq!(a.basis_sha256, None);
 
-        let a = run("solving", &format!("{started}; sleep 30"), GRACE);
+        let a = solving;
         assert_eq!(a.outcome, Outcome::Timeout, "{a:?}");
         assert_eq!(a.engine.solve_returned, Some(false));
-        assert!(a.wall < Duration::from_secs(20), "killed at the wall");
+        assert!(a.wall < Duration::from_secs(25), "killed at the wall");
 
-        let a = run("silent", "sleep 30", GRACE);
+        // Nothing is announced, so this arm has no line to wait for.
+        let a = run("silent", "sleep 30", &short, GRACE);
         assert_eq!(a.outcome, Outcome::Error, "{a:?}");
         assert_eq!(a.engine.solve_returned, None);
         let _ = std::fs::remove_dir_all(&dir);

@@ -68,6 +68,7 @@ fn bivariate_image<const N: usize, F: FiniteField>(
 /// `g` must be squarefree and primitive in `x`, with a leading coefficient in `x` that does not
 /// vanish at the origin and a squarefree image there, whose monic irreducible factors are
 /// `univariate`. `others` must be the variables besides `x` that occur in `g`, at least two.
+/// `filter_at` is the point the subset search tests its candidates at, if it filters them.
 ///
 /// # Errors
 /// [`MultivariateFactorizeError::RecombinationBudgetExceeded`] from the subset search on the
@@ -78,13 +79,15 @@ pub(super) fn grouped_images<const N: usize, F: FiniteField>(
     others: &[usize],
     univariate: &[UnivariatePolynomial<F>],
     budget: &FactorizeBudget,
+    filter_at: Option<&[F; N]>,
 ) -> Result<Vec<UnivariatePolynomial<F>>, MultivariateFactorizeError> {
     let y = second_variable(g, others);
     // A factor in y alone is a unit at the origin, where the leading coefficient survives.
     let bivariate = bivariate_image(g, y, others).primitive_part(x);
     // The degrees seen at other points bound the factors of g, not those of its image.
     let possible = vec![true; bivariate.degree_in(x) as usize + 1];
-    let factors = Lift::new(&bivariate, x, univariate).recombine(&bivariate, &possible, budget)?;
+    let factors =
+        Lift::new(&bivariate, x, univariate).recombine(&bivariate, &possible, budget, filter_at)?;
 
     let mut origin = [F::zero(); N];
     origin[x] = F::one();
@@ -126,8 +129,15 @@ mod tests {
             .into_iter()
             .map(|(factor, _)| factor)
             .collect();
-        let images =
-            grouped_images(&f, 0, &others, &univariate, &FactorizeBudget::default()).unwrap();
+        let images = grouped_images(
+            &f,
+            0,
+            &others,
+            &univariate,
+            &FactorizeBudget::default(),
+            None,
+        )
+        .unwrap();
         let mut degrees: Vec<u32> = images.iter().map(|image| image.degree()).collect();
         degrees.sort_unstable();
         degrees
