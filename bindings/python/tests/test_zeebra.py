@@ -628,21 +628,28 @@ def test_concurrent_solves_over_different_primes():
 
 
 def test_the_gil_is_released_during_a_solve():
-    started, finished = Event(), Event()
+    """While a solve runs in one thread, this one keeps taking turns. A solve that held the GIL
+    would give it a turn or two however long it ran, so the solve is made longer until it lasts
+    for several turns: on a fast machine katsura-8 is over in a few milliseconds."""
 
-    def solve():
-        started.set()
-        zeebra.groebner_basis(*katsura(8, M31), threads=1)
-        finished.set()
+    def turns_during(n):
+        started, finished = Event(), Event()
 
-    thread = Thread(target=solve)
-    thread.start()
-    started.wait()
-    turns = 0
-    while not finished.wait(0.001):
-        turns += 1
-    thread.join()
-    assert turns > 5
+        def solve():
+            started.set()
+            zeebra.groebner_basis(*katsura(n, M31), threads=1)
+            finished.set()
+
+        thread = Thread(target=solve)
+        thread.start()
+        started.wait()
+        turns = 0
+        while not finished.wait(0.001):
+            turns += 1
+        thread.join()
+        return turns
+
+    assert any(turns_during(n) > 5 for n in (8, 9, 10))
 
 
 def test_a_basis_vanishes_at_the_solutions():
