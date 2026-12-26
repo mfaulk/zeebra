@@ -872,8 +872,12 @@ coordinate random, kept as the reference
 
 Every answer is verified before it is returned: the unit times the factors, each to its
 multiplicity, is the polynomial, or the call is `MultivariateFactorizeError::VerificationFailed`.
-On a product of many factors the time is in the exact divisions of the factor search and not in
-the lift ([`2410-lift-cost.md`](../research/2410-lift-cost.md)).
+On a product of many factors the time was in the exact divisions of the factor search and not
+in the lift ([`2410-lift-cost.md`](../research/2410-lift-cost.md)). With the trial filter on,
+which is the default, the search does not divide: it takes a subset on its image at the filter
+point, and multiplies the factors back at the end, dividing at every candidate only if that
+product is not the polynomial
+([`2445-division-free-search.md`](../research/2445-division-free-search.md)).
 
 What it does not change: the lifting is still dense and linear, the search on the bivariate image
 is still by subsets, so `x^4 - 2*(2*y + 1)*x^2 + 1` itself costs what it did. The
