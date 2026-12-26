@@ -365,7 +365,11 @@ mod shapes {
 
     /// A sum of terms in `x`, `y`, `z` and `w`.
     pub fn p<const N: usize, F: KnownOrder>(s: &str) -> Poly<N, F> {
-        Poly::parse(s, std::array::from_fn(|i| ["x", "y", "z", "w"][i])).unwrap()
+        Poly::parse(
+            s,
+            std::array::from_fn(|i| ["x", "y", "z", "w", "u", "v"][i]),
+        )
+        .unwrap()
     }
 
     pub fn product<const N: usize, F: KnownOrder>(factors: &[Poly<N, F>]) -> Poly<N, F> {
@@ -820,4 +824,128 @@ fn content_timings() {
     let found = f.factorize(&mut rng).unwrap();
     println!("factorize: {:.3} ms", start.elapsed().as_secs_f64() * 1e3);
     assert_eq!(found.factors().len(), 8);
+}
+
+/// One row of the table of `docs/research/2409-sparse-evaluation-points.md`: the default route
+/// with every coordinate of a sampled point random, and with sparse points first. The median of
+/// three reads.
+fn time_lift<const N: usize, F: KnownOrder>(shape: &str, field: &str, factors: &[&str]) {
+    let f: MultivariatePolynomial<N, F> =
+        shapes::product(&factors.iter().map(|g| shapes::p(g)).collect::<Vec<_>>());
+    let mut rng = StdRng::seed_from_u64(0x2409);
+    let [dense, sparse] = [false, true].map(|sparse_points| {
+        let budget = FactorizeBudget::default().with_sparse_points(sparse_points);
+        let mut reads: Vec<f64> = (0..3)
+            .map(|_| {
+                let start = std::time::Instant::now();
+                let found = f.factorize_with_budget(&budget, &mut rng).unwrap();
+                let elapsed = start.elapsed().as_secs_f64() * 1e3;
+                assert_eq!(found.factors().len(), factors.len(), "{shape}");
+                elapsed
+            })
+            .collect();
+        reads.sort_by(f64::total_cmp);
+        reads[1]
+    });
+    println!(
+        "| {shape} | {field} | {N} | {} | {} | {} | {dense:.2} | {sparse:.2} | {:.3} |",
+        f.terms().len(),
+        f.degree(),
+        factors.len(),
+        sparse / dense
+    );
+}
+
+fn time_lift_field<F: KnownOrder>(field: &str) {
+    time_lift::<4, F>(
+        "constant-4",
+        field,
+        &[
+            "x^3 + y*z*w + 2*w^2 + 1",
+            "x^2*y + z^3 + w + 3",
+            "x^3*w + y^2*z + 5",
+        ],
+    );
+    time_lift::<4, F>(
+        "no-constant-4",
+        field,
+        &[
+            "x^3 + y*z*w + 2*w^2",
+            "x^2*y + z^3 + w",
+            "x^3*w + y^2*z + z",
+        ],
+    );
+    time_lift::<5, F>(
+        "constant-5",
+        field,
+        &[
+            "x^3 + y*z*w + 2*u^2 + 1",
+            "x^2*y + z^3 + w*u + 3",
+            "x^3*w + y^2*z + u + 5",
+        ],
+    );
+    time_lift::<5, F>(
+        "no-constant-5",
+        field,
+        &[
+            "x^3 + y*z*w + 2*u^2",
+            "x^2*y + z^3 + w*u",
+            "x^3*w + y^2*z + u",
+        ],
+    );
+    time_lift::<6, F>(
+        "constant-6",
+        field,
+        &[
+            "x^3 + y*z*w + 2*u^2*v + 1",
+            "x^2*y + z^3 + w*u + v + 3",
+            "x^3*w + y^2*z + u*v + 5",
+        ],
+    );
+    time_lift::<6, F>(
+        "no-constant-6",
+        field,
+        &[
+            "x^3 + y*z*w + 2*u^2*v",
+            "x^2*y + z^3 + w*u + v",
+            "x^3*w + y^2*z + u*v",
+        ],
+    );
+    time_lift::<6, F>(
+        "no-constant-6-high",
+        field,
+        &[
+            "x^4 + y^2*z*w + 2*u^3*v",
+            "x^3*y + z^4 + w*u + v^2",
+            "x^3*w + y^3*z + u*v^3",
+        ],
+    );
+    time_lift::<6, F>(
+        "shifted-6",
+        field,
+        &[
+            "x^3 + 3*x^2 + 3*x + 1 + y*z*w + 2*u^2*v",
+            "x^2*y + 2*x^2 + z^3 + w*u + v",
+            "x^3*w + y^2*z + u*v + x",
+        ],
+    );
+}
+
+/// The development figures of `docs/research/2409-sparse-evaluation-points.md`:
+///
+/// ```text
+/// cargo test --release --test multivariate_factorize_small_fields -- --ignored --nocapture \
+///     --test-threads 1 lift_timings
+/// ```
+#[test]
+#[ignore = "a timing harness for the research note of #2409, not a check"]
+fn lift_timings() {
+    println!(
+        "| shape | field | variables | terms | degree | factors | every coordinate random, ms | \
+         sparse points first, ms | ratio |"
+    );
+    println!("|---|---|---|---|---|---|---|---|---|");
+    time_lift_field::<Zp32003>("GF(32003)");
+    time_lift_field::<Goldilocks>("Goldilocks");
+    time_lift_field::<Bn254Fr>("BN254 Fr");
 }

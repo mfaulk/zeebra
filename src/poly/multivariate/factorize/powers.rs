@@ -98,7 +98,7 @@ fn split<const N: usize, F: KnownOrder, R: RngCore + CryptoRng>(
     // factored.
     let by_derivative = characteristic_exceeds::<F>(degree as u32);
     let derivative = g.derivative(x);
-    let mut points = Points::<N, F>::new(x, &others, budget);
+    let mut points = Points::<N, F>::new(x, &others, budget).keeping(g);
     let mut best: Option<Candidate<N, F>> = None;
     let mut good = 0;
     while good < GOOD_POINTS {
