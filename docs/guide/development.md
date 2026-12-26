@@ -992,7 +992,8 @@ ignored for cost; run it locally with the command in
 `eprint.iacr.org` answers HTTP 403 to automated PDF requests from agent sessions (its HTML abstract
 pages still load). [`scripts/fetch-eprint`](../../scripts/fetch-eprint) fetches the PDF from the
 public read-only mirror [eprint.iacr.asia](https://eprint.iacr.asia/about.html) instead, whose
-`robots.txt` disallows only `/archive/`, and caches it for every checkout on the machine.
+`robots.txt` disallows only `/archive/`, and caches it for every checkout on the machine. When the
+mirror fails, it tries the Internet Archive's snapshot of the paper's PDF.
 
 ```bash
 scripts/fetch-eprint 2025/2340                              # prints ~/.cache/eprint/2025-2340.pdf
@@ -1015,23 +1016,33 @@ partial file. A per-paper `flock` makes concurrent fetches of one paper download
 and fetched again. Inspect with `ls ~/.cache/eprint`; clear with `rm -r ~/.cache/eprint`.
 `EPRINT_CACHE_DIR` overrides the location.
 
+**Archive fallback.** If the mirror does not serve the paper (it is down, or lacks the paper), the
+script asks `web.archive.org` for its snapshot of `eprint.iacr.org/YYYY/N.pdf`. **A snapshot can
+predate the paper's latest revision**, and many recent papers have none. The snapshot's date is
+kept in `YYYY-NNN.source` beside the PDF and printed on stderr at the download and on every later
+cache hit; compare it with the revision dates on the abstract page before relying on the copy.
+`--refresh` tries the mirror again and replaces a snapshot when the mirror answers, but never
+replaces a copy that came from the mirror or from `--import` with a snapshot. `--import` removes the
+note. `EPRINT_ARCHIVE_BASE=""` turns the fallback off.
+
 **Validation and retries.** A download is accepted only on HTTP 200 with a body that starts with
 `%PDF-` and has `%%EOF` in its last 2 KiB. An HTML body served with 200 (an error or challenge
 page) is rejected at once. 429, 5xx, timeouts, connection failures and truncated PDFs are retried up
 to three attempts with 2 s / 4 s back-off (`EPRINT_RETRIES`, `EPRINT_RETRY_DELAY`); 403 and 404 are
-not retried.
+not retried. Each source gets its own attempts.
 
 | Exit | Meaning |
 |---:|---|
 | 0 | path printed |
-| 1 | the mirror does not have it (403, 404, HTML, not a PDF) |
-| 2 | network or lock failure after the bounded retries |
+| 1 | neither source has it (403, 404, HTML, not a PDF) |
+| 2 | network or lock failure after the bounded retries, in either source |
 | 3 | `--text` requested but `pdftotext` is missing or produced nothing; the PDF is cached |
 | 64 | malformed id, URL, host or option |
 
-On status 1 or 2 the diagnostic gives the paper's abstract URL and the next step: find an authorized
-copy (arXiv, `tosc.iacr.org` / `tches.iacr.org`, HAL, an author's page) and install it with
-`--import`, which validates it like a download.
+A mirror outage with no snapshot is status 2. On status 1 or 2 the diagnostic gives each source's
+failure, the paper's abstract URL and the next step: find an authorized copy (arXiv,
+`tosc.iacr.org` / `tches.iacr.org`, HAL, an author's page) and install it with `--import`, which
+validates it like a download.
 
 **Dependencies.** `bash`, `curl`, `flock` (util-linux); `pdftotext` (poppler-utils) only for
 `--text`. Tests: `bash scripts/test/fetch-eprint-test.sh` (needs `python3` for a local fixture

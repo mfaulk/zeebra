@@ -3,18 +3,22 @@
 # Fetch an IACR ePrint paper into a machine-wide cache and print its path.
 #
 # eprint.iacr.org answers 403 to automated PDF requests from this environment, so PDFs come from
-# the public read-only mirror eprint.iacr.asia, whose robots.txt disallows only /archive/. The
-# cache is shared by every checkout and worktree; installs are atomic (temp file + rename in the
-# cache directory) and a per-paper flock serializes concurrent fetches of one paper.
+# the public read-only mirror eprint.iacr.asia, whose robots.txt disallows only /archive/. When
+# the mirror fails, the Internet Archive's snapshot of the paper's PDF is tried; a snapshot can
+# predate the latest revision, so its date is recorded beside the PDF and reported on every use.
+# The cache is shared by every checkout and worktree; installs are atomic (temp file + rename in
+# the cache directory) and a per-paper flock serializes concurrent fetches of one paper.
 #
-# Exit status: 0 path printed; 1 the source does not have it (403/404/not a PDF); 2 network or
-# lock failure after bounded retries; 3 text extraction unavailable or failed; 64 usage.
+# Exit status: 0 path printed; 1 no source has it (403/404/not a PDF); 2 network or lock failure
+# after bounded retries, in either source; 3 text extraction unavailable or failed; 64 usage.
 set -uo pipefail
 
 PROG=fetch-eprint
 CACHE_DIR="${EPRINT_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/eprint}"
 # Test hook: the suite points this at a local fixture server. Users' input never chooses a host.
 MIRROR_BASE="${EPRINT_MIRROR_BASE:-https://eprint.iacr.asia}"
+# The fallback source. Empty turns it off. Also a test hook.
+ARCHIVE_BASE="${EPRINT_ARCHIVE_BASE-https://web.archive.org}"
 RETRIES="${EPRINT_RETRIES:-3}"
 RETRY_DELAY="${EPRINT_RETRY_DELAY:-2}"
 CONNECT_TIMEOUT="${EPRINT_CONNECT_TIMEOUT:-10}"
@@ -39,7 +43,8 @@ usage: fetch-eprint [--text] [--refresh] <id-or-url>
   --refresh    download again even if a valid copy is cached (e.g. a newer revision)
   --import F   validate F as a PDF and install it as this paper (an authorized copy found elsewhere)
 
-Prints the absolute cached path on stdout; diagnostics go to stderr.
+Prints the absolute cached path on stdout; diagnostics go to stderr. If the mirror fails, the
+Internet Archive's snapshot is used and its date reported: it may predate the latest revision.
 Cache: ${EPRINT_CACHE_DIR:-${XDG_CACHE_HOME:-~/.cache}/eprint}
 EOF
   exit 64
@@ -89,25 +94,28 @@ install_atomically() { # <validated temp file in CACHE_DIR> <dest>
   chmod 0644 "$1" && mv -f -- "$1" "$2" && TMP=""
 }
 
-# One HTTP attempt. Sets HTTP_CODE and CURL_RC; body lands in $1.
+# One HTTP attempt. Sets HTTP_CODE, EFFECTIVE_URL (after redirects) and CURL_RC; body lands in $1.
 attempt() {
-  local out=$1 url=$2 proto=${MIRROR_BASE%%://*}
-  HTTP_CODE=$(curl -sS --proto "=$proto" --proto-redir "=$proto" --location --max-redirs 3 \
+  local out=$1 url=$2 proto=${2%%://*} written
+  written=$(curl -sS --proto "=$proto" --proto-redir "=$proto" --location --max-redirs 3 \
     --connect-timeout "$CONNECT_TIMEOUT" --max-time "$MAX_TIME" -A "$USER_AGENT" \
-    -o "$out" -w '%{http_code}' -- "$url")
+    -o "$out" -w '%{http_code} %{url_effective}' -- "$url")
   CURL_RC=$?
+  HTTP_CODE=${written%% *} EFFECTIVE_URL=${written#* }
 }
 
-failure_help() { # <year> <num> <reason>
-  local id="$1/$2"
+failure_help() { # <year> <num> <source: reason>...
+  local id="$1/$2" line
+  shift 2
+  printf '%s: could not retrieve %s\n' "$PROG" "$id" >&2
+  for line in "$@"; do printf '  %s\n' "$line" >&2; done
   cat >&2 <<EOF
-$PROG: could not retrieve $id from $MIRROR_BASE: $3
   Metadata (title, authors, revisions): https://eprint.iacr.org/$id  (the HTML page is fetchable;
     the .pdf path 403s, so do not WebFetch https://eprint.iacr.org/$id.pdf)
   Next: find an authorized copy (arXiv, the venue's proceedings such as tosc.iacr.org or
     tches.iacr.org, HAL, an author's page), then install it with
     scripts/fetch-eprint --import /path/to/paper.pdf $id
-  Do not retry this source in a loop.
+  Do not retry these sources in a loop.
 EOF
 }
 
@@ -140,50 +148,81 @@ acquire_lock() { # <tool>
   case $rc in 0 | 1) return "$rc" ;; *) return 2 ;; esac
 }
 
-# Downloads into the cache under the caller's lock. Returns the script's exit codes.
-download() { # <year> <num> <dest>
-  local year=$1 num=$2 dest=$3 url="$MIRROR_BASE/$1/$2.pdf" i delay reason=""
+# Fetches one URL into the cache with bounded retries, under the caller's lock. Returns 0
+# installed, 1 the source does not have it, 2 network failure; sets FAIL_REASON on 1 and 2.
+fetch_from() { # <year> <num> <dest> <url>
+  local year=$1 num=$2 dest=$3 url=$4 i delay verdict
+  FAIL_REASON=""
   for ((i = 1; i <= RETRIES; i++)); do
     TMP=$(mktemp "$CACHE_DIR/.$year-$num.XXXXXX.part") || die 2 "cannot create a temp file in $CACHE_DIR"
     attempt "$TMP" "$url"
-    local transient=0
+    verdict=retry
     if [ "$CURL_RC" -ne 0 ]; then
+      FAIL_REASON="network error (curl exit $CURL_RC)"
       case $CURL_RC in
-        6 | 7 | 18 | 28 | 35 | 52 | 55 | 56) transient=1 ;;
+        6 | 7 | 18 | 28 | 35 | 52 | 55 | 56) ;;
+        *) verdict=2 ;;
       esac
-      reason="network error (curl exit $CURL_RC)"
-      [ "$transient" -eq 1 ] || { failure_help "$year" "$num" "$reason"; return 2; }
     elif [ "$HTTP_CODE" = 200 ]; then
       if valid_pdf "$TMP"; then
         install_atomically "$TMP" "$dest" || die 2 "could not install $dest"
         return 0
       elif looks_like_html "$TMP"; then
-        failure_help "$year" "$num" "HTTP 200 but the body is an HTML page (error or challenge page), not a PDF"
-        return 1
+        FAIL_REASON="HTTP 200 but the body is an HTML page (error or challenge page), not a PDF"
+        verdict=1
       elif [ "$(LC_ALL=C head -c 5 -- "$TMP")" = "%PDF-" ]; then
-        reason="truncated PDF (no %%EOF trailer)"
-        transient=1
+        FAIL_REASON="truncated PDF (no %%EOF trailer)"
       else
-        failure_help "$year" "$num" "HTTP 200 but the body is not a PDF"
-        return 1
+        FAIL_REASON="HTTP 200 but the body is not a PDF"
+        verdict=1
       fi
     elif [ "$HTTP_CODE" = 429 ] || [[ $HTTP_CODE == 5?? ]]; then
-      reason="HTTP $HTTP_CODE"
-      transient=1
+      FAIL_REASON="HTTP $HTTP_CODE"
     else
-      failure_help "$year" "$num" "HTTP $HTTP_CODE"
-      return 1
+      FAIL_REASON="HTTP $HTTP_CODE"
+      verdict=1
     fi
     rm -f -- "$TMP"; TMP=""
+    [ "$verdict" = retry ] || return "$verdict"
     if [ "$i" -lt "$RETRIES" ]; then
       delay=$((RETRY_DELAY * (1 << (i - 1))))
-      note "attempt $i/$RETRIES failed ($reason); retrying in ${delay}s"
+      note "attempt $i/$RETRIES failed ($FAIL_REASON); retrying in ${delay}s"
       sleep "$delay"
     fi
   done
-  failure_help "$year" "$num" "$reason after $RETRIES attempts"
-  if [[ $reason == truncated* ]]; then return 1; fi
+  if [[ $FAIL_REASON == truncated* ]]; then
+    FAIL_REASON="$FAIL_REASON after $RETRIES attempts"
+    return 1
+  fi
+  FAIL_REASON="$FAIL_REASON after $RETRIES attempts"
   return 2
+}
+
+# The mirror, then the Internet Archive's snapshot of the original PDF unless <archive> is 0.
+# A snapshot's date goes in <dest>'s .source file, which a mirror download removes. Returns the
+# script's exit codes: 2 if either source failed in a way that may pass, else 1.
+download() { # <year> <num> <dest> <archive: 1|0>
+  local year=$1 num=$2 dest=$3 source="${3%.pdf}.source" rc=0 arc=0 mirror_reason stamp
+  fetch_from "$year" "$num" "$dest" "$MIRROR_BASE/$year/$num.pdf" || rc=$?
+  if [ "$rc" -eq 0 ]; then rm -f -- "$source"; return 0; fi
+  mirror_reason="$MIRROR_BASE: $FAIL_REASON"
+  if [ -z "$ARCHIVE_BASE" ] || [ "$4" -eq 0 ]; then
+    failure_help "$year" "$num" "$mirror_reason"
+    return "$rc"
+  fi
+  note "$mirror_reason; trying the Internet Archive"
+  fetch_from "$year" "$num" "$dest" "$ARCHIVE_BASE/web/2id_/https://eprint.iacr.org/$year/$num.pdf" || arc=$?
+  if [ "$arc" -ne 0 ]; then
+    failure_help "$year" "$num" "$mirror_reason" "$ARCHIVE_BASE: $FAIL_REASON"
+    [ "$rc" -ge "$arc" ] || rc=$arc
+    return "$rc"
+  fi
+  stamp="of unknown date"
+  if [[ $EFFECTIVE_URL =~ /web/([0-9]{4})([0-9]{2})([0-9]{2})[0-9]{6}[a-z_]*/ ]]; then
+    stamp="of ${BASH_REMATCH[1]}-${BASH_REMATCH[2]}-${BASH_REMATCH[3]}"
+  fi
+  printf 'an Internet Archive snapshot %s (%s)\n' "$stamp" "$EFFECTIVE_URL" >"$source" ||
+    note "could not record the snapshot's date in $source"
 }
 
 main() {
@@ -205,6 +244,8 @@ main() {
 
   [[ $MIRROR_BASE =~ ^https?://[A-Za-z0-9.-]+(:[0-9]+)?$ ]] ||
     die 64 "EPRINT_MIRROR_BASE must be a scheme and host only, got '$MIRROR_BASE'"
+  [ -z "$ARCHIVE_BASE" ] || [[ $ARCHIVE_BASE =~ ^https?://[A-Za-z0-9.-]+(:[0-9]+)?$ ]] ||
+    die 64 "EPRINT_ARCHIVE_BASE must be empty or a scheme and host only, got '$ARCHIVE_BASE'"
   [[ $RETRIES =~ ^[1-9][0-9]?$ ]] || die 64 "EPRINT_RETRIES must be 1-99"
 
   local parsed year num
@@ -215,11 +256,18 @@ main() {
   mkdir -p -- "$CACHE_DIR" || die 2 "cannot create cache directory $CACHE_DIR"
   CACHE_DIR=$(cd -- "$CACHE_DIR" && pwd -P) || die 2 "cannot resolve $CACHE_DIR"
   local pdf="$CACHE_DIR/$year-$num.pdf" txt="$CACHE_DIR/$year-$num.txt"
+  local source="$CACHE_DIR/$year-$num.source"
+  # Prints the result path, after saying so when the cached PDF is an archive snapshot.
+  emit() {
+    [ -s "$source" ] && note "$year/$num is $(head -n 1 -- "$source"); it may predate the latest" \
+      "revision listed at https://eprint.iacr.org/$year/$num"
+    printf '%s\n' "$1"
+  }
 
   # Fast path, lock-free: installs are renames, so a valid file is a complete file.
   if [ -z "$import" ] && [ "$refresh" -eq 0 ] && valid_pdf "$pdf"; then
-    if [ "$want_text" -eq 0 ]; then printf '%s\n' "$pdf"; return 0; fi
-    if text_fresh "$txt" "$pdf"; then printf '%s\n' "$txt"; return 0; fi
+    if [ "$want_text" -eq 0 ]; then emit "$pdf"; return 0; fi
+    if text_fresh "$txt" "$pdf"; then emit "$txt"; return 0; fi
   fi
 
   local tool lrc=0
@@ -238,20 +286,24 @@ main() {
     TMP=$(mktemp "$CACHE_DIR/.$year-$num.XXXXXX.part") || die 2 "cannot create a temp file"
     cp -- "$import" "$TMP" && valid_pdf "$TMP" || die 2 "--import: copy failed"
     install_atomically "$TMP" "$pdf" || die 2 "could not install $pdf"
-    rm -f -- "$txt"
+    rm -f -- "$txt" "$source"
     note "imported $import as $year/$num"
   elif [ "$refresh" -eq 1 ] || ! valid_pdf "$pdf"; then
-    if [ -e "$pdf" ] && [ "$refresh" -eq 0 ]; then
+    # --refresh asks for a newer revision, which a snapshot cannot promise: a cached copy that
+    # did not come from the archive is never replaced by the archive's.
+    local rc=0 archive=1
+    if valid_pdf "$pdf"; then
+      [ -s "$source" ] || archive=0
+    elif [ -e "$pdf" ]; then
       note "cached $pdf is not a complete PDF; discarding it and fetching again"
-      rm -f -- "$pdf"
+      rm -f -- "$pdf" "$source"
     fi
-    local rc=0
-    download "$year" "$num" "$pdf" || rc=$?
+    download "$year" "$num" "$pdf" "$archive" || rc=$?
     [ "$rc" -eq 0 ] || return "$rc"
     rm -f -- "$txt"
   fi
 
-  if [ "$want_text" -eq 0 ]; then printf '%s\n' "$pdf"; return 0; fi
+  if [ "$want_text" -eq 0 ]; then emit "$pdf"; return 0; fi
   if ! text_fresh "$txt" "$pdf"; then
     command -v -- "$PDFTOTEXT" >/dev/null 2>&1 ||
       die 3 "'$PDFTOTEXT' not found (install poppler-utils); the PDF is at $pdf"
@@ -261,7 +313,7 @@ main() {
       die 3 "text extraction failed or produced nothing (scanned PDF?); the PDF is at $pdf"
     install_atomically "$TMP" "$txt" || die 2 "could not install $txt"
   fi
-  printf '%s\n' "$txt"
+  emit "$txt"
 }
 
 # Sourcing (the test suite) defines the functions without running anything.

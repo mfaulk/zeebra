@@ -245,7 +245,8 @@ an owner decision is an `owner-action` issue that blocks, not a label.
 `eprint.iacr.org/*.pdf` returns 403 to agents. Run `scripts/fetch-eprint <YYYY/N or ePrint URL>`,
 which prints the path of a cached copy (`--text` for a text extraction). Do not `WebFetch` an
 ePrint PDF URL, and never retry a URL that returned 403. Read the whole paper; read equations and
-tables in the PDF, since extraction mangles notation. On failure, find an authorized copy (arXiv,
+tables in the PDF, since extraction mangles notation. If it reports an Internet Archive snapshot,
+compare its date with the revisions on the abstract page: it may be an older version. On failure, find an authorized copy (arXiv,
 tosc/tches.iacr.org, HAL, an author's page) and install it with
 `scripts/fetch-eprint --import <file.pdf> <id>`; check `~/Downloads`, then ask the user. Details:
 [`docs/guide/development.md`](docs/guide/development.md#retrieving-iacr-eprint-papers).
