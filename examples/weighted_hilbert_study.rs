@@ -108,10 +108,7 @@ fn leads<const N: usize>(
 ) -> Vec<Monomial<N>> {
     let all: Vec<Monomial<N>> = basis.iter().map(|p| p.leading_monomial(order)).collect();
     let divides = |a: &Monomial<N>, b: &Monomial<N>| {
-        a.exponents()
-            .iter()
-            .zip(b.exponents())
-            .all(|(x, y)| x <= y)
+        a.exponents().iter().zip(b.exponents()).all(|(x, y)| x <= y)
     };
     let mut minimal: Vec<Monomial<N>> = all
         .iter()

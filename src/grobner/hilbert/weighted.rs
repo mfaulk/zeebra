@@ -268,7 +268,10 @@ fn numerator_of<const N: usize>(
 
 /// `Σ w_j (a_j − 1)` over the pure powers `x_j^{a_j}` among the minimal generators, or `None` if
 /// some variable has none.
-fn weighted_socle_bound<const N: usize>(generators: &[Monomial<N>], weights: &[u32]) -> Option<u64> {
+fn weighted_socle_bound<const N: usize>(
+    generators: &[Monomial<N>],
+    weights: &[u32],
+) -> Option<u64> {
     let minimal = minimalize(generators);
     let mut total = 0u64;
     for variable in 0..N {
