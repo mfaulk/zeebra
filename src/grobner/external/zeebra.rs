@@ -30,7 +30,9 @@ use crate::{
     grobner::{
         differential::{polynomial_to_string, text::polynomial_to_msolve_string},
         f4_monte_carlo, f4_reported,
-        fglm::{classify_ideal, fglm_to_lex_with_options, FglmOptions, QuotientBasis},
+        fglm::{
+            classify_ideal, fglm_to_lex_with_options, DependenceTeam, FglmOptions, QuotientBasis,
+        },
         F4Error, F4Options, F4Parallel, F4Verification, IdealClass, InterreductionRoute,
         ParallelForward, ParallelSymbolic,
     },
@@ -348,6 +350,9 @@ impl ZeebraSolver {
         options.border_batch.workers = options.border_batch.workers.min(workers);
         options.wiedemann_workers = options.wiedemann_workers.min(workers);
         options.dependence_workers = options.dependence_workers.min(workers);
+        if let DependenceTeam::Sized { workers: team } = &mut options.dependence_team {
+            *team = (*team).min(workers);
+        }
         options
     }
 
@@ -1341,6 +1346,22 @@ mod tests {
         assert_eq!(four.border_batch.workers, 4);
         let wide = solver.fglm_options_within(&limits().with_workers(1024));
         assert_eq!(wide, solver.fglm_options);
+    }
+
+    // #2374: the worker budget caps the size rule's dependence team as it caps a fixed one.
+    #[test]
+    fn test_worker_limit_caps_the_sized_dependence_team() {
+        use crate::grobner::fglm::{DependenceTeam, FglmOptions};
+        let solver = ZeebraSolver::new()
+            .with_fglm_options(FglmOptions::default().with_sized_dependence_team(16));
+        let team = |workers| {
+            solver
+                .fglm_options_within(&limits().with_workers(workers))
+                .dependence_team
+        };
+        assert_eq!(team(1), DependenceTeam::Sized { workers: 1 });
+        assert_eq!(team(8), DependenceTeam::Sized { workers: 8 });
+        assert_eq!(team(32), DependenceTeam::Sized { workers: 16 });
     }
 
     // A worker budget caps the adaptive dispatch rather than being ignored or exceeded.

@@ -1,4 +1,4 @@
-use crate::grobner::fglm::BorderBatch;
+use crate::{fields::WordRepresentation, grobner::fglm::BorderBatch, FiniteField};
 
 /// How the multiplication operators' columns are computed.
 ///
@@ -107,6 +107,41 @@ pub enum DenseOperatorRule {
     /// certify, counted as one thread's work whatever the team; the classical walk does about
     /// `D^2 / 2` row operations of length `D` and first builds the other `N - 1` operators.
     OperationCount,
+}
+
+/// Quotient dimension from which [`DependenceTeam::Sized`] puts the classical walk's dependence
+/// stage on a team, over a field that is not narrow in [`DEPENDENCE_TEAM_NARROW_DIMENSION`]'s
+/// sense (#2374).
+///
+/// A candidate's reduction at rank `r` touches about `2 r D` cells, so a walk's jobs grow with
+/// `D^2` and with what a cell costs, while a job's hand-off to parked threads and the forward
+/// substitution the team form adds do not shrink. The figures are development ones from the
+/// bench host (`docs/research/2374-dependence-team-rule.md`).
+pub const DEPENDENCE_TEAM_DIMENSION: usize = 1_024;
+
+/// [`DEPENDENCE_TEAM_DIMENSION`] over a narrow field: a prime field whose modulus fits 32 bits
+/// (BabyBear, KoalaBear, 2^31 - 1), or a field with no word representation whose element takes
+/// fewer than eight bytes (#2374).
+///
+/// A cell of the serial walk costs about a fifth there of what it costs over a 64-bit prime, and
+/// the team is slower than one thread at `D = 729` (the KoalaBear Poseidon2 R_P = 2 rows of
+/// #2277) and at `D = 1,024`.
+pub const DEPENDENCE_TEAM_NARROW_DIMENSION: usize = 4_096;
+
+/// How the classical walk's dependence stage is given its threads.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum DependenceTeam {
+    /// [`FglmOptions::dependence_workers`] threads on every walk. Every preset.
+    #[default]
+    Fixed,
+    /// The size rule (#2374): up to `workers` threads on a walk whose quotient dimension is at
+    /// least [`DEPENDENCE_TEAM_DIMENSION`], or [`DEPENDENCE_TEAM_NARROW_DIMENSION`] over a narrow
+    /// field, and the calling thread alone on a smaller one.
+    /// [`FglmOptions::dependence_workers`] is not read.
+    Sized {
+        /// The team where the rule fires, capped as `dependence_workers` is.
+        workers: usize,
+    },
 }
 
 /// Limits on what an FGLM computation may build, and which strategies to use.
@@ -288,6 +323,12 @@ pub struct FglmOptions {
     /// (#1845); a quotient none of whose products can pass the rule spawns none.
     pub dependence_workers: usize,
 
+    /// Whether [`Self::dependence_workers`] stands on every walk or a size rule decides.
+    /// [`DependenceTeam::Fixed`] in every preset; [`Self::with_sized_dependence_team`] asks for
+    /// the rule, which keeps a walk under [`DEPENDENCE_TEAM_DIMENSION`] on the calling thread
+    /// ([`DEPENDENCE_TEAM_NARROW_DIMENSION`] over a prime field of 32 bits or fewer).
+    pub dependence_team: DependenceTeam,
+
     /// How [`ConversionStrategy::Adaptive`] decides that the last operator is too dense for the
     /// Wiedemann route. [`DenseOperatorRule::OperationCount`] in [`Self::recommended`];
     /// [`DenseOperatorRule::QuarterDense`] in the two classical presets, which never read it.
@@ -428,6 +469,7 @@ impl FglmOptions {
             border_batch: BorderBatch::recommended(),
             wiedemann_workers: 16,
             dependence_workers: 1,
+            dependence_team: DependenceTeam::Fixed,
             dense_operator_rule: DenseOperatorRule::OperationCount,
             memory_ceiling: None,
         }
@@ -457,6 +499,7 @@ impl FglmOptions {
             border_batch: BorderBatch::unbounded(),
             wiedemann_workers: 1,
             dependence_workers: 1,
+            dependence_team: DependenceTeam::Fixed,
             dense_operator_rule: DenseOperatorRule::QuarterDense,
             memory_ceiling: None,
         }
@@ -486,6 +529,7 @@ impl FglmOptions {
             border_batch: BorderBatch::recommended(),
             wiedemann_workers: 1,
             dependence_workers: 1,
+            dependence_team: DependenceTeam::Fixed,
             dense_operator_rule: DenseOperatorRule::QuarterDense,
             memory_ceiling: None,
         }
@@ -523,7 +567,27 @@ impl FglmOptions {
     pub fn with_dependence_workers(self, dependence_workers: usize) -> Self {
         Self {
             dependence_workers,
+            dependence_team: DependenceTeam::Fixed,
             ..self
+        }
+    }
+
+    /// These options with the dependence stage's team decided by the size rule,
+    /// [`DependenceTeam::Sized`], at up to `workers` threads.
+    pub fn with_sized_dependence_team(self, workers: usize) -> Self {
+        Self {
+            dependence_team: DependenceTeam::Sized { workers },
+            ..self
+        }
+    }
+
+    /// Threads these options ask for on the dependence stage of a classical walk over a
+    /// quotient of dimension `dimension` over `F`, before the caps [`Self::dependence_workers`] names.
+    pub fn dependence_workers_at<F: FiniteField>(&self, dimension: usize) -> usize {
+        match self.dependence_team {
+            DependenceTeam::Fixed => self.dependence_workers,
+            DependenceTeam::Sized { workers } if dimension >= TeamDimension::get::<F>() => workers,
+            DependenceTeam::Sized { .. } => 1,
         }
     }
 
@@ -569,6 +633,61 @@ impl FglmOptions {
     }
 }
 
+/// The size rule's dimension for elements of type `F`, which a test may replace on its own
+/// thread so that a small quotient passes the rule.
+pub(super) struct TeamDimension;
+
+impl TeamDimension {
+    fn shipped<F: FiniteField>() -> usize {
+        let narrow = match F::word_representation() {
+            Some(WordRepresentation::U32 { .. }) => true,
+            Some(WordRepresentation::U64 { .. }) => false,
+            None => std::mem::size_of::<F>() < 8,
+        };
+        if narrow {
+            DEPENDENCE_TEAM_NARROW_DIMENSION
+        } else {
+            DEPENDENCE_TEAM_DIMENSION
+        }
+    }
+}
+
+#[cfg(not(test))]
+impl TeamDimension {
+    fn get<F: FiniteField>() -> usize {
+        Self::shipped::<F>()
+    }
+}
+
+#[cfg(test)]
+thread_local! {
+    static TEAM_DIMENSION_OVERRIDE: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
+}
+
+#[cfg(test)]
+impl TeamDimension {
+    fn get<F: FiniteField>() -> usize {
+        TEAM_DIMENSION_OVERRIDE
+            .with(std::cell::Cell::get)
+            .unwrap_or_else(Self::shipped::<F>)
+    }
+
+    /// Sets the dimension for every field on this thread until the guard drops.
+    pub(super) fn set(dimension: usize) -> TeamDimensionGuard {
+        TeamDimensionGuard(TEAM_DIMENSION_OVERRIDE.with(|cell| cell.replace(Some(dimension))))
+    }
+}
+
+#[cfg(test)]
+pub(super) struct TeamDimensionGuard(Option<usize>);
+
+#[cfg(test)]
+impl Drop for TeamDimensionGuard {
+    fn drop(&mut self) {
+        TEAM_DIMENSION_OVERRIDE.with(|cell| cell.set(self.0));
+    }
+}
+
 impl Default for FglmOptions {
     /// [`FglmOptions::recommended`].
     fn default() -> Self {
@@ -579,11 +698,15 @@ impl Default for FglmOptions {
 #[cfg(test)]
 mod tests {
     use super::{
-        largest_quotient_dimension_within, FglmOptions, OperatorConstruction, OperatorStorage,
-        RECOMMENDED_MAX_QUOTIENT_DIMENSION, RECOMMENDED_MAX_SPAN_ENTRIES,
+        largest_quotient_dimension_within, DependenceTeam, FglmOptions, OperatorConstruction,
+        OperatorStorage, DEPENDENCE_TEAM_DIMENSION, RECOMMENDED_MAX_QUOTIENT_DIMENSION,
+        RECOMMENDED_MAX_SPAN_ENTRIES,
     };
     use crate::{
-        fields::Zp2147483647,
+        fields::{
+            BabyBear, Bn254Fr, KoalaBear, PrimeFieldElement64, Zp18446744073709551263 as Wide, Zp2,
+            Zp2147483647,
+        },
         grobner::{fglm::BorderBatchSize, FglmMemory},
     };
 
@@ -623,6 +746,63 @@ mod tests {
         assert_eq!(FglmOptions::baseline().dependence_workers, 1);
         let team = FglmOptions::recommended().with_dependence_workers(16);
         assert_eq!(team.dependence_workers, 16);
+    }
+
+    /// No preset takes the size rule, and under none does the dimension or the field change the team asked for.
+    #[test]
+    fn test_no_preset_sizes_the_dependence_team_by_rule() {
+        for preset in [
+            FglmOptions::recommended(),
+            FglmOptions::default(),
+            FglmOptions::unbounded(),
+            FglmOptions::baseline(),
+        ] {
+            assert_eq!(preset.dependence_team, DependenceTeam::Fixed);
+            for dimension in [1, DEPENDENCE_TEAM_DIMENSION, 1 << 20] {
+                assert_eq!(preset.dependence_workers_at::<Wide>(dimension), 1);
+                assert_eq!(preset.dependence_workers_at::<BabyBear>(dimension), 1);
+                let fixed = preset.with_dependence_workers(16);
+                assert_eq!(fixed.dependence_workers_at::<Wide>(dimension), 16);
+                assert_eq!(fixed.dependence_workers_at::<BabyBear>(dimension), 16);
+            }
+        }
+    }
+
+    /// The size rule asks for its team from 1,024 on over a 64-bit or wider prime field and from 4,096 on over a prime field of 32 bits or fewer, however its element is stored, for the calling thread below that whatever `dependence_workers` says, and an explicit worker count replaces the rule.
+    #[test]
+    fn test_the_size_rule_asks_for_a_team_from_its_dimension_on() {
+        let sized = FglmOptions::recommended()
+            .with_dependence_workers(8)
+            .with_sized_dependence_team(16);
+        assert_eq!(sized.dependence_team, DependenceTeam::Sized { workers: 16 });
+        for (dimension, wide, narrow) in [
+            (512, 1, 1),
+            (729, 1, 1),
+            (1_023, 1, 1),
+            (1_024, 16, 1),
+            (2_048, 16, 1),
+            (4_095, 16, 1),
+            (4_096, 16, 16),
+        ] {
+            assert_eq!(sized.dependence_workers_at::<Wide>(dimension), wide);
+            assert_eq!(
+                sized.dependence_workers_at::<PrimeFieldElement64<18446744069414584321>>(dimension),
+                wide
+            );
+            assert_eq!(sized.dependence_workers_at::<Bn254Fr>(dimension), wide);
+            assert_eq!(sized.dependence_workers_at::<BabyBear>(dimension), narrow);
+            assert_eq!(sized.dependence_workers_at::<KoalaBear>(dimension), narrow);
+            // 2^31 - 1 in a `u64`: the modulus decides, not the eight bytes.
+            assert_eq!(
+                sized.dependence_workers_at::<Zp2147483647>(dimension),
+                narrow
+            );
+            assert_eq!(sized.dependence_workers_at::<Zp2>(dimension), narrow);
+        }
+
+        let explicit = sized.with_dependence_workers(4);
+        assert_eq!(explicit.dependence_team, DependenceTeam::Fixed);
+        assert_eq!(explicit.dependence_workers_at::<KoalaBear>(729), 4);
     }
 
     /// The baseline still names M17's strategies, so a figure quoted against it keeps its meaning.
