@@ -3,18 +3,14 @@
 
 use rand::rngs::OsRng;
 
-use super::ring::{
-    lift, lower, residue, Plain, PolynomialRing, PolynomialRingError, Residue, Shared,
-};
-use super::{with_ring, RingElement, RingJob};
+use super::ring::{lift, lower, Plain, PolynomialRing, PolynomialRingError, Residue, Shared};
+use super::{with_ring, RingElement, RingJob, ServedField};
 use crate::grobner::{
     affine_hilbert_series, f4_with_options, ideal_contains, ideal_quotient, intersect,
     krull_dimension, radical_zero_dimensional, saturate, solve_zero_dimensional_with_options,
     F4Options, HilbertSeries, RadicalOptions, SolveOptions,
 };
-use crate::{
-    BlockOrder, BlockOrderKind, KnownOrder, Monomial, MonomialOrder, MultivariatePolynomial,
-};
+use crate::{BlockOrder, BlockOrderKind, Monomial, MonomialOrder, MultivariatePolynomial};
 
 const GREVLEX: MonomialOrder = MonomialOrder::GradedReverseLexicographic;
 
@@ -112,12 +108,12 @@ struct IdealJob<'a> {
     operation: Operation<'a>,
 }
 
-fn lifted<const N: usize, F: KnownOrder>(plain: &[Plain]) -> Vec<MultivariatePolynomial<N, F>> {
+fn lifted<const N: usize, F: ServedField>(plain: &[Plain]) -> Vec<MultivariatePolynomial<N, F>> {
     plain.iter().map(lift).collect()
 }
 
 /// `polynomial` with variable `i` renamed to variable `to[i]`.
-fn renamed<const N: usize, F: KnownOrder>(
+fn renamed<const N: usize, F: ServedField>(
     polynomial: &MultivariatePolynomial<N, F>,
     to: &[usize],
 ) -> MultivariatePolynomial<N, F> {
@@ -141,7 +137,7 @@ fn renamed<const N: usize, F: KnownOrder>(
 /// every pair `(N, K)` compiled. This is its construction at the one width: with the eliminated
 /// variables moved to the front, the elements of the reduced basis under the two-block order
 /// that hold none of them generate the elimination ideal.
-fn eliminate<const N: usize, F: KnownOrder>(
+fn eliminate<const N: usize, F: ServedField>(
     system: &[MultivariatePolynomial<N, F>],
     eliminated: &[usize],
     options: &F4Options,
@@ -174,7 +170,7 @@ fn eliminate<const N: usize, F: KnownOrder>(
 impl RingJob for IdealJob<'_> {
     type Output = Result<Answer, PolynomialRingError>;
 
-    fn run<const N: usize, const M: usize, F: KnownOrder>(self) -> Self::Output {
+    fn run<const N: usize, const M: usize, F: ServedField>(self) -> Self::Output {
         let order = self.ring.order;
         let f4 = &self.options.f4;
         let system = lifted::<N, F>(self.generators);
@@ -217,7 +213,7 @@ impl RingJob for IdealJob<'_> {
                 Answer::Points(
                     points
                         .iter()
-                        .map(|point| point.iter().map(residue).collect())
+                        .map(|point| point.iter().map(F::to_words).collect())
                         .collect(),
                 )
             }

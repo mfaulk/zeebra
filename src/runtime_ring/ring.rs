@@ -9,15 +9,16 @@
 use std::fmt::{self, Write};
 use std::sync::Arc;
 
-use super::{with_ring, Field, RingError, RingJob};
-use crate::fields::integer_image;
+use super::extension::{is_a_sum, parse_expression, write_in_generator};
+use super::{with_ring, Field, RingError, RingJob, ServedField};
 use crate::grobner::{
     AffineHilbertError, F4Error, HilbertError, IdealOperationError, RadicalError, SolveError,
 };
-use crate::{KnownOrder, Monomial, MonomialOrder, MultivariatePolynomial};
+use crate::{conway_polynomial_coefficients, Monomial, MonomialOrder, MultivariatePolynomial};
 
-/// A canonical residue in `[0, p)`: little-endian 64-bit limbs with no high zero limb, so zero
-/// is the empty list.
+/// A coefficient as [`ServedField::to_words`] gives it: over a prime field the residue's
+/// little-endian limbs, over an extension its coefficients over the generator. Zero is the empty
+/// list.
 pub(super) type Residue = Vec<u64>;
 
 /// A polynomial as data: its terms, descending under the ring's order, each an exponent vector
@@ -27,28 +28,18 @@ pub(super) struct Plain {
     pub(super) terms: Vec<(Vec<u32>, Residue)>,
 }
 
-pub(super) fn residue<F: KnownOrder>(coefficient: &F) -> Residue {
-    let mut limbs = coefficient
-        .prime_subfield_residue()
-        .expect("the fields of the dispatch are prime fields");
-    while limbs.last() == Some(&0) {
-        limbs.pop();
-    }
-    limbs
-}
-
 /// The polynomial `plain` is, over `F`.
-pub(super) fn lift<const N: usize, F: KnownOrder>(plain: &Plain) -> MultivariatePolynomial<N, F> {
+pub(super) fn lift<const N: usize, F: ServedField>(plain: &Plain) -> MultivariatePolynomial<N, F> {
     let terms: Vec<(Monomial<N>, F)> = plain
         .terms
         .iter()
-        .map(|(exponents, residue)| (Monomial::new(exponents), integer_image(residue)))
+        .map(|(exponents, residue)| (Monomial::new(exponents), F::from_words(residue)))
         .collect();
     MultivariatePolynomial::new(&terms)
 }
 
 /// `polynomial` as data, its terms descending under `order`.
-pub(super) fn lower<const N: usize, F: KnownOrder>(
+pub(super) fn lower<const N: usize, F: ServedField>(
     polynomial: &MultivariatePolynomial<N, F>,
     order: MonomialOrder,
 ) -> Plain {
@@ -63,7 +54,7 @@ pub(super) fn lower<const N: usize, F: KnownOrder>(
             let at = at as usize;
             (
                 monomials[at].exponents().to_vec(),
-                residue(coefficients[at]),
+                coefficients[at].to_words(),
             )
         })
         .collect();
@@ -76,7 +67,7 @@ pub enum NameProblem {
     /// Not letters, then an optional underscore, then optional digits: the names the polynomial
     /// parser reads.
     Malformed,
-    /// The ring already has a variable of this name.
+    /// The ring already has a variable of this name, or it is the generator's.
     Repeated,
 }
 
@@ -121,6 +112,10 @@ pub enum PolynomialRingError {
     },
     /// A coordinate of a point that is not a constant.
     NotConstant,
+    /// A generator asked of, or named for, a ring over a prime field.
+    NoGenerator,
+    /// No map this crate knows carries the element's field into the ring's.
+    NoEmbedding,
     /// A Gröbner basis computation stopped at one of its limits.
     Grobner(F4Error),
     /// An ideal operation gave no answer.
@@ -163,6 +158,11 @@ impl fmt::Display for PolynomialRingError {
                 "a point of {found} coordinates in a ring of {expected} variables"
             ),
             Self::NotConstant => f.write_str("a coordinate of the point is not a constant"),
+            Self::NoGenerator => f.write_str("a prime field has no generator"),
+            Self::NoEmbedding => f.write_str(
+                "no embedding: the fields must share a characteristic, the degree of one divide \
+                 the other's, and both moduli be Conway polynomials",
+            ),
             Self::Grobner(error) => error.fmt(f),
             Self::Operation(error) => error.fmt(f),
             Self::Radical(error) => error.fmt(f),
@@ -198,6 +198,8 @@ from_error!(
 #[derive(Debug, Eq, PartialEq)]
 pub(super) struct Shared {
     pub(super) field: Field,
+    /// The name of the field's generator, over an extension.
+    pub(super) generator: Option<String>,
     pub(super) names: Vec<String>,
     pub(super) order: MonomialOrder,
 }
@@ -208,9 +210,14 @@ impl Shared {
     }
 }
 
-/// A polynomial ring `GF(p)[names]` under a monomial order, all three chosen at run time.
+/// A polynomial ring `GF(q)[names]` under a monomial order, all three chosen at run time.
 ///
-/// A handle: cloning it is cheap, and two rings are equal when their field, names and order are.
+/// A handle: cloning it is cheap, and two rings are equal when their field, names, order and
+/// generator name are.
+///
+/// Over a [`Field::Extension`] a coefficient is a polynomial in the field's generator, which has
+/// a name of its own (`a` unless [`Self::with_generator`] says otherwise): elements parse and
+/// print as `(a^2+2*a+1)*x*y+a*x+3`.
 ///
 /// ```
 /// use zeebra::runtime_ring::{Field, PolynomialRing};
@@ -256,26 +263,55 @@ struct Probe;
 impl RingJob for Probe {
     type Output = ();
 
-    fn run<const N: usize, const M: usize, F: KnownOrder>(self) {}
+    fn run<const N: usize, const M: usize, F: ServedField>(self) {}
 }
 
 impl PolynomialRing {
-    /// `GF(field)[names]` under `order`.
+    /// `GF(field)[names]` under `order`. Over an extension the generator is named `a`.
     ///
     /// # Errors
     /// [`PolynomialRingError::Name`] for a malformed or repeated name,
-    /// [`PolynomialRingError::Ring`] for a width the field is not served at or a modulus that is
-    /// not prime, and [`PolynomialRingError::Order`] for a block or weighted order of another
-    /// width.
+    /// [`PolynomialRingError::Ring`] for a width the field is not served at, a modulus that is
+    /// not prime or an extension that is not a field, and [`PolynomialRingError::Order`] for a
+    /// block or weighted order of another width.
     pub fn new(
         field: Field,
         names: &[&str],
         order: MonomialOrder,
     ) -> Result<Self, PolynomialRingError> {
-        for (at, name) in names.iter().enumerate() {
+        let generator = matches!(field, Field::Extension { .. }).then_some("a");
+        Self::build(field, generator, names, order)
+    }
+
+    /// [`Self::new`] over an extension field, with the field's generator named `generator`.
+    ///
+    /// # Errors
+    /// As [`Self::new`], with the generator's name held to the rules of a variable's and
+    /// distinct from every variable; and [`PolynomialRingError::NoGenerator`] over a prime field.
+    pub fn with_generator(
+        field: Field,
+        generator: &str,
+        names: &[&str],
+        order: MonomialOrder,
+    ) -> Result<Self, PolynomialRingError> {
+        if !matches!(field, Field::Extension { .. }) {
+            return Err(PolynomialRingError::NoGenerator);
+        }
+        Self::build(field, Some(generator), names, order)
+    }
+
+    fn build(
+        field: Field,
+        generator: Option<&str>,
+        names: &[&str],
+        order: MonomialOrder,
+    ) -> Result<Self, PolynomialRingError> {
+        // The generator first, so that a variable of its name is the one reported.
+        let all: Vec<&str> = generator.iter().chain(names).copied().collect();
+        for (at, name) in all.iter().enumerate() {
             let problem = if !is_a_name(name) {
                 NameProblem::Malformed
-            } else if names[..at].contains(name) {
+            } else if all[..at].contains(name) {
                 NameProblem::Repeated
             } else {
                 continue;
@@ -300,6 +336,7 @@ impl PolynomialRing {
         Ok(Self {
             shared: Arc::new(Shared {
                 field,
+                generator: generator.map(str::to_string),
                 names: names.iter().map(|name| name.to_string()).collect(),
                 order,
             }),
@@ -319,6 +356,11 @@ impl PolynomialRing {
     /// The monomial order.
     pub fn order(&self) -> MonomialOrder {
         self.shared.order
+    }
+
+    /// The name of the field's generator, over an extension.
+    pub fn generator_name(&self) -> Option<&str> {
+        self.shared.generator.as_deref()
     }
 
     pub(super) fn width(&self) -> usize {
@@ -349,6 +391,11 @@ impl PolynomialRing {
     }
 
     /// The element `text` names, in the ring's variables.
+    ///
+    /// Sums, differences and products of integers, variables, powers by a non-negative integer
+    /// and sums in parentheses: `(x + 1)^2*(y - 3)`. An integer is its image in the field. Over
+    /// an extension the generator's name is the generator, so a coefficient may be any
+    /// expression in it: `(a^2 + 1)*x - a`.
     pub fn parse(&self, text: &str) -> Result<RingElement, PolynomialRingError> {
         self.run(Operation::Parse(text))
     }
@@ -361,6 +408,59 @@ impl PolynomialRing {
     /// The image of the integer `value`.
     pub fn constant(&self, value: u64) -> Result<RingElement, PolynomialRingError> {
         self.run(Operation::Constant(value))
+    }
+
+    /// The field's generator, as a constant of the ring.
+    ///
+    /// # Errors
+    /// [`PolynomialRingError::NoGenerator`] over a prime field.
+    pub fn generator(&self) -> Result<RingElement, PolynomialRingError> {
+        let name = self
+            .generator_name()
+            .ok_or(PolynomialRingError::NoGenerator)?;
+        self.parse(name)
+    }
+
+    /// The image of `element`, of a ring with this ring's variables and order over a subfield,
+    /// under the embedding of that subfield.
+    ///
+    /// The prime field `GF(p)` embeds in every `GF(p^k)`. `GF(p^d)` embeds in `GF(p^k)` when `d`
+    /// divides `k` and both moduli are Conway polynomials, by the map that makes Conway
+    /// polynomials compatible: the generator of the smaller field goes to the power
+    /// `(p^k - 1) / (p^d - 1)` of the larger one's. An element of this ring is returned as it is.
+    ///
+    /// # Errors
+    /// [`PolynomialRingError::DifferentRings`] for other variables or another order, and
+    /// [`PolynomialRingError::NoEmbedding`] for a pair of fields with no such map.
+    pub fn embed(&self, element: &RingElement) -> Result<RingElement, PolynomialRingError> {
+        if element.ring == *self {
+            return Ok(element.clone());
+        }
+        let source = &element.ring.shared;
+        if source.names != self.shared.names || source.order != self.shared.order {
+            return Err(PolynomialRingError::DifferentRings);
+        }
+        let Field::Extension { p, k, .. } = self.shared.field else {
+            return Err(PolynomialRingError::NoEmbedding);
+        };
+        let conway = |field: &Field, degree: u8| {
+            field.extension_modulus()
+                == conway_polynomial_coefficients(u64::from(p), u32::from(degree))
+        };
+        let subfield = match source.field {
+            Field::Prime(q) if q == p => None,
+            Field::Extension { p: q, k: d, .. }
+                if q == p
+                    && d != 0
+                    && k % d == 0
+                    && conway(&source.field, d)
+                    && conway(&self.shared.field, k) =>
+            {
+                Some((u128::from(p).pow(u32::from(d)), k / d))
+            }
+            _ => return Err(PolynomialRingError::NoEmbedding),
+        };
+        self.run(Operation::Embed(&element.plain, subfield))
     }
 
     /// The variable `name`.
@@ -417,7 +517,9 @@ fn decimal(limbs: &[u64]) -> String {
 }
 
 /// The text [`polynomial_to_string`](crate::grobner::differential::polynomial_to_string) writes:
-/// terms descending under the ring's order, joined by `+`, residues in `[0, p)`.
+/// terms descending under the ring's order, joined by `+`, residues in `[0, p)`. Over an
+/// extension a coefficient is a polynomial in the generator, highest power first, in parentheses
+/// when it is a sum that multiplies a monomial.
 impl fmt::Display for RingElement {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         if self.plain.terms.is_empty() {
@@ -429,7 +531,16 @@ impl fmt::Display for RingElement {
             }
             let constant = exponents.iter().all(|e| *e == 0);
             if constant || residue.as_slice() != [1] {
-                f.write_str(&decimal(residue))?;
+                match &self.ring.shared.generator {
+                    None => f.write_str(&decimal(residue))?,
+                    // A sum is one factor of the term only inside parentheses.
+                    Some(generator) if !constant && is_a_sum(residue) => {
+                        f.write_str("(")?;
+                        write_in_generator(f, residue, generator)?;
+                        f.write_str(")")?;
+                    }
+                    Some(generator) => write_in_generator(f, residue, generator)?,
+                }
                 if constant {
                     continue;
                 }
@@ -582,6 +693,9 @@ enum Operation<'a> {
     Pow(&'a Plain, u32),
     Substitute(&'a Plain, usize, &'a Plain),
     Evaluate(&'a Plain, &'a [&'a [u64]]),
+    /// The image of an element over a subfield: for `GF(p^d)`, its order `p^d` and the degree
+    /// of this field over it, and `None` for the prime field.
+    Embed(&'a Plain, Option<(u128, u8)>),
 }
 
 /// One job for every element operation, so that each (field, width) compiles one function.
@@ -593,16 +707,33 @@ struct ElementJob<'a> {
 impl RingJob for ElementJob<'_> {
     type Output = Result<Plain, PolynomialRingError>;
 
-    fn run<const N: usize, const M: usize, F: KnownOrder>(self) -> Self::Output {
+    fn run<const N: usize, const M: usize, F: ServedField>(self) -> Self::Output {
         type P<const N: usize, F> = MultivariatePolynomial<N, F>;
         let constant = |c: F| P::<N, F>::new(&[(Monomial::new(&[0; N]), c)]);
         let answer: P<N, F> = match self.operation {
-            Operation::Parse(text) => P::parse(text, self.ring.names::<N>()).map_err(|error| {
-                PolynomialRingError::Parse {
-                    text: text.to_string(),
-                    message: error.to_string(),
+            Operation::Parse(text) => {
+                let names = self.ring.names::<N>();
+                let expression = || {
+                    let generator = self.ring.generator.as_deref().unwrap_or_default();
+                    parse_expression(text, names, generator).map_err(|error| {
+                        PolynomialRingError::Parse {
+                            text: text.to_string(),
+                            message: error.to_string(),
+                        }
+                    })
+                };
+                match &self.ring.generator {
+                    // `MultivariatePolynomial::parse` reads an integer as an element's index,
+                    // which over an extension is not the integer's image.
+                    Some(_) => expression()?,
+                    // Over a prime field the two agree, and the library's grammar is the one
+                    // every other front end reads; the expression grammar adds parentheses.
+                    None => match P::parse(text, names) {
+                        Ok(polynomial) => polynomial,
+                        Err(_) => expression()?,
+                    },
                 }
-            })?,
+            }
             Operation::Constant(value) => constant(F::new(value)),
             Operation::Add(a, b) => lift::<N, F>(a) + lift(b),
             Operation::Sub(a, b) => lift::<N, F>(a) - lift(b),
@@ -636,8 +767,37 @@ impl RingJob for ElementJob<'_> {
                 lift::<N, F>(a).compose(&substitutions)
             }
             Operation::Evaluate(a, point) => {
-                let point: Vec<F> = point.iter().map(|c| integer_image(c)).collect();
+                let point: Vec<F> = point.iter().map(|c| F::from_words(c)).collect();
                 constant(lift::<N, F>(a).eval(&point))
+            }
+            Operation::Embed(a, subfield) => {
+                // The image of the subfield's generator: the product of the conjugates of this
+                // field's generator over the subfield, which is its power (p^k - 1) / (p^d - 1).
+                let image = subfield.map(|(order, degree)| {
+                    let mut conjugate = F::generator().expect("an extension field");
+                    let mut product = F::ONE;
+                    for _ in 0..degree {
+                        product *= conjugate;
+                        conjugate = conjugate.pow(order);
+                    }
+                    product
+                });
+                let terms: Vec<(Monomial<N>, F)> = a
+                    .terms
+                    .iter()
+                    .map(|(exponents, words)| {
+                        let coefficient = match image {
+                            // A residue of the prime field, which is one limb below 2^31.
+                            None => F::new(words[0]),
+                            Some(image) => words
+                                .iter()
+                                .rev()
+                                .fold(F::ZERO, |value, word| value * image + F::new(*word)),
+                        };
+                        (Monomial::new(exponents), coefficient)
+                    })
+                    .collect();
+                P::new(&terms)
             }
         };
         Ok(lower(&answer, self.ring.order))

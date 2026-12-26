@@ -15,7 +15,7 @@ use zeebra::grobner::{
     IdealOperationError, PrimaryError, PrimaryOptions, RadicalError, RadicalOptions, SpectralError,
     StopKind,
 };
-use zeebra::runtime_ring::{with_ring, Field, RingError, RingJob};
+use zeebra::runtime_ring::{with_ring, Field, RingError, RingJob, ServedField};
 use zeebra::{BlockOrder, BlockOrderKind, KnownOrder, MonomialOrder, MultivariatePolynomial};
 
 const GREVLEX: MonomialOrder = MonomialOrder::GradedReverseLexicographic;
@@ -226,7 +226,7 @@ impl From<HilbertError> for Failure {
 }
 
 /// `M` is `N + 1`: saturation, quotient, intersection and radical membership add a variable.
-fn run<const N: usize, const M: usize, F: KnownOrder>(
+fn run<const N: usize, const M: usize, F: ServedField>(
     request: &Request,
 ) -> Result<Answer, Failure> {
     let names: Vec<&str> = request.variables.iter().map(String::as_str).collect();
@@ -397,7 +397,7 @@ struct Run<'a>(&'a Request<'a>);
 impl RingJob for Run<'_> {
     type Output = Result<Answer, Failure>;
 
-    fn run<const N: usize, const M: usize, F: KnownOrder>(self) -> Self::Output {
+    fn run<const N: usize, const M: usize, F: ServedField>(self) -> Self::Output {
         run::<N, M, F>(self.0)
     }
 }
@@ -417,7 +417,8 @@ pub fn dispatch(modulus: &str, request: &Request) -> Result<Answer, Failure> {
     match with_ring(field, request.variables.len(), Run(request)) {
         Ok(answer) => answer,
         Err(RingError::Width { .. }) => Err(unsupported()),
-        Err(RingError::Modulus(error)) => Err(Failure::Input(error.to_string())),
+        // A refused modulus; the package names no extension field yet (#2396).
+        Err(error) => Err(Failure::Input(error.to_string())),
     }
 }
 

@@ -10,9 +10,9 @@ use zeebra::grobner::differential::polynomial_to_string;
 use zeebra::grobner::{RadicalError, SolveError};
 use zeebra::runtime_ring::{
     with_ring, Field, NameProblem, PolynomialRing, PolynomialRingError, RingElement, RingError,
-    RingIdeal, RingJob,
+    RingIdeal, RingJob, ServedField,
 };
-use zeebra::{BlockOrder, BlockOrderKind, KnownOrder, MonomialOrder, MultivariatePolynomial};
+use zeebra::{BlockOrder, BlockOrderKind, MonomialOrder, MultivariatePolynomial};
 
 const GREVLEX: MonomialOrder = MonomialOrder::GradedReverseLexicographic;
 const LEX: MonomialOrder = MonomialOrder::Lexicographic;
@@ -132,7 +132,7 @@ struct Printed<'a>(&'a [&'a str], &'a str, MonomialOrder);
 impl RingJob for Printed<'_> {
     type Output = String;
 
-    fn run<const N: usize, const M: usize, F: KnownOrder>(self) -> String {
+    fn run<const N: usize, const M: usize, F: ServedField>(self) -> String {
         let names: [&str; N] = std::array::from_fn(|i| self.0[i]);
         let polynomial = MultivariatePolynomial::<N, F>::parse(self.1, names).unwrap();
         polynomial_to_string(&polynomial, self.0, self.2)
@@ -513,15 +513,33 @@ fn trimmed(mut numerator: Vec<i128>) -> Vec<i128> {
     numerator
 }
 
+/// The field a reference file names: a prime in decimal, or `p:m0,m1,...` for `GF(p)[a] / (m)`
+/// with the modulus's coefficients from the constant term to the leading one.
+fn named_field(token: &str) -> Field {
+    match token.split_once(':') {
+        None => Field::from_decimal(token).unwrap(),
+        Some((p, modulus)) => {
+            let modulus: Vec<u64> = modulus.split(',').map(|c| c.parse().unwrap()).collect();
+            Field::extension_modulo(p.parse().unwrap(), &modulus).unwrap()
+        }
+    }
+}
+
 /// Checks every record of the reference for `modulus`, and returns how many there were of each
 /// operation.
 fn check_reference(modulus: &str) -> BTreeMap<String, usize> {
+    check_records(REFERENCE, modulus)
+}
+
+/// Checks every record of `reference` in a ring over the field `key` names, and returns how
+/// many there were of each operation.
+fn check_records(reference: &str, key: &str) -> BTreeMap<String, usize> {
     let mut counts = BTreeMap::new();
     let mut current: Option<PolynomialRing> = None;
-    for line in REFERENCE.lines().filter(|line| !line.starts_with('#')) {
+    for line in reference.lines().filter(|line| !line.starts_with('#')) {
         let fields: Vec<&str> = line.split('\t').collect();
         if fields[0] == "ring" {
-            current = (fields[1] == modulus).then(|| {
+            current = (fields[1] == key).then(|| {
                 let order = match fields[2] {
                     "grevlex" => GREVLEX,
                     "lex" => LEX,
@@ -529,7 +547,7 @@ fn check_reference(modulus: &str) -> BTreeMap<String, usize> {
                     other => panic!("order {other}"),
                 };
                 let names: Vec<&str> = fields[3].split(',').collect();
-                ring(Field::from_decimal(modulus).unwrap(), &names, order)
+                ring(named_field(key), &names, order)
             });
             continue;
         }
@@ -677,9 +695,18 @@ fn check_reference(modulus: &str) -> BTreeMap<String, usize> {
                 let expected: BTreeSet<String> = fields[2]
                     .split(';')
                     .filter(|point| *point != "-")
-                    .map(str::to_string)
+                    .map(|point| {
+                        let coordinates: Vec<_> = point.split(',').map(p).collect();
+                        texts(&coordinates).join(",")
+                    })
                     .collect();
                 assert_eq!(points, expected, "{line}");
+            }
+            "embed" => {
+                let names: Vec<&str> = r.names().iter().map(String::as_str).collect();
+                let subring = ring(named_field(fields[1]), &names, r.order());
+                let source = subring.parse(fields[2]).unwrap();
+                assert_eq!(r.embed(&source).unwrap(), p(fields[3]), "{line}");
             }
             other => panic!("unknown record {other}"),
         }
@@ -715,4 +742,331 @@ fn test_reference_goldilocks() {
 #[test]
 fn test_reference_bn254_fr() {
     assert_eq!(check_reference(BN254_FR).values().sum::<usize>(), 973);
+}
+
+fn gf(p: u32, k: usize) -> Field {
+    Field::extension(p, k).unwrap()
+}
+
+#[test]
+fn test_an_extension_ring_reads_and_writes_its_generator() {
+    // GF(9) = GF(3)[a] / (a^2 + 2a + 2), the Conway polynomial.
+    let r = ring(gf(3, 2), &["x", "y"], GREVLEX);
+    assert_eq!(r.field().extension_modulus(), Some(vec![2, 2, 1]));
+    assert_eq!(r.generator_name(), Some("a"));
+    let p = |text: &str| r.parse(text).unwrap();
+
+    assert_eq!(p("a").to_string(), "a");
+    assert_eq!(r.generator().unwrap(), p("a"));
+    // a^2 = -2a - 2 = a + 1.
+    assert_eq!(p("a^2").to_string(), "a+1");
+    assert_eq!(p("a^8").to_string(), "1");
+    // An integer is its image, and not the element at that index.
+    assert_eq!(p("5").to_string(), "2");
+    assert_eq!(p("3*x"), r.zero());
+    assert_eq!(r.constant(4).unwrap().to_string(), "1");
+
+    let f = p("(a + 1)*x*y + a*x - 2*a*y + y + a + 2");
+    assert_eq!(f.to_string(), "(a+1)*x*y+a*x+(a+1)*y+a+2");
+    assert_eq!(p(&f.to_string()), f);
+    assert_eq!(
+        p("x*(a + 1)*y + (y + 1)*(a + 2) + a*(x - 2*y) - (a + 1)*y"),
+        f
+    );
+    assert_eq!(p("(x + a)^2").to_string(), "x^2+2*a*x+a+1");
+    assert_eq!(p("2*a*x").to_string(), "2*a*x");
+    assert_eq!(p("-(x - a)").to_string(), "2*x+a");
+    // The words are the coefficient's coordinates over the generator, constant first.
+    let terms: Vec<(Vec<u32>, Vec<u64>)> = p("(a + 2)*x + a")
+        .terms()
+        .map(|(e, c)| (e.to_vec(), c.to_vec()))
+        .collect();
+    assert_eq!(terms, [(vec![1, 0], vec![2, 1]), (vec![0, 0], vec![0, 1])]);
+
+    for bad in [
+        "x + b",
+        "(x + 1",
+        "x +",
+        "x^a",
+        "x^99999999999",
+        "2 3",
+        "x*)",
+        "",
+    ] {
+        assert!(
+            matches!(r.parse(bad), Err(PolynomialRingError::Parse { .. })),
+            "{bad:?}"
+        );
+    }
+
+    // Another name for the generator, and the names it cannot take.
+    let named = PolynomialRing::with_generator(gf(3, 2), "w", &["a", "b"], LEX).unwrap();
+    assert_eq!(
+        named.parse("(w + 1)*a*b + w").unwrap().to_string(),
+        "(w+1)*a*b+w"
+    );
+    assert_ne!(named, ring(gf(3, 2), &["x", "b"], LEX));
+    assert!(matches!(
+        PolynomialRing::new(gf(3, 2), &["x", "a"], GREVLEX),
+        Err(PolynomialRingError::Name { name, problem: NameProblem::Repeated }) if name == "a"
+    ));
+    assert!(matches!(
+        PolynomialRing::with_generator(gf(3, 2), "1w", &["x"], GREVLEX),
+        Err(PolynomialRingError::Name {
+            problem: NameProblem::Malformed,
+            ..
+        })
+    ));
+    assert!(matches!(
+        PolynomialRing::with_generator(Field::Prime(7), "w", &["x"], GREVLEX),
+        Err(PolynomialRingError::NoGenerator)
+    ));
+    assert!(matches!(
+        ring(Field::Prime(7), &["x"], GREVLEX).generator(),
+        Err(PolynomialRingError::NoGenerator)
+    ));
+
+    // A prime ring reads the same grammar, parentheses included.
+    let prime = ring(Field::Prime(7), &["x", "y"], GREVLEX);
+    assert_eq!(
+        prime.parse("(x + 3)^2*(y - 1)").unwrap().to_string(),
+        "x^2*y+6*x^2+6*x*y+x+2*y+5"
+    );
+}
+
+#[test]
+fn test_an_extension_the_dispatch_refuses() {
+    // x^2 + 1 = (x + 1)^2 over GF(2).
+    let reducible = Field::extension_modulo(2, &[1, 0, 1]).unwrap();
+    assert!(matches!(
+        PolynomialRing::new(reducible, &["x"], GREVLEX),
+        Err(PolynomialRingError::Ring(RingError::Extension(_)))
+    ));
+    assert!(matches!(
+        PolynomialRing::new(
+            Field::extension_modulo(9, &[1, 1, 1]).unwrap(),
+            &["x"],
+            GREVLEX
+        ),
+        Err(PolynomialRingError::Ring(RingError::Extension(_)))
+    ));
+    assert!(Field::extension(2, 9).is_err());
+    assert!(Field::extension(2, 0).is_err());
+    assert!(Field::extension(4, 2).is_err());
+    assert!(Field::extension_modulo(3, &[1, 1, 2]).is_err(), "not monic");
+    assert!(
+        Field::extension_modulo(3, &[3, 1, 1]).is_err(),
+        "a coefficient out of range"
+    );
+    assert!(Field::extension_modulo(3, &[1]).is_err());
+    let eleven: Vec<String> = (0..11).map(|i| format!("x{i}")).collect();
+    let eleven: Vec<&str> = eleven.iter().map(String::as_str).collect();
+    assert!(matches!(
+        PolynomialRing::new(gf(2, 8), &eleven, GREVLEX),
+        Err(PolynomialRingError::Ring(RingError::Width {
+            width: 11,
+            limit: 10
+        }))
+    ));
+    assert_eq!(gf(2, 8).name(), "GF(2^8)");
+    assert_eq!(gf(2, 8).decimal(), "2");
+    assert_eq!(Field::Prime(7).extension_modulus(), None);
+}
+
+#[test]
+fn test_an_extension_ring_and_a_prime_ring_are_live_at_once() {
+    let big = ring(gf(65521, 2), &["x", "y"], GREVLEX);
+    let small = ring(gf(2, 8), &["x", "y"], GREVLEX);
+    let prime = ring(Field::Prime(65521), &["x", "y"], GREVLEX);
+    let text = "x + (a + 1)*y + a";
+    let (b, s) = (big.parse(text).unwrap(), small.parse(text).unwrap());
+    let q = prime.parse("x + 2*y + 3").unwrap();
+    let (mut bb, mut ss, mut qq) = (b.clone(), s.clone(), q.clone());
+    // Alternately: each product over one extension replaces the field under the other's elements.
+    for _ in 0..3 {
+        bb = bb.mul(&b).unwrap();
+        qq = qq.mul(&q).unwrap();
+        ss = ss.mul(&s).unwrap();
+    }
+    assert_eq!(bb, b.pow(4).unwrap());
+    assert_eq!(ss, s.pow(4).unwrap());
+    assert_eq!(qq, q.pow(4).unwrap());
+    // Characteristic two: the fourth power of a sum is the sum of the fourth powers.
+    assert_eq!(ss.to_string(), "x^4+(a^4+1)*y^4+a^4");
+    assert!(matches!(
+        b.add(&s),
+        Err(PolynomialRingError::DifferentRings)
+    ));
+    assert!(matches!(
+        b.add(&q),
+        Err(PolynomialRingError::DifferentRings)
+    ));
+
+    std::thread::scope(|scope| {
+        for r in [&big, &small, &prime, &big, &small] {
+            scope.spawn(move || {
+                let base = r.parse("x + 2*y + 3").unwrap();
+                for _ in 0..20 {
+                    assert_eq!(base.mul(&base).unwrap(), base.pow(2).unwrap());
+                    let line = ideal(r, &["x + y", "y^2 + y + 1"]);
+                    assert_eq!(line.dimension().unwrap(), Some(0));
+                }
+            });
+        }
+    });
+}
+
+#[test]
+fn test_ideals_over_an_extension() {
+    // Over GF(4) = GF(2)[a] / (a^2 + a + 1) the polynomial y^2 + y + 1 splits; over GF(2) it
+    // does not.
+    let r = ring(gf(2, 2), &["x", "y"], LEX);
+    let p = |text: &str| r.parse(text).unwrap();
+    let line = ideal(&r, &["x + a*y", "y^2 + y + 1"]);
+    assert_eq!(texts(&line.groebner_basis().unwrap()), ["x+a*y", "y^2+y+1"]);
+    assert_eq!(line.dimension().unwrap(), Some(0));
+    assert!(line.contains(&p("x^2 + (a + 1)*y + a + 1")).unwrap());
+    assert_eq!(line.normal_form(&p("x*y + a")).unwrap(), p("a*y"));
+    let points: BTreeSet<String> = line
+        .solve()
+        .unwrap()
+        .iter()
+        .map(|point| texts(point).join(","))
+        .collect();
+    // y = a gives x = a^2 = a + 1; y = a + 1 gives x = a^2 + a = 1.
+    assert_eq!(
+        points,
+        BTreeSet::from(["a+1,a".to_string(), "1,a+1".to_string()])
+    );
+    for point in line.solve().unwrap() {
+        for generator in line.generators() {
+            assert!(generator.evaluate(&point).unwrap().is_zero());
+        }
+    }
+    assert!(ideal(
+        &ring(Field::Prime(2), &["x", "y"], LEX),
+        &["x + y", "y^2 + y + 1"]
+    )
+    .solve()
+    .unwrap()
+    .is_empty());
+    assert_eq!(
+        texts(&line.eliminate(&["x"]).unwrap().generators()),
+        ["y^2+y+1"]
+    );
+    assert_eq!(
+        texts(
+            &ideal(&r, &["x*y", "a*x*x"])
+                .saturate(&p("x"))
+                .unwrap()
+                .generators()
+        ),
+        ["1"]
+    );
+    assert_eq!(
+        texts(
+            &ideal(&r, &["(y + a)^2", "x + 1"])
+                .radical()
+                .unwrap()
+                .groebner_basis()
+                .unwrap()
+        ),
+        ["x+1", "y+a"]
+    );
+}
+
+#[test]
+fn test_embeddings_of_subfields() {
+    let names = ["x", "y"];
+    let prime = ring(Field::Prime(3), &names, GREVLEX);
+    let nine = ring(gf(3, 2), &names, GREVLEX);
+    let eighty_one = ring(gf(3, 4), &names, GREVLEX);
+
+    let f = prime.parse("2*x*y + x + 1").unwrap();
+    assert_eq!(
+        nine.embed(&f).unwrap(),
+        nine.parse("2*x*y + x + 1").unwrap()
+    );
+    assert_eq!(
+        eighty_one.embed(&f).unwrap(),
+        eighty_one.parse("2*x*y + x + 1").unwrap()
+    );
+    assert_eq!(
+        nine.embed(&nine.embed(&f).unwrap()).unwrap(),
+        nine.embed(&f).unwrap()
+    );
+
+    // The generator of GF(9) goes to the tenth power of GF(81)'s: (81 - 1) / (9 - 1).
+    let a = nine.generator().unwrap();
+    let image = eighty_one.embed(&a).unwrap();
+    assert_eq!(image, eighty_one.generator().unwrap().pow(10).unwrap());
+    // It is a root of GF(9)'s modulus a^2 + 2a + 2, and the map is a ring homomorphism.
+    let two = eighty_one.constant(2).unwrap();
+    let value = image
+        .mul(&image)
+        .unwrap()
+        .add(&two.mul(&image).unwrap())
+        .unwrap()
+        .add(&two)
+        .unwrap();
+    assert!(value.is_zero());
+    let (g, h) = (
+        nine.parse("(a + 1)*x*y + a*x + 2").unwrap(),
+        nine.parse("a*y^2 + (2*a + 1)*x").unwrap(),
+    );
+    let embed = |e: &RingElement| eighty_one.embed(e).unwrap();
+    assert_eq!(
+        embed(&g.mul(&h).unwrap()),
+        embed(&g).mul(&embed(&h)).unwrap()
+    );
+    assert_eq!(
+        embed(&g.add(&h).unwrap()),
+        embed(&g).add(&embed(&h)).unwrap()
+    );
+
+    let refused = |result: Result<RingElement, PolynomialRingError>| {
+        matches!(result, Err(PolynomialRingError::NoEmbedding))
+    };
+    // Downwards, across characteristics, a degree that does not divide, a modulus that is not
+    // Conway's, and into a prime field.
+    assert!(refused(nine.embed(&eighty_one.generator().unwrap())));
+    assert!(refused(nine.embed(
+        &ring(Field::Prime(5), &names, GREVLEX).parse("x").unwrap()
+    )));
+    assert!(refused(ring(gf(3, 3), &names, GREVLEX).embed(&a)));
+    let other_nine = ring(
+        Field::extension_modulo(3, &[1, 0, 1]).unwrap(),
+        &names,
+        GREVLEX,
+    );
+    assert!(refused(eighty_one.embed(&other_nine.generator().unwrap())));
+    assert!(refused(prime.embed(&a)));
+    assert!(matches!(
+        eighty_one.embed(&ring(gf(3, 2), &["x", "z"], GREVLEX).parse("x").unwrap()),
+        Err(PolynomialRingError::DifferentRings)
+    ));
+}
+
+/// Sage's answers over extension fields, from `tools/reference/2395-extension-ring.py`.
+const EXTENSION_REFERENCE: &str = include_str!("fixtures/runtime_ring/2395-sage.txt");
+
+#[test]
+fn test_reference_gf256() {
+    let counts = check_records(EXTENSION_REFERENCE, "2:1,0,1,1,1,0,0,0,1");
+    assert_eq!(counts.values().sum::<usize>(), 638);
+    assert!(counts["embed"] > 0 && counts["sol"] > 0 && counts["gb"] > 0);
+}
+
+#[test]
+fn test_reference_gf243() {
+    let counts = check_records(EXTENSION_REFERENCE, "3:1,2,0,0,0,1");
+    assert_eq!(counts.values().sum::<usize>(), 599);
+    assert!(counts["embed"] > 0 && counts["sol"] > 0 && counts["gb"] > 0);
+}
+
+#[test]
+fn test_reference_gf65521_squared() {
+    let counts = check_records(EXTENSION_REFERENCE, "65521:17,65518,1");
+    assert_eq!(counts.values().sum::<usize>(), 607);
+    assert!(counts["embed"] > 0 && counts["sol"] > 0 && counts["gb"] > 0);
 }

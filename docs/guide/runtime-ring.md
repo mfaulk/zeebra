@@ -13,8 +13,8 @@ A front end writes the work as a `RingJob`: a value with one method, generic ove
 the field. `with_ring` runs it at the width and field asked for.
 
 ```rust
-use zeebra::runtime_ring::{with_ring, Field, RingError, RingJob};
-use zeebra::{KnownOrder, Monomial, MultivariatePolynomial};
+use zeebra::runtime_ring::{with_ring, Field, RingError, RingJob, ServedField};
+use zeebra::{Monomial, MultivariatePolynomial};
 
 /// The number of terms of `(x_1 + ... + x_N)^2`.
 struct SquareOfTheSum;
@@ -22,7 +22,7 @@ struct SquareOfTheSum;
 impl RingJob for SquareOfTheSum {
     type Output = usize;
 
-    fn run<const N: usize, const M: usize, F: KnownOrder>(self) -> usize {
+    fn run<const N: usize, const M: usize, F: ServedField>(self) -> usize {
         let terms: Vec<(Monomial<N>, F)> = (0..N)
             .map(|i| {
                 let mut exponents = [0u32; N];
@@ -62,15 +62,24 @@ per width.
 | `Goldilocks` | `Zp18446744069414584321` | 1 to 10 (`MAX_WIDE_WIDTH`) |
 | `Bn254Fr` | `Bn254Fr` | 1 to 10 |
 | `Bls12_381Fr` | `Bls12_381Fr` | 1 to 10 |
+| `Extension { p, k, modulus }`, `GF(p^k)` for a prime `p` up to `2^31 - 1` and `k` up to 8 | `fields::RuntimeExtensionField` | 1 to 10 |
 
-`Field::from_decimal` names a field by its characteristic in decimal, which is how both front
-ends receive it; a 255-bit modulus does not fit an integer type. Past a list the answer is
-`RingError::Width`, not a panic.
+`Field::from_decimal` names a prime field by its characteristic in decimal, which is how both
+front ends receive it; a 255-bit modulus does not fit an integer type. `Field::extension(p, k)`
+names `GF(p^k)` with the default modulus, the Conway polynomial where the crate's table has one,
+and `Field::extension_modulo(p, &modulus)` with a modulus of the caller's. Past a list the answer
+is `RingError::Width`, not a panic.
+
+A job is generic over `ServedField`, the fields of this table. It is `KnownOrder` with two
+methods more, `to_words` and `from_words`, which carry an element across the job's boundary as
+plain data: a prime field's residue as little-endian limbs, an extension's coefficients over its
+generator. An extension's `Display` is a coordinate list and its `from_str` reads an integer as
+an index, so a job that returns elements of any served field uses the words.
 
 **The list of widths is a function, not an argument.** `at_width` holds the 14 arms and
 `at_wide_width` the 10. A limit checked at run time does not stop the compiler instantiating
-every arm: with one list for all four fields, a job that reaches the solver is compiled at 56
-(field, width) pairs where two lists compile 44, which the RFC measured as 10.9 MB more release
+every arm: with one list for the four prime fields, a job that reaches the solver is compiled at
+56 (field, width) pairs where two lists compile 44, which the RFC measured as 10.9 MB more release
 binary. Each further width is another copy of every engine a job reaches, so the lists stop
 where they do for a measured reason, and widening one is a decision with a price.
 
@@ -93,6 +102,13 @@ solver job there costs the harness every pair (#2167).
 
 A refused prime (`RingError::Modulus`) runs nothing and leaves the modulus in force. The wide
 fields are compiled types and take no lock.
+
+`RuntimeExtensionField` has one field per process too
+([finite fields](finite-fields.md#an-extension-field-chosen-at-run-time)), and a
+`Field::Extension` is under the same rules with a count of its own: jobs over one
+`GF(p)[a] / (m)` run side by side, a job over another waits, and no element outlives its job. The
+two counts are independent, so a job over a prime and a job over an extension run side by side.
+A field that is not one, a reducible modulus for instance, is `RingError::Extension`.
 
 The command line is the other case. It is one process with one prime: it calls
 `RuntimePrimeField::set_modulus` once at start and uses `at_width` directly, because the solver
@@ -183,9 +199,69 @@ arithmetic, and each ideal operation above
 (`tools/reference/2393-runtime-ring.py`). Singular's `radical` refuses the three larger
 primes, so the radical is checked over the two small ones.
 
+### Over an extension field
+
+Over a `Field::Extension` a coefficient is a polynomial in the field's generator, which has a
+name: `a`, or the one `PolynomialRing::with_generator` gives.
+
+```rust
+# #[cfg(feature = "runtime-ring")]
+# fn main() -> Result<(), zeebra::runtime_ring::PolynomialRingError> {
+use zeebra::runtime_ring::{Field, PolynomialRing};
+use zeebra::MonomialOrder;
+
+// GF(4) = GF(2)[a] / (a^2 + a + 1), the field Sage's GF(4) is.
+let gf4 = Field::extension(2, 2).expect("a field");
+let ring = PolynomialRing::new(gf4, &["x", "y"], MonomialOrder::Lexicographic)?;
+let f = ring.parse("(a + 1)*x*y + a*x + 3")?;
+assert_eq!(f.to_string(), "(a+1)*x*y+a*x+1");
+assert_eq!(ring.parse("(x + a)^2")?.to_string(), "x^2+a+1");
+
+// y^2 + y + 1 has no root in GF(2) and two in GF(4).
+let line = ring.ideal(&[ring.parse("x + a*y")?, ring.parse("y^2 + y + 1")?])?;
+let mut points: Vec<String> =
+    line.solve()?.iter().map(|point| format!("({}, {})", point[0], point[1])).collect();
+points.sort();
+assert_eq!(points, ["(1, a+1)", "(a+1, a)"]);
+
+// The same polynomial over the prime field, carried up.
+let over_gf2 = PolynomialRing::new(Field::Prime(2), &["x", "y"], MonomialOrder::Lexicographic)?;
+assert_eq!(ring.embed(&over_gf2.parse("x*y + 1")?)?, ring.parse("x*y + 1")?);
+# Ok(())
+# }
+# #[cfg(not(feature = "runtime-ring"))]
+# fn main() {}
+```
+
+- **Text.** `parse` reads sums, differences and products of integers, variables, the generator,
+  powers by a non-negative integer and sums in parentheses, so a coefficient is any expression in
+  the generator. An integer is its image in the field: `3` is `1` over `GF(4)`. A ring over a
+  prime field reads the same grammar. An element prints its coefficients highest power first, in
+  parentheses where a sum multiplies a monomial, and reads back. The generator's name follows the
+  rules of a variable's and is distinct from every variable.
+- **`terms`** gives a coefficient as its coordinates over the generator, constant term first.
+- **Ideals** are the same operations, each the same entry point over
+  `fields::RuntimeExtensionField`.
+- **Embeddings.** `ring.embed(&element)` carries an element of a ring with the same variables and
+  order over a subfield into `ring`. The prime field embeds in every extension. `GF(p^d)` embeds
+  in `GF(p^k)` when `d` divides `k` and both moduli are Conway polynomials, by the map that makes
+  Conway polynomials compatible: the smaller field's generator goes to the power
+  `(p^k - 1) / (p^d - 1)` of the larger one's. Any other pair is
+  `PolynomialRingError::NoEmbedding`.
+- **Outside this module** `MultivariatePolynomial::parse` over an extension reads an integer as
+  the element at that index, which is what the command line's field line documents
+  ([the command line](cli.md#fields-and-variable-counts)). `runtime_ring::parse_expression` is the
+  reader used here, for a caller writing a job of its own.
+
+Sage 10.10 agrees on 1,844 records over GF(2^8), GF(3^5) and GF(65521^2), each with the modulus
+Sage builds it with: the arithmetic, every ideal operation above, the radical and solving
+included, and the embeddings of GF(2), GF(4) and GF(16) into GF(2^8) and of the prime field into
+the other two (`tools/reference/2395-extension-ring.py`). The command line's answers over
+GF(2^8) under both of its usual moduli, GF(3^5) and GF(65521^2) agree with the compiled
+`BinaryFieldElement` and `ExtensionFieldElement` types of the same moduli (`tests/cli.rs`).
+
 ## What it does not cover
 
 - **`ZeebraSolver`'s built-in pairs** (`ZeebraSolver::built_in_instantiations`), including the
   64-bit primes compiled at fixed widths. Those are compiled types the solver dispatches itself.
-- **Extension fields.** `fields::RuntimeExtensionField` reaches `PolynomialRing` and the front
-  ends through #2395.
+- **Extension fields in the Python package.** That is #2396.

@@ -96,7 +96,7 @@ Four conventions account for most of the differences in the tables.
 | Is a generator of `F*` | `a.multiplicative_order() == F.order() - 1` | `Order(a) eq #F - 1` | — | `fields::is_primitive(&a, &budget, &mut rng)` |
 | Discrete logarithm | `a.log(g)` | `Log(a)` | — | `fields::discrete_log(&g, &a, &budget, &mut rng)`, a `DiscreteLog` holding a `BigUInt` |
 | `r`-th root | `a.nth_root(r)` | `Root(a, r)` | — | `fields::nth_root(&a, r, &budget, &mut rng)`; `all_nth_roots(&a, r, max_roots, ..)`, `is_nth_power(&a, r)` |
-| A run-time `GF(p^k)` | `GF(p^k)` | `GF(p, k)` | `ring r = (p^k,a),x,dp;` | `fields::RuntimeExtensionField`, after `set_field(p, &default_modulus(p, k)?)`: one field per process, `p < 2^31`, `k <= 8` |
+| A run-time `GF(p^k)` | `GF(p^k)` | `GF(p, k)` | `ring r = (p^k,a),x,dp;` | `fields::RuntimeExtensionField`, after `set_field(p, &default_modulus(p, k)?)`: one field per process, `p < 2^31`, `k <= 8`; as a ring's coefficients, `runtime_ring::Field::extension(p, k)` |
 | Factor an integer | `factor(n)` | `Factorization(n)` | `primefactors(n)` | `integers::factor(&n, &mut rng)` ([integers](number-theory.md)) |
 
 ```rust
@@ -392,6 +392,8 @@ first name is the greatest variable.
 | Division by several polynomials | `f.reduce([g1, g2])` | — | `reduce(f, ideal(g1, g2))`, `division(f, ideal(g1, g2))` | `f.normal_form(&[g1, g2], order)`, `f.multi_div_rem(&[g1, g2], order)` |
 | S-polynomial | — | `SPolynomial(f, g)` | `spoly(f, g)` (`teachstd.lib`) | `grobner::s_polynomial(&f, &g, order)` |
 | Named variables, arity chosen at run time | `PolynomialRing(F, names)` | `PolynomialRing(F, n)` | `ring r = p,(x(1..n)),dp;` | `runtime_ring::PolynomialRing::new(field, &names, order)`, with the `runtime-ring` feature ([a ring chosen at run time](runtime-ring.md#a-ring-as-a-value)) |
+| A ring over `GF(p^k)` with a named generator | `PolynomialRing(GF(p^k, 'a'), names)` | `PolynomialRing(GF(p, k), n)` | `ring r = (p^k,a),(x,y),dp;` | `PolynomialRing::new(Field::extension(p, k)?, &names, order)`; coefficients parse and print in `a` ([over an extension field](runtime-ring.md#over-an-extension-field)) |
+| A subfield's polynomial in the larger field's ring | `f.change_ring(K)` | `ChangeRing(f, K)` | `imap(r, f)` | `ring.embed(&f)`, for the prime field and for Conway moduli |
 
 ```rust
 use rand::{prelude::StdRng, SeedableRng};
@@ -759,7 +761,7 @@ coordinates in the base field. A point is an array `[F; N]` in variable order.
 | Points over GF(2) without a basis | — | — | — | `grobner::gf2_all_points`, `gf2_solve_one` |
 | The eliminant in the last of two variables | `I.elimination_ideal([x]).gens()[0]` | `UnivariateEliminationIdealGenerator(I, 2)` | `eliminate(I, x)[1]` | the last element of `fglm_to_lex(&G, order)`; `zeebra --task eliminant` |
 | Resultant of two bivariate polynomials | `f.resultant(g, y)` | `Resultant(f, g, 2)` | `resultant(f, g, y)` | `grobner::resultant::bivariate_resultant(&f, &g, 1)` |
-| Points over an extension of the base field | `I.variety(GF(p^k))` | `Variety(I, GF(p, k))` | — | — (declare the system over the extension field) |
+| Points over an extension of the base field | `I.variety(GF(p^k))` | `Variety(I, GF(p, k))` | — | `ring.ideal(..)?.solve()` in a `runtime_ring::PolynomialRing` over `Field::extension(p, k)`, or the command line's field line `p^k/m` |
 
 ```rust
 use rand::{prelude::StdRng, SeedableRng};
