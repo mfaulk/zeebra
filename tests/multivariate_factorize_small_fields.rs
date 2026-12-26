@@ -704,3 +704,40 @@ fn trial_filter_timings() {
     time_filter_field::<Goldilocks>("Goldilocks");
     time_filter_field::<Bn254Fr>("BN254 Fr");
 }
+
+/// The development figures of #2437: the content in `x` of a product of eight polynomials monic
+/// in `x`, which is one, and the factorization that begins with it.
+///
+/// ```text
+/// cargo test --release --test multivariate_factorize_small_fields -- --ignored --nocapture \
+///     --test-threads 1 content_timings
+/// ```
+#[test]
+#[ignore = "a timing harness for #2437, not a check"]
+fn content_timings() {
+    let factors = [
+        "x + y*z + w + 1",
+        "x + y^2 + z*w + 2",
+        "x + z^2 + y*w + 3",
+        "x + w^2 + y*z + 4",
+        "x + y + z^2*w + 5",
+        "x + y*w + z + 6",
+        "x + z*w + y^2 + 7",
+        "x + w + y*z^2 + 8",
+    ];
+    let f: MultivariatePolynomial<4, Zp32003> = shapes::product(&factors.map(shapes::p));
+    for index in 0..4 {
+        let start = std::time::Instant::now();
+        let content = f.content(index);
+        println!(
+            "content({index}): {:.3} ms",
+            start.elapsed().as_secs_f64() * 1e3
+        );
+        assert!(content.is_constant());
+    }
+    let mut rng = StdRng::seed_from_u64(0x2437);
+    let start = std::time::Instant::now();
+    let found = f.factorize(&mut rng).unwrap();
+    println!("factorize: {:.3} ms", start.elapsed().as_secs_f64() * 1e3);
+    assert_eq!(found.factors().len(), 8);
+}
