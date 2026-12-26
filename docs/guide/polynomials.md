@@ -836,6 +836,13 @@ assert_eq!(grouped.factors().len(), 2);
 assert!(grouped.factors().iter().all(|factor| reference.factors().contains(factor)));
 ```
 
+Both subset searches test a candidate before they divide by it: the truncated product of a
+subset and what is left of the polynomial are evaluated at one random point, and the subset is
+divided only if its image divides. A candidate that fails the test cannot divide, so the factors
+are the same; `FactorizeBudget::with_trial_filter(false)` is the search that divides by every
+candidate, kept as the reference. A filtered candidate still counts against
+`FactorizeBudget::with_recombinations` (`docs/research/2411-trial-division-filter.md`).
+
 What it does not change: the lifting is still dense and linear, the search on the bivariate image
 is still by subsets, so `x^4 - 2*(2*y + 1)*x^2 + 1` itself costs what it did, and a polynomial
 with a repeated factor in every variable still pays for its squarefree decomposition. The
