@@ -56,6 +56,7 @@ impl PolynomialRing {
     ///
     /// # Errors
     /// [`PolynomialRingError::DifferentRings`] for a generator of another ring.
+    #[cfg_attr(not(debug_assertions), inline)]
     pub fn ideal(&self, generators: &[RingElement]) -> Result<RingIdeal, PolynomialRingError> {
         let generators = generators
             .iter()
@@ -64,6 +65,7 @@ impl PolynomialRing {
         Ok(self.ideal_of(generators, IdealOptions::default()))
     }
 
+    #[cfg_attr(not(debug_assertions), inline)]
     fn ideal_of(&self, generators: Vec<Plain>, options: IdealOptions) -> RingIdeal {
         RingIdeal {
             ring: self.clone(),
@@ -223,25 +225,30 @@ impl RingJob for IdealJob<'_> {
 
 impl RingIdeal {
     /// The ring this ideal is in.
+    #[cfg_attr(not(debug_assertions), inline)]
     pub fn ring(&self) -> &PolynomialRing {
         &self.ring
     }
 
     /// The generators, as given or as the operation that made this ideal returned them.
+    #[cfg_attr(not(debug_assertions), inline)]
     pub fn generators(&self) -> Vec<RingElement> {
         self.elements(self.generators.clone())
     }
 
     /// This ideal under other limits. Ideals made from it keep them.
+    #[cfg_attr(not(debug_assertions), inline)]
     pub fn with_options(mut self, options: IdealOptions) -> Self {
         self.options = options;
         self
     }
 
+    #[cfg_attr(not(debug_assertions), inline)]
     fn elements(&self, plain: Vec<Plain>) -> Vec<RingElement> {
         plain.into_iter().map(|p| self.ring.element(p)).collect()
     }
 
+    #[cfg_attr(not(debug_assertions), inline)]
     fn run(&self, operation: Operation) -> Result<Answer, PolynomialRingError> {
         let job = IdealJob {
             ring: &self.ring.shared,
@@ -252,6 +259,7 @@ impl RingIdeal {
         with_ring(self.ring.field(), self.ring.width(), job)?
     }
 
+    #[cfg_attr(not(debug_assertions), inline)]
     fn basis(&self, operation: Operation) -> Result<Vec<Plain>, PolynomialRingError> {
         match self.run(operation)? {
             Answer::Basis(basis) => Ok(basis),
@@ -259,6 +267,7 @@ impl RingIdeal {
         }
     }
 
+    #[cfg_attr(not(debug_assertions), inline)]
     fn ideal(&self, operation: Operation) -> Result<Self, PolynomialRingError> {
         Ok(self
             .ring
@@ -266,12 +275,14 @@ impl RingIdeal {
     }
 
     /// The reduced Gröbner basis under the ring's order.
+    #[cfg_attr(not(debug_assertions), inline)]
     pub fn groebner_basis(&self) -> Result<Vec<RingElement>, PolynomialRingError> {
         Ok(self.elements(self.basis(Operation::GroebnerBasis)?))
     }
 
     /// The remainder of `f` on division by the reduced Gröbner basis under the ring's order: the
     /// canonical representative of `f` modulo the ideal.
+    #[cfg_attr(not(debug_assertions), inline)]
     pub fn normal_form(&self, f: &RingElement) -> Result<RingElement, PolynomialRingError> {
         match self.run(Operation::NormalForm(f.of(&self.ring)?))? {
             Answer::Element(remainder) => Ok(self.ring.element(remainder)),
@@ -280,6 +291,7 @@ impl RingIdeal {
     }
 
     /// Whether `f` is in the ideal.
+    #[cfg_attr(not(debug_assertions), inline)]
     pub fn contains(&self, f: &RingElement) -> Result<bool, PolynomialRingError> {
         match self.run(Operation::Contains(f.of(&self.ring)?))? {
             Answer::Flag(flag) => Ok(flag),
@@ -292,6 +304,7 @@ impl RingIdeal {
     ///
     /// # Errors
     /// [`PolynomialRingError::UnknownVariable`] and [`PolynomialRingError::RepeatedVariable`].
+    #[cfg_attr(not(debug_assertions), inline)]
     pub fn eliminate(&self, variables: &[&str]) -> Result<Self, PolynomialRingError> {
         let mut eliminated = Vec::with_capacity(variables.len());
         for name in variables {
@@ -305,16 +318,19 @@ impl RingIdeal {
     }
 
     /// `I : g^∞`.
+    #[cfg_attr(not(debug_assertions), inline)]
     pub fn saturate(&self, g: &RingElement) -> Result<Self, PolynomialRingError> {
         self.ideal(Operation::Saturate(g.of(&self.ring)?))
     }
 
     /// `I : g`.
+    #[cfg_attr(not(debug_assertions), inline)]
     pub fn quotient(&self, g: &RingElement) -> Result<Self, PolynomialRingError> {
         self.ideal(Operation::Quotient(g.of(&self.ring)?))
     }
 
     /// `I ∩ J`.
+    #[cfg_attr(not(debug_assertions), inline)]
     pub fn intersect(&self, other: &Self) -> Result<Self, PolynomialRingError> {
         if other.ring != self.ring {
             return Err(PolynomialRingError::DifferentRings);
@@ -323,6 +339,7 @@ impl RingIdeal {
     }
 
     /// The Krull dimension of the quotient, and `None` for the unit ideal.
+    #[cfg_attr(not(debug_assertions), inline)]
     pub fn dimension(&self) -> Result<Option<usize>, PolynomialRingError> {
         match self.run(Operation::Dimension)? {
             Answer::Dimension(dimension) => Ok(dimension),
@@ -330,6 +347,7 @@ impl RingIdeal {
         }
     }
 
+    #[cfg_attr(not(debug_assertions), inline)]
     fn series(&self, affine: bool) -> Result<HilbertSeries, PolynomialRingError> {
         match self.run(Operation::HilbertSeries { affine })? {
             Answer::Series(series) => Ok(series),
@@ -339,11 +357,13 @@ impl RingIdeal {
 
     /// The Hilbert series of the ideal's leading terms under grevlex, which is the ideal's own
     /// when it is homogeneous.
+    #[cfg_attr(not(debug_assertions), inline)]
     pub fn hilbert_series(&self) -> Result<HilbertSeries, PolynomialRingError> {
         self.series(false)
     }
 
     /// The Hilbert series of the ideal's homogenization: its affine Hilbert function, summed.
+    #[cfg_attr(not(debug_assertions), inline)]
     pub fn affine_hilbert_series(&self) -> Result<HilbertSeries, PolynomialRingError> {
         self.series(true)
     }
@@ -352,6 +372,7 @@ impl RingIdeal {
     ///
     /// # Errors
     /// [`PolynomialRingError::Radical`], which says so when the ideal is not zero-dimensional.
+    #[cfg_attr(not(debug_assertions), inline)]
     pub fn radical(&self) -> Result<Self, PolynomialRingError> {
         self.ideal(Operation::Radical)
     }
@@ -361,6 +382,7 @@ impl RingIdeal {
     ///
     /// # Errors
     /// [`PolynomialRingError::Solve`], which says so when the ideal is not zero-dimensional.
+    #[cfg_attr(not(debug_assertions), inline)]
     pub fn solve(&self) -> Result<Vec<Vec<RingElement>>, PolynomialRingError> {
         let Answer::Points(points) = self.run(Operation::Solve)? else {
             unreachable!("solving answers with points")
