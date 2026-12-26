@@ -1197,7 +1197,9 @@ tools/campaign_manifest.py arms --row chandrasekhar-h-6@wide64 --row pt-feistel-
   `--parked-products CELLS` sets the gate and `--no-parked-products` spawns a team per product.
   `--no-moment-certificate` certifies by forward evaluation, as before M45. The classical walk's
   dependence stage runs on one thread unless `--dependence-workers N` asks for a team
-  (`--no-dependence-team` is the default spelled out).
+  (`--no-dependence-team` is the default spelled out) or `--sized-dependence-team` asks for the
+  size rule (#2374); the last of the three given stands, and under `--stages` the lex task's
+  `fglm.dependence_team` is the team asked for on a classical walk.
 - **A conversion can be read with the basis outside the clock (#1963).**
   `m34_matrix --task gb --write-basis FILE` writes the reduced grevlex basis as a record's
   `equations`, monic and in the digest's order, so the bytes depend on the basis alone.
