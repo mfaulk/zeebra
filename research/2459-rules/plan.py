@@ -100,7 +100,7 @@ JOBS = {
     # conventional, where the promotion rule fires. `mqr`: the two `mq-random-10` rows the worker
     # crossover ships. `named`: #2018's conventional guards under the forced engine. `ctl`:
     # #2276's six point controls.
-    'claims9': (9, 4000, 1800, [
+    'claims9': (9, 4800, 1800, [
         ('over', RULE, [8, 32], BOTH + [('coprime', COPRIME), ('lane', LANE)], lambda: planted() + MINRANK),
         ('mq20', WIDE, [8, 32], BOTH + [('coprime', COPRIME)], lambda: MQ20),
         ('ks', RULE, [8, 32], BOTH, kipnis_shamir),

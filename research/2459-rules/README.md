@@ -13,8 +13,9 @@ behind each rule and the **staged, unsubmitted** combined read.
   `research-sigf4,research-work` build of `10140682` for the sweep's matrix shapes and the
   fewest-terms product counts.
 - **Machine:** the bench host (Threadripper PRO 5995WX, 64 cores in 8 CCDs, 502 GB). Every timing
-  here is a **development figure**: interleaved pairs under `taskset` on unreserved CPUs, other
-  sessions building beside it, no publication job live. Counts, routes and digests are exact.
+  taken here is a **development figure**: interleaved pairs under `taskset`, other sessions
+  building beside it, no publication job live. Counts, routes and digests are exact. The note's
+  ratios for the unconditioned switches are quoted from M45's records, not re-measured.
 
 ## Development evidence
 
@@ -22,7 +23,7 @@ behind each rule and the **staged, unsubmitted** combined read.
 |---|---|
 | `routes.py`, `routes.tsv` | `--route-only` with no flag and under `--m46-rules` on every row of M45's reads and the panel, at 1, 8 and 32 workers: where the coprime and promotion rules fire and where the bilinear rule moves a route. `routes.py --check routes.tsv` exits 1 if a rule fires on a guard. |
 | `interreduction-fill.tsv` | The interreduction matrix of 35 rows (`--engine sig --stages`, one worker): columns, rows, nonzeros, products, fill, and whether the lane rule takes a lane. |
-| `dev-ab.txt` | Every development A/B: row, workers, both medians, the paired ratio with its range, the paired peak ratio. One digest a pair is asserted. |
+| `dev-ab.sh`, `ab.py` | The development A/B batch on the rule binary, 51 paired cells: each rule on the rows it fires on and on its blocking row, `--m46-rules` on seven guards. **Not run**: the host ran #2456's publication chain from the time the binary was built (note §4). `dev-ab.sh BINARY > dev-ab.txt` waits for a quiet host and asserts one digest a pair. |
 | `sparse-bilinear-workers.tsv` | `sparse_bilinear_conventional` against the signature route on one sparse row at 1 to 8 workers: where the floor of 8 comes from. |
 | `promote-first-counts.tsv` | `promote_first` on and off on Poseidon2 R_P = 2 and R_P = 3 at Goldilocks (#2325): counters and stage clocks. |
 | `fewest-fl/` | `dense_quadratic_fewest_fl` on 30 `mq-random` seeds (#997): the rule's admission and the product count with and without it (`seeds.py`, `seeds.jsonl`). |
@@ -37,13 +38,13 @@ Publication mode, CCDs 1–4 (CPUs 8–39), arms rotated, rows and limits M45's.
 | Job | Groups | Workers | Pairs | Estimate (s) |
 |---|---|---|--:|--:|
 | `guards` | M40's 24 guards, `off`/`rules`; the two dense MQ guards at BabyBear, `off`/`lane` | 1, 8, 32 | 3 | 3,900 |
-| `claims9` | `over` planted MQ and MinRank (`off`, `rules`, `coprime`, `lane`); `mq20` the panel's dense MQ-20 rows, held out (`off`, `rules`, `coprime`); `ks` Kipnis–Shamir; `mqr` `mq-random-10` (`+promote`); `named` forced conventional guards; `ctl` point controls | 8, 32 (`named` 1, 8) | 9 | 4,000 |
+| `claims9` | `over` planted MQ and MinRank (`off`, `rules`, `coprime`, `lane`); `mq20` the panel's dense MQ-20 rows, held out (`off`, `rules`, `coprime`); `ks` Kipnis–Shamir; `mqr` `mq-random-10` (`+promote`); `named` forced conventional guards; `ctl` point controls | 8, 32 (`named` 1, 8) | 9 | 4,800 |
 | `sparse` | ten seeded sparse bilinear rows (`off`, `rules`, `bilinear`) | 8, 32 | 3 | 2,000 |
 | `conventional` | Poseidon2 R_P = 3 (#2325's row); the AIR chain; the F4 read's nine serial rows under the forced engine (`off`, `rules`, `forward`) | 8; 8, 32; 1 | 3 | 3,400 |
 | `h412` | bilinear 4×12 at BabyBear, M45's held-out row, a control | 8, 32 | 3 | 400 |
 | `dep` | #2374's dependence team rule on the point controls, D = 2,401 and Katsura-13 lex; generated once `plan.DEPENDENCE_RULE` names its flag | 8, 16, 32 | 9 | 600 |
 
-13,700 s (3.8 h) of the 9 h budget without `dep`. Estimates are the committed M45 records'
+14,500 s (4.0 h) of the 9 h budget without `dep`. Estimates are the committed M45 records'
 solver clocks for the no-flag arm, charged to every arm, times 1.3. If the budget tightens, cut
 in this order: `h412`; `claims9`'s `named` and `ctl` groups to three pairs; `guards` at one worker.
 

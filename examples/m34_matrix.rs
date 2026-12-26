@@ -191,6 +191,11 @@
 //! `--bilinear-conventional` and `--no-bilinear-conventional` (#1850) set and clear
 //! `SignatureTuning::bilinear_conventional`; with neither the library default (on since #2277)
 //! stands. `--sparse-bilinear-conventional` (#1858) sets the switch of that name, off by default.
+//! `--coprime-stop-on-overdetermined`, `--interreduction-lane-by-occupancy`,
+//! `--sparse-bilinear-parallel` and `--promote-first-on-quadratic` (#2459) each set the shape
+//! rule of that name, off by default; `--m46-rules` is `F4Options::with_pending_defaults`, those
+//! four with `--uncounted-forward`, `--lane31` and `--f4-lane64`. The reply's `rules` names the
+//! ones given, and `--route-only` says where the first and last fire.
 //! `--route-only` prints the dispatcher's decision under the arm's options
 //! (`route`, `team`, a `features` object) with `status` "route" and solves nothing.
 //! `sig` reports `symbolic_pieces`, the pieces the team read.
