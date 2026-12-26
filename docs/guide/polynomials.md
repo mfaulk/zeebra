@@ -870,6 +870,11 @@ same. `FactorizeBudget::with_sparse_points(false)` is the origin and then points
 coordinate random, kept as the reference
 ([`2409-sparse-evaluation-points.md`](../research/2409-sparse-evaluation-points.md)).
 
+Every answer is verified before it is returned: the unit times the factors, each to its
+multiplicity, is the polynomial, or the call is `MultivariateFactorizeError::VerificationFailed`.
+On a product of many factors the time is in the exact divisions of the factor search and not in
+the lift ([`2410-lift-cost.md`](../research/2410-lift-cost.md)).
+
 What it does not change: the lifting is still dense and linear, the search on the bivariate image
 is still by subsets, so `x^4 - 2*(2*y + 1)*x^2 + 1` itself costs what it did. The
 measurements and what would follow are in
