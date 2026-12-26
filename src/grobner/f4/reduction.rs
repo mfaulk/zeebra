@@ -356,7 +356,15 @@ pub fn reduce_batch_observed_in<const N: usize, F: FiniteField, O: BatchObserver
             matrix
                 .columns()
                 .iter()
-                .map(|monomial| !preprocessed.leading_monomials.contains(monomial))
+                .map(|monomial| {
+                    #[cfg(feature = "research-wide-ring")]
+                    crate::grobner::wide_census::dense(
+                        crate::grobner::wide_census::Site::CoveredProbe,
+                        1,
+                        [monomial],
+                    );
+                    !preprocessed.leading_monomials.contains(monomial)
+                })
                 .collect()
         };
         use crate::linalg::dispatch::{select, Kernel, Request};
@@ -484,6 +492,12 @@ pub fn reduce_batch_observed_in<const N: usize, F: FiniteField, O: BatchObserver
         if form == RowForm::Reduced {
             let has_candidates = matrix.matrix().rows().iter().any(|row| {
                 row.leading_column().is_some_and(|column| {
+                    #[cfg(feature = "research-wide-ring")]
+                    crate::grobner::wide_census::dense(
+                        crate::grobner::wide_census::Site::CoveredProbe,
+                        1,
+                        [&matrix.columns()[column]],
+                    );
                     !preprocessed
                         .leading_monomials
                         .contains(&matrix.columns()[column])
@@ -556,6 +570,13 @@ pub fn reduce_batch_observed_in<const N: usize, F: FiniteField, O: BatchObserver
     let new_rows = (0..matrix.num_rows()).filter_map(|index| {
         let column = matrix.matrix().row(index).leading_column()?;
         let monomial = matrix.columns()[column];
+        // Copied out of the columns, then hashed.
+        #[cfg(feature = "research-wide-ring")]
+        crate::grobner::wide_census::dense(
+            crate::grobner::wide_census::Site::CoveredProbe,
+            2,
+            [&monomial],
+        );
         (!preprocessed.leading_monomials.contains(&monomial)).then_some((column, index))
     });
     let mut candidates: Vec<MultivariatePolynomial<N, F>> = Vec::new();
@@ -569,6 +590,16 @@ pub fn reduce_batch_observed_in<const N: usize, F: FiniteField, O: BatchObserver
             .into_iter()
             .map(|(_, index)| matrix.row_terms(index))
             .collect();
+        #[cfg(feature = "research-wide-ring")]
+        {
+            use crate::grobner::wide_census::{dense, Site};
+            let terms = ordered_candidates.iter().flatten();
+            dense(
+                Site::ExtractionWrite,
+                1,
+                terms.map(|(monomial, _)| monomial),
+            );
+        }
     } else {
         candidates = new_rows
             .map(|(_, index)| matrix.row_polynomial(index))

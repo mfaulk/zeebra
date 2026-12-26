@@ -91,6 +91,7 @@ opening doc comment gives its arguments. `support/` holds modules that examples 
 | `monomial_order_width` | F4 column sorts replayed with one-byte and two-word order dispatch. |
 | `monomial_degree_profile` | Monomial degrees F4 actually meets, on Katsura under several orders. |
 | `monomial_trace` | One F4 run's divisor queries, index inserts and term sorts, captured to a file and replayed; Mathic and FLINT read the same file (`research/2001-monomial-replay/`). |
+| `wide_ring_counts` | Conventional F4 on the Plonky3 Poseidon2 AIR chain at heights 1 to 4: the call, a basis fingerprint and the engine's counters; with `research-wide-ring`, the full-width monomials each stage passes over and how many of their exponents are nonzero (#1916). |
 | `zdd_normal_forms` | ZDD normal forms against the expanded-ANF route. |
 
 ## Linear algebra and elimination kernels
