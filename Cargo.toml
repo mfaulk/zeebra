@@ -141,11 +141,6 @@ research-run-test = ["research-sigf4"]
 # Owner: #1817
 research-cell-depth = ["research-sigf4"]
 
-# #2458's count: each signature round's coefficient products, and those spent on rows that end
-# zero, in `SignatureBatch` beside the round's matrix shape. Two subtractions a round.
-# Owner: #2458
-research-round-products = ["research-sigf4"]
-
 # #1918's count (`sigf4::promotion_reach`): for each batch the parallel cascade gives up at a
 # promotion, the promotion depth, the rows a promotion reaches as the cascade's outcomes foresee
 # them against the rows the redo shows, and whether an unreached row ends as the cascade left it.
