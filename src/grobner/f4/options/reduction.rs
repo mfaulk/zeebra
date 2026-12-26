@@ -554,6 +554,14 @@ pub struct F4Reduction {
     /// [`BatchOrder::FaugereLachartre`].
     pub promote_first: bool,
 
+    /// #2459: set [`promote_first`](Self::promote_first) on input
+    /// [`admits_quadratic`](Self::admits_quadratic) admits, and on no other. Katsura and dense MQ,
+    /// where the pinned read had the promotion at 0.77 to 0.87 of the call, are quadratic; the row
+    /// that blocked the unconditioned switch, Poseidon2 R_P = 3, has degree seven
+    /// (`docs/research/m46-r-rules.md`). The basis is the same either way. Off at every preset
+    /// until the pinned read.
+    pub promote_first_on_quadratic: bool,
+
     /// Which algorithm computes a basis under a graded order. See [`GradedEngine`].
     ///
     /// [`GradedEngine::Adaptive`] at [`recommended`](Self::recommended), [`GradedEngine::Conventional`]
@@ -661,6 +669,7 @@ impl F4Reduction {
             gf2_elimination: Gf2Elimination::Generic,
             batch_order: BatchOrder::Forward,
             promote_first: false,
+            promote_first_on_quadratic: false,
             graded_engine: GradedEngine::Conventional,
             uncounted_forward: false,
             reducer_support_mask: false,
@@ -742,22 +751,48 @@ impl F4Reduction {
         nonzero > 0 && nonzero >= variables && terms * denominator >= capacity * numerator
     }
 
-    /// This group with [`dense_quadratic_fewest_fl`](Self::dense_quadratic_fewest_fl) resolved
-    /// against the input.
+    /// Whether [`promote_first_on_quadratic`](Self::promote_first_on_quadratic) applies (#2459):
+    /// some generator has total degree two and none has more. Linear and constant generators are
+    /// free, so Katsura passes with dense and planted MQ and the bilinear models; Cyclic, Eco,
+    /// Noon and the Poseidon2 models (a generator past degree two) do not. One pass over the
+    /// terms, under any order.
+    pub fn admits_quadratic<const N: usize, F: FiniteField>(
+        generators: &[MultivariatePolynomial<N, F>],
+    ) -> bool {
+        let mut quadratic = false;
+        for generator in generators.iter().filter(|g| !g.is_zero()) {
+            match generator.terms().keys().map(|m| m.degree()).max() {
+                Some(2) => quadratic = true,
+                Some(degree) if degree > 2 => return false,
+                _ => {}
+            }
+        }
+        quadratic
+    }
+
+    /// Whether an option of this group is a rule on the input, which
+    /// [`resolved_for`](Self::resolved_for) settles once a run.
+    pub(crate) fn reads_the_input(&self) -> bool {
+        self.dense_quadratic_fewest_fl || self.promote_first_on_quadratic
+    }
+
+    /// This group with its rules on the input resolved against it:
+    /// [`dense_quadratic_fewest_fl`](Self::dense_quadratic_fewest_fl) and
+    /// [`promote_first_on_quadratic`](Self::promote_first_on_quadratic).
     pub(crate) fn resolved_for<const N: usize, F: FiniteField>(
         &self,
         generators: &[MultivariatePolynomial<N, F>],
         order: MonomialOrder,
     ) -> Self {
+        let mut resolved = *self;
         if self.dense_quadratic_fewest_fl && Self::admits_dense_quadratic(generators, order) {
-            Self {
-                reducer_selection: ReducerSelection::FewestTerms,
-                batch_order: BatchOrder::FaugereLachartre,
-                ..*self
-            }
-        } else {
-            *self
+            resolved.reducer_selection = ReducerSelection::FewestTerms;
+            resolved.batch_order = BatchOrder::FaugereLachartre;
         }
+        if self.promote_first_on_quadratic && Self::admits_quadratic(generators) {
+            resolved.promote_first = true;
+        }
+        resolved
     }
 
     /// [`recommended`](Self::recommended) with [`GradedEngine::Conventional`]: conventional F4

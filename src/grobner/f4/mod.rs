@@ -549,9 +549,9 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
         });
     }
 
-    // #997: the conditional reducer rule, resolved once against the input.
+    // #997, #2459: the rules on the input's shape, resolved once against it.
     let resolved;
-    let options = if options.reduction.dense_quadratic_fewest_fl {
+    let options = if options.reduction.reads_the_input() {
         resolved = options
             .clone()
             .configured(|o| o.reduction = o.reduction.resolved_for(generators, order));

@@ -155,8 +155,51 @@ fn team_block(seeds: usize, workers: usize) -> usize {
 /// (#1571). A field offers at most one of the two.
 fn sweep_lane<F: FiniteField>(nonzeros: usize, columns: usize, minimum: usize) -> Option<Lane<F>> {
     // #1949: column occupancy estimates reuse before the sweep has any product counts.
-    let small = minimum == 0 || nonzeros.checked_div(columns).is_some_and(|n| n >= minimum);
+    let small = occupied(nonzeros, columns, minimum);
     LaneOptions::new(small, true, false).select::<F>()
+}
+
+/// Whether the matrix holds at least `minimum` nonzeros a column on average; any matrix at zero.
+fn occupied(nonzeros: usize, columns: usize, minimum: usize) -> bool {
+    minimum == 0 || nonzeros.checked_div(columns).is_some_and(|n| n >= minimum)
+}
+
+/// Whether the matrix is at least `percent` full: `nonzeros` of its `rows * columns` cells.
+fn filled(nonzeros: usize, rows: usize, columns: usize, percent: usize) -> bool {
+    let cells = rows.saturating_mul(columns);
+    cells > 0 && nonzeros.saturating_mul(100) >= cells.saturating_mul(percent)
+}
+
+/// The sweep's lane under these options (#2459): [`sweep_lane`] under `interreduction_lane`;
+/// under `interreduction_lane_by_occupancy` alone, either lane and only for a matrix at least
+/// [`SignatureTuning::INTERREDUCTION_LANE_MIN_FILL_PERCENT`] full; otherwise none.
+///
+/// [`SignatureTuning::INTERREDUCTION_LANE_MIN_FILL_PERCENT`]: crate::grobner::sigf4::SignatureTuning::INTERREDUCTION_LANE_MIN_FILL_PERCENT
+fn chosen_lane<F: FiniteField>(
+    tuning: &crate::grobner::sigf4::SignatureTuning,
+    nonzeros: usize,
+    rows: usize,
+    columns: usize,
+) -> Option<Lane<F>> {
+    use crate::grobner::sigf4::SignatureTuning;
+    if tuning.interreduction_lane {
+        sweep_lane(
+            nonzeros,
+            columns,
+            tuning.interreduction_lane_min_column_entries,
+        )
+    } else if tuning.interreduction_lane_by_occupancy
+        && filled(
+            nonzeros,
+            rows,
+            columns,
+            SignatureTuning::INTERREDUCTION_LANE_MIN_FILL_PERCENT,
+        )
+    {
+        LaneOptions::new(true, true, false).select::<F>()
+    } else {
+        None
+    }
 }
 
 /// The minimal elements: one per minimal generator of the lead ideal, the earliest inserted on a
@@ -314,15 +357,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
 
         // #1571, #1840: every row in a narrow lane, when the switch and the field allow it. A seed
         // keeps its field row too, as the sweep's input; a reducer's field row is dropped here.
-        let lane = if self.options.interreduction_lane {
-            sweep_lane(
-                nonzeros,
-                ncols,
-                self.options.interreduction_lane_min_column_entries,
-            )
-        } else {
-            None
-        };
+        let lane = chosen_lane(&self.options.tuning, nonzeros, rows.len(), ncols);
         let mut lanes: Vec<Option<LaneRow<F>>> = Vec::new();
         if let Some(lane) = &lane {
             lanes.reserve_exact(rows.len());
@@ -480,7 +515,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
 
 #[cfg(test)]
 mod tests {
-    use super::{minimal, sweep_lane};
+    use super::{chosen_lane, minimal, sweep_lane};
     use crate::{
         fields::{
             BabyBear, KoalaBear, Mersenne31, PrimeFieldElement32, PrimeFieldElement64,
@@ -581,6 +616,79 @@ mod tests {
         assert!(sweep_lane::<Zp32003>(0, 0, 1).is_none());
         assert!(sweep_lane::<Zp32003>(1, 2, 0).is_some());
         assert!(sweep_lane::<BabyBear>(1, 2, usize::MAX).is_some());
+    }
+
+    /// #2459: the occupancy rule's table. Alone, it takes either lane for a matrix at least half
+    /// full and neither below; a field with no narrow lane never has one. The measured shapes:
+    /// dense MQ-11 (59% full) is in; Katsura-12 (46%), Chandrasekhar-H 13 (9%), Eco-13 (5%) and
+    /// Noon-10 (2.5%) are out. `interreduction_lane` keeps its own gate, which the 31-bit lane
+    /// does not read: the way BabyBear Noon took the lane in M45's read at the gate of 512.
+    #[test]
+    fn test_the_occupancy_rule_gates_both_lanes() {
+        use crate::grobner::sigf4::SignatureTuning;
+        type Goldilocks = PrimeFieldElement64<18446744069414584321>;
+        assert_eq!(SignatureTuning::INTERREDUCTION_LANE_MIN_FILL_PERCENT, 50);
+        let off = SignatureTuning::default();
+        assert!(!off.interreduction_lane && !off.interreduction_lane_by_occupancy);
+        let rule = SignatureTuning {
+            interreduction_lane_by_occupancy: true,
+            ..off
+        };
+        let gated = SignatureTuning {
+            interreduction_lane: true,
+            interreduction_lane_min_column_entries: 512,
+            ..off
+        };
+        // (nonzeros, rows, columns, at least half full)
+        let shapes = [
+            (499, 10, 100, false),
+            (500, 10, 100, true),
+            (1_267_761, 767, 2815, true),
+            (1_492_182, 1050, 3098, false),
+            (11_684_789, 8191, 16383, false),
+            (1_880_599, 5141, 7189, false),
+            (17_387_272, 10273, 67235, false),
+        ];
+        for (nonzeros, rows, columns, full) in shapes {
+            assert!(chosen_lane::<Zp32003>(&off, nonzeros, rows, columns).is_none());
+            assert!(chosen_lane::<BabyBear>(&off, nonzeros, rows, columns).is_none());
+            let small = chosen_lane::<Zp32003>(&rule, nonzeros, rows, columns)
+                .map(|lane| lane.cell_bytes());
+            let wide = chosen_lane::<BabyBear>(&rule, nonzeros, rows, columns)
+                .map(|lane| lane.cell_bytes());
+            assert_eq!(small, full.then_some(4), "{nonzeros}");
+            assert_eq!(wide, full.then_some(8), "{nonzeros}");
+            assert!(chosen_lane::<Goldilocks>(&rule, nonzeros, rows, columns).is_none());
+        }
+        // Noon-10's matrix holds 258 nonzeros a column: under #1949's gate of 512 the small lane
+        // stays out and the 31-bit lane does not.
+        assert!(chosen_lane::<Zp32003>(&gated, 17_387_272, 10273, 67235).is_none());
+        assert!(chosen_lane::<BabyBear>(&gated, 17_387_272, 10273, 67235).is_some());
+        assert!(chosen_lane::<BabyBear>(&rule, 0, 0, 0).is_none());
+    }
+
+    /// #2459: under the occupancy rule the basis and every counter are the field sweep's, on
+    /// sparse matrices (Katsura, Noon) and on the full ones of dense blocks.
+    #[test]
+    fn test_the_occupancy_rule_keeps_the_basis_and_counters() {
+        fn agrees<const N: usize, F: FiniteField>(system: &[MultivariatePolynomial<N, F>]) {
+            let options = |interreduction_lane_by_occupancy| SigF4Options {
+                tuning: crate::grobner::sigf4::SignatureTuning {
+                    interreduction_lane_by_occupancy,
+                    ..(SigF4Options::default()).tuning
+                },
+                ..SigF4Options::default()
+            };
+            let (field, field_stats) = sig_f4_reported(system, GREVLEX, &options(false));
+            let (rule, rule_stats) = sig_f4_reported(system, GREVLEX, &options(true));
+            assert_eq!(rule.unwrap(), field.unwrap());
+            assert_eq!(counters(&rule_stats), counters(&field_stats));
+        }
+        agrees(&katsura::<6, BabyBear>());
+        agrees(&noon::<5, BabyBear>());
+        agrees(&katsura::<6, Zp32003>());
+        agrees(&dense_blocks::<7, BabyBear>(&[7], 1));
+        agrees(&dense_blocks::<7, Zp32003>(&[7], 1));
     }
 
     /// #1840: the sweep takes the small lane at primes up to `MAX_LANE_PRIME` (`u32` cells, 4

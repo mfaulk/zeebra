@@ -276,6 +276,14 @@ pub struct DispatchFeatures {
 }
 
 impl DispatchFeatures {
+    /// #2459: the fewest workers at which [`sparse_bilinear_parallel`](Self::sparse_bilinear_parallel)
+    /// holds. Eight is the count M45 read [`sparse_bilinear`](Self::sparse_bilinear) at beside
+    /// one, and every cell it fired on there was within 1.10 of the faster forced route. On the
+    /// row that lost at one worker, `bilinear-7x7-s3-m17-d50`, conventional F4 took 2.11, 1.51,
+    /// 1.25 and 1.06 of the signature route's call at one to four workers and 0.96, 0.85 and 0.71
+    /// at five, six and eight (development figures, `docs/research/m46-r-rules.md`).
+    pub const SPARSE_BILINEAR_MIN_WORKERS: usize = 8;
+
     /// `terms / monomials`; zero without a nonzero generator.
     pub fn density(&self) -> f64 {
         if self.monomials == 0 {
@@ -353,6 +361,18 @@ impl DispatchFeatures {
             && generators.saturating_mul(equations_denominator)
                 >= variables.saturating_mul(equations_numerator)
     }
+
+    /// [`sparse_bilinear`](Self::sparse_bilinear) at
+    /// [`SPARSE_BILINEAR_MIN_WORKERS`](Self::SPARSE_BILINEAR_MIN_WORKERS)
+    /// [`workers`](Self::workers) or more (#2459).
+    pub fn sparse_bilinear_parallel(&self) -> bool {
+        self.workers >= Self::SPARSE_BILINEAR_MIN_WORKERS && self.sparse_bilinear()
+    }
+
+    /// More nonzero generators than appearing variables (#2459).
+    pub fn overdetermined(&self) -> bool {
+        self.generators > self.variables
+    }
 }
 
 /// What [`f4_signature_reported`] decided, and what deciding cost: the engine, the cascade and the
@@ -372,6 +392,10 @@ pub struct SignatureDispatch {
     /// fired: the switch is set, the route is the signature engine's and the input is
     /// [`bilinear`](DispatchFeatures::bilinear). A size fallback keeps it.
     pub ranked_on_bilinear: bool,
+    /// Whether [`SignatureTuning::coprime_stop_on_overdetermined`](super::SignatureTuning::coprime_stop_on_overdetermined)
+    /// fired: the switch is set, the route is the signature engine's and the input is
+    /// [`overdetermined`](DispatchFeatures::overdetermined). A size fallback keeps it.
+    pub coprime_stop_on_overdetermined: bool,
     pub features: DispatchFeatures,
     /// Wall time spent computing the features and the decisions.
     pub dispatch: Duration,
@@ -480,7 +504,9 @@ pub fn signature_route<const N: usize, F: FiniteField>(
         SignatureRoute::Shipping(ShippingReason::SparseCubic)
     } else if options.signature.bilinear_conventional && features.partial_bilinear() {
         SignatureRoute::Shipping(ShippingReason::Bilinear)
-    } else if options.signature.sparse_bilinear_conventional && features.sparse_bilinear() {
+    } else if (options.signature.sparse_bilinear_conventional && features.sparse_bilinear())
+        || (options.signature.sparse_bilinear_parallel && features.sparse_bilinear_parallel())
+    {
         SignatureRoute::Shipping(ShippingReason::SparseBilinear)
     } else {
         SignatureRoute::Signature
@@ -501,6 +527,9 @@ pub fn signature_route<const N: usize, F: FiniteField>(
         ranked_on_bilinear: route == SignatureRoute::Signature
             && options.signature.ranked_on_bilinear
             && features.bilinear,
+        coprime_stop_on_overdetermined: route == SignatureRoute::Signature
+            && options.signature.coprime_stop_on_overdetermined
+            && features.overdetermined(),
         route,
         cascade,
         workers,
@@ -614,6 +643,7 @@ fn dispatched<const N: usize, F: FiniteField>(
                 cascade: None,
                 workers: 0,
                 ranked_on_bilinear: false,
+                coprime_stop_on_overdetermined: false,
                 features: DispatchFeatures::default(),
                 dispatch: started.elapsed(),
             };
@@ -763,13 +793,15 @@ pub(super) fn signature_options<F: FiniteField>(
 }
 
 /// [`signature_options`] for the team `report` decided, with the ranked cascade set where
-/// [`SignatureDispatch::ranked_on_bilinear`] fired.
+/// [`SignatureDispatch::ranked_on_bilinear`] fired and the coprime stop where
+/// [`SignatureDispatch::coprime_stop_on_overdetermined`] did.
 pub(super) fn routed_options<F: FiniteField>(
     options: &F4Options,
     report: &SignatureDispatch,
 ) -> SigF4Options {
     let mut signature = signature_options::<F>(options, report.workers);
     signature.tuning.ranked_cascade |= report.ranked_on_bilinear;
+    signature.tuning.coprime_stop |= report.coprime_stop_on_overdetermined;
     signature
 }
 
