@@ -944,12 +944,9 @@ impl<const N: usize, F: KnownOrder> Points<N, F> {
                 index /= order;
             }
         } else if self.tried > 0 {
-            // The origin first, then points with one nonzero coordinate, then two, and so on:
-            // the translation to a point fills a sparse polynomial in only along the
-            // coordinates that are not zero (#2409).
-            let count = self.others.len();
-            // The sets of nonzero coordinates in order of size, each once, and then every
-            // coordinate.
+            // The origin first, then the sets of nonzero coordinates in order of size, each
+            // once, and then every coordinate: the translation to a point fills a sparse
+            // polynomial in only along the coordinates that are not zero (#2409).
             let listed = usize::try_from(self.tried - 1)
                 .ok()
                 .and_then(|index| self.supports.get(index));
