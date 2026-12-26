@@ -22,8 +22,8 @@ import pathlib
 import statistics
 import sys
 
-KEEP = ('status', 'route', 'basis_sha256', 'call_ns', 'call_cpu_ns', 'call_peak_rss_bytes', 'workers',
-        'team', 'statistics', 'team_idle', 'cascade_census', 'affinity')
+KEEP = ('id', 'status', 'route', 'basis_sha256', 'call_ns', 'call_cpu_ns', 'call_peak_rss_bytes', 'workers',
+        'team', 'band_rows', 'stages', 'counters', 'team_idle', 'cascade_census', 'affinity')
 COMPUTE = 4
 SPIN, YIELD = (2, 5, 7), (3, 6, 8)
 
