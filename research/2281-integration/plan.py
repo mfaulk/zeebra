@@ -23,6 +23,7 @@ spec = importlib.util.spec_from_file_location('plan_2277', ROOT / 'research/2277
 C = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(C)
 
+COMBINED_BINARY = C.binary
 RECIPE = ('git archive {} | tar -x; RUSTC_WRAPPER="" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 '
           '--example m34_matrix (research/2281-integration/build.sh, the recipe of research/2161-integration/build.sh)')
 Z0_RC = [('z0', 'z0', []), ('rc', 'rc', [])]
@@ -34,7 +35,7 @@ def binary(which):
     if which == 'rc':
         built = json.loads((HERE / 'build-rc.json').read_text())
         return built['commit'], built['sha256']
-    return C.binary(which)
+    return COMBINED_BINARY(which)
 
 
 # job: repetitions, estimate s, attempt cap s, groups. group: (prefix, argv, workers, arms, rows).
