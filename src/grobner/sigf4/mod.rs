@@ -26,6 +26,10 @@ pub mod carry;
 mod cascade_tests;
 #[cfg(feature = "research-cell-depth")]
 pub mod cell_depth;
+#[cfg(feature = "research-cascade-census")]
+pub mod census;
+#[cfg(not(feature = "research-cascade-census"))]
+mod census;
 mod claim;
 #[cfg(feature = "research-promotion-reach")]
 pub mod promotion_reach;
