@@ -803,14 +803,25 @@ are products of factors that Sage certifies irreducible through a univariate ima
 ### The route through a bivariate image
 `FactorizeBudget::with_route` chooses between two routes that return the same factors.
 `FactorizeRoute::UnivariateImage` is the one described above, and is kept as the reference.
-`FactorizeRoute::BivariateImage`, the default, differs in two places:
+`FactorizeRoute::BivariateImage`, the default, differs in three places:
 
 - **No squarefree decomposition where an image shows there is nothing to decompose.** If an image
   of the polynomial in a variable `x`, at one of a few points, keeps its degree and is squarefree,
   then the factors `x` occurs in are distinct, of multiplicity one and separable in `x`. They are
   the factors of the primitive part in `x`, and the content in `x` is factored the same way in
-  fewer variables. A polynomial with a repeated factor in every variable has no such image and
-  is decomposed as before.
+  fewer variables.
+- **Multiplicities from a lift, where there are repeated factors.** A polynomial with a repeated
+  factor in every variable has no such image. At a point that keeps its degree in `x`, the image
+  is `c * ∏ u_k^(e_k)`. For each multiplicity `e` that occurs, the product of the `u_k^e` is
+  lifted as it is, one factor per distinct multiplicity: coprime factors are all the lift needs.
+  A lifted factor that divides the polynomial and is the `e`-th power of a polynomial `H` gives
+  `H`, which has a squarefree image and is factored as above, and every factor of `H` has
+  multiplicity `e`. The root is taken grade by grade, after `pth_root` has taken the powers of
+  the characteristic out of `e`. That replaces the multivariate GCDs of the squarefree
+  decomposition, which is still what a polynomial falls back to when a lifted factor fails
+  either test in every variable: at a point where factors of different multiplicities share a
+  root, which a small field may not avoid
+  ([`2412-multiplicities-from-one-lift.md`](../research/2412-multiplicities-from-one-lift.md)).
 - **The subset search runs on a bivariate image.** With three or more variables, the image in `x`
   and one other variable is factored first, by the lifting and subset search above. Each of its
   factors is the image of a product of true factors, so the univariate factors are multiplied
@@ -849,8 +860,7 @@ candidate, kept as the reference. A filtered candidate still counts against
 `FactorizeBudget::with_recombinations` (`docs/research/2411-trial-division-filter.md`).
 
 What it does not change: the lifting is still dense and linear, the search on the bivariate image
-is still by subsets, so `x^4 - 2*(2*y + 1)*x^2 + 1` itself costs what it did, and a polynomial
-with a repeated factor in every variable still pays for its squarefree decomposition. The
+is still by subsets, so `x^4 - 2*(2*y + 1)*x^2 + 1` itself costs what it did. The
 measurements and what would follow are in
 [`docs/research/2371-bivariate-image-route.md`](../research/2371-bivariate-image-route.md).
 
@@ -867,7 +877,7 @@ root at one, in either variable. When the coefficient field `GF(q)` has no good 
 variable, `factorize` factors the polynomial over `GF(q^k)` for `k = 2, 3, ...`, the first that has
 one. The Frobenius map `c ↦ c^q` on coefficients permutes the factors found there, and the product
 of each orbit is an irreducible factor over `GF(q)`. Of the 1023 nonzero polynomials in two
-variables of total degree at most 3 over GF(2), 58 take this route.
+variables of total degree at most 3 over GF(2), 55 take this route.
 
 ```rust
 use rand::{prelude::StdRng, SeedableRng};
@@ -934,11 +944,12 @@ irreducible when each of those factorizations has one factor.
   20 ms, and a norm, which still needs the extension, in 12 to 67 ms as before
   ([`2400-factorize-extension.md`](../research/2400-factorize-extension.md)).
 
-The 58 polynomials above are checked for irreducible factors by trial division, as is every
+The 55 polynomials above are checked for irreducible factors by trial division, as is every
 polynomial of total degree at most 4 in two variables over GF(2) in the optimized tests. Singular
 4.4.1's `factorize`, through SageMath 10.10, agrees on 478 polynomials over GF(2), GF(3), GF(4),
-GF(5), GF(7), GF(9), GF(32003), GF(2^8) and GF(13^4) with no refusal; 45 of them, over GF(2),
-GF(3), GF(4) and GF(5), are refused when the factorization is kept inside the coefficient field.
+GF(5), GF(7), GF(9), GF(32003), GF(2^8) and GF(13^4) with no refusal; 41 of them, over GF(2),
+GF(3), GF(4) and GF(5), are refused when the factorization is kept inside the coefficient field
+(45 before the lift of powers, which needs no squarefree image and answers four of them there).
 `is_absolutely_irreducible` agrees with Sage on 258 polynomials, 96 of them absolutely
 irreducible, over the same fields but GF(5) and over Goldilocks and BN254 `Fr`. Over those two
 Sage does not factor, and the cases are norms from an extension of degree two or three and
