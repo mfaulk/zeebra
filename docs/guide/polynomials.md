@@ -859,6 +859,17 @@ are the same; `FactorizeBudget::with_trial_filter(false)` is the search that div
 candidate, kept as the reference. A filtered candidate still counts against
 `FactorizeBudget::with_recombinations` (`docs/research/2411-trial-division-filter.md`).
 
+Both routes lift at a sparse evaluation point where there is one. The polynomial is translated
+so the point is the origin, which fills it in along every coordinate of the point that is not
+zero, and the lift then carries every monomial up to the total degree in those coordinates. So
+after the origin, points are tried that are nonzero only at the variables one term of the
+leading coefficient and one term of the constant coefficient in the main variable need, then
+with one more nonzero coordinate, and so on; the good point with the fewest is the one lifted
+at; and the main variable is the one whose first good point is the sparsest. The factors are the
+same. `FactorizeBudget::with_sparse_points(false)` is the origin and then points with every
+coordinate random, kept as the reference
+([`2409-sparse-evaluation-points.md`](../research/2409-sparse-evaluation-points.md)).
+
 What it does not change: the lifting is still dense and linear, the search on the bivariate image
 is still by subsets, so `x^4 - 2*(2*y + 1)*x^2 + 1` itself costs what it did. The
 measurements and what would follow are in
