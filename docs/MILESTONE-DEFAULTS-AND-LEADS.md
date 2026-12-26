@@ -236,9 +236,14 @@ is [`m45-i-integration.md`](research/m45-i-integration.md); the records are
   #2278 session was void on its clock; both were rerun whole. The drain could not run the
   pinned-store manifests (#2421), so the panel and the integration read ran attended. The second
   32-worker panel session is not in this report.
-- **Release.** 0.11.0 is cut from `main` at this report's merge. The nightly of 2026-12-26 failed
-  in two research instruments that M45's default flips had left stale and in two jobs whose
-  runner was lost; what was fixed and what was rerun is on #2281 and #2386.
+- **Release.** 0.11.0 was cut from `main` at this report's merge, `1b55dac7` (tag `v0.11.0`), and
+  published to crates.io on 2026-12-26. Between the measured release candidate `5eb4e3a7` and
+  that commit `main` took two factorization merges (#2440, #2447) and a repair of two research
+  instruments (#2446); none touches a file the guards run. Before the tag: push CI green on
+  `1b55dac7`, and on the release tree on the bench host 5,325 debug tests with msolve required,
+  195 doctests and 5,314 optimized tests passed. The nightly of 2026-12-26 was red in four
+  research jobs: one instrument the ranked-cascade default had left stale and one test's timing
+  assertion (both #2446), and two lost runners (#2167) whose sets pass on the bench host (#2386).
 - **Next milestone's inputs.** Filed here: #2444, #2443, #2442, #2439. Open from the packages:
   #2374, #2339, #2325, #2326, #2421, #1916, #1981. Carried over and unscheduled: #2136, #2137,
   #2259, #1964, #1967, #1302, #1301, #997.
