@@ -69,6 +69,34 @@ pub(crate) fn run<T: Send>(
     })
 }
 
+/// `work(0..len)` in index order, on a team of at most `workers` that claims one index at a time.
+/// A member's panic is resumed on the caller.
+pub(crate) fn map<T: Send>(workers: usize, len: usize, work: impl Fn(usize) -> T + Sync) -> Vec<T> {
+    use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
+
+    let next = AtomicUsize::new(0);
+    let parts = run(workers.min(len), |_| {
+        let mut mine = Vec::new();
+        loop {
+            let index = next.fetch_add(1, Relaxed);
+            if index >= len {
+                return mine;
+            }
+            mine.push((index, work(index)));
+        }
+    });
+    let mut slots: Vec<Option<T>> = (0..len).map(|_| None).collect();
+    for part in parts {
+        for (index, value) in part.unwrap_or_else(|payload| std::panic::resume_unwind(payload)) {
+            slots[index] = Some(value);
+        }
+    }
+    slots
+        .into_iter()
+        .map(|slot| slot.expect("every index is claimed once"))
+        .collect()
+}
+
 /// [`join`] on every handle, in order.
 pub(crate) fn join_all<'scope, T>(
     handles: impl IntoIterator<Item = ScopedJoinHandle<'scope, T>>,
