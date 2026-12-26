@@ -99,7 +99,7 @@ fn split<const N: usize, F: KnownOrder, R: RngCore + CryptoRng>(
     let by_derivative = characteristic_exceeds::<F>(degree as u32);
     let derivative = g.derivative(x);
     let mut points = Points::<N, F>::new(x, &others, budget);
-    let mut best: Option<(usize, [F; N], UnivariatePolynomial<F>, Option<Images<F>>)> = None;
+    let mut best: Option<Candidate<N, F>> = None;
     let mut good = 0;
     while good < GOOD_POINTS {
         let Some(point) = points.next(rng) else {
@@ -181,6 +181,10 @@ fn split<const N: usize, F: KnownOrder, R: RngCore + CryptoRng>(
     }
     unresolved
 }
+
+/// A point with the degree of its image's radical, the image, and its factors where they were
+/// needed to find that degree.
+type Candidate<const N: usize, F> = (usize, [F; N], UnivariatePolynomial<F>, Option<Images<F>>);
 
 /// The monic irreducible factors of a univariate image, with their multiplicities.
 type Images<F> = Vec<(UnivariatePolynomial<F>, usize)>;
