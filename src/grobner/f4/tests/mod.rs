@@ -179,6 +179,7 @@ mod ordered_insert;
 mod pair_multiples;
 mod reducers;
 mod schedule;
+mod shape_rules;
 mod structured;
 mod symbolic;
 mod time_budget;

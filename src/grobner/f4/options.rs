@@ -193,6 +193,33 @@ impl F4Options {
         }
     }
 
+    /// These options with every switch that awaits M46's pinned read set (#2459,
+    /// `docs/research/m46-r-rules.md`): the four shape rules, each an opt-in switch M45 left
+    /// blocked on one row under a condition that keeps it off that row, and the two conventional
+    /// switches whose one blocker was a peak reading that is not theirs (#2326),
+    /// [`F4Reduction::uncounted_forward`] and the forward lanes ([`F4Lanes::prime31_lane`],
+    /// [`F4Lanes::prime64_lane`]). The basis is the same with or without them. This is the arm
+    /// the read takes against the presets; a preset changes only by its own pull request.
+    ///
+    /// ```
+    /// use zeebra::grobner::F4Options;
+    ///
+    /// let pending = F4Options::default().with_pending_defaults();
+    /// assert!(pending.signature.coprime_stop_on_overdetermined);
+    /// assert!(!F4Options::default().signature.coprime_stop_on_overdetermined);
+    /// ```
+    #[must_use]
+    pub fn with_pending_defaults(mut self) -> Self {
+        self.signature.coprime_stop_on_overdetermined = true;
+        self.signature.interreduction_lane_by_occupancy = true;
+        self.signature.sparse_bilinear_parallel = true;
+        self.reduction.promote_first_on_quadratic = true;
+        self.reduction.uncounted_forward = true;
+        self.lanes.prime31_lane = true;
+        self.lanes.prime64_lane = true;
+        self
+    }
+
     /// Bytes one live matrix entry over `F` occupies.
     ///
     /// A [`SparseRow`] holds `Vec<(usize, F)>`, so this is the
