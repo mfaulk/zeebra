@@ -1,0 +1,123 @@
+{
+ "schema": "point-check-2278-v1",
+ "id": "pt-poseidon2-rf2-rp3-s0@goldilocks",
+ "checked": 5,
+ "all_verified": true,
+ "attempts": [
+  {
+   "attempt": "beacc65af7d1:0:0",
+   "point": [
+    "9431050041001638031",
+    "16339742517642354397",
+    "8065767396929849862",
+    "664098423005408316",
+    "1654918271825066678",
+    "6954577345428961188",
+    "13032515915274018292",
+    "11934260368816548074",
+    "16463966894284432233",
+    "596700567313301314",
+    "12109910552143397544",
+    "10717939163138581557"
+   ],
+   "verifier": "permutation_models poseidon2-goldilocks-rf2-rp3",
+   "accepted": true,
+   "mutations_rejected": true,
+   "zero_of_every_equation": true,
+   "engine_point_verified": true,
+   "equals_comparand_point": true
+  },
+  {
+   "attempt": "beacc65af7d1:1:0",
+   "point": [
+    "9431050041001638031",
+    "16339742517642354397",
+    "8065767396929849862",
+    "664098423005408316",
+    "1654918271825066678",
+    "6954577345428961188",
+    "13032515915274018292",
+    "11934260368816548074",
+    "16463966894284432233",
+    "596700567313301314",
+    "12109910552143397544",
+    "10717939163138581557"
+   ],
+   "verifier": "permutation_models poseidon2-goldilocks-rf2-rp3",
+   "accepted": true,
+   "mutations_rejected": true,
+   "zero_of_every_equation": true,
+   "engine_point_verified": true,
+   "equals_comparand_point": true
+  },
+  {
+   "attempt": "441dd90f0385:0:0",
+   "point": [
+    "9431050041001638031",
+    "16339742517642354397",
+    "8065767396929849862",
+    "664098423005408316",
+    "1654918271825066678",
+    "6954577345428961188",
+    "13032515915274018292",
+    "11934260368816548074",
+    "16463966894284432233",
+    "596700567313301314",
+    "12109910552143397544",
+    "10717939163138581557"
+   ],
+   "verifier": "permutation_models poseidon2-goldilocks-rf2-rp3",
+   "accepted": true,
+   "mutations_rejected": true,
+   "zero_of_every_equation": true,
+   "engine_point_verified": true,
+   "equals_comparand_point": true
+  },
+  {
+   "attempt": "441dd90f0385:1:0",
+   "point": [
+    "9431050041001638031",
+    "16339742517642354397",
+    "8065767396929849862",
+    "664098423005408316",
+    "1654918271825066678",
+    "6954577345428961188",
+    "13032515915274018292",
+    "11934260368816548074",
+    "16463966894284432233",
+    "596700567313301314",
+    "12109910552143397544",
+    "10717939163138581557"
+   ],
+   "verifier": "permutation_models poseidon2-goldilocks-rf2-rp3",
+   "accepted": true,
+   "mutations_rejected": true,
+   "zero_of_every_equation": true,
+   "engine_point_verified": true,
+   "equals_comparand_point": true
+  },
+  {
+   "attempt": "441dd90f0385:2:0",
+   "point": [
+    "9431050041001638031",
+    "16339742517642354397",
+    "8065767396929849862",
+    "664098423005408316",
+    "1654918271825066678",
+    "6954577345428961188",
+    "13032515915274018292",
+    "11934260368816548074",
+    "16463966894284432233",
+    "596700567313301314",
+    "12109910552143397544",
+    "10717939163138581557"
+   ],
+   "verifier": "permutation_models poseidon2-goldilocks-rf2-rp3",
+   "accepted": true,
+   "mutations_rejected": true,
+   "zero_of_every_equation": true,
+   "engine_point_verified": true,
+   "equals_comparand_point": true
+  }
+ ]
+}
