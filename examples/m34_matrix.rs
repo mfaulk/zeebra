@@ -206,6 +206,9 @@
 //! of N entries per column for the small lane only (#1949, default zero).
 //! `--team-idle` (#1953, feature `research-team-idle`) reports stage thread times for
 //! grevlex solves on the f4, cap16, adaptive and sig arms.
+//! `--cascade-census` (#2443, feature `research-cascade-census`) reports, for each ranked batch
+//! of a grevlex solve on the sig or adaptive arm, every cascade worker's time by state and the
+//! time-weighted count of workers inside a claim and computing (`cascade_census`).
 //!
 //! `--pairs-team` (#1806) sets `SignatureTuning::pairs_team` on the `sig` arm and on `adaptive`'s
 //! signature engine: each new element's pair loop reads the syzygy store on the call's workers.
@@ -428,6 +431,7 @@ struct Args {
     /// `None` keeps the library default.
     pairs_team: Option<bool>,
     team_idle: bool,
+    cascade_census: bool,
     /// `--band` or `--no-band`: `SigF4Options::band` and `crate::grobner::sigf4::SignatureTuning::band`; `None` keeps
     /// the library defaults.
     band: Option<bool>,
@@ -631,6 +635,63 @@ fn team_idle_json(report: &zeebra::grobner::team_idle::Report) -> Json {
     ])
 }
 
+/// #2443's `cascade_census`: one object a ranked batch, in nanoseconds of wall or of thread
+/// time. A worker's `ns` is indexed as `states`; `computing_ns_drained[n]` and
+/// `computing_ns_unclaimed[n]` are the wall with exactly `n` workers computing while no row
+/// was left to take and while one was.
+#[cfg(feature = "research-cascade-census")]
+fn cascade_census_json(batches: &[zeebra::grobner::sigf4::census::BatchCensus]) -> Json {
+    use zeebra::grobner::sigf4::census::BatchCensus;
+    let list = |ns: &[u64]| Json::Array(ns.iter().map(|&n| Json::int(n)).collect());
+    let batch = |b: &BatchCensus| {
+        let workers = b.per_worker.iter().map(|w| {
+            Json::object([
+                ("ns", list(&w.ns)),
+                ("claims", Json::int(w.claims)),
+                ("rows", Json::int(w.rows)),
+                ("waits", list(&w.waits)),
+                ("rounds", list(&w.rounds)),
+            ])
+        });
+        Json::object([
+            ("targets", Json::size(b.targets)),
+            ("columns", Json::size(b.columns)),
+            ("workers", Json::size(b.workers)),
+            ("promoted", Json::size(b.promoted)),
+            ("phase_a_ns", Json::nanos(b.phase_a)),
+            ("cascade_ns", Json::nanos(b.cascade)),
+            ("wall_ns", Json::int(b.wall_ns)),
+            ("events", Json::int(b.events)),
+            ("tally_ns", Json::nanos(b.tally)),
+            ("holders_ns", list(&b.holders_ns)),
+            ("computing_ns_drained", list(&b.computing_ns[0])),
+            ("computing_ns_unclaimed", list(&b.computing_ns[1])),
+            ("held_wait_ns_drained", Json::int(b.held_wait_ns[0])),
+            ("held_wait_ns_unclaimed", Json::int(b.held_wait_ns[1])),
+            ("idle_wait_ns_drained", Json::int(b.idle_wait_ns[0])),
+            ("idle_wait_ns_unclaimed", Json::int(b.idle_wait_ns[1])),
+            ("unclaimed_row_ns", Json::int(b.unclaimed_row_ns)),
+            ("per_worker", Json::Array(workers.collect())),
+        ])
+    };
+    Json::object([
+        (
+            "states",
+            Json::Array(
+                BatchCensus::STATES
+                    .iter()
+                    .map(|&s| Json::string(s))
+                    .collect(),
+            ),
+        ),
+        (
+            "waits",
+            Json::Array(["idle", "announcement", "final"].map(Json::string).to_vec()),
+        ),
+        ("batches", Json::Array(batches.iter().map(batch).collect())),
+    ])
+}
+
 fn parse_args(raw: &[String]) -> Result<Args, String> {
     let mut point_route_given = false;
     let mut a = Args {
@@ -663,6 +724,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         interreduction_team: None,
         pairs_team: None,
         team_idle: false,
+        cascade_census: false,
         band: None,
         band_cascade: None,
         keep_cascade: None,
@@ -786,6 +848,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             "--interreduction-team" => a.interreduction_team = Some(true),
             "--no-interreduction-team" => a.interreduction_team = Some(false),
             "--team-idle" => a.team_idle = true,
+            "--cascade-census" => a.cascade_census = true,
             "--pairs-team" => a.pairs_team = Some(true),
             "--no-pairs-team" => a.pairs_team = Some(false),
             "--band" => a.band = Some(true),
@@ -981,6 +1044,14 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             || !cfg!(feature = "research-team-idle"))
     {
         return Err("--team-idle requires the research-team-idle feature and the gb task on f4, cap16, sig or adaptive".into());
+    }
+    if a.cascade_census
+        && (a.route_only
+            || !matches!(a.engine.as_str(), "sig" | "adaptive")
+            || a.task != Task::GrevlexBasis
+            || !cfg!(feature = "research-cascade-census"))
+    {
+        return Err("--cascade-census requires the research-cascade-census feature and the gb task on sig or adaptive".into());
     }
     // #2329: the point task's default entry is the library's, the orchestrator, on the arms
     // whose engine is an `F4Options` the library can be handed. A frozen basis has no engine.
@@ -1839,6 +1910,10 @@ fn run<const N: usize, F: KnownOrder + Sync>(
     if args.team_idle {
         zeebra::grobner::team_idle::start(args.workers);
     }
+    #[cfg(feature = "research-cascade-census")]
+    if args.cascade_census {
+        zeebra::grobner::sigf4::census::start();
+    }
     let engine = if args.frozen_basis {
         FROZEN_BASIS
     } else {
@@ -2168,6 +2243,10 @@ fn run<const N: usize, F: KnownOrder + Sync>(
     let idle = args
         .team_idle
         .then(|| zeebra::grobner::team_idle::finish().expect("armed before solve"));
+    #[cfg(feature = "research-cascade-census")]
+    let census = args
+        .cascade_census
+        .then(|| zeebra::grobner::sigf4::census::finish().expect("armed before solve"));
     let (result, order) = match (args.task, result) {
         (Task::GrevlexBasis, result) => (result, "grevlex"),
         (task, Ok(basis)) => {
@@ -2302,6 +2381,10 @@ fn run<const N: usize, F: KnownOrder + Sync>(
     #[cfg(feature = "research-team-idle")]
     if let Some(report) = idle {
         staged.push(("team_idle", team_idle_json(&report)));
+    }
+    #[cfg(feature = "research-cascade-census")]
+    if let Some(batches) = census {
+        staged.push(("cascade_census", cascade_census_json(&batches)));
     }
     fields.extend(staged);
     fields
@@ -3504,6 +3587,65 @@ fn team_idle_preserves_the_digest_and_accounts_for_both_engines() {
             _ => assert!(names.contains("f4_symbolic") && names.contains("f4_elimination")),
         }
         assert!(int(idle, "wall_ns") <= field_of(&out, "call_ns").unwrap().as_int().unwrap());
+    }
+}
+
+/// `--cascade-census` is refused off the signature engine's grevlex call, keeps the digest, and
+/// reports batches whose holder and computing histograms each sum to the batch's wall.
+#[cfg(all(test, feature = "research-cascade-census"))]
+#[test]
+fn cascade_census_preserves_the_digest_and_sums_to_the_wall() {
+    use fixtures::*;
+    let spec = zeebra::grobner::benchmark_systems::BilinearSpec {
+        x_variables: 3,
+        equations: 6,
+        affine: true,
+        support_per_mille: 1000,
+        perturbation: 0,
+        planted: true,
+        seed: 2443,
+    };
+    let system = zeebra::grobner::benchmark_systems::bilinear::<6, BabyBear>(&spec).generators;
+    let mut record = record_at("2013265921");
+    record.variables = (0..6).map(|i| format!("x{i}")).collect();
+    record.equations = system
+        .iter()
+        .map(|p| {
+            p.terms()
+                .iter()
+                .map(|(m, c)| (c.to_string(), m.exponents().to_vec()))
+                .collect()
+        })
+        .collect();
+    assert!(args(&["--engine", "f4", "--cascade-census"]).is_err());
+    assert!(args(&["--engine", "sig", "--task", "lex", "--cascade-census"]).is_err());
+    let base = ["--engine", "sig", "--workers", "3", "--ranked-cascade"];
+    let plain = run::<6, BabyBear>(&record, &args(&base).unwrap());
+    assert!(field_of(&plain, "cascade_census").is_none());
+    let read = [&base[..], &["--cascade-census"]].concat();
+    let out = run::<6, BabyBear>(&record, &args(&read).unwrap());
+    let digest = |r| field_of(r, "basis_sha256").unwrap().to_json();
+    assert_ne!(digest(&out), "null");
+    assert_eq!(digest(&out), digest(&plain));
+    let census = field_of(&out, "cascade_census").unwrap();
+    assert_eq!(census.get("states").unwrap().items().len(), 9);
+    let batches = census.get("batches").unwrap().items();
+    assert!(!batches.is_empty());
+    let int = |json: &Json, k: &str| json.get(k).and_then(Json::as_int).expect(k);
+    let sum = |json: &Json, k: &str| -> i128 {
+        let items = json.get(k).expect(k).items();
+        items.iter().map(|n| n.as_int().unwrap()).sum()
+    };
+    for batch in batches {
+        let wall = int(batch, "wall_ns");
+        assert_eq!(sum(batch, "holders_ns"), wall);
+        assert_eq!(
+            sum(batch, "computing_ns_drained") + sum(batch, "computing_ns_unclaimed"),
+            wall
+        );
+        for worker in batch.get("per_worker").unwrap().items() {
+            assert_eq!(sum(worker, "ns"), wall);
+        }
     }
 }
 
@@ -5407,6 +5549,7 @@ mod tests {
                     interreduction_team: None,
                     pairs_team: None,
                     team_idle: false,
+                    cascade_census: false,
                     band: None,
                     band_cascade: None,
                     keep_cascade: None,

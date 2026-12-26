@@ -5,7 +5,7 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 SETS=(default delayed-reduction comparand-replay research-work research-team-idle research-blocked research-sigf4 research-adjacent
-    research-run-test research-cell-depth research-promotion-reach research-symbolic-rounds research-zdd
+    research-run-test research-cell-depth research-promotion-reach research-symbolic-rounds research-cascade-census research-zdd
     research-wide-ring seed-agreement)
 
 usage() {
