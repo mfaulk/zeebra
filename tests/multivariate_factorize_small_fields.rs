@@ -949,3 +949,72 @@ fn lift_timings() {
     time_lift_field::<Goldilocks>("Goldilocks");
     time_lift_field::<Bn254Fr>("BN254 Fr");
 }
+
+/// `count` polynomials of degree `degree` in `x`, each `x^degree` plus four terms of total degree
+/// up to `other` in the other variables and a constant.
+fn many_factors<const N: usize, F: KnownOrder>(
+    count: usize,
+    degree: u32,
+    other: u32,
+) -> Vec<MultivariatePolynomial<N, F>> {
+    let names = ["y", "z", "w", "u", "v"];
+    (0..count)
+        .map(|i| {
+            let mut text = format!("x^{degree} + {}", i + 1);
+            for term in 0..4usize {
+                let first = names[(i + term) % (N - 1)];
+                let second = names[(i + 2 * term + 1) % (N - 1)];
+                let a = 1 + (i + term) as u32 % other;
+                let b = other - a;
+                let power = (term as u32) % degree;
+                text += &format!(" + {}*x^{power}*{first}^{a}*{second}^{b}", 2 + term + i);
+            }
+            shapes::p(&text)
+        })
+        .collect()
+}
+
+fn time_many<const N: usize, F: KnownOrder>(field: &str, count: usize, degree: u32, other: u32) {
+    let factors = many_factors::<N, F>(count, degree, other);
+    let f = shapes::product(&factors);
+    let mut times = Vec::new();
+    let mut found = 0;
+    for _ in 0..3 {
+        let mut rng = StdRng::seed_from_u64(0x2410);
+        let start = std::time::Instant::now();
+        found = f.factorize(&mut rng).unwrap().factors().len();
+        times.push(start.elapsed().as_secs_f64() * 1e3);
+    }
+    times.sort_by(f64::total_cmp);
+    println!(
+        "| {count} of degree {degree} in x, {other} in the rest | {field} | {N} | {} | {} | {found} | {:.2} |",
+        f.terms().len(),
+        f.degree(),
+        times[1],
+    );
+}
+
+fn time_many_field<F: KnownOrder>(field: &str) {
+    for count in [8, 12, 24] {
+        time_many::<2, F>(field, count, 2, 3);
+    }
+    for count in [8, 12] {
+        time_many::<3, F>(field, count, 2, 3);
+    }
+    time_many::<3, F>(field, 16, 1, 2);
+    time_many::<3, F>(field, 6, 3, 5);
+    time_many::<4, F>(field, 6, 2, 3);
+    time_many::<4, F>(field, 8, 2, 4);
+}
+
+/// Products of many factors, where the linear lift was expected to be the cost and is not
+/// (`docs/research/2410-lift-cost.md`).
+#[test]
+#[ignore = "a timing harness for the research note of #2410, not a check"]
+fn lift_cost() {
+    println!("| factors | field | variables | terms | degree | factors found | ms |");
+    println!("|---|---|---|---|---|---|---|");
+    time_many_field::<Zp32003>("GF(32003)");
+    time_many_field::<Goldilocks>("Goldilocks");
+    time_many_field::<Bn254Fr>("BN254 Fr");
+}
