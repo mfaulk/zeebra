@@ -320,9 +320,8 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
             .ranked
             .as_ref()
             .map_or_else(Vec::new, Ranked::promoted);
-        shared
-            .census
-            .finish(passed - started, ended - passed, promoted.len());
+        let (phase_a, cascade) = (passed - started, ended - passed);
+        shared.census.finish(phase_a, cascade, promoted.len());
         let mut finals = shared.finals.into_iter().map(|f| f.0.into_inner());
         let outcomes = finals
             .by_ref()
@@ -343,8 +342,8 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
             final_waits: shared.final_waits.into_inner(),
             peak_live_bytes: shared.peak.into_inner(),
             scratch_bytes: shared.scratch.into_inner(),
-            phase_a: passed - started,
-            cascade: ended - passed,
+            phase_a,
+            cascade,
         })
     }
 
