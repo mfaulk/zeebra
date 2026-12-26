@@ -244,6 +244,16 @@ impl<const N: usize, F: FiniteField> SparseMultiPoly<N, F> {
         if divisor.is_zero() {
             return None;
         }
+        // A nonzero constant divides everything, and the quotient is a scaling: no division by
+        // terms (#2410).
+        if divisor.is_constant() {
+            let constant = divisor.leading_coefficient(MonomialOrder::Lexicographic);
+            return Some(if constant.is_one() {
+                self.clone()
+            } else {
+                self.scale(&constant.inverse())
+            });
+        }
         let (quotient, remainder) = self.div_rem(divisor, MonomialOrder::Lexicographic);
         remainder.is_zero().then_some(quotient)
     }
@@ -1803,6 +1813,20 @@ mod tests {
             let f = parse("x^2 - y^2");
             let g = parse("x^3 + y^3");
             assert_eq!(f.gcd(&g), f.gcd_by(&g, GcdRoute::SubresultantPrs));
+        }
+
+        /// Division by a nonzero constant is a scaling, and by one a copy (#2410).
+        #[test]
+        fn test_exact_division_by_a_constant_scales() {
+            let f = parse("4*x^2*y + 6*x + 2*y^3 + 8");
+            assert_eq!(
+                f.exact_div(&parse("2")),
+                Some(parse("2*x^2*y + 3*x + y^3 + 4"))
+            );
+            assert_eq!(f.exact_div(&parse("1")), Some(f.clone()));
+            assert_eq!(&f.exact_div(&parse("5")).unwrap() * &parse("5"), f);
+            assert_eq!(parse("0").exact_div(&parse("3")), Some(parse("0")));
+            assert_eq!(f.exact_div(&parse("0")), None);
         }
 
         /// A constant coefficient makes the content one, and it is found without a GCD of two

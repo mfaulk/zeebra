@@ -398,18 +398,13 @@ impl<const N: usize, F: KnownOrder> SparseMultiPoly<N, F> {
             FactorizeRoute::BivariateImage => factor_certified(self, budget, rng, &mut factors)?,
         }
 
-        let mut rest = self.clone();
-        for (factor, multiplicity) in &factors {
-            for _ in 0..*multiplicity {
-                rest = rest
-                    .exact_div(factor)
-                    .ok_or(MultivariateFactorizeError::VerificationFailed)?;
-            }
-        }
-        if rest != Self::from(unit) {
+        // The factors multiply back to the polynomial: a product is cheaper than the exact
+        // divisions that would say the same (#2410).
+        let factorization = MultivariateFactorization { unit, factors };
+        if factorization.expand() != *self {
             return Err(MultivariateFactorizeError::VerificationFailed);
         }
-        Ok(MultivariateFactorization { unit, factors })
+        Ok(factorization)
     }
 
     /// Whether `self` is irreducible over the algebraic closure of its coefficient field.
