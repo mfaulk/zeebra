@@ -1,13 +1,18 @@
 # Where the ring façade's jobs are compiled: the Python wheel's 46% (#2420)
 
-**Verdict:** adopted. Every method of `runtime_ring::PolynomialRing`, `RingElement` and
-`RingIdeal` is `#[inline]`. The Python wheel goes from 43.8 MB back to 30.5 MB, 0.6 MB above
-what it was before the ring objects, and its release build from 615 s to 434 s.
+**Verdict:** adopted, for optimized builds only. Every method of
+`runtime_ring::PolynomialRing`, `RingElement` and `RingIdeal` is `#[inline]` when
+`debug_assertions` is off. The Python wheel goes from 43.8 MB back to 30.5 MB, 0.6 MB above
+what it was before the ring objects, and its release build from 615 s to 434 s. Inline in
+every build was tried first and withdrawn: it made each doctest that takes an ideal compile
+the engines itself, and the CI runner did not survive that.
 
 **Measured at:** `f62f3400` against `fec46958` (`main`, the ring objects of #2396) and
 `e5a874fa` (before them), 2026-12-26 UTC. Apple M4 Pro, macOS 15.7.3 arm64, rustc 1.95.0, six
-jobs, unpinned, other work on the machine: development figures. The measured commit is tagged
-`measured/2420-facade-inline`.
+jobs, unpinned, other work on the machine: development figures. `f62f3400`, tagged
+`measured/2420-facade-inline`, has the attribute in every build. The change as adopted is
+`f27e406c` (`measured/2420-facade-inline-optimized`): its release wheel was read again and its
+library is the same 114,450,448 bytes, built in 434 s with a 10.0 GiB peak.
 
 ## What grew
 
@@ -59,19 +64,36 @@ The library figures of the first two rows were read at `2f0f51a8`, whose `src/` 
 
 ## The change
 
-`#[inline]` on every inherent method of the three types, the private ones on the way to
-`with_ring` included: one method left out is compiled into the library and takes its job with
-it. An inline function is compiled where it is called, so the library holds none of the façade's
-jobs again (901,997, 53 more than with the feature off), and the extension compiles them beside
-its own, where each engine instantiation is one both use. The whole of the ring objects then
-costs the extension 18,635 instantiations, 3.2%.
+An inline function is compiled where it is called. With `#[inline]` on every inherent method of
+the three types, the private ones on the way to `with_ring` included, the library holds none of
+the façade's jobs again (901,997, 53 more than with the feature off), and the extension
+compiles them beside its own, where each engine instantiation is one both use. The whole of the
+ring objects then costs the extension 18,635 instantiations, 3.2%. One method left out is
+compiled into the library and takes its job with it.
+
+**In every build, that moved the cost onto the tests.** A crate that calls the façade and has no
+jobs of its own compiles the façade's jobs itself, and under edition 2021 every doctest is such
+a crate. One doctest that takes an ideal then cost 100 s and 8.7 GiB of rustc, where it had
+linked to the library's copy in seconds. The `Runtime ring` CI job runs those doctests four at
+a time on a 16 GB runner: it passed once in 15 minutes and on the next run the runner stopped
+answering during the doctests (run 51894270246).
+
+**So the attribute is `#[cfg_attr(not(debug_assertions), inline)]`.** The two kinds of build want
+opposite things, and for the same reason:
+
+| Build | Shares instantiations across crates | The façade's jobs are compiled |
+|---|---|---|
+| Unoptimized | yes | once, in the library; tests and doctests link to that copy |
+| Optimized | no | in the calling crate, beside its own jobs |
+
+`debug_assertions` stands for "unoptimized" here: no profile in the repository sets one without
+the other. At `f27e406c` the 140 doctests of the `Runtime ring` job take 61 s on the laptop
+again. The price is the one `main` already paid: the unoptimized library with the feature on
+peaks at 17.8 GiB, so the swap step of the `Runtime ring` and `Python bindings` jobs stays, and
+the unoptimized rows of the table above are those of `fec46958` again.
 
 Nothing about what a method does changes. `tests/runtime_ring.rs` reads the two source files and
 fails for an inherent method without the attribute, since no test of behaviour would notice one.
-
-What the attribute moves and does not remove: a crate that calls the façade and has no jobs of
-its own, such as the `runtime_ring` integration test, now compiles the façade's jobs itself. The
-library with the feature on is as cheap to build as with it off.
 
 ## The nightly wheel job
 
@@ -81,9 +103,10 @@ The `Python wheels` workflow, dispatched on each branch without publishing:
 |---|---|---|
 | `main` before the ring objects (scheduled runs, 23 to 25 December) | 13 to 20 min | 21 to 31 min for the whole job |
 | With the ring objects (run 51873383786) | 28 min | 73 min 43 s |
-| Façade inline (run 51887592151) | 18 min | 33 min 36 s, 35 min for the whole job |
+| Façade inline (run 51887592151, at `be7f3da5`) | 18 min | 33 min 36 s, 35 min for the whole job |
 
-Both jobs passed all 102 of the package's tests on the built wheel. The macOS job is back inside
+Both jobs passed all 102 of the package's tests on the built wheel. That run had the attribute
+in every build; the wheel is a release build, which the later condition does not change. The macOS job is back inside
 its range before the ring objects.
 
 ## Not done
