@@ -1487,41 +1487,56 @@ fn minimal_materialized<const N: usize, F: FiniteField>(
     monic: &MonicBasis<N, F>,
 ) -> Vec<MultivariatePolynomial<N, F>> {
     let leads: Vec<Monomial<N>> = monic.leading_monomials().collect();
-    let mut keep = vec![true; leads.len()];
-    for i in 0..leads.len() {
-        for j in 0..leads.len() {
-            #[cfg(feature = "research-wide-ring")]
-            if i != j && keep[j] {
-                use crate::grobner::wide_census::{dense, Site};
-                dense(Site::MaterializeDivides, 1, [&leads[j], &leads[i]]);
-            }
-            if i != j && keep[j] && crate::grobner::pairs::divides(&leads[j], &leads[i]) {
-                keep[i] = false;
-                break;
-            }
-        }
-    }
+    let keep = undivided_leads(&leads);
     let prefix = basis.len();
     let mut basis = basis.into_iter();
     keep.iter()
         .enumerate()
         .filter_map(|(index, &kept)| {
-            let element = if index < prefix {
-                basis.next()
-            } else {
+            if index < prefix {
+                return basis.next().filter(|_| kept);
+            }
+            if !kept {
+                return None;
+            }
+            #[cfg(feature = "research-wide-ring")]
+            {
+                use crate::grobner::wide_census::{dense, Site};
+                let terms = monic.element(index).terms.iter();
+                dense(
+                    Site::MaterializeTerms,
+                    1,
+                    terms.map(|(monomial, _)| monomial),
+                );
+            }
+            Some(monic.polynomial(index))
+        })
+        .collect()
+}
+
+/// Which of `leads` to keep so that none divides another: a lead no other lead properly divides,
+/// and of equal leads the last. A lead's degree and folded support decide most of the tests
+/// before any exponent is read (#1916).
+fn undivided_leads<const N: usize>(leads: &[Monomial<N>]) -> Vec<bool> {
+    let keys: Vec<(u64, u128)> = leads
+        .iter()
+        .map(|lead| (lead.degree(), symbolic::folded_support(lead)))
+        .collect();
+    (0..leads.len())
+        .map(|i| {
+            let (degree, support) = keys[i];
+            !keys.iter().enumerate().any(|(j, &(d, s))| {
+                if j == i || d > degree || s & !support != 0 {
+                    return false;
+                }
                 #[cfg(feature = "research-wide-ring")]
                 {
                     use crate::grobner::wide_census::{dense, Site};
-                    let terms = monic
-                        .element(index)
-                        .terms
-                        .iter()
-                        .map(|(monomial, _)| monomial);
-                    dense(Site::MaterializeTerms, 1, terms);
+                    dense(Site::MaterializeDivides, 1, [&leads[j], &leads[i]]);
                 }
-                Some(monic.polynomial(index))
-            };
-            element.filter(|_| kept)
+                // A divisor of equal degree is the same lead, and the later copy stays.
+                (d < degree || j > i) && crate::grobner::pairs::divides(&leads[j], &leads[i])
+            })
         })
         .collect()
 }
