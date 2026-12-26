@@ -55,7 +55,8 @@ pub use multiplication::MultiplicationOperator;
 pub use options::{
     largest_quotient_dimension_within, ConversionStrategy, DenseOperatorRule, DependenceTeam,
     FglmOptions, OperatorConstruction, OperatorStorage, DEPENDENCE_TEAM_DIMENSION,
-    RECOMMENDED_MAX_QUOTIENT_DIMENSION, RECOMMENDED_MAX_SPAN_ENTRIES,
+    DEPENDENCE_TEAM_NARROW_DIMENSION, RECOMMENDED_MAX_QUOTIENT_DIMENSION,
+    RECOMMENDED_MAX_SPAN_ENTRIES,
 };
 pub use quotient_algebra::{QuotientAlgebra, QuotientStatistics};
 pub use quotient_basis::{classify_ideal, krull_dimension, IdealClass, QuotientBasis};
