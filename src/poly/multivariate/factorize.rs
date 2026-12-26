@@ -127,6 +127,7 @@ pub struct FactorizeBudget {
     recombinations: u64,
     extension_degree: u32,
     route: FactorizeRoute,
+    trial_filter: bool,
 }
 
 impl FactorizeBudget {
@@ -176,6 +177,19 @@ impl FactorizeBudget {
         self
     }
 
+    /// Whether the subset search tests a candidate at a random point before it divides by it,
+    /// which is the default.
+    ///
+    /// A candidate that divides has an image that divides the image of the polynomial, so a
+    /// candidate whose image does not is passed over without the exact division, and without
+    /// being made primitive. The factors are the same either way and so is the count
+    /// [`Self::with_recombinations`] limits; `false` is the search every candidate of which is
+    /// divided, kept as the reference.
+    pub fn with_trial_filter(mut self, trial_filter: bool) -> Self {
+        self.trial_filter = trial_filter;
+        self
+    }
+
     /// The limit [`Self::with_evaluation_points`] set.
     pub fn evaluation_points(&self) -> u64 {
         self.evaluation_points
@@ -195,6 +209,11 @@ impl FactorizeBudget {
     pub fn route(&self) -> FactorizeRoute {
         self.route
     }
+
+    /// The choice [`Self::with_trial_filter`] set.
+    pub fn trial_filter(&self) -> bool {
+        self.trial_filter
+    }
 }
 
 impl Default for FactorizeBudget {
@@ -204,6 +223,7 @@ impl Default for FactorizeBudget {
             recombinations: Self::DEFAULT_RECOMBINATIONS,
             extension_degree: Self::MAX_EXTENSION_DEGREE,
             route: FactorizeRoute::default(),
+            trial_filter: true,
         }
     }
 }
@@ -829,6 +849,21 @@ impl<const N: usize, F: KnownOrder> Points<N, F> {
     }
 }
 
+/// A random point for the variables in `others`, with one at `x`, at which the subset search
+/// tests its candidates.
+fn filter_point<const N: usize, F: FiniteField, R: RngCore + CryptoRng>(
+    x: usize,
+    others: &[usize],
+    rng: &mut R,
+) -> [F; N] {
+    let mut point = [F::zero(); N];
+    point[x] = F::one();
+    for &i in others {
+        point[i] = F::random(rng);
+    }
+    point
+}
+
 /// The irreducible factors, up to units, of a squarefree `g` every factor of which has a nonzero
 /// derivative in `x`.
 ///
@@ -898,15 +933,18 @@ fn factor_separable<const N: usize, F: KnownOrder, R: RngCore + CryptoRng>(
     };
 
     let shifted = translate(g, &others, &point, false);
+    let filter_at = budget.trial_filter.then(|| filter_point(x, &others, rng));
+    let filter_at = filter_at.as_ref();
     if budget.route == FactorizeRoute::BivariateImage && others.len() >= 2 {
-        univariate = bivariate::grouped_images(&shifted, x, &others, &univariate, budget)?;
+        univariate =
+            bivariate::grouped_images(&shifted, x, &others, &univariate, budget, filter_at)?;
         let degrees: Vec<usize> = univariate.iter().map(|f| f.degree() as usize).collect();
         for (slot, reachable) in possible.iter_mut().zip(subset_sums(&degrees)) {
             *slot &= reachable;
         }
     }
     let lift = Lift::new(&shifted, x, &univariate);
-    let found = lift.recombine(&shifted, &possible, budget)?;
+    let found = lift.recombine(&shifted, &possible, budget, filter_at)?;
     Ok(found
         .iter()
         .map(|factor| translate(factor, &others, &point, true))
@@ -1076,6 +1114,13 @@ impl<const N: usize, F: FiniteField> Lift<N, F> {
     /// factor: the leading coefficient times their product, cut off at the polynomial's grade and
     /// made primitive in `x`.
     fn candidate(&self, subset: &[usize]) -> Poly<N, F> {
+        self.primitive(self.truncated_product(subset))
+    }
+
+    /// The leading coefficient times the product of a subset of the lifted factors, cut off at
+    /// the polynomial's grade. For a subset that is a true factor `h` this is `h` times the
+    /// leading coefficient over that of `h`, so it divides the leading coefficient times `h`.
+    fn truncated_product(&self, subset: &[usize]) -> Poly<N, F> {
         let mut product = self.leading.clone();
         for &i in subset {
             product = multiply_graded(&product, &self.factors[i]);
@@ -1084,10 +1129,14 @@ impl<const N: usize, F: FiniteField> Lift<N, F> {
         for part in product {
             sum += part;
         }
+        sum
+    }
+
+    fn primitive(&self, product: Poly<N, F>) -> Poly<N, F> {
         if self.leading_is_constant {
-            sum
+            product
         } else {
-            sum.primitive_part(self.x)
+            product.primitive_part(self.x)
         }
     }
 
@@ -1096,12 +1145,26 @@ impl<const N: usize, F: FiniteField> Lift<N, F> {
     /// Subsets are tried in order of size, so a subset that divides has no proper subset that
     /// does and its product is irreducible. Once every size up to half of what is left has been
     /// tried, what is left is irreducible too.
+    ///
+    /// With a point in `filter_at`, a subset is divided only if the image there of its truncated
+    /// product divides the image of what is left: a true factor's does, because the truncated
+    /// product divides the leading coefficient times the factor and the leading coefficient's
+    /// image is a nonzero constant. A point the leading coefficient vanishes at filters nothing.
     fn recombine(
         &self,
         g: &Poly<N, F>,
         possible: &[bool],
         budget: &FactorizeBudget,
+        filter_at: Option<&[F; N]>,
     ) -> Result<Vec<Poly<N, F>>, MultivariateFactorizeError> {
+        let filter_at = filter_at.filter(|point| {
+            let leading = self
+                .leading
+                .iter()
+                .fold(F::zero(), |sum, part| sum + part.eval(&point[..]));
+            !leading.is_zero()
+        });
+        let mut remaining_image = filter_at.map(|point| image(g, self.x, point));
         let count = self.factors.len();
         let mut found = Vec::new();
         let mut remaining = g.clone();
@@ -1127,9 +1190,21 @@ impl<const N: usize, F: FiniteField> Lift<N, F> {
                         });
                     }
                     tested += 1;
-                    let candidate = self.candidate(&subset);
-                    if let Some(quotient) = remaining.exact_div(&candidate) {
+                    let product = self.truncated_product(&subset);
+                    let may_divide = match (filter_at, &remaining_image) {
+                        (Some(point), Some(whole)) => {
+                            let part = image(&product, self.x, point);
+                            part.is_zero() || (whole % &part).is_zero()
+                        }
+                        _ => true,
+                    };
+                    let candidate = may_divide.then(|| self.primitive(product));
+                    let quotient = candidate
+                        .as_ref()
+                        .and_then(|candidate| remaining.exact_div(candidate));
+                    if let (Some(candidate), Some(quotient)) = (candidate, quotient) {
                         remaining = quotient;
+                        remaining_image = filter_at.map(|point| image(&remaining, self.x, point));
                         found.push(candidate);
                         for &i in &subset {
                             removed[i] = true;
@@ -1170,7 +1245,8 @@ mod tests {
     use rand::{prelude::StdRng, Rng, SeedableRng};
 
     use super::{
-        FactorizeBudget, FactorizeRoute, MultivariateFactorization, MultivariateFactorizeError,
+        image, FactorizeBudget, FactorizeRoute, Lift, MultivariateFactorization,
+        MultivariateFactorizeError,
     };
     use crate::{
         fields::{
@@ -1330,26 +1406,33 @@ mod tests {
         budget: &FactorizeBudget,
         rng: &mut StdRng,
     ) -> Result<MultivariateFactorization<N, F>, MultivariateFactorizeError> {
-        let reference =
-            f.factorize_with_budget(&budget.with_route(FactorizeRoute::UnivariateImage), rng);
-        let grouped =
-            f.factorize_with_budget(&budget.with_route(FactorizeRoute::BivariateImage), rng);
-        match (&reference, &grouped) {
-            (Ok(reference), Ok(grouped)) => {
-                assert_eq!(reference.unit(), grouped.unit(), "{f}");
-                assert!(
-                    same_factors(grouped.factors(), reference.factors()),
-                    "{f} factored into {:?} through a bivariate image, and into {:?}",
-                    grouped.factors(),
-                    reference.factors()
-                );
+        // The reference divides by every candidate; the other two filter them first.
+        let unfiltered = budget
+            .with_route(FactorizeRoute::UnivariateImage)
+            .with_trial_filter(false);
+        let reference = f.factorize_with_budget(&unfiltered, rng);
+        for route in [
+            FactorizeRoute::UnivariateImage,
+            FactorizeRoute::BivariateImage,
+        ] {
+            let other = f.factorize_with_budget(&budget.with_route(route), rng);
+            match (&reference, &other) {
+                (Ok(reference), Ok(other)) => {
+                    assert_eq!(reference.unit(), other.unit(), "{f}");
+                    assert!(
+                        same_factors(other.factors(), reference.factors()),
+                        "{f} factored into {:?} by {route:?}, and into {:?}",
+                        other.factors(),
+                        reference.factors()
+                    );
+                }
+                (Err(reference), Err(other)) => assert_eq!(
+                    std::mem::discriminant(reference),
+                    std::mem::discriminant(other),
+                    "{f}"
+                ),
+                _ => panic!("{f}: {route:?} disagrees, {reference:?} against {other:?}"),
             }
-            (Err(reference), Err(grouped)) => assert_eq!(
-                std::mem::discriminant(reference),
-                std::mem::discriminant(grouped),
-                "{f}"
-            ),
-            _ => panic!("{f}: the routes disagree, {reference:?} against {grouped:?}"),
         }
         reference
     }
@@ -1727,6 +1810,51 @@ mod tests {
         assert!(f
             .factorize_with_budget(&FactorizeBudget::default(), &mut rng())
             .is_ok());
+    }
+
+    /// The filter passes over a candidate without dividing by it and still counts it, so the
+    /// budget refuses the same searches with it and without.
+    #[test]
+    fn test_the_trial_filter_changes_neither_the_factors_nor_the_count() {
+        assert!(FactorizeBudget::default().trial_filter());
+        let f: SparseMultiPoly<2, Zp32003> =
+            parse("(x^4 - 2*(2*y + 1)*x^2 + 1)*(x^4 - 2*(2*y + 3)*x^2 + 1)");
+        let smallest = |filter: bool| {
+            (0..200u64)
+                .find(|&recombinations| {
+                    let budget = FactorizeBudget::default()
+                        .with_route(FactorizeRoute::UnivariateImage)
+                        .with_recombinations(recombinations)
+                        .with_trial_filter(filter);
+                    // One seed, so both searches lift the same factors in the same order.
+                    f.factorize_with_budget(&budget, &mut rng()).is_ok()
+                })
+                .expect("the search ends inside 200 candidates")
+        };
+        let (with, without) = (smallest(true), smallest(false));
+        assert!(with > 1, "the search tests more than one candidate: {with}");
+        assert_eq!(with, without);
+    }
+
+    /// A point the leading coefficient vanishes at says nothing about divisibility, and the
+    /// search divides as it does without a filter.
+    #[test]
+    fn test_a_filter_point_on_the_leading_coefficient_filters_nothing() {
+        let g: SparseMultiPoly<2, Zp13> = parse("(y + 1)*x^2 + x + y");
+        let origin = [Zp13::new(1), Zp13::new(0)];
+        let univariate: Vec<_> = crate::factorize(&image(&g, 0, &origin), &mut rng())
+            .into_iter()
+            .map(|(factor, _)| factor)
+            .collect();
+        let lift = Lift::new(&g, 0, &univariate);
+        let possible = vec![true; 3];
+        let budget = FactorizeBudget::default();
+        let on_leading = [Zp13::new(1), Zp13::new(12)];
+        let plain = lift.recombine(&g, &possible, &budget, None).unwrap();
+        let filtered = lift
+            .recombine(&g, &possible, &budget, Some(&on_leading))
+            .unwrap();
+        assert_eq!(plain, filtered);
     }
 
     #[test]
