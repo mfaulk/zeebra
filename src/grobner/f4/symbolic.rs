@@ -351,6 +351,13 @@ struct DivmaskProbe<const N: usize> {
 
 /// The variables `monomial` has a nonzero exponent in, folded onto 128 bits by index modulo 128.
 pub(super) fn folded_support<const N: usize>(monomial: &Monomial<N>) -> u128 {
+    // Past 128 variables the fold wraps and the ring is wide enough to be mostly zeros, which
+    // `support` skips in runs; below, the branch-free loop is the faster one.
+    if N > 128 {
+        return monomial
+            .support()
+            .fold(0u128, |folded, (index, _)| folded | 1u128 << (index % 128));
+    }
     let mut folded = 0u128;
     for (index, &exponent) in monomial.exponents().iter().enumerate() {
         folded |= u128::from(exponent != 0) << (index % 128);

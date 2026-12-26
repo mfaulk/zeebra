@@ -283,13 +283,11 @@ impl SparseLeads {
 
     fn push<const N: usize>(&mut self, lead: &Monomial<N>) {
         let (mut degree, mut mask) = (0u64, 0u128);
-        for (var, &exp) in lead.exponents().iter().enumerate() {
-            if exp != 0 {
-                self.vars.push(var as u32);
-                self.exps.push(exp);
-                degree += u64::from(exp);
-                mask |= 1u128 << (var % 128);
-            }
+        for (var, exp) in lead.support() {
+            self.vars.push(var as u32);
+            self.exps.push(exp);
+            degree += u64::from(exp);
+            mask |= 1u128 << (var % 128);
         }
         self.offsets.push(self.vars.len());
         self.degrees.push(degree);
