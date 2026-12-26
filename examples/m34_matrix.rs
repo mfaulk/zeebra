@@ -2671,6 +2671,10 @@ fn signature_batches(batches: &[zeebra::grobner::SignatureBatch]) -> Json {
                     ("rejected_rewrite", Json::size(b.rejected_rewrite)),
                     ("rejected_duplicate", Json::size(b.rejected_duplicate)),
                     ("zero_rows", Json::size(b.zero_rows)),
+                    #[cfg(feature = "research-round-products")]
+                    ("coefficient_products", Json::int(b.coefficient_products)),
+                    #[cfg(feature = "research-round-products")]
+                    ("products_on_zero_rows", Json::int(b.products_on_zero_rows)),
                     ("pending", Json::size(b.pending)),
                     ("completed", Json::Bool(b.completed)),
                     ("bookkeeping_ns", Json::nanos(b.bookkeeping)),

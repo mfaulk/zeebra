@@ -23,6 +23,11 @@ pub struct SignatureBatch {
     pub rejected_rewrite: usize,
     pub rejected_duplicate: usize,
     pub zero_rows: usize,
+    /// Pivot-tail products of the round's eliminations (#2458).
+    #[cfg(feature = "research-round-products")]
+    pub coefficient_products: u64,
+    #[cfg(feature = "research-round-products")]
+    pub products_on_zero_rows: u64,
     pub pending: usize,
     pub bookkeeping: Duration,
     pub symbolic: Duration,
@@ -71,6 +76,10 @@ impl SignatureBatch {
             rejected_rewrite: s.rejected_rewrite,
             rejected_duplicate: s.rejected_duplicate,
             zero_rows: s.zero_rows,
+            #[cfg(feature = "research-round-products")]
+            coefficient_products: s.coefficient_products,
+            #[cfg(feature = "research-round-products")]
+            products_on_zero_rows: s.products_on_zero_rows,
             bookkeeping: s.bookkeeping,
             symbolic: s.symbolic,
             elimination: s.elimination,
@@ -95,6 +104,10 @@ impl SignatureBatch {
             rejected_rewrite: s.rejected_rewrite - self.rejected_rewrite,
             rejected_duplicate: s.rejected_duplicate - self.rejected_duplicate,
             zero_rows: s.zero_rows - self.zero_rows,
+            #[cfg(feature = "research-round-products")]
+            coefficient_products: s.coefficient_products - self.coefficient_products,
+            #[cfg(feature = "research-round-products")]
+            products_on_zero_rows: s.products_on_zero_rows - self.products_on_zero_rows,
             bookkeeping: s.bookkeeping - self.bookkeeping,
             symbolic: s.symbolic - self.symbolic,
             elimination: s.elimination - self.elimination,
