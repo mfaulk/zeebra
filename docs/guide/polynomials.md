@@ -206,6 +206,11 @@ content comes out of every remainder, which is what keeps those powers from accu
 classical primitive PRS. The recursion terminates because the coefficients of a polynomial read in
 `x_v` do not involve `x_v`, so each content is a GCD in a strictly smaller ring.
 
+A content is folded over the coefficients from the one with the fewest terms. A constant
+coefficient, such as the leading one of a polynomial monic in `x_v`, makes the content one
+before any GCD of two polynomials is taken
+([`2437-content-smallest-first.md`](../research/2437-content-smallest-first.md)).
+
 | method | what it gives |
 |---|---|
 | `gcd(&other)` | the GCD, normalized so the lexicographic leading coefficient is one |
