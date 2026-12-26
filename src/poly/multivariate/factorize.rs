@@ -1369,8 +1369,7 @@ impl<const N: usize, F: FiniteField> Lift<N, F> {
                                 return Ok(None);
                             };
                             let part = image(&candidate, self.x, point);
-                            if part.is_zero() || part.degree() as u32 != candidate.degree_in(self.x)
-                            {
+                            if part.is_zero() || part.degree() != candidate.degree_in(self.x) {
                                 return Ok(None);
                             }
                             if !(whole % &part).is_zero() {
