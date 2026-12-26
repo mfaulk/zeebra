@@ -37,16 +37,11 @@ impl SparseKey {
             return None;
         }
         let mut key = [0u32; SLOTS];
-        let mut len = 0;
-        for (variable, &exponent) in monomial.exponents().iter().enumerate() {
-            if exponent == 0 {
-                continue;
-            }
+        for (len, (variable, exponent)) in monomial.support().enumerate() {
             if len == SLOTS || exponent > u32::from(u16::MAX) {
                 return None;
             }
             key[len] = (variable as u32) << 16 | exponent;
-            len += 1;
         }
         Some(Self(key))
     }
