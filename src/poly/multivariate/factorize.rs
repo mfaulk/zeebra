@@ -129,6 +129,7 @@ pub struct FactorizeBudget {
     extension_degree: u32,
     route: FactorizeRoute,
     trial_filter: bool,
+    sparse_points: bool,
 }
 
 impl FactorizeBudget {
@@ -191,6 +192,23 @@ impl FactorizeBudget {
         self
     }
 
+    /// Whether a lift is taken at a sparse evaluation point where there is one, which is the
+    /// default.
+    ///
+    /// The polynomial is translated so the point is the origin, and that fills a sparse
+    /// polynomial in along every coordinate of the point that is not zero. So after the origin,
+    /// points are tried that are nonzero only at the variables the leading and the constant
+    /// coefficient in the main variable need, then with one more nonzero coordinate, and so on;
+    /// the good point with the fewest is lifted at; and the main variable is the one whose first
+    /// good point is the sparsest. The factors are the same either way. `false` is the origin
+    /// and then points with every coordinate random, the image with the fewest factors, and the
+    /// first main variable with a good point, kept as the reference. A field small enough to
+    /// have all its points tried is not affected.
+    pub fn with_sparse_points(mut self, sparse_points: bool) -> Self {
+        self.sparse_points = sparse_points;
+        self
+    }
+
     /// The limit [`Self::with_evaluation_points`] set.
     pub fn evaluation_points(&self) -> u64 {
         self.evaluation_points
@@ -215,6 +233,11 @@ impl FactorizeBudget {
     pub fn trial_filter(&self) -> bool {
         self.trial_filter
     }
+
+    /// The choice [`Self::with_sparse_points`] set.
+    pub fn sparse_points(&self) -> bool {
+        self.sparse_points
+    }
 }
 
 impl Default for FactorizeBudget {
@@ -225,6 +248,7 @@ impl Default for FactorizeBudget {
             extension_degree: Self::MAX_EXTENSION_DEGREE,
             route: FactorizeRoute::default(),
             trial_filter: true,
+            sparse_points: true,
         }
     }
 }
@@ -524,8 +548,9 @@ fn characteristic_exceeds<F: KnownOrder>(degree: u32) -> bool {
     F::characteristic_u128().is_none_or(|characteristic| characteristic > u128::from(degree))
 }
 
-/// How many evaluation points per main variable [`separable_variable`] tries.
-const CERTIFICATE_POINTS: u64 = 4;
+/// How many evaluation points per main variable [`separable_variable`] tries: the origin and
+/// the sparse points of the first sizes (#2409).
+const CERTIFICATE_POINTS: u64 = 12;
 
 /// The irreducible factors of a nonzero `f`, normalized and with their multiplicities, appended
 /// to `out`: the squarefree decomposition, and then the factors of each squarefree part.
@@ -599,23 +624,36 @@ fn separable_variable<const N: usize, F: KnownOrder, R: RngCore + CryptoRng>(
     rng: &mut R,
 ) -> Option<usize> {
     let few = FactorizeBudget::default()
-        .with_evaluation_points(budget.evaluation_points.min(CERTIFICATE_POINTS));
-    main_variables(f).into_iter().find(|&x| {
+        .with_evaluation_points(budget.evaluation_points.min(CERTIFICATE_POINTS))
+        .with_sparse_points(budget.sparse_points);
+    // The number of nonzero coordinates of the first good point of `x`.
+    let mut certificate = |x: usize| {
         let degree = f.degree_in(x) as usize;
         let derivative = f.derivative(x);
         let others: Vec<usize> = (0..N).filter(|&i| i != x && f.degree_in(i) > 0).collect();
-        let mut points = Points::<N, F>::new(x, &others, &few);
+        let mut points = Points::<N, F>::new(x, &others, &few).keeping(f);
         while let Some(point) = points.next(rng) {
             let at_point = image(f, x, &point);
             if !at_point.is_zero()
                 && at_point.degree() as usize == degree
                 && crate::gcd(&at_point, &image(&derivative, x, &point)).is_one()
             {
-                return true;
+                return Some(others.iter().filter(|&&i| !point[i].is_zero()).count());
             }
         }
-        false
-    })
+        None
+    };
+    if !budget.sparse_points {
+        return main_variables(f)
+            .into_iter()
+            .find(|&x| certificate(x).is_some());
+    }
+    // The variable whose good point is the sparsest: that is the translation its lift pays for.
+    main_variables(f)
+        .into_iter()
+        .filter_map(|x| certificate(x).map(|nonzero| (nonzero, x)))
+        .min_by_key(|&(nonzero, _)| nonzero)
+        .map(|(_, x)| x)
 }
 
 /// The variables `f` has a nonzero derivative in, those with a constant leading coefficient
@@ -792,6 +830,10 @@ fn subset_sums(degrees: &[usize]) -> Vec<bool> {
     reachable
 }
 
+/// How many sets of each size are tried as the nonzero coordinates of a sparse point before
+/// the sets one larger.
+const SPARSE_TRIES: usize = 10;
+
 /// The evaluation points tried for the variables in `others`, in order.
 struct Points<const N: usize, F: KnownOrder> {
     others: Vec<usize>,
@@ -800,6 +842,11 @@ struct Points<const N: usize, F: KnownOrder> {
     exhaustive: Option<u64>,
     limit: u64,
     tried: u64,
+    /// Whether sampled points have few nonzero coordinates first.
+    sparse: bool,
+    /// The sets of coordinates the sparse points are nonzero at, in the order they are tried:
+    /// see [`Self::keeping`].
+    supports: Vec<Vec<usize>>,
     _field: std::marker::PhantomData<F>,
 }
 
@@ -817,8 +864,69 @@ impl<const N: usize, F: KnownOrder> Points<N, F> {
             exhaustive: all,
             limit: all.unwrap_or(budget.evaluation_points),
             tried: 0,
+            sparse: budget.sparse_points,
+            supports: Vec::new(),
             _field: std::marker::PhantomData,
         }
+    }
+
+    /// These points, for a lift of `g`: the sparse ones are nonzero at the variables of one term
+    /// of the leading coefficient of `g` in `x`, and of one term of its constant coefficient.
+    ///
+    /// A point that is zero at a variable of every term of the leading coefficient loses the
+    /// degree, and one that also loses the constant coefficient usually has a repeated root at
+    /// zero, so no sparser point is worth an evaluation. The terms with the fewest variables are
+    /// the ones chosen.
+    fn keeping(mut self, g: &Poly<N, F>) -> Self {
+        if !self.sparse || self.exhaustive.is_some() {
+            return self;
+        }
+        let coefficients = g.coefficients_in(self.x);
+        let (Some(constant), Some(leading)) = (coefficients.first(), coefficients.last()) else {
+            return self;
+        };
+        let mut needed: Vec<usize> = Vec::new();
+        for coefficient in [leading, constant] {
+            let fewest = coefficient
+                .terms()
+                .keys()
+                .map(|monomial| {
+                    let missing: Vec<usize> = self
+                        .others
+                        .iter()
+                        .copied()
+                        .filter(|&i| monomial.exponents()[i] > 0 && !needed.contains(&i))
+                        .collect();
+                    missing
+                })
+                .min_by_key(Vec::len);
+            needed.extend(fewest.unwrap_or_default());
+        }
+        // Every set of the other coordinates added to the needed ones, smallest first, a few
+        // of each size. The origin has been tried when nothing is needed.
+        let free: Vec<usize> = self
+            .others
+            .iter()
+            .copied()
+            .filter(|i| !needed.contains(i))
+            .collect();
+        if free.len() < 16 {
+            for size in usize::from(needed.is_empty())..free.len() {
+                let of_size = (0u32..1 << free.len())
+                    .filter(|mask| mask.count_ones() as usize == size)
+                    .take(SPARSE_TRIES);
+                for mask in of_size {
+                    let mut support = needed.clone();
+                    support.extend(
+                        (0..free.len())
+                            .filter(|b| mask >> b & 1 == 1)
+                            .map(|b| free[b]),
+                    );
+                    self.supports.push(support);
+                }
+            }
+        }
+        self
     }
 
     /// The next point, with one at `x` and zero at the variables that do not occur.
@@ -836,9 +944,23 @@ impl<const N: usize, F: KnownOrder> Points<N, F> {
                 index /= order;
             }
         } else if self.tried > 0 {
-            // The origin first: it keeps a sparse polynomial sparse.
-            for &i in &self.others {
-                point[i] = F::random(rng);
+            // The origin first, then the sets of nonzero coordinates in order of size, each
+            // once, and then every coordinate: the translation to a point fills a sparse
+            // polynomial in only along the coordinates that are not zero (#2409).
+            let listed = usize::try_from(self.tried - 1)
+                .ok()
+                .and_then(|index| self.supports.get(index));
+            match listed {
+                Some(support) if self.sparse => {
+                    for &i in support {
+                        point[i] = F::random(rng);
+                    }
+                }
+                _ => {
+                    for &i in &self.others {
+                        point[i] = F::random(rng);
+                    }
+                }
             }
         }
         self.tried += 1;
@@ -897,7 +1019,7 @@ fn factor_separable<const N: usize, F: KnownOrder, R: RngCore + CryptoRng>(
     }
 
     let derivative = g.derivative(x);
-    let mut points = Points::<N, F>::new(x, &others, budget);
+    let mut points = Points::<N, F>::new(x, &others, budget).keeping(g);
     let mut possible = vec![true; degree + 1];
     let mut best: Option<([F; N], Vec<UnivariatePolynomial<F>>)> = None;
     let mut good = 0;
@@ -926,9 +1048,16 @@ fn factor_separable<const N: usize, F: KnownOrder, R: RngCore + CryptoRng>(
         if !possible[1..degree].contains(&true) {
             return Ok(vec![g.clone()]);
         }
+        // The point with the fewest nonzero coordinates, and of those the one whose image has
+        // the fewest factors: what the lift carries grows with the first far faster than with
+        // the second.
+        let cost = |point: &[F; N], factors: usize| {
+            let nonzero = others.iter().filter(|&&i| !point[i].is_zero()).count();
+            (if budget.sparse_points { nonzero } else { 0 }, factors)
+        };
         if best
             .as_ref()
-            .is_none_or(|(_, fewest)| factors.len() < fewest.len())
+            .is_none_or(|(chosen, fewest)| cost(&point, factors.len()) < cost(chosen, fewest.len()))
         {
             best = Some((point, factors));
         }
@@ -1410,7 +1539,8 @@ mod tests {
         // The reference divides by every candidate; the other two filter them first.
         let unfiltered = budget
             .with_route(FactorizeRoute::UnivariateImage)
-            .with_trial_filter(false);
+            .with_trial_filter(false)
+            .with_sparse_points(false);
         let reference = f.factorize_with_budget(&unfiltered, rng);
         for route in [
             FactorizeRoute::UnivariateImage,
@@ -1782,7 +1912,8 @@ mod tests {
         let budget = FactorizeBudget::default();
         let variable =
             |f: &str| super::separable_variable(&parse::<3, Zp13>(f), &budget, &mut rng());
-        assert_eq!(variable("(x^2 + y)*(x + z + 1)"), Some(0));
+        // Good in x with y off zero, and in y at the origin, which is the sparser point (#2409).
+        assert_eq!(variable("(x^2 + y)*(x + z + 1)"), Some(1));
         assert_eq!(variable("(x + y)^2"), None);
         assert_eq!(variable("(x + y)^2*(x + z)^3"), None);
         // Only z sees no repeated factor.
@@ -1823,6 +1954,57 @@ mod tests {
 
     /// The filter passes over a candidate without dividing by it and still counts it, so the
     /// budget refuses the same searches with it and without.
+    /// Sparse points for a lift of `g`: the origin, then the variables its leading and constant
+    /// coefficients need, then those with one more, each set once, and in the end every
+    /// coordinate. Without the choice, the origin and then every coordinate at random.
+    #[test]
+    fn test_sparse_points_start_from_the_variables_the_coefficients_need() {
+        use crate::identities::{One, Zero};
+
+        // In x: the leading coefficient needs y, and the constant one needs nothing.
+        let g = parse::<4, Zp32003>("x^2*y + x*z + x*w + 1");
+        let others = [1, 2, 3];
+        let supports = |budget: &FactorizeBudget| -> Vec<Vec<usize>> {
+            let mut rng = rng();
+            let mut points = super::Points::<4, Zp32003>::new(0, &others, budget).keeping(&g);
+            (0..7)
+                .map(|_| {
+                    let point = points.next(&mut rng).unwrap();
+                    assert!(point[0].is_one());
+                    // A random coordinate is zero once in 32003 times.
+                    (1..4).filter(|&i| !point[i].is_zero()).collect()
+                })
+                .collect()
+        };
+        assert!(FactorizeBudget::default().sparse_points());
+        assert_eq!(
+            supports(&FactorizeBudget::default()),
+            [
+                vec![],
+                vec![1],
+                vec![1, 2],
+                vec![1, 3],
+                vec![1, 2, 3],
+                vec![1, 2, 3],
+                vec![1, 2, 3],
+            ]
+        );
+        let dense = supports(&FactorizeBudget::default().with_sparse_points(false));
+        assert!(dense[0].is_empty());
+        assert!(
+            dense[1..].iter().all(|support| support.len() == 3),
+            "{dense:?}"
+        );
+
+        // The variable with the sparsest good point is the main one: x*y + z + 1 is good at
+        // the origin in z, and in x only with y off zero.
+        let f = parse::<3, Zp32003>("(x*y + z + 1)*(x*y + z^2 + 2)");
+        assert_eq!(
+            super::separable_variable(&f, &FactorizeBudget::default(), &mut rng()),
+            Some(2)
+        );
+    }
+
     #[test]
     fn test_the_trial_filter_changes_neither_the_factors_nor_the_count() {
         assert!(FactorizeBudget::default().trial_filter());
