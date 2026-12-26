@@ -1018,3 +1018,159 @@ fn lift_cost() {
     time_many_field::<Goldilocks>("Goldilocks");
     time_many_field::<Bn254Fr>("BN254 Fr");
 }
+
+/// The radicands of [`shapes::sum_of_square_roots`] for the rows of
+/// `docs/research/2411-linear-recombination.md`, by the number of roots.
+fn radicands(roots: usize) -> &'static [&'static str] {
+    match roots {
+        // Squares at the origin, with the signed sums of their roots 1, 2, 4, 8, 16 distinct:
+        // the image there in x is squarefree and splits into linear factors.
+        4 => &["y + 1", "y + z + 4"],
+        8 => &["y + 1", "y + z + 4", "z + 16"],
+        16 => &["y + 1", "y + z + 4", "z + 16", "y + 2*z + 64"],
+        32 => &[
+            "y + 1",
+            "y + z + 4",
+            "z + 16",
+            "y + 2*z + 64",
+            "2*y + z + 256",
+        ],
+        _ => panic!("no shape of {roots} roots"),
+    }
+}
+
+/// Four radicands in `y` alone, squares at the origin as those of [`radicands`] are.
+const BIVARIATE_RADICANDS: &[&str] = &["y + 1", "2*y + 4", "3*y + 16", "5*y + 64"];
+
+/// A polynomial of degree 16 that is irreducible with every image splitting into factors of
+/// degree at most two. The subset search on its bivariate image has thousands of candidates to
+/// find that none divides; the linear recombination takes none of the budget (#2411).
+#[test]
+fn test_linear_recombination_answers_inside_a_budget_the_subset_search_exceeds() {
+    assert!(FactorizeBudget::default().linear_recombination());
+    let f: MultivariatePolynomial<3, Zp32003> = shapes::sum_of_square_roots(radicands(16));
+    let budget = FactorizeBudget::default().with_recombinations(100);
+    let mut rng = StdRng::seed_from_u64(0x2411);
+    let found = f.factorize_with_budget(&budget, &mut rng).unwrap();
+    assert_eq!(found.factors().len(), 1);
+    assert_eq!(found.expand(), f);
+    assert!(matches!(
+        f.factorize_with_budget(&budget.with_linear_recombination(false), &mut rng),
+        Err(MultivariateFactorizeError::RecombinationBudgetExceeded { budget: 100, .. })
+    ));
+
+    // The same of a polynomial in two variables, which is its own bivariate image.
+    let h: MultivariatePolynomial<2, Zp32003> = shapes::sum_of_square_roots(BIVARIATE_RADICANDS);
+    let found = h.factorize_with_budget(&budget, &mut rng).unwrap();
+    assert_eq!(found.factors().len(), 1);
+    assert_eq!(found.expand(), h);
+    assert!(matches!(
+        h.factorize_with_budget(&budget.with_linear_recombination(false), &mut rng),
+        Err(MultivariateFactorizeError::RecombinationBudgetExceeded { budget: 100, .. })
+    ));
+
+    // Times a second one: two factors of degree 8, sixteen lifted factors.
+    let g = &shapes::sum_of_square_roots::<3, Zp32003>(radicands(8))
+        * &shapes::sum_of_square_roots(&["z + 9", "y + 3*z + 36", "y + 144"]);
+    let found = g.factorize_with_budget(&budget, &mut rng).unwrap();
+    assert_eq!(found.factors().len(), 2);
+    assert_eq!(found.expand(), g);
+    // The subset search finds the same two, in whatever order.
+    let reference = FactorizeBudget::default().with_linear_recombination(false);
+    let sorted = |factorization: &zeebra::MultivariateFactorization<3, Zp32003>| {
+        let mut factors: Vec<String> = factorization
+            .factors()
+            .iter()
+            .map(|(factor, multiplicity)| format!("{multiplicity} {factor}"))
+            .collect();
+        factors.sort();
+        factors
+    };
+    assert_eq!(
+        sorted(&g.factorize_with_budget(&reference, &mut rng).unwrap()),
+        sorted(&found)
+    );
+}
+
+/// One row of the table of `docs/research/2411-linear-recombination.md`: the subset search on
+/// the bivariate image, and the linear recombination after a short search. The median of three
+/// reads, or the refusal.
+fn time_recombination<F: KnownOrder>(
+    shape: &str,
+    field: &str,
+    f: &MultivariatePolynomial<3, F>,
+    factors: usize,
+) {
+    let [subsets, linear] = [false, true].map(|linear| {
+        let budget = FactorizeBudget::default().with_linear_recombination(linear);
+        let mut reads = Vec::new();
+        for _ in 0..3 {
+            let mut rng = StdRng::seed_from_u64(0x2411);
+            let start = std::time::Instant::now();
+            match f.factorize_with_budget(&budget, &mut rng) {
+                Ok(found) => assert_eq!(found.factors().len(), factors, "{shape}"),
+                Err(MultivariateFactorizeError::RecombinationBudgetExceeded { .. }) => {
+                    return format!("refused after {:.0}", start.elapsed().as_secs_f64() * 1e3);
+                }
+                Err(error) => panic!("{error:?}"),
+            }
+            reads.push(start.elapsed().as_secs_f64() * 1e3);
+        }
+        reads.sort_by(f64::total_cmp);
+        format!("{:.2}", reads[1])
+    });
+    println!(
+        "| {shape} | {field} | {} | {} | {factors} | {subsets} | {linear} |",
+        f.terms().len(),
+        f.degree(),
+    );
+}
+
+fn time_recombination_field<F: KnownOrder>(field: &str) {
+    for roots in [4, 8, 16, 32] {
+        time_recombination::<F>(
+            &format!("roots-{roots}"),
+            field,
+            &shapes::sum_of_square_roots(radicands(roots)),
+            1,
+        );
+    }
+    time_recombination::<F>(
+        "roots-16, two variables",
+        field,
+        &shapes::sum_of_square_roots(BIVARIATE_RADICANDS),
+        1,
+    );
+    time_recombination::<F>(
+        "roots-32, two variables",
+        field,
+        &shapes::sum_of_square_roots(&["y + 1", "2*y + 4", "3*y + 16", "5*y + 64", "7*y + 256"]),
+        1,
+    );
+    time_recombination::<F>(
+        "roots-8 x roots-8",
+        field,
+        &(&shapes::sum_of_square_roots::<3, F>(radicands(8))
+            * &shapes::sum_of_square_roots(&["z + 9", "y + 3*z + 36", "y + 144"])),
+        2,
+    );
+    time_recombination::<F>(
+        "roots-16 x roots-8",
+        field,
+        &(&shapes::sum_of_square_roots::<3, F>(radicands(16))
+            * &shapes::sum_of_square_roots(&["z + 9", "y + 3*z + 36", "y + 144"])),
+        2,
+    );
+}
+
+/// Irreducible polynomials whose every image splits, where the subset search is exponential
+/// (`docs/research/2411-linear-recombination.md`).
+#[test]
+#[ignore = "a timing harness for the research note of #2411, not a check"]
+fn recombination_timings() {
+    println!("| shape | field | terms | degree | factors | subset search, ms | linear recombination, ms |");
+    println!("|---|---|---|---|---|---|---|");
+    time_recombination_field::<Zp32003>("GF(32003)");
+    time_recombination_field::<Goldilocks>("Goldilocks");
+    time_recombination_field::<Bn254Fr>("BN254 Fr");
+}

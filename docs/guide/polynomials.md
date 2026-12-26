@@ -879,9 +879,19 @@ point, and multiplies the factors back at the end, dividing at every candidate o
 product is not the polynomial
 ([`2445-division-free-search.md`](../research/2445-division-free-search.md)).
 
-What it does not change: the lifting is still dense and linear, the search on the bivariate image
-is still by subsets, so `x^4 - 2*(2*y + 1)*x^2 + 1` itself costs what it did. The
-measurements and what would follow are in
+The search on a bivariate image, and on a polynomial in two variables, is by subsets only while
+that is short: after as many candidates as there are subsets of one and of two lifted factors,
+the lifted factors are grouped by linear algebra, the kernel of a matrix of coefficients of
+their logarithmic derivatives, in time polynomial in their number. The grouping is used only
+where it is verified, it takes nothing from `FactorizeBudget::with_recombinations`, and where it
+gives no answer, which a small characteristic can cause, the subsets are searched to the end.
+An irreducible polynomial of degree 32 whose image splits into 32 linear factors takes about
+55 ms over GF(32003), where it was refused. `FactorizeBudget::with_linear_recombination(false)` is the subset search
+alone, kept as the reference
+([`2411-linear-recombination.md`](../research/2411-linear-recombination.md)).
+
+What none of this changes: the lifting is still dense and linear, and the search over the
+groups of the multivariate lift is still by subsets. The first measurements are in
 [`docs/research/2371-bivariate-image-route.md`](../research/2371-bivariate-image-route.md).
 
 The two routes are compared on every polynomial the unit tests factor, and on 104 polynomials in
