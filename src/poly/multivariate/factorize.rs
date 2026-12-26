@@ -33,6 +33,7 @@
 
 mod bivariate;
 mod extension;
+mod linear;
 mod powers;
 
 use rand::{CryptoRng, RngCore};
@@ -130,6 +131,7 @@ pub struct FactorizeBudget {
     route: FactorizeRoute,
     trial_filter: bool,
     sparse_points: bool,
+    linear_recombination: bool,
 }
 
 impl FactorizeBudget {
@@ -192,6 +194,24 @@ impl FactorizeBudget {
         self
     }
 
+    /// Whether the factors of a bivariate image are found by linear algebra where a search over
+    /// subsets of its lifted factors does not end quickly, which is the default.
+    ///
+    /// The search is given as many candidates as there are subsets of one and of two lifted
+    /// factors. If it has not ended, the
+    /// lifted factors are grouped into the irreducible factors by the kernel of a matrix of
+    /// coefficients of their logarithmic derivatives, in time polynomial in their number, and
+    /// the grouping is verified by multiplying it back. No candidate of that is counted against
+    /// [`Self::with_recombinations`]. Where the kernel does not give a verified grouping, which
+    /// a small characteristic can cause, the subsets are searched to the end, as they are with
+    /// `false`, the reference. The factors are the same either way. It applies to
+    /// [`FactorizeRoute::BivariateImage`] alone, to the bivariate image of a polynomial in three
+    /// or more variables and to a polynomial in two.
+    pub fn with_linear_recombination(mut self, linear_recombination: bool) -> Self {
+        self.linear_recombination = linear_recombination;
+        self
+    }
+
     /// Whether a lift is taken at a sparse evaluation point where there is one, which is the
     /// default.
     ///
@@ -238,6 +258,11 @@ impl FactorizeBudget {
     pub fn sparse_points(&self) -> bool {
         self.sparse_points
     }
+
+    /// The choice [`Self::with_linear_recombination`] set.
+    pub fn linear_recombination(&self) -> bool {
+        self.linear_recombination
+    }
 }
 
 impl Default for FactorizeBudget {
@@ -249,6 +274,7 @@ impl Default for FactorizeBudget {
             route: FactorizeRoute::default(),
             trial_filter: true,
             sparse_points: true,
+            linear_recombination: true,
         }
     }
 }
@@ -1072,7 +1098,37 @@ fn factor_separable<const N: usize, F: KnownOrder, R: RngCore + CryptoRng>(
             *slot &= reachable;
         }
     }
-    let lift = Lift::new(&shifted, x, &univariate);
+    let mut lift = Lift::new(&shifted, x, &univariate);
+    if budget.route == FactorizeRoute::BivariateImage
+        && others.len() == 1
+        && budget.linear_recombination
+    {
+        // The polynomial is its own bivariate image. A short search first; where it does not
+        // end, the lifted factors are grouped by linear algebra and the groups lifted.
+        let short = budget.with_recombinations(linear::short_search(budget, univariate.len()));
+        match lift.recombine(&shifted, &possible, &short, filter_at) {
+            Ok(found) => {
+                return Ok(found
+                    .iter()
+                    .map(|factor| translate(factor, &others, &point, true))
+                    .collect());
+            }
+            Err(MultivariateFactorizeError::RecombinationBudgetExceeded { .. }) => {
+                if let Some(sets) = linear::groups(&shifted, x, others[0], &univariate) {
+                    univariate = sets
+                        .iter()
+                        .map(|set| {
+                            set.iter().fold(UnivariatePolynomial::one(), |product, &i| {
+                                &product * &univariate[i]
+                            })
+                        })
+                        .collect();
+                    lift = Lift::new(&shifted, x, &univariate);
+                }
+            }
+            Err(error) => return Err(error),
+        }
+    }
     let found = lift.recombine(&shifted, &possible, budget, filter_at)?;
     Ok(found
         .iter()
@@ -1106,6 +1162,19 @@ impl<const N: usize, F: FiniteField> Lift<N, F> {
             .max()
             .unwrap_or(0)
             + 1;
+        Self::to_grade(g, x, univariate, len)
+    }
+
+    /// [`new`](Self::new) with the lift carried to `len` grades, which may be more than the
+    /// polynomial has: the factors are then series, and
+    /// [`truncated_product`](Self::truncated_product) is not cut off at the polynomial's grade
+    /// until the lift is [`truncated`](Self::truncated).
+    fn to_grade(
+        g: &Poly<N, F>,
+        x: usize,
+        univariate: &[UnivariatePolynomial<F>],
+        len: usize,
+    ) -> Self {
         let leading_coefficient = g
             .coefficients_in(x)
             .pop()
@@ -1237,6 +1306,15 @@ impl<const N: usize, F: FiniteField> Lift<N, F> {
             factors,
             degrees,
         }
+    }
+
+    /// This lift cut off at `len` grades.
+    fn truncated(mut self, len: usize) -> Self {
+        self.leading.truncate(len);
+        for factor in &mut self.factors {
+            factor.truncate(len);
+        }
+        self
     }
 
     /// The leading coefficient times the product of a subset of the lifted factors, cut off at

@@ -548,10 +548,14 @@ fn test_repeated_factors_beside_a_squarefree_image() {
 fn test_the_recombination_budget_is_a_typed_refusal() {
     let f: SparseMultiPoly<2, Zp13> = parse("x^4 - 2*(2*y + 1)*x^2 + 1");
     let none = FactorizeBudget::default().with_recombinations(0);
+    // The subset search is refused its first candidate.
     assert!(matches!(
-        f.factorize_with_budget(&none, &mut rng()),
+        f.factorize_with_budget(&none.with_linear_recombination(false), &mut rng()),
         Err(MultivariateFactorizeError::RecombinationBudgetExceeded { budget: 0, .. })
     ));
+    // The linear recombination tests none, and answers (#2411).
+    let found = f.factorize_with_budget(&none, &mut rng()).unwrap();
+    assert_eq!(found.factors(), &[(f.clone(), 1)]);
     assert!(f
         .factorize_with_budget(&FactorizeBudget::default(), &mut rng())
         .is_ok());
