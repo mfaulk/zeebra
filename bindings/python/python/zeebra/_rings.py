@@ -341,8 +341,9 @@ class Ideal:
         return radical.is_subideal(self, **budgets)
 
     def hilbert_series(self, affine=False, **budgets):
-        """The Hilbert series of the quotient by the leading terms, or with ``affine`` of the
-        ideal's homogenization: a :class:`HilbertSeries`."""
+        """The Hilbert series of the quotient by the leading terms under grevlex, whatever the
+        ring's order, or with ``affine`` of the ideal's homogenization: a
+        :class:`HilbertSeries`."""
         return self._run("affine_hilbert_series" if affine else "hilbert_series", **budgets)
 
     # The decompositions, which the library serves over prime fields.
