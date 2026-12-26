@@ -115,18 +115,19 @@ pub enum DenseOperatorRule {
 ///
 /// A candidate's reduction at rank `r` touches about `2 r D` cells, so a walk's jobs grow with
 /// `D^2` and with what a cell costs, while a job's hand-off to parked threads and the forward
-/// substitution the team form adds do not shrink. The figures are development ones from the
-/// bench host (`docs/research/2374-dependence-team-rule.md`).
+/// substitution the team form adds do not shrink. Development figures from the bench host
+/// (`docs/research/2374-dependence-team-rule.md`): at `D = 1,024` over a 64-bit prime a team of
+/// sixteen takes a forced walk's call to 0.74 of the serial walk's, and at 2,048 to 0.37.
 pub const DEPENDENCE_TEAM_DIMENSION: usize = 1_024;
 
 /// [`DEPENDENCE_TEAM_DIMENSION`] over a narrow field: a prime field whose modulus fits 32 bits
 /// (BabyBear, KoalaBear, 2^31 - 1), or a field with no word representation whose element takes
 /// fewer than eight bytes (#2374).
 ///
-/// A cell of the serial walk costs about a fifth there of what it costs over a 64-bit prime, and
-/// the team is slower than one thread at `D = 729` (the KoalaBear Poseidon2 R_P = 2 rows of
-/// #2277) and at `D = 1,024`.
-pub const DEPENDENCE_TEAM_NARROW_DIMENSION: usize = 4_096;
+/// A cell of the serial walk costs about a fifth there of what it costs over a 64-bit prime. The
+/// team's call is 1.07–1.09 of one thread's at `D = 729` (the KoalaBear Poseidon2 R_P = 2 rows
+/// of #2277) and 1.09 at `D = 1,024` over BabyBear, and 0.90 at 2,048.
+pub const DEPENDENCE_TEAM_NARROW_DIMENSION: usize = 2_048;
 
 /// How the classical walk's dependence stage is given its threads.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -768,7 +769,7 @@ mod tests {
         }
     }
 
-    /// The size rule asks for its team from 1,024 on over a 64-bit or wider prime field and from 4,096 on over a prime field of 32 bits or fewer, however its element is stored, for the calling thread below that whatever `dependence_workers` says, and an explicit worker count replaces the rule.
+    /// The size rule asks for its team from 1,024 on over a 64-bit or wider prime field and from 2,048 on over a prime field of 32 bits or fewer, however its element is stored, for the calling thread below that whatever `dependence_workers` says, and an explicit worker count replaces the rule.
     #[test]
     fn test_the_size_rule_asks_for_a_team_from_its_dimension_on() {
         let sized = FglmOptions::recommended()
@@ -780,8 +781,9 @@ mod tests {
             (729, 1, 1),
             (1_023, 1, 1),
             (1_024, 16, 1),
-            (2_048, 16, 1),
-            (4_095, 16, 1),
+            (1_820, 16, 1),
+            (2_047, 16, 1),
+            (2_048, 16, 16),
             (4_096, 16, 16),
         ] {
             assert_eq!(sized.dependence_workers_at::<Wide>(dimension), wide);
