@@ -316,6 +316,27 @@ def w_table(cells, ratios, before):
                     print(f'| {title} | {comparand} | {w} | – | {cell_status(arms, comparand)} | {old_text} | – |')
     print('\n`²` divides medians of two jobs or two sessions (M43 I §2.6; at one worker, M43 I\'s final tree over '
           "M43 A's comparand cell).\n")
+    print('### The same ratios, a row a line\n')
+    print('Median paired ratio; `¹` one pair, *r* refused, *t* the comparand stopped at the wall, *z* Zeebra '
+          'stopped, – not run.\n')
+    print('| Row | ' + ' | '.join(f'{c} {w}' for c in COMPARANDS for w in COUNTS) + ' |')
+    print('|---|' + '--:|' * (len(COMPARANDS) * len(COUNTS)))
+    for instance, (title, _) in ROWS.items():
+        line = []
+        for comparand in COMPARANDS:
+            for w in COUNTS:
+                arms = cells.get((instance, w), {})
+                ci = ratios.get((instance, w, comparand))
+                if ci:
+                    line.append(f'{ci[0]:.2f}' + ('¹' if ci[3] == 1 else ''))
+                elif comparand in arms:
+                    status = cell_status(arms, comparand)
+                    line.append('*r*' if status == 'refused' else '*t*' if status.startswith('comparand: timeout')
+                                else '*z*' if status.startswith('Zeebra:') else status)
+                else:
+                    line.append('–')
+        print(f'| {title} | ' + ' | '.join(line) + ' |')
+    print()
 
 
 def tally(ratios, cells, rows, w, comparand):

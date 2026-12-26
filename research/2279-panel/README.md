@@ -36,3 +36,22 @@ tools/bench-reserve.sh release
 python3 research/2279-panel/tables.py extract <job id>... --out research/2279-panel/records.jsonl.gz
 python3 research/2279-panel/tables.py tables research/2279-panel/records.jsonl.gz > research/2279-panel/tables.md
 ```
+
+## What ran
+
+Fourteen publication jobs on 2026-12-26, 443 attempts, none flagged, 17,397 s (4.83 hours) of
+child wall against a cap of 7.0. `tables.md` §0 lists them; `jobs/<label>-<job id>.json` is each
+manifest as submitted. `records.jsonl.gz` holds one line an attempt, cut from the jobs' journals
+by `tables.py extract`, and `tables.py check` passes on it.
+
+Differences from `plan.py` as first committed (`a771f3cb`):
+
+- The msolve arms' configuration names became `default` and `no-signature-f4`, since
+  `bench-job submit` takes a plain name. No attempt had run.
+- The jobs ran attended (`bench-job run`, and `resume` for three the drain had started and
+  dropped at rc 64, #2421), in the declared order but for `w32-long`, which started first of the
+  three 32-worker jobs.
+- The two conditional jobs, `w1-mq14-msolve` and `w1-poseidon`, ran after the declared twelve.
+
+Two dev-mode jobs proved the manifests first (`fb7b49a5fbea`, `877e7d70f45b`, 0.06 hours) and are
+not in the records.
