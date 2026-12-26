@@ -113,7 +113,7 @@ def outcome_of(r):
 
 
 def sample(r):
-    return r['outcome'] == 'completed' and not r['flagged'] and r['clock_ns']
+    return r['outcome'] == 'completed' and not r['flagged'] and bool(r['clock_ns'])
 
 
 def load(path):
@@ -370,8 +370,11 @@ def point_table(records):
     for r in records:
         if r['engine'] in (ZP, GL):
             cells[r['instance'], r['workers']][r['engine']].append(r)
-    print('| Row | Workers | Zeebra (s) | min–max | Points | grobx lex (s) | min–max | Zeebra ÷ grobx, paired | Reading |')
-    print('|---|--:|--:|---|---|--:|---|--:|---|')
+    print('*With the check* adds the verification of the point (`point_check_ns`, outside the call) to '
+          "Zeebra's side of each pair.\n")
+    print('| Row | Workers | Zeebra (s) | min–max | Points | grobx lex (s) | min–max | Zeebra ÷ grobx, paired | '
+          'Reading | With the check |')
+    print('|---|--:|--:|---|---|--:|---|--:|---|--:|')
     for (instance, w), arms in sorted(cells.items()):
         zs, gs = arms.get(ZP, []), arms.get(GL, [])
         ci = interval(pairs(zs, gs), f'{instance}/{w}/point')
@@ -385,9 +388,10 @@ def point_table(records):
         def span(rs):
             got = [r['clock_ns'] / 1e9 for r in rs if sample(r)]
             return f'{min(got):.3f}–{max(got):.3f}' if got else '–'
+        checked = [dict(r, clock_ns=r['clock_ns'] + (r['point_check_ns'] or 0)) for r in zs if sample(r)]
         print(f"| {ROWS[instance][0]} | {w} | {seconds(zs, 3) or classes(zs)} | {span(zs)} | "
               f"{found}/{len(zs)} found and verified, by {how} | {seconds(gs, 3) or classes(gs)} | {span(gs)} | "
-              f'{show(ci)} | {reading} |')
+              f"{show(ci)} | {reading} | {show(interval(pairs(checked, gs), f'{instance}/{w}/checked'))} |")
     print()
 
 
