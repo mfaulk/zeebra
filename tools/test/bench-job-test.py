@@ -64,9 +64,10 @@ FAKE_RESERVE = ('#!/bin/sh\n'
                 '  export ZEEBRA_BENCHLOCK_GRANTED\nfi\n'
                 'exec "$@"\n')
 # A reservation with state, for `drain`: `status` reads it, `reserve` and `release` change and log it.
+# The state file is the one `bench-reserve.sh` keeps, as far as its `ccds=` line.
 DRAIN_RESERVE = ('#!/bin/sh\ncase "$1" in\n'
                  '  status) [ -e "$DRAIN_STATE" ]; exit ;;\n'
-                 '  reserve) echo reserve >>"$DRAIN_LOG"; : >"$DRAIN_STATE"; exit 0 ;;\n'
+                 '  reserve) echo "reserve $2" >>"$DRAIN_LOG"; echo "ccds=$2" >"$DRAIN_STATE"; exit 0 ;;\n'
                  '  release) echo release >>"$DRAIN_LOG"; rm -f "$DRAIN_STATE"; exit 0 ;;\n'
                  '  run) ;;\n  *) exit 64 ;;\nesac\n'
                  'echo "run $2" >>"$DRAIN_LOG"\n[ -z "${DRAIN_RUN_RC:-}" ] || exit "$DRAIN_RUN_RC"\n'
@@ -83,6 +84,18 @@ REFS = {'goldilocks/katsura-4': dict(basis_digest='d1', checked_against='Singula
 
 def sha(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def bench_host_sysfs(sysfs):
+    """A topology shaped like the bench host: 8 CCDs of 8 cores, each core's sibling 64 above."""
+    sysfs.mkdir()
+    (sysfs / 'online').write_text('0-127\n')
+    for c in range(128):
+        (sysfs / f'cpu{c}/cache/index3').mkdir(parents=True)
+        (sysfs / f'cpu{c}/topology').mkdir()
+        (sysfs / f'cpu{c}/cache/index3/id').write_text(f'{c % 64 // 8}\n')
+        (sysfs / f'cpu{c}/topology/thread_siblings_list').write_text(f'{c % 64},{c % 64 + 64}\n')
+    return sysfs
 
 
 class BenchJobTest(unittest.TestCase):
@@ -476,15 +489,18 @@ class BenchJobTest(unittest.TestCase):
         self.assertEqual(bj.job_status(self.jobs / second)['state'], 'queued')
         self.assertIn(second, self.cli('status', check=0).stdout)
 
-    def drain_env(self, reserved=False):
-        """A reservation the drain can take and release, logging each call to `drain.log`."""
+    def drain_env(self, reserved=None):
+        """A reservation the drain can take and release, logging each call to `drain.log`, over the
+        bench host's topology. `reserved` names the CCDs of one that stands already."""
         reserve, state = self.tmp / 'drain-reserve.sh', self.tmp / 'reserved'
         reserve.write_text(DRAIN_RESERVE)
         reserve.chmod(0o755)
         if reserved:
-            state.write_text('')
+            state.write_text(f'ccds={reserved}\n')
         self.env.update(ZEEBRA_BENCH_JOB_RESERVE=str(reserve), DRAIN_STATE=str(state),
-                        DRAIN_LOG=str(self.tmp / 'drain.log'))
+                        ZEEBRA_BENCH_RESERVE_STATE=str(state), DRAIN_LOG=str(self.tmp / 'drain.log'),
+                        ZEEBRA_BENCH_RESERVE_SYS=str(bench_host_sysfs(self.tmp / 'drain-sys')),
+                        ZEEBRA_BENCH_JOB_CODE_SETTLE='0.1')
         os.environ.update(self.env)
 
     def drain_log(self):
@@ -519,11 +535,11 @@ class BenchJobTest(unittest.TestCase):
         self.drain_env()
         job = self.marked(self.manifest(reps=1))
         self.cli('drain', '--once', check=0)
-        self.assertEqual(self.drain_log(), ['reserve', 'run', bj.lock_owner(job), 'release'])
+        self.assertEqual(self.drain_log(), ['reserve', '0', 'run', bj.lock_owner(job), 'release'])
 
     # A reservation that stood before the drain is used and left standing.
     def test_drain_leaves_a_reservation_it_did_not_take(self):
-        self.drain_env(reserved=True)
+        self.drain_env(reserved='0')
         job = self.marked(self.manifest(reps=1))
         self.cli('drain', '--once', check=0)
         self.assertEqual(self.drain_log(), ['run', bj.lock_owner(job)])
@@ -551,7 +567,7 @@ class BenchJobTest(unittest.TestCase):
 
     # A job stopped mode-refused is resumed by the drain once the machine is quiet.
     def test_drain_resumes_a_refused_job(self):
-        self.drain_env(reserved=True)
+        self.drain_env(reserved='0')
         self.fake_context(compilers=1)
         job = self.job(self.manifest(mode='publication', reps=1))
         self.cli('run', job, check=bj.EXIT_REFUSED)
@@ -610,6 +626,116 @@ class BenchJobTest(unittest.TestCase):
         self.assertEqual([w for w in self.drain_log() if w.startswith('bench-job-')],
                          [bj.lock_owner(second), bj.lock_owner(held), bj.lock_owner(newest)])
         self.assertEqual([bj.job_status(self.jobs / j)['state'] for j in (held, second, newest)], ['done'] * 3)
+
+    def on_cpus(self, cpus, **over):
+        m = self.manifest(reps=1, **over)
+        m['run']['cpus'] = cpus
+        return m
+
+    # The drain reserves the CCDs a job's run.cpus lie on, not a fixed default (#2421).
+    def test_drain_reserves_the_ccds_a_job_names(self):
+        self.drain_env()
+        job = self.marked(self.on_cpus('8-39'))
+        self.cli('drain', '--once', check=0)
+        self.assertEqual(self.drain_log(), ['reserve', '1,2,3,4', 'run', bj.lock_owner(job), 'release'])
+        self.assertEqual(bj.job_status(self.jobs / job)['state'], 'done')
+
+    # A reservation the drain took is widened for a later job on other CCDs, and released once.
+    def test_drain_widens_its_own_reservation(self):
+        self.drain_env()
+        first, second = self.marked(self.on_cpus('8-23')), self.marked(self.on_cpus('24-39'))
+        self.cli('drain', '--once', check=0)
+        self.assertEqual(self.drain_log(), ['reserve', '1,2', 'run', bj.lock_owner(first), 'reserve', '1,2,3,4',
+                                            'run', bj.lock_owner(second), 'release'])
+
+    # A reservation the drain did not take is not widened: a job outside it is held and stays queued.
+    def test_drain_holds_a_job_outside_a_reservation_it_did_not_take(self):
+        self.drain_env(reserved='1,2')
+        job = self.marked(self.on_cpus('24-39'))
+        r = self.cli('drain', '--once', check=1)
+        self.assertIn(f'{job} held: CPUs 24-39 are on CCDs 3,4, outside the reservation of CCDs 1,2', r.stdout)
+        self.assertEqual(self.drain_log(), [])
+        self.assertEqual(bj.job_status(self.jobs / job)['state'], 'queued')
+
+    # A job that names every CCD without a whole-box session is held: the drain never takes the whole box for it.
+    def test_drain_never_reserves_every_ccd_outside_a_session(self):
+        self.drain_env()
+        job = self.marked(self.on_cpus('0-63'))
+        r = self.cli('drain', '--once', check=1)
+        self.assertIn(f'{job} held: CPUs 0-63 are on every CCD', r.stdout)
+        self.assertEqual(self.drain_log(), [])
+        self.assertEqual(bj.job_status(self.jobs / job)['state'], 'queued')
+
+    # A job whose stored manifest the drain's code cannot expand is left queued with the reason, and nothing is reserved (#2421).
+    def test_drain_leaves_a_job_it_cannot_validate_queued(self):
+        self.drain_env()
+        job = self.marked(self.manifest(reps=1))
+        stored = self.jobs / job / 'manifest.json'
+        m = json.loads(stored.read_text())
+        m['arms'][0]['argv'] = ['{newer[field]}']
+        stored.chmod(0o644)
+        stored.write_text(json.dumps(m))
+        r = self.cli('drain', '--once', check=1)
+        self.assertIn(f"{job} held: this drain's code cannot run the manifest", r.stdout)
+        self.assertIn("unknown field 'newer'", r.stdout)
+        self.assertEqual(self.drain_log(), [])
+        self.assertEqual(bj.job_status(self.jobs / job)['state'], 'queued')
+
+    def copied_tools(self):
+        """A copy of tools/ a test may edit, as a checkout the drain runs from."""
+        tools = self.tmp / 'checkout' / 'tools'
+        shutil.copytree(TOOLS, tools, ignore=shutil.ignore_patterns('test', '__pycache__', 'target'))
+        return tools / 'bench-job'
+
+    def drain_from(self, script):
+        out = open(self.tmp / 'drain.out', 'w')
+        drain = subprocess.Popen([sys.executable, str(script), 'drain', '--poll', '0.2'], env=self.env, stdout=out,
+                                 stderr=subprocess.STDOUT)
+        self.addCleanup(lambda: (drain.kill(), drain.wait(), out.close()))
+        self.until(lambda: 'asleep' in (self.tmp / 'drain.out').read_text(), 'the drain never slept')
+        return drain
+
+    # A drain whose script changes on disk execs the new code between passes, in the same process and
+    # without letting go of drain.lock, and then runs a job only the new code can run (#2421).
+    def test_drain_execs_code_that_changed_on_disk(self):
+        self.drain_env()
+        script = self.copied_tools()
+        drain = self.drain_from(script)
+        text = lambda: (self.tmp / 'drain.out').read_text()
+        self.assertEqual(text().count(' started: '), 1)
+        script.write_text(script.read_text().replace("rep=cell['rep'],", "rep=cell['rep'], newer=dict(field='ok'),", 1))
+        self.until(lambda: text().count(' started: ') == 2, 'the drain kept its old code')
+        self.assertIn('the code on disk changed', text())
+        self.cli('drain', '--once', check=bj.EXIT_BUSY)
+        job = self.marked(self.manifest(reps=1))
+        m = self.manifest(reps=3)
+        m['arms'][0]['argv'] = ['{newer[field]}']
+        self.assertEqual(subprocess.run([sys.executable, str(script), 'submit', '--unattended', self.write(m)],
+                                        env=self.env, capture_output=True).returncode, 0)
+        self.until(lambda: text().count('state=done') == 2, 'the new code ran no job')
+        self.assertEqual(bj.job_status(self.jobs / job)['state'], 'done')
+        drain.send_signal(signal.SIGTERM)
+        self.assertEqual(drain.wait(timeout=20), 0)
+        self.assertEqual(drain.pid, int(text().split(' started: pid ')[2].split()[0]))
+
+    # Code on disk that does not start is not exec'd: the drain says so once and keeps running.
+    def test_drain_keeps_its_code_when_the_code_on_disk_is_broken(self):
+        self.drain_env()
+        script = self.copied_tools()
+        drain = self.drain_from(script)
+        text = lambda: (self.tmp / 'drain.out').read_text()
+        script.write_text(script.read_text() + 'def broken(:\n')
+        self.until(lambda: 'does not start' in text(), 'the drain said nothing of the broken code')
+        time.sleep(1)
+        self.assertEqual((text().count('does not start'), text().count(' started: ')), (1, 1))
+        self.assertIsNone(drain.poll())
+        drain.send_signal(signal.SIGTERM)
+        self.assertEqual(drain.wait(timeout=20), 0)
+
+    def write(self, manifest):
+        path = self.tmp / 'manifest.json'
+        path.write_text(json.dumps(manifest))
+        return str(path)
 
     def sleeping_drain(self, *args):
         """A drain without `--once`, returned once its first pass has ended and it is asleep."""
@@ -1867,14 +1993,7 @@ class WholeBoxTest(unittest.TestCase):
 
     def setUp(self):
         BenchJobTest.setUp(self)
-        sysfs = self.tmp / 'sys'
-        sysfs.mkdir()
-        (sysfs / 'online').write_text('0-127\n')
-        for c in range(128):
-            (sysfs / f'cpu{c}/cache/index3').mkdir(parents=True)
-            (sysfs / f'cpu{c}/topology').mkdir()
-            (sysfs / f'cpu{c}/cache/index3/id').write_text(f'{c % 64 // 8}\n')
-            (sysfs / f'cpu{c}/topology/thread_siblings_list').write_text(f'{c % 64},{c % 64 + 64}\n')
+        sysfs = bench_host_sysfs(self.tmp / 'sys')
         for name, text in (('wb-reserve.sh', WHOLE_BOX_RESERVE), ('announce.sh', ANNOUNCE)):
             (self.tmp / name).write_text(text)
             (self.tmp / name).chmod(0o755)

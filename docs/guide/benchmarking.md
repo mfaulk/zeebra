@@ -1567,10 +1567,18 @@ journalctl --user -u zeebra-bench-drain -f          # one line per job started, 
   held job waits for at most the one job that started while it was held, not for every job
   submitted during the pass. Jobs that are refused one after another are not restarted until the
   next pass.
-- **The reservation is the drain's only while it has work.** It reserves the default CCDs when a
-  job is about to start and none are reserved, and releases them when no job is left to start. A
-  reservation that already stood is used and left standing. A job whose `run.cpus` lie outside the
-  reservation fails to start and is not taken again.
+- **A job's manifest decides the reservation (#2421).** When a job is about to start and nothing
+  is reserved, the drain reserves the CCDs its `run.cpus` lie on (the lane it claimed, for a dev
+  job being resumed): `8-23` is CCDs 1,2 and `8-39` is CCDs 1,2,3,4. A later job on other CCDs
+  widens the drain's own reservation, and the drain releases it when no job is left to start. A
+  reservation that already stood is used and left standing, and is never widened: a job outside
+  it is held, and stays queued, until whoever took it releases it. A job that names every CCD
+  without `run.session: "whole-box"` is held too. The drain never reserves the whole box, which
+  only a session inside a declared window does.
+- **A manifest the drain's code cannot run stays queued (#2421).** Before taking a job the drain
+  expands the stored manifest with its own code, as the runner would. A manifest written for
+  newer tooling (an argv field this checkout does not know, say) is logged as held with the
+  reason and the checkout to update. The job is not started, so it is never left `interrupted`.
 - **A pass ends when no job can start.** A job that ran to any end but `mode-refused` is not taken
   again in the pass, so one that fails to start cannot loop. Each job's output goes to
   `<jobs root>/<job-id>.log`. Without `--once` the drain sleeps `--poll` seconds (default 300)
@@ -1582,10 +1590,30 @@ journalctl --user -u zeebra-bench-drain -f          # one line per job started, 
 - **One drain at a time** (`drain.lock` in the jobs root; a second exits 75). SIGTERM lets the job
   in flight finish and then exits; `cancel <job-id>` is what stops a job.
 
-`<checkout>` should be one that stays on `main`: the unit runs that copy of the script. A running
-drain keeps the code it started with, so a change to `drain` takes effect when the unit is
-restarted (`systemctl --user restart zeebra-bench-drain`, between jobs: a restart lets the job in
-flight finish first).
+`<checkout>` should be one that stays on `main`: the unit runs that copy of the script, and every
+runner it starts is that copy too. The checkout is what goes stale. A drain three weeks behind
+`main` started jobs whose manifests named `{pinned[...]}` and left each `interrupted` at rc 64
+(#2421). Keeping it current is one command, with no restart:
+
+```sh
+git -C <checkout> pull --ff-only     # the drain execs the new code before its next pass
+journalctl --user -u zeebra-bench-drain -n 20 | grep -E 'started:|code on disk'
+sha256sum <checkout>/tools/bench-job # its first 12 hex are the `code` of the last `started:` line
+```
+
+Between passes the drain compares the Python under `tools/` and `tools/external/` with what it
+started from. Once a change has stood for two seconds (a pull writes file by file) and the new
+script starts (`drain --help` exits 0), the drain execs it in place: the same process and unit,
+with `drain.lock` held throughout, so no second drain can slip in. Code that does not start is
+reported once and the drain keeps what it has. No job is in flight at that point, and a sleeping
+drain gets there within `--poll` seconds. Each start prints `started: pid <pid> code <sha> <script>
+at <HEAD>`. `systemctl --user restart zeebra-bench-drain` is still what a drain from before #2421
+needs, once; a restart lets the job in flight finish first.
+
+What code cannot see is a checkout nobody updates. The drain refuses a manifest it cannot expand,
+but a newer manifest that an older script happens to read is run by the older script. Pull the
+checkout when a change to `bench-job` or its modules merges, and before submitting a job that
+depends on one.
 
 **Run a build under the build lock (#1696).**
 
