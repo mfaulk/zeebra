@@ -246,6 +246,14 @@ impl<const N: usize, F: FiniteField> MacaulayMatrix<N, F> {
         // including them would give the comparator a tie-break to apply and make the sort's output
         // depend on it. There is no tie to break, and a comparator that says so is the one the
         // unstable sort is licensed by.
+        // Collected into the sort, moved out of it into `columns`; each row origin cloned.
+        #[cfg(feature = "research-wide-ring")]
+        {
+            use crate::grobner::wide_census::{dense, Site};
+            dense(Site::ConstructionCopy, 2, &preprocessed.monomials);
+            let origins = preprocessed.rows.iter().map(|row| &row.multiplier);
+            dense(Site::ConstructionCopy, 1, origins);
+        }
         crate::sorting::sort_handles_descending(&mut sorted, order);
         timings.sort = clock.lap();
 

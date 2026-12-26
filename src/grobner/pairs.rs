@@ -301,6 +301,12 @@ impl SparseLeads {
         if self.len() > added {
             self.truncate(added);
         }
+        #[cfg(feature = "research-wide-ring")]
+        crate::grobner::wide_census::dense(
+            crate::grobner::wide_census::Site::IndexLeads,
+            1,
+            &leads[self.len()..=added],
+        );
         for lead in &leads[self.len()..=added] {
             self.push(lead);
         }
@@ -1354,6 +1360,12 @@ impl<const N: usize> PairQueue<N> {
         for existing in 0..added {
             let (g_vars, g_exps) = sparse.support(existing);
             let shared = lcms.push_lcm(h_vars, h_exps, g_vars, g_exps);
+            #[cfg(feature = "research-wide-ring")]
+            {
+                use crate::grobner::wide_census::{count, Event};
+                count(Event::PairLcms, 1);
+                count(Event::PairLcmSlots, h_vars.len() + g_vars.len());
+            }
             lcms.degrees
                 .push(degree_h + sparse.degrees[existing] - shared.overlap);
             lcms.masks.push(mask_h | sparse.masks[existing]);
@@ -1370,6 +1382,11 @@ impl<const N: usize> PairQueue<N> {
                 return false;
             }
             full += 1;
+            #[cfg(feature = "research-wide-ring")]
+            crate::grobner::wide_census::count(
+                crate::grobner::wide_census::Event::CriterionBSlots,
+                h_vars.len(),
+            );
             let exponents = pair.lcm.exponents();
             h_vars
                 .iter()
@@ -1378,6 +1395,11 @@ impl<const N: usize> PairQueue<N> {
                 && lcms.degrees[pair.left] != pair.degree
                 && lcms.degrees[pair.right] != pair.degree
         };
+        #[cfg(feature = "research-wide-ring")]
+        crate::grobner::wide_census::count(
+            crate::grobner::wide_census::Event::PendingVisited,
+            self.pending.len() + self.deferred.len(),
+        );
         let stale: Vec<PairKey> = self
             .pending
             .iter()
@@ -1444,7 +1466,15 @@ impl<const N: usize> PairQueue<N> {
                 continue;
             }
             inserted += 1;
-            self.push(CriticalPair::from_leads(leads, existing, added));
+            let pair = CriticalPair::from_leads(leads, existing, added);
+            // The lcm and the two multipliers, each written once.
+            #[cfg(feature = "research-wide-ring")]
+            crate::grobner::wide_census::dense(
+                crate::grobner::wide_census::Site::PairStored,
+                1,
+                [&pair.lcm, &pair.larger_multiplier, &pair.smaller_multiplier],
+            );
+            self.push(pair);
         }
 
         let work = &mut self.update_counts;
