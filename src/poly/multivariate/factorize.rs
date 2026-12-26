@@ -1110,13 +1110,6 @@ impl<const N: usize, F: FiniteField> Lift<N, F> {
         }
     }
 
-    /// The polynomial a subset of the lifted factors multiplies to, if that subset is a true
-    /// factor: the leading coefficient times their product, cut off at the polynomial's grade and
-    /// made primitive in `x`.
-    fn candidate(&self, subset: &[usize]) -> Poly<N, F> {
-        self.primitive(self.truncated_product(subset))
-    }
-
     /// The leading coefficient times the product of a subset of the lifted factors, cut off at
     /// the polynomial's grade. For a subset that is a true factor `h` this is `h` times the
     /// leading coefficient over that of `h`, so it divides the leading coefficient times `h`.
@@ -1132,6 +1125,8 @@ impl<const N: usize, F: FiniteField> Lift<N, F> {
         sum
     }
 
+    /// The polynomial a subset multiplies to, if that subset is a true factor: its truncated
+    /// product made primitive in `x`.
     fn primitive(&self, product: Poly<N, F>) -> Poly<N, F> {
         if self.leading_is_constant {
             product
