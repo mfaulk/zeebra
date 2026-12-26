@@ -28,7 +28,8 @@ for _ in $(seq 100); do [ -s "$WORK/port" ] && break; sleep 0.05; done
 [ -s "$WORK/port" ] || { echo "fixture server did not start" >&2; exit 2; }
 BASE="http://127.0.0.1:$(cat "$WORK/port")"
 
-export EPRINT_CACHE_DIR="$WORK/cache" EPRINT_MIRROR_BASE="$BASE" EPRINT_RETRIES=3 \
+# The archive fallback is off (empty) until its own section, so the mirror's behaviour is tested alone.
+export EPRINT_CACHE_DIR="$WORK/cache" EPRINT_MIRROR_BASE="$BASE" EPRINT_ARCHIVE_BASE="" EPRINT_RETRIES=3 \
   EPRINT_RETRY_DELAY=0 EPRINT_CONNECT_TIMEOUT=2 EPRINT_MAX_TIME=10
 OUT="" ERR="" RC=0
 run() { # runs the tool; sets OUT, ERR, RC
@@ -190,6 +191,68 @@ valid_pdf "$WORK/cache/2000-777.pdf"; check "concurrent result valid" 0 "$?"
 
 # No incomplete download is left behind by any of the above.
 check "no part files left" 0 "$(parts_left)"
+
+# --- Internet Archive fallback ---
+
+has() { grep -q -- "$1" <<<"$2" && echo yes || echo no; }
+archive_requests() { grep -c -- "^/web/.*$1" "$LOG"; }
+
+# With the archive off, a mirror whose origin is down (Cloudflare 523) is status 2.
+run 2000/523
+check "mirror down, no archive rc" 2 "$RC"
+check "mirror down, no archive request" 0 "$(archive_requests /2000/523.pdf)"
+
+export EPRINT_ARCHIVE_BASE="$BASE"
+
+# With the mirror down, the Internet Archive's snapshot of the eprint.iacr.org PDF is installed, and
+# the diagnostic dates the snapshot, since it can predate the paper's latest revision.
+run 2000/523
+check "archive fallback rc" 0 "$RC"
+check "archive fallback path" "$WORK/cache/2000-523.pdf" "$OUT"
+valid_pdf "$WORK/cache/2000-523.pdf"; check "archive fallback valid" 0 "$?"
+check "archive fallback dates the snapshot" yes "$(has 'snapshot of 2026-09-24' "$ERR")"
+check "archive fallback asks for the original's url" 1 "$(grep -c -- '^/web/2id_/https://eprint.iacr.org/2000/523.pdf$' "$LOG")"
+
+# A later cache hit makes no request and still says the copy is an archive snapshot.
+n=$(count_lines <"$LOG")
+run 2000/523
+check "archive cache hit rc" 0 "$RC"
+check "archive cache hit no request" "$n" "$(count_lines <"$LOG")"
+check "archive cache hit still dated" yes "$(has 'snapshot of 2026-09-24' "$ERR")"
+
+# An imported copy replaces the snapshot and drops the warning.
+run --import "$WORK/good.pdf" 2000/523
+run 2000/523
+check "import clears the snapshot note" no "$(has 'snapshot' "$ERR")"
+
+# A paper the mirror lacks (404) is also looked for in the archive.
+run 2000/405
+check "mirror 404, archive has it rc" 0 "$RC"
+
+# Mirror down and no snapshot: status 2 (the mirror may come back), both sources named.
+run 2000/524
+check "both fail rc" 2 "$RC"
+check "both fail names the mirror" yes "$(has 'HTTP 523' "$ERR")"
+check "both fail names the archive" yes "$(has 'HTTP 404' "$ERR")"
+check "both fail suggests import" yes "$(has '--import' "$ERR")"
+check "both fail nothing cached" no "$([ -e "$WORK/cache/2000-524.pdf" ] && echo yes || echo no)"
+
+# Neither source has it: status 1.
+run 2000/404
+check "neither has it rc" 1 "$RC"
+
+# --refresh asks for a newer revision, which a snapshot cannot promise: a copy that came from the
+# mirror is never replaced by the archive's.
+EPRINT_MIRROR_BASE="http://127.0.0.1:9" EPRINT_RETRIES=1 run --refresh 2025/2340
+check "refresh keeps the mirror copy rc" 2 "$RC"
+check "refresh keeps the mirror copy, no archive request" 0 "$(archive_requests /2025/2340.pdf)"
+valid_pdf "$WORK/cache/2025-2340.pdf"; check "refresh keeps the mirror copy valid" 0 "$?"
+
+# An archive base that is more than scheme://host[:port] is refused.
+EPRINT_ARCHIVE_BASE="$BASE/x?y=" run 2000/1
+check "bad archive base rc" 64 "$RC"
+
+check "no part files left after the archive tests" 0 "$(parts_left)"
 
 # --- lock tool selection ---
 
