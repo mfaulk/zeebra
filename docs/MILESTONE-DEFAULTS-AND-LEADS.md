@@ -1,6 +1,6 @@
 # M45 — Defaults and Leads
 
-**Status:** planned 2026-12-23; no M45 measurement exists yet. Tracker [#2270](https://github.com/mfaulk/zeebra/issues/2270).
+**Status:** integrated 2026-12-26 at `5eb4e3a7`; scored **Minimum** (§6). Planned 2026-12-23. Tracker [#2270](https://github.com/mfaulk/zeebra/issues/2270).
 
 **Measured at:** `7c194615` (M44's final tree, released as 0.10.0) beside Z0 `9b61b171` for the
 [M44 integration read](research/m44-i-integration.md); `2d4da7d0` for the
@@ -9,7 +9,9 @@
 [R_P = 4 read](research/2136-rp4-fit-read.md); `b49e7e85` for the
 [M43 frontier](research/m43-f-frontier.md); `f51dd22f` (development mode) for the
 [first-point orchestrator](research/1981-first-point.md). grobx 0.202.1 `0ac297af`, msolve 0.11.0.
-Every measurement quoted here comes from those notes. The M45 figures are targets and budgets.
+Every measurement quoted in §§1–5 comes from those notes, and the M45 figures there are targets
+and budgets. §6 reports M45's own measurements: Z0 `7c194615`, the final tree `1d0cf1e0` and the
+release candidate `5eb4e3a7`, with grobx 0.202.2 `4062aef6` and msolve 0.12.0 `ee8e27aa`.
 
 ## 1. Objective
 
@@ -163,3 +165,80 @@ the switch table with one verdict a row, the lead cells with every arm's outcome
 point breakdown, K's bound, guard and memory results, the budget ledger and the unread list. It
 rewrites the standing paragraph of the [status page](guide/status.md), regenerates the research
 index, tags the measured commits and releases 0.11.0.
+
+## 6. Integration report (#2281)
+
+**M45 scores Minimum.** Every one of the 35 frozen switches has a verdict and the standing panel is
+re-read against msolve 0.12.0 and grobx 0.202.2. *Successful* is missed on one clause: held-out
+bilinear 4×12 reads T32 ÷ T8 = 0.675 on the no-flag final tree against 0.60, although the tier's
+other clause, one lead, is met. The final tree is `1d0cf1e0` (`m34_matrix` `3ae82ea4…`), read
+beside Z0 `7c194615` (`15273c65…`) on reserved CCDs 1–4 in publication mode; 0.11.0 is cut from
+`main` thirty merges later, `5eb4e3a7` (`31329d16…`), whose guards were read again. The full read
+is [`m45-i-integration.md`](research/m45-i-integration.md); the records are
+[`research/2281-integration/`](../research/2281-integration/README.md).
+
+| Tier | Status | Evidence |
+|---|---|---|
+| Minimum | **met** | 35 switches: 5 default, 8 removed, 19 opt-in with a blocking row each, 3 unread ([`m45-s-combined.md`](research/m45-s-combined.md) §5). The panel: 443 attempts against grobx 0.202.2 and msolve 0.12.0 in two arms ([`m45-l-panel.md`](research/m45-l-panel.md)) |
+| Successful | missed | One lead, Feistel-MiMC r10 ([`m45-l-matched-cells.md`](research/m45-l-matched-cells.md)). Bilinear 4×12 T32 ÷ T8 is 0.675 [0.673, 0.676] on nine pairs against 0.60 (0.730 at Z0) |
+| Strong | missed | One lead, not two. P's clause holds: a verified point on AIR heights 1 and 2 in 0.447–0.502 of grobx's lex pipeline, nine pairs a cell |
+| Exceptional | missed | One lead, not three. K's go rule failed: 2.45× on the degree-10 cascade's replay and 0.988 on bilinear 8×8's call against 1.25 ([`m45-k-band-kernel.md`](research/m45-k-band-kernel.md)) |
+
+- **Pins.** grobx 0.202.2 `4062aef6` through the scored driver `eba286ec…456d`; msolve 0.12.0
+  `ee8e27aa` (`dd49faeb…242f`) in two arms, as it ships and `--signature-f4 0`; `comparand_arm`
+  `7256d4c4…548e` built at `559a2b7f` ([`m45-a-baseline.md`](research/m45-a-baseline.md) §2.1).
+- **Switches.** Defaults: `support_term_sort`, `bilinear_conventional`, the first-point
+  orchestrator as the point entry, the moment certificate and parked products, each with a
+  `--no-…` escape, and the ranked cascade on bilinear shapes (`ranked_on_bilinear`, a rule built
+  during M45). Removed: `narrow_columns` and the projection entry by this milestone's reads, six
+  more by citation. Reverted: the dependence team of 16, which read 1.067–1.092 of Z0 on two
+  KoalaBear point rows (#2376; size rule #2374). The table with one verdict a row is
+  [`m45-s-combined.md`](research/m45-s-combined.md) §5. Unread: R3, R5, P7.
+- **Gains on the no-flag tree, against Z0.** Held-out bilinear 4×12: 0.568 at 8 workers and 0.525
+  at 32, nine or more pairs (the ranked rule alone: 0.569 and 0.524 on ÷ off; 0.411 on bilinear
+  8×8 at BabyBear, one pair). The AIR chain's point: 0.05–0.07. Nine Kipnis–Shamir rows:
+  0.005–0.175, and four more that Z0 does not finish in 120 s complete. The D = 16,807 point:
+  0.743 [0.724, 0.754] at 32 workers.
+- **Guards.** On the final tree, 24 rows at 1, 8 and 32 workers: worst 1.012 of Z0, none over
+  1.02; worst median peak 1.093 and worst pair 1.208; one digest a row. On the release
+  candidate, 48 cells at 8 and 32 workers: worst 1.010 (`katsura-12@babybear` at 8), none above
+  1.015, worst median peak 1.047 and worst pair 1.093; the held-out row's T32 ÷ T8 reads 0.674 on
+  three pairs and the AIR point 1.000–1.015 of the final tree.
+- **The lead.** Feistel-MiMC r10 at w59 by the lex route, 32 workers, 13,920 s and 256 GiB:
+  Zeebra completes in 18.05 s (median of five clean attempts, 0.09 GiB); grobx 0.202.2, the one
+  applicable comparand, is stopped at the wall with its solve not returned; msolve refuses the
+  field. The row is a chain whose lex basis follows by back-substitution in 1.5 s with no engine,
+  and that basis has Zeebra's digest. The lead says grobx's change of order does not finish at
+  quotient dimension 59,049; it does not say the row is hard.
+- **Ratios, one grobx attempt each, in no speed claim.** Bilinear 8×8 at Goldilocks: Zeebra
+  2,691.0 s and 2,694.5 s, grobx 9,578.8 s, 0.281. The D = 16,807 point: 241.7 s against
+  8,539.1 s, 0.028. Dense MQ-16 at Goldilocks: 2,217.4 s against 7,246.2 s, 0.306. msolve
+  refuses Goldilocks in each. Equal digests and the same verified point.
+- **The standing changed against msolve.** Geometric mean of Zeebra ÷ comparand on M43's
+  workstation rows at 1 / 8 / 32 workers: grobx 0.905 / 0.760 / 0.224 (0.91–1.01 of M43's standing
+  on shared cells); msolve as it ships 0.986 / 0.688 / 0.502, 2.0–2.5× worse than against 0.11.0
+  because msolve got faster; msolve `--signature-f4 0` 1.369 / 1.521 / 1.346, ahead of Zeebra by
+  2.3–4.0× on planted MQ-20 and 1.5–3.3× on bilinear 4×12. The 32-worker cells are one session
+  and rank nothing until #2439 repeats them (protocol §7.5).
+- **Observation, not a lead.** Poseidon2 R_P = 3 at one worker in the panel: Zeebra completes in
+  1,682.6 s and grobx stops at the 1,740 s wall, one attempt each. The lead tier is 4 h, 256 GiB
+  and 32 workers, and a 57 s margin at the discovery tier does not qualify.
+- **What did not work.** The scaling clause (#2444). None of S1–S5 passes the guard gate as a
+  default. The dependence team as a default. K: no kernel lands, because a waiting cascade worker
+  spins and the scatter is 18–21% of bilinear 8×8's worker time (#2443). msolve's hand-over probe
+  takes 2.05× the better pure route and is not built. The AIR chain's basis is 1.4–10.9× behind
+  all three comparand arms (#1916). MQ-16 at 2³¹ − 1 was not run.
+- **Hours.** 43.03 of 72 P620 hours (plan 66): A 0.28 of 6, S 19.68 of 22, L 18.71 of 22, K 2.98
+  of 5, M 0.68 of 0, I 0.70 of 8. The ledger by record set is
+  [`m45-i-integration.md`](research/m45-i-integration.md) §6.
+- **Deviations.** `scripts/preflight` compiled beside publication jobs in several sessions, which
+  cost #2277 38 attempts, voided one #2278 session and flagged one #2276 attempt (#2442); a second
+  #2278 session was void on its clock; both were rerun whole. The drain could not run the
+  pinned-store manifests (#2421), so the panel and the integration read ran attended. The second
+  32-worker panel session is not in this report.
+- **Release.** 0.11.0 is cut from `main` at this report's merge. The nightly of 2026-12-26 failed
+  in two research instruments that M45's default flips had left stale and in two jobs whose
+  runner was lost; what was fixed and what was rerun is on #2281 and #2386.
+- **Next milestone's inputs.** Filed here: #2444, #2443, #2442, #2439. Open from the packages:
+  #2374, #2339, #2325, #2326, #2421, #1916, #1981. Carried over and unscheduled: #2136, #2137,
+  #2259, #1964, #1967, #1302, #1301, #997.

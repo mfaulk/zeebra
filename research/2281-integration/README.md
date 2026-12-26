@@ -45,3 +45,33 @@ which imports them from the four S reads); `plan.py` here names the jobs and not
   and on package P's rows. The nine-pair figures stay #2277's and #2279's.
 
 **Budget.** 21,600 s (6.0 h) of child wall for this read and #2439's second panel session together.
+
+## What ran
+
+Four publication jobs on 2026-12-26, 366 attempts, 360 complete and unflagged, 1,704 s (0.47 h) of
+child wall; `tables.md` §0 lists them and `jobs/<label>-<job id>.json` is each manifest as
+submitted. The build held the exclusive lock for 841 s (0.23 h). CCDs 1–4 were reserved by this
+session from 09:42Z to 10:53Z and released.
+
+| Job | Id | Attempts | Flagged | Child wall (s) |
+|---|---|--:|--:|--:|
+| `guards` | `485c26f4994e` | 288 | 5 | 1,124 |
+| `h412` | `6712400e7acc` | 18 | 0 | 343 |
+| `airpt` | `8344fad42b09` | 36 | 0 | 223 |
+| `guards-short` | `901b72eaddfc` | 24 | 1 | 15 |
+
+## Changed after staging
+
+- **`guards-near` did not run.** No guard cell reads above 1.015 (`tables.py near` exits 1); the
+  worst is 1.010.
+- **`guards-short`, added after `guards` was scored.** Bench-clock flags (3.3–4.2% off the session
+  median) cost five attempts at 32 workers and left four cells with two pairs: `eco-12`,
+  `gen-chandrasekhar-h-11` and `katsura-12` at BabyBear and `katsura-12` at w59, none over 1.015.
+  Three more repetitions of those four cells, pooled with the first, as #2277's `confirm-short`
+  did. Staged and pushed (`plan.py`, `--rows`) before its attempts.
+
+## Files
+
+`plan.py`, `build.sh`, `build-rc.json`, `jobs/`, `records.jsonl.gz` (one line an attempt, cut from
+the jobs' journals by `tables.py extract`), `tables.md` (`tables.py tables`). `tables.py` imports
+#2277's and adds the `near` rule.

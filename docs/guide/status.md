@@ -12,9 +12,25 @@ The figures from M36 on are of the exact dispatcher, `GradedEngine::Adaptive`
 the command line run it ([F4 guide](f4.md#through-the-conventional-entry-points)). Before M40 they
 ran conventional F4.
 
-Zeebra is competitive but does not lead. It has outperformed Singular on benchmarks such as
-Katsura-11 and random MQ systems. The [competitive board](../../research/competitive/COMPETITIVE.md)
-records every attempt, including those that failed or hit a limit.
+Zeebra is competitive and its standing is mixed. In M45's panel it is ahead of grobx on all eight
+workstation rows at 32 workers and behind it on five of them at 8 workers and at one. msolve 0.12.0
+is faster than 0.11.0, and its conventional F4 leads Zeebra on planted MQ and bilinear rows. On the
+Poseidon2 AIR chain's basis Zeebra is behind every comparand. It holds one matched frontier lead,
+on a row whose answer also follows by substitution. It has outperformed Singular on benchmarks
+such as Katsura-11 and random MQ systems. The
+[competitive board](../../research/competitive/COMPETITIVE.md) records every attempt, including
+those that failed or hit a limit.
+
+| Geometric mean, Zeebra ÷ comparand, M43's workstation rows (M45 panel) | 1 worker | 8 workers | 32 workers, one session |
+|---|--:|--:|--:|
+| grobx 0.202.2 | 0.905 (7 rows) | 0.760 (8 rows) | 0.224 (8 rows) |
+| msolve 0.12.0, as it ships | 0.986 (6 rows) | 0.688 (6 rows) | 0.502 (6 rows) |
+| msolve 0.12.0, `--signature-f4 0` | 1.369 (6 rows) | 1.521 (6 rows) | 1.346 (6 rows) |
+
+Below 1 Zeebra is faster. The 32-worker column was read in one session on 2026-12-26 and ranks
+nothing until a second session on another day repeats it
+([protocol §7.5](../research/external-comparison-protocol.md#75-a-comparand-cell-that-moves-between-sessions-2139),
+#2439).
 
 - **M33**, the [M33 integration report](../MILESTONE-COMPETITIVE-BENCHMARKING.md#172-competitive-scoreboard):
   grobx stays 1.08–1.48× ahead at one worker on wide primes (2.35× on a held-out random MQ row),
@@ -26,6 +42,34 @@ records every attempt, including those that failed or hit a limit.
   [integration report](../MILESTONE-GENERALIZABLE-SELECTION.md#18-integration-report-m34-i-1046)
   found no selection headroom robust enough to build a selector on
   ([findings](../research/m34-selection-findings.md)), and no confirmed competitive class.
+- **M45**, [defaults and leads](../MILESTONE-DEFAULTS-AND-LEADS.md#6-integration-report-2281),
+  scored *Minimum* (measured at `1d0cf1e0`, and at the release candidate `5eb4e3a7` for the
+  guards, beside the milestone's frozen baseline `7c194615`, bench host, `--release`, publication
+  mode on reserved cores; grobx 0.202.2 and msolve 0.12.0 in the same jobs, msolve in two arms):
+  - Every one of the 35 performance switches that were off by default has a verdict: 5 are
+    defaults, 8 are removed, 19 stay opt-in with a blocking row each and 3 were not read. With a
+    sixth rule, the ranked cascade on bilinear shapes, the no-flag tree is 0.568 of the baseline
+    on held-out bilinear 4×12 at 8 workers and 0.525 at 32 (nine or more pairs), and the AIR chain's point
+    takes 0.05–0.07 of the baseline's time. 32 ÷ 8 on that bilinear row is 0.675 against a target
+    of 0.60, which is why the milestone did not score *Successful*.
+  - Against grobx on M43's eight workstation rows the geometric mean is 0.224 at 32 workers
+    (one session), 0.760 at 8 and 0.905 at one (seven rows; on the eighth, Poseidon2 R_P = 3,
+    Zeebra completes in 1,682.6 s and grobx stops at the 1,740 s wall, one attempt each). Zeebra
+    is ahead on all eight at 32 and behind on planted MQ-20, MQ-14 and MinRank at 8 and at one.
+  - msolve 0.12.0 is 1.2–3.6× faster than 0.11.0 at 32 workers on the four rows both versions
+    read. Against it as it ships the mean is 0.50 at 32 workers (0.20 against 0.11.0 on the
+    shared cells), 0.69 at 8 and 0.99 at one. Its conventional F4 (`--signature-f4 0`) leads
+    Zeebra by 2.3–4.0× on planted MQ-20 and 1.5–3.3× on bilinear 4×12; over the six rows it
+    accepts the mean is 1.35 at 32 workers.
+  - On the Poseidon2 AIR chain's basis Zeebra is 5–11× behind grobx and 1.4–8.9× behind msolve
+    at heights 1–4. The default point entry returns a verified point on heights 1 and 2 in
+    0.45–0.50 of grobx's lex pipeline, nine pairs a cell.
+  - One matched lead at 32 workers, four hours and 256 GiB: Feistel-MiMC r10 by the lex route
+    completes in 18.05 s where grobx, the only applicable comparand, is stopped at the wall. The
+    row is a chain whose lex basis also follows by back-substitution in 1.5 s, so the lead
+    reflects grobx's change of order on this shape and not the row's difficulty. On single grobx
+    attempts, bilinear 8×8 at Goldilocks is 0.281 of grobx, the D = 16,807 point 0.028 and
+    dense MQ-16 at Goldilocks 0.306. Poseidon2 R_P = 4 and bilinear 9×9 were not attempted.
 - **M44**, [breaking the four-hour barrier](../MILESTONE-FOUR-HOUR-BARRIER.md#6-integration-report-2161),
   scored *Minimum* (measured at `7c194615` beside the milestone's frozen baseline `9b61b171`,
   bench host, `--release`, publication mode on reserved cores; grobx 0.202.1 and msolve 0.11.0):
