@@ -8,7 +8,9 @@ use super::gcd_profile::{self, Phase};
 use std::collections::HashMap;
 
 use crate::{
-    poly::{multivariate::sparse_multivariate_polynomial::SparseMultiPoly, MonomialOrder},
+    poly::{
+        multivariate::sparse_multivariate_polynomial::SparseMultiPoly, DivisionRoute, MonomialOrder,
+    },
     FiniteField, KnownOrder, Monomial, Polynomial, UnivariatePolynomial,
 };
 
@@ -240,7 +242,37 @@ impl<const N: usize, F: FiniteField> SparseMultiPoly<N, F> {
     /// Division by a single polynomial is division by a Gröbner basis of the principal ideal it
     /// generates, so the remainder is zero exactly when the divisor divides — which makes this a
     /// decision procedure for divisibility and not merely a division that might work.
+    ///
+    /// The division is chosen by the two sizes (#2450). The term-at-a-time division,
+    /// [`DivisionRoute::Merge`], passes over what is left of the dividend for each term of the
+    /// quotient; the heap one, [`DivisionRoute::Heap`], does about the work of multiplying the
+    /// quotient by the divisor. So a dividend of at least [`Self::HEAP_DIVISION_FROM`] times the
+    /// divisor's terms goes to the heap, where it is up to forty times faster, and a divisor
+    /// nearer the dividend's size stays with the merge, which is then the faster by up to a
+    /// half. [`exact_div_with`](Self::exact_div_with) chooses by hand.
     pub fn exact_div(&self, divisor: &Self) -> Option<Self> {
+        let heap = self.terms.len() >= Self::HEAP_DIVISION_FROM * divisor.terms.len();
+        self.exact_div_with(
+            divisor,
+            if heap {
+                DivisionRoute::Heap
+            } else {
+                DivisionRoute::Merge
+            },
+        )
+    }
+
+    /// How many times the divisor's terms the dividend must have for
+    /// [`exact_div`](Self::exact_div) to take the heap division
+    /// (`docs/research/2450-heap-exact-division.md`).
+    pub const HEAP_DIVISION_FROM: usize = 16;
+
+    /// [`exact_div`](Self::exact_div) by the chosen [`DivisionRoute`], with the same answer from
+    /// each: the quotient of an exact division is unique.
+    ///
+    /// [`DivisionRoute::Merge`] is the term-at-a-time division, [`div_rem`](Self::div_rem), which
+    /// `exact_div` was before #2450 and which is kept as the reference.
+    pub fn exact_div_with(&self, divisor: &Self, route: DivisionRoute) -> Option<Self> {
         if divisor.is_zero() {
             return None;
         }
@@ -254,8 +286,20 @@ impl<const N: usize, F: FiniteField> SparseMultiPoly<N, F> {
                 self.scale(&constant.inverse())
             });
         }
-        let (quotient, remainder) = self.div_rem(divisor, MonomialOrder::Lexicographic);
-        remainder.is_zero().then_some(quotient)
+        match route {
+            DivisionRoute::Merge => {
+                let (quotient, remainder) = self.div_rem(divisor, MonomialOrder::Lexicographic);
+                remainder.is_zero().then_some(quotient)
+            }
+            DivisionRoute::Heap => {
+                let (mut quotients, remainder) = self.multi_div_rem_with(
+                    std::slice::from_ref(divisor),
+                    MonomialOrder::Lexicographic,
+                    DivisionRoute::Heap,
+                );
+                remainder.is_zero().then(|| quotients.swap_remove(0))
+            }
+        }
     }
 
     /// The formal partial derivative with respect to variable `index`.
@@ -1813,6 +1857,38 @@ mod tests {
             let f = parse("x^2 - y^2");
             let g = parse("x^3 + y^3");
             assert_eq!(f.gcd(&g), f.gcd_by(&g, GcdRoute::SubresultantPrs));
+        }
+
+        /// Both divisions give one quotient where the divisor divides and `None` where it does
+        /// not (#2450).
+        #[test]
+        fn test_exact_division_is_the_same_by_both_routes() {
+            use crate::poly::DivisionRoute;
+
+            let factors = [
+                parse("x^2*y + 3*x + y^3 + 4"),
+                parse("x^3 + 2*x*y^2 + 5*y + 1"),
+                parse("7*x*y + y^4 + 2"),
+                parse("x + y"),
+                parse("y^2 + 3"),
+            ];
+            for a in &factors {
+                for b in &factors {
+                    let product = a * b;
+                    for route in [DivisionRoute::Heap, DivisionRoute::Merge] {
+                        assert_eq!(product.exact_div_with(a, route).as_ref(), Some(b));
+                        // One more term and nothing divides.
+                        let off = &product + &parse("1");
+                        assert_eq!(off.exact_div_with(a, route), None, "{a:?} {b:?}");
+                    }
+                    assert_eq!(product.exact_div(b).as_ref(), Some(a));
+                }
+            }
+            let zero = parse("0");
+            for route in [DivisionRoute::Heap, DivisionRoute::Merge] {
+                assert_eq!(zero.exact_div_with(&factors[0], route), Some(zero.clone()));
+                assert_eq!(factors[0].exact_div_with(&zero, route), None);
+            }
         }
 
         /// Division by a nonzero constant is a scaling, and by one a copy (#2410).

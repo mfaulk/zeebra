@@ -219,6 +219,7 @@ before any GCD of two polynomials is taken
 | `content(i)` / `primitive_part(i)` | the GCD of the coefficients in `x_i`, and the quotient by it |
 | `degree_in(i)` / `coefficients_in(i)` | the univariate-in-`x_i` view the recursion is built on |
 | `exact_div(&divisor)` | the quotient, or `None` when the division leaves a remainder |
+| `exact_div_with(&divisor, route)` | the same by a chosen `DivisionRoute`; `exact_div` takes the heap division where the dividend has at least 16 times the divisor's terms ([`2450-heap-exact-division.md`](../research/2450-heap-exact-division.md)) |
 | `derivative(i)` | the formal partial derivative |
 | `squarefree_part()` / `squarefree_decomposition()` | the radical, and the factors with multiplicities |
 | `squarefree_decomposition_by_radicals()` | the reference route the above is tested against |
