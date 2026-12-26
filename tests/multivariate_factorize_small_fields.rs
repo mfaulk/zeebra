@@ -298,19 +298,23 @@ fn test_routes_gf256() {
     assert_eq!(check_routes_of::<Gf256>("gf256"), (4, 4));
 }
 
+/// Of the 20 cases GF(2) has no squarefree image for, two are answered inside the field by the
+/// lift of powers, which needs none (#2412).
 #[test]
 fn test_reference_gf2() {
-    assert_eq!(check_field::<Zp2>("gf2"), (140, 20, 9, 31));
+    assert_eq!(check_field::<Zp2>("gf2"), (140, 18, 9, 31));
 }
 
+/// One of GF(3)'s 11 is answered inside the field too.
 #[test]
 fn test_reference_zp3() {
-    assert_eq!(check_field::<Zp3>("zp3"), (90, 11, 9, 23));
+    assert_eq!(check_field::<Zp3>("zp3"), (90, 10, 9, 23));
 }
 
+/// And one of GF(4)'s 8.
 #[test]
 fn test_reference_gf4() {
-    assert_eq!(check_field::<Gf4>("gf4"), (68, 8, 10, 14));
+    assert_eq!(check_field::<Gf4>("gf4"), (68, 7, 10, 14));
 }
 
 #[test]
@@ -703,4 +707,80 @@ fn trial_filter_timings() {
     time_filter_field::<Zp32003>("GF(32003)");
     time_filter_field::<Goldilocks>("Goldilocks");
     time_filter_field::<Bn254Fr>("BN254 Fr");
+}
+
+/// A product of powers of `factors`.
+fn powers<const N: usize, F: KnownOrder>(factors: &[(&str, u32)]) -> MultivariatePolynomial<N, F> {
+    let mut product = MultivariatePolynomial::one();
+    for (factor, multiplicity) in factors {
+        let factor = shapes::p::<N, F>(factor);
+        for _ in 0..*multiplicity {
+            product = &product * &factor;
+        }
+    }
+    product
+}
+
+fn time_powers<F: KnownOrder>(field: &str) {
+    time_routes::<2, F>(
+        "repeated-2",
+        field,
+        &powers(&[
+            ("x^3 + y^2 + 1", 2),
+            ("x*y + x + 2", 3),
+            ("x^2 + y^3 + y", 1),
+        ]),
+    );
+    time_routes::<3, F>(
+        "repeated-3",
+        field,
+        &powers(&[
+            ("x^2*y + z^3 + 1", 2),
+            ("x*z + y^2 + 2", 3),
+            ("x^3 + y + z", 1),
+        ]),
+    );
+    time_routes::<3, F>(
+        "repeated-3-high",
+        field,
+        &powers(&[("x^2 + y*z + 1", 5), ("x + y + z^2", 4)]),
+    );
+    time_routes::<3, F>(
+        "repeated-3-sparse",
+        field,
+        &powers(&[
+            ("x^5 + 2*y^3*z^2 + 3*z + 1", 2),
+            ("x^3 + y*z^4 + 5*y^3 + z + 2", 2),
+        ]),
+    );
+    time_routes::<4, F>(
+        "repeated-4",
+        field,
+        &powers(&[("x^2 + y*z + w", 2), ("x*w + y^2 + z + 1", 3)]),
+    );
+    time_routes::<4, F>(
+        "repeated-4-no-constant",
+        field,
+        &powers(&[("x^3 + y*z*w + 2*w^2", 2), ("x^2*y + z^3 + w", 2)]),
+    );
+}
+
+/// The development figures of `docs/research/2412-multiplicities-from-one-lift.md`: polynomials
+/// with a repeated factor in every variable, by the reference route and by the default.
+///
+/// ```text
+/// cargo test --release --test multivariate_factorize_small_fields -- --ignored --nocapture \
+///     --test-threads 1 power_timings
+/// ```
+#[test]
+#[ignore = "a timing harness for the research note of #2412, not a check"]
+fn power_timings() {
+    println!(
+        "| shape | field | variables | terms | degree | factors | squarefree ms | \
+         univariate image ms (reads) | bivariate image ms (reads) | ratio |"
+    );
+    println!("|---|---|---|---|---|---|---|---|---|---|");
+    time_powers::<Zp32003>("GF(32003)");
+    time_powers::<Goldilocks>("Goldilocks");
+    time_powers::<Bn254Fr>("BN254 Fr");
 }
