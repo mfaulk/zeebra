@@ -386,7 +386,7 @@ fn test_a_pair_in_both_sets_is_caught() {
         .0
         .pair
         .clone();
-    queue.deferred.push(duplicate);
+    queue.deferred.push(*duplicate);
     queue.check(&leads);
 }
 
@@ -402,7 +402,7 @@ fn test_a_deferred_pair_recorded_as_handled_is_caught() {
     let moved = queue.pending.pop().expect("the fixture seeds pairs").0.pair;
     queue.live -= 1;
     queue.handled.insert((moved.left, moved.right));
-    queue.deferred.push(moved);
+    queue.deferred.push(*moved);
     queue.check(&leads);
 }
 

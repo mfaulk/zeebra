@@ -564,7 +564,14 @@ struct ScheduledPair<const N: usize> {
     /// which is what keeps the `Ord` below consistent with the `Eq` beside it.
     pair_length: u64,
 
-    pair: CriticalPair<N>,
+    /// The pair's lcm degree and indices, held beside the pointer (#1916): a walk of the heap
+    /// reads these and follows the pointer only for a pair it has to test, and the heap moves
+    /// an entry of a few words where a pair is three monomials of the ring's width.
+    degree: u64,
+    left: usize,
+    right: usize,
+
+    pair: Box<CriticalPair<N>>,
 }
 
 /// Equality on the pair alone, so that `Ord` and `Eq` cannot disagree.
@@ -593,11 +600,11 @@ impl<const N: usize> Ord for ScheduledPair<N> {
                 .then(a.left.cmp(&b.left))
                 .then(a.right.cmp(&b.right))
         };
-        let (mine, theirs) = (&self.pair, &other.pair);
+        let (mine, theirs): (&CriticalPair<N>, &CriticalPair<N>) = (&self.pair, &other.pair);
         let order = self.order;
 
-        mine.degree
-            .cmp(&theirs.degree)
+        self.degree
+            .cmp(&other.degree)
             .then_with(|| match self.schedule {
                 PairSchedule::DegreeThenLcm => std::cmp::Ordering::Equal,
                 PairSchedule::SmallMultiplierDegree => mine
@@ -1085,7 +1092,7 @@ impl<const N: usize> PairQueue<N> {
         let mut pending: Vec<PairKey> = self
             .pending
             .iter()
-            .map(|Reverse(entry)| (entry.pair.left, entry.pair.right))
+            .map(|Reverse(entry)| (entry.left, entry.right))
             .filter(|key| !self.removed.contains(key))
             .collect();
         pending.sort_unstable();
@@ -1246,10 +1253,17 @@ impl<const N: usize> PairQueue<N> {
         let stale: Vec<PairKey> = self
             .pending
             .iter()
-            .map(|Reverse(entry)| &entry.pair)
-            .filter(|pair| !self.removed.contains(&(pair.left, pair.right)))
-            .filter(|pair| condition(pair))
-            .map(|pair| (pair.left, pair.right))
+            .map(|Reverse(entry)| entry)
+            .filter(|entry| !self.removed.contains(&(entry.left, entry.right)))
+            .filter(|entry| {
+                // Decided from the entry, as `condition` would from the pair behind it.
+                if degree_h > entry.degree {
+                    decided.set(decided.get() + 1);
+                    return false;
+                }
+                condition(&entry.pair)
+            })
+            .map(|entry| (entry.left, entry.right))
             .collect();
         for key in stale {
             self.removed.insert(key);
@@ -1403,10 +1417,10 @@ impl<const N: usize> PairQueue<N> {
         let stale: Vec<PairKey> = self
             .pending
             .iter()
-            .map(|Reverse(entry)| &entry.pair)
-            .filter(|pair| !self.removed.contains(&(pair.left, pair.right)))
-            .filter(|pair| condition(pair))
-            .map(|pair| (pair.left, pair.right))
+            .map(|Reverse(entry)| entry)
+            .filter(|entry| !self.removed.contains(&(entry.left, entry.right)))
+            .filter(|entry| condition(&entry.pair))
+            .map(|entry| (entry.left, entry.right))
             .collect();
         for key in stale {
             self.removed.insert(key);
@@ -1499,7 +1513,10 @@ impl<const N: usize> PairQueue<N> {
             schedule: self.schedule,
             order: self.order,
             pair_length,
-            pair,
+            degree: pair.degree,
+            left: pair.left,
+            right: pair.right,
+            pair: Box::new(pair),
         }));
     }
 
@@ -1537,7 +1554,7 @@ impl<const N: usize> PairQueue<N> {
             let Some(Reverse(top)) = self.pending.peek() else {
                 return;
             };
-            let key = (top.pair.left, top.pair.right);
+            let key = (top.left, top.right);
             if !self.removed.remove(&key) {
                 return;
             }
@@ -1564,7 +1581,7 @@ impl<const N: usize> PairQueue<N> {
         if processed && self.track_handled {
             self.handled.insert((pair.left, pair.right));
         }
-        Some(pair)
+        Some(*pair)
     }
 
     /// The lcm degree the next batch would be selected at, or `None` if nothing is pending.
@@ -1575,7 +1592,7 @@ impl<const N: usize> PairQueue<N> {
     /// same work `select_batch` would have done.
     pub fn next_degree(&mut self) -> Option<u64> {
         self.drop_stale_top();
-        self.pending.peek().map(|Reverse(entry)| entry.pair.degree)
+        self.pending.peek().map(|Reverse(entry)| entry.degree)
     }
 
     /// How many pending pairs are at `degree`.
@@ -1587,9 +1604,8 @@ impl<const N: usize> PairQueue<N> {
     pub fn pending_at_degree(&self, degree: u64) -> usize {
         self.pending
             .iter()
-            .map(|Reverse(entry)| &entry.pair)
-            .filter(|pair| pair.degree == degree)
-            .filter(|pair| !self.removed.contains(&(pair.left, pair.right)))
+            .filter(|Reverse(entry)| entry.degree == degree)
+            .filter(|Reverse(entry)| !self.removed.contains(&(entry.left, entry.right)))
             .count()
     }
 
@@ -1648,11 +1664,7 @@ impl<const N: usize> PairQueue<N> {
         let live = self
             .pending
             .iter()
-            .filter(|entry| {
-                !self
-                    .removed
-                    .contains(&(entry.0.pair.left, entry.0.pair.right))
-            })
+            .filter(|entry| !self.removed.contains(&(entry.0.left, entry.0.right)))
             .count();
         assert_eq!(
             self.live, live,
@@ -1790,7 +1802,7 @@ impl<const N: usize> PairQueue<N> {
         loop {
             self.drop_stale_top();
             match self.pending.peek() {
-                Some(Reverse(next)) if next.pair.degree == degree => {
+                Some(Reverse(next)) if next.degree == degree => {
                     let pair = self.take(false).expect("peeked at a pair that is there");
                     self.deferred.push(pair);
                     moved += 1;
@@ -1810,7 +1822,7 @@ impl<const N: usize> PairQueue<N> {
         loop {
             self.drop_stale_top();
             match self.pending.peek() {
-                Some(Reverse(next)) if next.pair.degree == degree => {
+                Some(Reverse(next)) if next.degree == degree => {
                     self.take(false).expect("peeked at a pair that is there");
                     discarded += 1;
                 }
@@ -1875,7 +1887,7 @@ impl<const N: usize> PairQueue<N> {
         while limit.is_none_or(|limit| batch.len() < limit) {
             self.drop_stale_top();
             match self.pending.peek() {
-                Some(Reverse(next)) if next.pair.degree == degree => {
+                Some(Reverse(next)) if next.degree == degree => {
                     batch.push(self.pop().expect("peeked at a pair that is there"));
                 }
                 _ => break,
