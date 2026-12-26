@@ -1070,3 +1070,87 @@ fn test_reference_gf65521_squared() {
     assert_eq!(counts.values().sum::<usize>(), 607);
     assert!(counts["embed"] > 0 && counts["sol"] > 0 && counts["gb"] > 0);
 }
+
+/// The Rust half of the Python package's agreement check over an extension field (#2396), as
+/// `tests/python_agreement.rs` is over prime fields.
+///
+/// `bindings/python/tests/agreement/<case>.ring` names a ring and the arguments of the ideal
+/// operations: the variables, the characteristic, then `modulus` (the coefficients from the
+/// constant term to the leading one), `order`, `ideal`, `by`, `second`, `polynomial` and
+/// `eliminate` lines. Its `.ring.answer` is one `name: value` line for each operation, an ideal
+/// written as its reduced basis, sorted as text. `bindings/python/tests/test_rings.py` holds the
+/// ring objects to the same file. To write a new case, run with `ZEEBRA_WRITE_AGREEMENT=1`.
+#[test]
+fn test_the_python_packages_recorded_ring_case_is_the_facades() {
+    let case = "gf9";
+    let root =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("bindings/python/tests/agreement");
+    let text = std::fs::read_to_string(root.join(format!("{case}.ring"))).expect("the case");
+    let mut lines = text.lines();
+    let names: Vec<&str> = lines.next().unwrap().split(',').collect();
+    let p: u32 = lines.next().unwrap().parse().unwrap();
+    let rows: BTreeMap<&str, &str> = lines.map(|line| line.split_once(": ").unwrap()).collect();
+    let modulus: Vec<u64> = rows["modulus"]
+        .split(',')
+        .map(|c| c.parse().unwrap())
+        .collect();
+    let order = match rows["order"] {
+        "lex" => LEX,
+        _ => GREVLEX,
+    };
+    let r = ring(Field::extension_modulo(p, &modulus).unwrap(), &names, order);
+    let parsed = |key: &str| -> Vec<_> {
+        rows[key]
+            .split(", ")
+            .map(|text| r.parse(text).unwrap())
+            .collect()
+    };
+    let ideal = r.ideal(&parsed("ideal")).unwrap();
+    let second = r.ideal(&parsed("second")).unwrap();
+    let (by, polynomial) = (&parsed("by")[0], &parsed("polynomial")[0]);
+    let eliminated: Vec<&str> = rows["eliminate"].split(", ").collect();
+    let shown = |ideal: &zeebra::runtime_ring::RingIdeal| {
+        let mut basis = texts(&ideal.groebner_basis().unwrap());
+        basis.sort();
+        if basis.is_empty() {
+            "0".to_string()
+        } else {
+            basis.join(", ")
+        }
+    };
+    let mut points: Vec<String> = ideal
+        .solve()
+        .unwrap()
+        .iter()
+        .map(|point| format!("({})", texts(point).join(", ")))
+        .collect();
+    points.sort();
+    let dimension = |d: Option<usize>| d.map_or("none".to_string(), |d| d.to_string());
+    let answers = [
+        ("groebner_basis", shown(&ideal)),
+        ("solutions", points.join("; ")),
+        ("reduce", ideal.normal_form(polynomial).unwrap().to_string()),
+        ("contains", ideal.contains(polynomial).unwrap().to_string()),
+        ("saturate", shown(&ideal.saturate(by).unwrap())),
+        ("quotient", shown(&ideal.quotient(by).unwrap())),
+        ("intersect", shown(&ideal.intersect(&second).unwrap())),
+        ("eliminate", shown(&ideal.eliminate(&eliminated).unwrap())),
+        ("dimension", dimension(ideal.dimension().unwrap())),
+        ("second_dimension", dimension(second.dimension().unwrap())),
+        ("radical", shown(&ideal.radical().unwrap())),
+        (
+            "hilbert_series",
+            ideal.hilbert_series().unwrap().to_string(),
+        ),
+    ];
+    let answer: String = answers
+        .iter()
+        .map(|(name, value)| format!("{name}: {value}\n"))
+        .collect();
+    let path = root.join(format!("{case}.ring.answer"));
+    if std::env::var_os("ZEEBRA_WRITE_AGREEMENT").is_some() {
+        std::fs::write(&path, &answer).unwrap();
+    }
+    let recorded = std::fs::read_to_string(&path).expect("the case's recorded answer");
+    assert_eq!(recorded, answer, "{case}");
+}

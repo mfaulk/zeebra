@@ -6,6 +6,7 @@
 use pyo3::prelude::*;
 use rand::rngs::OsRng;
 use zeebra::grobner::differential::polynomial_to_string;
+use zeebra::grobner::SolveError;
 use zeebra::grobner::{
     affine_hilbert_series, classify_ideal, f4_with_options, ideal_contains, ideal_power,
     ideal_product, ideal_quotient, ideal_sum, ideals_equal, intersect, is_grobner_basis, is_proper,
@@ -15,7 +16,9 @@ use zeebra::grobner::{
     IdealOperationError, PrimaryError, PrimaryOptions, RadicalError, RadicalOptions, SpectralError,
     StopKind,
 };
-use zeebra::runtime_ring::{with_ring, Field, RingError, RingJob, ServedField};
+use zeebra::runtime_ring::{
+    with_ring, Field, PolynomialRingError, RingError, RingJob, ServedField,
+};
 use zeebra::{BlockOrder, BlockOrderKind, KnownOrder, MonomialOrder, MultivariatePolynomial};
 
 const GREVLEX: MonomialOrder = MonomialOrder::GradedReverseLexicographic;
@@ -417,7 +420,7 @@ pub fn dispatch(modulus: &str, request: &Request) -> Result<Answer, Failure> {
     match with_ring(field, request.variables.len(), Run(request)) {
         Ok(answer) => answer,
         Err(RingError::Width { .. }) => Err(unsupported()),
-        // A refused modulus; the package names no extension field yet (#2396).
+        // A refused modulus.
         Err(error) => Err(Failure::Input(error.to_string())),
     }
 }
@@ -429,22 +432,63 @@ pub fn dispatch(modulus: &str, request: &Request) -> Result<Answer, Failure> {
 #[derive(PartialEq)]
 pub struct PyHilbertSeries(pub HilbertSeries);
 
-/// The package's exception for a Hilbert computation that gave no value.
-fn raise(py: Python<'_>, error: HilbertError) -> PyErr {
-    let (class, arguments) = match Failure::from(error) {
-        Failure::Budget { message, .. } => ("BudgetExceeded", message),
-        Failure::Unsupported(message) => ("UnsupportedError", message),
-        Failure::Input(message)
-        | Failure::Internal(message)
-        | Failure::PositiveDimensional(message) => ("InternalError", message),
+impl From<PolynomialRingError> for Failure {
+    fn from(error: PolynomialRingError) -> Self {
+        let message = error.to_string();
+        match error {
+            PolynomialRingError::Ring(RingError::Width { .. }) => Self::Unsupported(message),
+            PolynomialRingError::Grobner(error) => error.into(),
+            PolynomialRingError::Operation(error) => error.into(),
+            PolynomialRingError::Radical(error) => error.into(),
+            PolynomialRingError::Hilbert(error) => error.into(),
+            PolynomialRingError::AffineHilbert(error) => error.into(),
+            PolynomialRingError::Solve(SolveError::PositiveDimensional) => {
+                Self::PositiveDimensional(message)
+            }
+            PolynomialRingError::Solve(SolveError::Grobner(error)) => error.into(),
+            // The solver's other stops are limits of the conversion and of the search, which no
+            // keyword raises.
+            PolynomialRingError::Solve(_) => Self::Budget {
+                message,
+                limit: None,
+            },
+            // What is left says the caller's arguments do not fit the ring.
+            _ => Self::Input(message),
+        }
+    }
+}
+
+/// The package's exception for `failure`.
+pub fn raise(py: Python<'_>, failure: Failure) -> PyErr {
+    let package = py.import("zeebra");
+    let exception = |class: &str, message: String| {
+        package
+            .as_ref()
+            .map_err(|error| error.clone_ref(py))
+            .and_then(|package| package.getattr(class))
+            .and_then(|class| class.call1((message,)))
     };
-    match py
-        .import("zeebra")
-        .and_then(|package| package.getattr(class))
-        .and_then(|class| class.call1((arguments,)))
-    {
+    let exception = match failure {
+        Failure::Input(message) => exception("InputError", message),
+        Failure::Unsupported(message) => exception("UnsupportedError", message),
+        Failure::PositiveDimensional(message) => exception("PositiveDimensionalError", message),
+        Failure::Internal(message) => exception("InternalError", message),
+        Failure::Budget { message, limit } => exception("BudgetExceeded", message)
+            .and_then(|exception| exception.setattr("limit", limit).map(|()| exception)),
+    };
+    match exception {
         Ok(exception) => PyErr::from_value(exception),
         Err(error) => error,
+    }
+}
+
+/// The package's exception for a Hilbert computation that gave no value.
+fn raise_hilbert(py: Python<'_>, error: HilbertError) -> PyErr {
+    match Failure::from(error) {
+        failure @ (Failure::Budget { .. } | Failure::Unsupported(_)) => raise(py, failure),
+        Failure::Input(message)
+        | Failure::Internal(message)
+        | Failure::PositiveDimensional(message) => raise(py, Failure::Internal(message)),
     }
 }
 
@@ -464,41 +508,46 @@ impl PyHilbertSeries {
 
     /// The Hilbert function at `degree`: the dimension of that graded piece of the quotient.
     fn function(&self, py: Python<'_>, degree: u64) -> PyResult<i128> {
-        self.0.function(degree).map_err(|e| raise(py, e))
+        self.0.function(degree).map_err(|e| raise_hilbert(py, e))
     }
 
     /// The Hilbert function at `0, ..., up_to`.
     fn values(&self, py: Python<'_>, up_to: u64) -> PyResult<Vec<i128>> {
-        self.0.values(up_to).map_err(|e| raise(py, e))
+        self.0.values(up_to).map_err(|e| raise_hilbert(py, e))
     }
 
     /// The dimension of the ideal's own graded piece at `degree`.
     fn ideal_dimension(&self, py: Python<'_>, degree: u64) -> PyResult<i128> {
-        self.0.ideal_dimension(degree).map_err(|e| raise(py, e))
+        self.0
+            .ideal_dimension(degree)
+            .map_err(|e| raise_hilbert(py, e))
     }
 
     /// `(numerator, pole_order)` with the common powers of `1 - t` cancelled: the series is
     /// `numerator(t) / (1 - t)^pole_order`.
     fn reduced(&self, py: Python<'_>) -> PyResult<(Vec<i128>, usize)> {
-        let reduced = self.0.reduced().map_err(|e| raise(py, e))?;
+        let reduced = self.0.reduced().map_err(|e| raise_hilbert(py, e))?;
         Ok((reduced.numerator().to_vec(), reduced.pole_order()))
     }
 
     /// The Krull dimension of the quotient ring, or `None` for the zero ring.
     fn dimension(&self, py: Python<'_>) -> PyResult<Option<usize>> {
-        self.0.dimension().map_err(|e| raise(py, e))
+        self.0.dimension().map_err(|e| raise_hilbert(py, e))
     }
 
     /// The degree: the reduced numerator at 1. For a zero-dimensional ideal, the number of points
     /// over the algebraic closure, with multiplicity.
     fn degree(&self, py: Python<'_>) -> PyResult<i128> {
-        self.0.degree().map_err(|e| raise(py, e))
+        self.0.degree().map_err(|e| raise_hilbert(py, e))
     }
 
     /// The Hilbert polynomial's coefficients as `fractions.Fraction`, lowest degree first; empty
     /// for the zero polynomial. It agrees with `function` from `index_of_regularity` on.
     fn hilbert_polynomial<'py>(&self, py: Python<'py>) -> PyResult<Vec<Bound<'py, PyAny>>> {
-        let polynomial = self.0.hilbert_polynomial().map_err(|e| raise(py, e))?;
+        let polynomial = self
+            .0
+            .hilbert_polynomial()
+            .map_err(|e| raise_hilbert(py, e))?;
         let fraction = py.import("fractions")?.getattr("Fraction")?;
         polynomial
             .coefficients()
@@ -509,7 +558,9 @@ impl PyHilbertSeries {
 
     /// The least degree from which `function` is the Hilbert polynomial.
     fn index_of_regularity(&self, py: Python<'_>) -> PyResult<u64> {
-        self.0.index_of_regularity().map_err(|e| raise(py, e))
+        self.0
+            .index_of_regularity()
+            .map_err(|e| raise_hilbert(py, e))
     }
 
     fn __str__(&self) -> String {

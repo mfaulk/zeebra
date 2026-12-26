@@ -9,6 +9,7 @@ mod ideal;
 #[path = "../../../src/bin/zeebra/input.rs"]
 #[allow(dead_code)]
 mod input;
+mod ring;
 #[path = "../../../src/bin/zeebra/wide.rs"]
 #[allow(dead_code)]
 mod wide;
@@ -127,7 +128,7 @@ fn dispatch(
         return match wide::run_in(RingField::Prime(p as u32), solver, problem, limits) {
             Ok((status, _)) => status.into(),
             Err(RingError::Width { .. }) => unsupported(),
-            // A refused modulus; the package names no extension field yet (#2396).
+            // A refused modulus.
             Err(error) => Outcome::error("input", error.to_string()),
         };
     }
@@ -155,8 +156,14 @@ fn budgeted(
     time_limit: Option<f64>,
     budgets: Vec<(String, usize)>,
 ) -> PyResult<(BigUInt, F4Limits)> {
+    let p = BigUInt::from_dec_str(modulus)
+        .map_err(|e| PyValueError::new_err(format!("modulus: {e:?}")))?;
+    Ok((p, limits(time_limit, budgets)?))
+}
+
+/// The F4 limits of a call: `budgets` are F4 limits by name.
+fn limits(time_limit: Option<f64>, budgets: Vec<(String, usize)>) -> PyResult<F4Limits> {
     let bad = |what: String| PyValueError::new_err(what);
-    let p = BigUInt::from_dec_str(modulus).map_err(|e| bad(format!("modulus: {e:?}")))?;
     let max_wall_time = time_limit
         .map(Duration::try_from_secs_f64)
         .transpose()
@@ -174,7 +181,7 @@ fn budgeted(
             other => return Err(bad(format!("unknown budget {other:?}"))),
         }
     }
-    Ok((p, limits))
+    Ok(limits)
 }
 
 fn available_threads(threads: Option<usize>) -> usize {
@@ -466,6 +473,10 @@ fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add("__version__", env!("CARGO_PKG_VERSION"))?;
     module.add("FIELDS", wide::FIELDS.to_vec())?;
     module.add_class::<ideal::PyHilbertSeries>()?;
+    module.add_class::<ring::PyRing>()?;
+    module.add_class::<ring::PyElement>()?;
+    module.add_function(wrap_pyfunction!(ring::ring_ideal, module)?)?;
+    module.add_function(wrap_pyfunction!(ring::extension_modulus, module)?)?;
     module.add_function(wrap_pyfunction!(solve, module)?)?;
     module.add_function(wrap_pyfunction!(operate, module)?)?;
     module.add_function(wrap_pyfunction!(compute, module)?)?;

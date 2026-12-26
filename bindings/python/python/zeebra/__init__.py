@@ -53,6 +53,10 @@ __all__ = [
     "PrimaryComponent",
     "parse_msolve",
     "GF",
+    "PolynomialRing",
+    "RingElement",
+    "Ideal",
+    "IdealComponent",
     "FieldElement",
     "Poly",
     "Matrix",
@@ -615,3 +619,4 @@ def parse_msolve(text):
 
 # Last, because the module takes this one's errors and helpers.
 from ._algebra import GF, FieldElement, Matrix, Poly  # noqa: E402
+from ._rings import Ideal, IdealComponent, PolynomialRing, RingElement  # noqa: E402
