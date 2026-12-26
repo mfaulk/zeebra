@@ -49,6 +49,7 @@ case "$1" in
         python3 research/1352-small-prime-work/counts.py table | diff - research/1352-small-prime-work/tables.md
         python3 research/2257-msolve-012-work/test_counts.py
         python3 research/2257-msolve-012-work/counts.py table | diff - research/2257-msolve-012-work/tables.md
+        python3 research/2458-msolve-f4-products/counts.py table | diff - research/2458-msolve-f4-products/tables.md
         python3 research/1558-complete-forward/test_forward.py
         python3 research/1558-complete-forward/forward.py table | diff - research/1558-complete-forward/tables.md
         python3 research/1970-31bit-reattribution/manifest.py --self-test
