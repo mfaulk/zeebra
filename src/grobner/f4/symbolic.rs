@@ -295,6 +295,121 @@ pub struct MonicElement<const N: usize, F: FiniteField> {
     pub terms: Vec<(Monomial<N>, F)>,
 }
 
+/// A term sort of [`MonicBasis::new_timed`].
+type TermSort<const N: usize, F> = fn(&mut [(Monomial<N>, F)], MonomialOrder);
+
+/// One basis element of [`MonicBasis::new_timed`]: `polynomial`'s terms descending and scaled
+/// monic, and the time its sort took if `measure`.
+fn monic_element<const N: usize, F: FiniteField>(
+    index: usize,
+    polynomial: &MultivariatePolynomial<N, F>,
+    order: MonomialOrder,
+    sort: TermSort<N, F>,
+    support: bool,
+    measure: bool,
+) -> (MonicElement<N, F>, std::time::Duration) {
+    let mut sorting = std::time::Duration::ZERO;
+    assert!(
+        !polynomial.is_zero(),
+        "basis element {} is zero and has no leading monomial",
+        index
+    );
+
+    let mut terms = Vec::new();
+    if support {
+        // #2262: order references on short keys, then write each term once.
+        let started = measure.then(std::time::Instant::now);
+        let unordered: Vec<(&Monomial<N>, &F)> = polynomial.terms().iter().collect();
+        let monomials: Vec<&Monomial<N>> =
+            unordered.iter().map(|&(monomial, _)| monomial).collect();
+        #[cfg(feature = "research-wide-ring")]
+        if N >= crate::sorting::SUPPORT_MIN_VARIABLES {
+            use crate::grobner::wide_census::{dense, Site};
+            dense(Site::SetupSortKey, 1, monomials.iter().copied());
+            dense(Site::SetupWrite, 1, monomials.iter().copied());
+        }
+        if let Some(positions) = crate::sorting::positions_descending_by_support(&monomials, order)
+        {
+            terms.extend(positions.into_iter().map(|position| {
+                let (monomial, coefficient) = unordered[position as usize];
+                (*monomial, *coefficient)
+            }));
+        }
+        if let Some(started) = started {
+            sorting += started.elapsed();
+        }
+    }
+    if terms.is_empty() {
+        terms.extend(
+            polynomial
+                .terms()
+                .iter()
+                .map(|(monomial, coefficient)| (*monomial, *coefficient)),
+        );
+        let started = measure.then(std::time::Instant::now);
+        sort(&mut terms, order);
+        if let Some(started) = started {
+            sorting += started.elapsed();
+        }
+    }
+
+    let leading_monomial = terms[0].0;
+    let leading_coefficient = terms[0].1;
+    if leading_coefficient != F::ONE {
+        let inverse = leading_coefficient.inverse();
+        for (_, coefficient) in terms.iter_mut() {
+            *coefficient *= inverse;
+        }
+    }
+
+    let element = MonicElement {
+        leading_monomial,
+        terms,
+    };
+    (element, sorting)
+}
+
+/// [`MonicBasis::new_timed`]'s elements, for a team where the field can cross threads.
+struct ElementsJob<'a, const N: usize, F: FiniteField> {
+    basis: &'a [MultivariatePolynomial<N, F>],
+    order: MonomialOrder,
+    sort: TermSort<N, F>,
+    support: bool,
+    measure: bool,
+    workers: usize,
+}
+
+impl<const N: usize, F: FiniteField> ElementsJob<'_, N, F> {
+    fn element(&self, index: usize) -> (MonicElement<N, F>, std::time::Duration) {
+        let polynomial = &self.basis[index];
+        monic_element(
+            index,
+            polynomial,
+            self.order,
+            self.sort,
+            self.support,
+            self.measure,
+        )
+    }
+
+    fn serial(self) -> Vec<(MonicElement<N, F>, std::time::Duration)> {
+        (0..self.basis.len())
+            .map(|index| self.element(index))
+            .collect()
+    }
+}
+
+impl<const N: usize, F: FiniteField> crate::fields::ConcurrentJob<F> for ElementsJob<'_, N, F> {
+    type Output = Vec<(MonicElement<N, F>, std::time::Duration)>;
+
+    fn run(self) -> Self::Output
+    where
+        F: Send + Sync,
+    {
+        crate::util::team::map(self.workers, self.basis.len(), |index| self.element(index))
+    }
+}
+
 /// The current basis, made monic and indexed for divisibility queries.
 ///
 /// Scaling to monic up front costs one multiplication per term, once per batch, and removes every
@@ -394,6 +509,7 @@ impl<const N: usize, F: FiniteField> MonicBasis<N, F> {
             crate::sorting::sort_terms_descending,
             false,
             false,
+            1,
         )
         .0
     }
@@ -408,87 +524,47 @@ impl<const N: usize, F: FiniteField> MonicBasis<N, F> {
         indexed: bool,
         support: bool,
         measure: bool,
+        workers: usize,
     ) -> (Self, std::time::Duration) {
         let sort = if indexed {
             crate::sorting::sort_terms_descending_indexed
         } else {
             crate::sorting::sort_terms_descending
         };
-        Self::new_sorted_by(basis, order, sort, support, measure)
+        Self::new_sorted_by(basis, order, sort, support, measure, workers)
     }
 
     fn new_sorted_by(
         basis: &[MultivariatePolynomial<N, F>],
         order: MonomialOrder,
-        sort: fn(&mut [(Monomial<N>, F)], MonomialOrder),
+        sort: TermSort<N, F>,
         support: bool,
         measure: bool,
+        workers: usize,
     ) -> (Self, std::time::Duration) {
-        let mut sorting = std::time::Duration::ZERO;
-        let elements: Vec<MonicElement<N, F>> = basis
+        let job = ElementsJob {
+            basis,
+            order,
+            sort,
+            support,
+            measure,
+            workers,
+        };
+        // #1916: each element is sorted and written on its own, so a team shares them out. The
+        // sort time of a team is its members' total over the team's size.
+        let built = if workers > 1 && basis.len() > 1 {
+            F::run_concurrent(job).unwrap_or_else(|job| job.serial())
+        } else {
+            job.serial()
+        };
+        let team = workers.min(basis.len()).max(1) as u32;
+        let sorting = built
             .iter()
-            .enumerate()
-            .map(|(index, polynomial)| {
-                assert!(
-                    !polynomial.is_zero(),
-                    "basis element {} is zero and has no leading monomial",
-                    index
-                );
-
-                let mut terms = Vec::new();
-                if support {
-                    // #2262: order references on short keys, then write each term once.
-                    let started = measure.then(std::time::Instant::now);
-                    let unordered: Vec<(&Monomial<N>, &F)> = polynomial.terms().iter().collect();
-                    let monomials: Vec<&Monomial<N>> =
-                        unordered.iter().map(|&(monomial, _)| monomial).collect();
-                    #[cfg(feature = "research-wide-ring")]
-                    if N >= crate::sorting::SUPPORT_MIN_VARIABLES {
-                        use crate::grobner::wide_census::{dense, Site};
-                        dense(Site::SetupSortKey, 1, monomials.iter().copied());
-                        dense(Site::SetupWrite, 1, monomials.iter().copied());
-                    }
-                    if let Some(positions) =
-                        crate::sorting::positions_descending_by_support(&monomials, order)
-                    {
-                        terms.extend(positions.into_iter().map(|position| {
-                            let (monomial, coefficient) = unordered[position as usize];
-                            (*monomial, *coefficient)
-                        }));
-                    }
-                    if let Some(started) = started {
-                        sorting += started.elapsed();
-                    }
-                }
-                if terms.is_empty() {
-                    terms.extend(
-                        polynomial
-                            .terms()
-                            .iter()
-                            .map(|(monomial, coefficient)| (*monomial, *coefficient)),
-                    );
-                    let started = measure.then(std::time::Instant::now);
-                    sort(&mut terms, order);
-                    if let Some(started) = started {
-                        sorting += started.elapsed();
-                    }
-                }
-
-                let leading_monomial = terms[0].0;
-                let leading_coefficient = terms[0].1;
-                if leading_coefficient != F::ONE {
-                    let inverse = leading_coefficient.inverse();
-                    for (_, coefficient) in terms.iter_mut() {
-                        *coefficient *= inverse;
-                    }
-                }
-
-                MonicElement {
-                    leading_monomial,
-                    terms,
-                }
-            })
-            .collect();
+            .map(|(_, sorting)| *sorting)
+            .sum::<std::time::Duration>()
+            / team;
+        let elements: Vec<MonicElement<N, F>> =
+            built.into_iter().map(|(element, _)| element).collect();
 
         let basis = Self {
             elements,

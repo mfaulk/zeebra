@@ -326,3 +326,59 @@ fn test_undivided_leads_match_the_full_width_scan() {
         [false, true, false, true]
     );
 }
+
+/// #1916: the setup run on a team of four, and on more workers than elements, returns the
+/// serial setup's generators and monic basis, with every sort and both graded orders.
+#[test]
+fn test_the_team_setup_matches_the_serial_setup() {
+    type Wide = MultivariatePolynomial<40, Zp2147483647>;
+    let system: Vec<Wide> = (0..23usize)
+        .map(|i| {
+            let terms: Vec<(Monomial<40>, Zp2147483647)> = (0..=i % 7)
+                .map(|j| {
+                    let mut exponents = [0u32; 40];
+                    exponents[(3 * i + 5 * j) % 40] += 1;
+                    exponents[(i + 11 * j + 1) % 40] += 1 + (j as u32 % 2);
+                    let coefficient = Zp2147483647::new((7 * i + 3 * j + 2) as u64);
+                    (Monomial::new(&exponents), coefficient)
+                })
+                .collect();
+            Wide::new(&terms)
+        })
+        .chain([Wide::zero()])
+        .collect();
+    for order in [
+        MonomialOrder::GradedReverseLexicographic,
+        MonomialOrder::GradedLexicographic,
+        MonomialOrder::Lexicographic,
+    ] {
+        for indexed in [false, true] {
+            let serial =
+                super::super::normalized_generators_on(&system, order, indexed, 1, &|| false)
+                    .expect("never stopped");
+            for workers in [4, 64] {
+                let team = super::super::normalized_generators_on(
+                    &system,
+                    order,
+                    indexed,
+                    workers,
+                    &|| false,
+                )
+                .expect("never stopped");
+                assert_eq!(team, serial, "{} at {workers} workers", order.name());
+                for support in [false, true] {
+                    let expected =
+                        MonicBasis::new_timed(&serial, order, indexed, support, false, 1).0;
+                    let built =
+                        MonicBasis::new_timed(&serial, order, indexed, support, false, workers).0;
+                    assert_eq!(built, expected, "{} at {workers} workers", order.name());
+                }
+            }
+            assert!(
+                super::super::normalized_generators_on(&system, order, indexed, 4, &|| true)
+                    .is_none(),
+                "a stop is honoured on a team"
+            );
+        }
+    }
+}
