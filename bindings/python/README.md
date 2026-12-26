@@ -12,15 +12,20 @@ zeebra.saturate(["x", "y"], 32003, ["x*y", "x^2 - x"], "x")    # [y, x - 1] as t
 zeebra.hilbert_series(["x", "y"], 7, ["x^2", "y^2"]).degree()  # 4
 zeebra.eliminate(["t", "x", "y"], 7, ["x - t^2", "y - t^3"], ["t"])  # (['x', 'y'], [x^3 - y^2])
 zeebra.radical(["x", "y"], 2, ["x^2 + 1", "y^2 + x"])          # [y + 1, x + 1]
+zeebra.minimal_primes(["x", "y"], 7, ["x^2 - 1", "y - x"])     # [[y + 1, x + 1], [y - 1, x - 1]]
 
 F = zeebra.GF(13)
 x = F.x()
 (x**4 - 1).roots()                                             # 1, 5, 8, 12 as elements of GF(13)
 zeebra.Matrix(F, [[1, 2], [2, 4]]).kernel()                    # Matrix(GF(13), [[1, 6]])
+
+R = zeebra.PolynomialRing(zeebra.GF(2, 2), ["x", "y"])         # over GF(4) = GF(2)[a]/(a^2+a+1)
+a, (x, y) = R.generator, R.gens
+R.ideal(x + a * y, y**2 + y + 1).solutions()                   # [(1, a+1), (a+1, a)]
 ```
 
-Tasks, ideal operations, the field, polynomial and matrix objects, budgets, exceptions and the
-fields served are in
+Tasks, ideal operations, rings as objects, the field, polynomial and matrix objects, budgets,
+exceptions and the fields served are in
 [the Python guide](https://github.com/mfaulk/zeebra/blob/main/docs/guide/python.md).
 
 ## Building from a clone
@@ -36,8 +41,12 @@ The answers in `tests/agreement/` are checked against the Rust API by `tests/pyt
 the repository root, and against this package by `tests/test_zeebra.py`. A `.ms` case is a system
 for the solving tasks and a `.ideal` case the arguments of the ideal operations. A `.algebra` case
 is the input of the field, polynomial and matrix operations, and `tests/test_algebra.py` holds the
-package to its `.algebra.answer`.
+package to its `.algebra.answer`. A `.ring` case names a ring over an extension field and the
+arguments of the ideal methods; `tests/runtime_ring.rs` records its `.ring.answer` from the
+library's `PolynomialRing`, and `tests/test_rings.py` holds the ring objects to it and to the
+`.ideal` answers.
 
-Where Sage is installed, `sage -python tests/sage_agreement.py` compares the ideal operations and
+Where Sage is installed, `sage -python tests/sage_agreement.py` (or Sage's own `python` where the
+launcher has no `-python`) compares the ideal operations and
 the field, polynomial and matrix objects with Sage's own answers, with this package built into
 Sage's Python.

@@ -18,6 +18,7 @@ mod prime_field_32;
 mod prime_field_384;
 mod prime_field_64;
 mod residue;
+mod runtime_extension;
 mod runtime_prime;
 mod sqrt;
 pub mod two_adic;
@@ -35,7 +36,7 @@ pub use budgeted_generator::{try_primitive_element_with_budget, GeneratorSearchE
 pub use discrete_log::{discrete_log, DiscreteLog, DiscreteLogBudget};
 pub use element_algebra::{
     absolute_norm, absolute_trace, conjugates, degree_over_prime_field, extension_degree,
-    frobenius, in_subfield, is_primitive, minimal_polynomial, minimal_polynomial_in,
+    frobenius, in_subfield, integer_image, is_primitive, minimal_polynomial, minimal_polynomial_in,
     multiplicative_order, prime_subfield_element, MultiplicativeOrderError, PrimeSubfieldError,
 };
 pub use extension_field::{ExtensionFieldElement, IrreduciblePolynomial};
@@ -61,6 +62,9 @@ pub use prime_field_384::{
     PrimeModulus384, BLS12_377_FQ_MODULUS_DECIMAL, BLS12_381_FQ_MODULUS_DECIMAL,
 };
 pub use prime_field_64::PrimeFieldElement64;
+pub use runtime_extension::{
+    ExtensionFieldError, RuntimeExtensionField, MAX_RUNTIME_EXTENSION_DEGREE,
+};
 pub use runtime_prime::{ModulusError, RuntimePrimeField, MAX_RUNTIME_MODULUS};
 pub use sqrt::legendre_symbol;
 pub use word_representation::{MontgomeryRepresentation, WordRepresentation};

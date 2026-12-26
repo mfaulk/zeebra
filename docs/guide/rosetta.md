@@ -42,9 +42,16 @@ The Python package also reaches these rows of [Ideals and Gröbner bases](#ideal
 is this a Gröbner basis, normal form, membership, radical membership, inclusion and equality, is a
 proper ideal, sum, product and power, intersection, quotient, saturation, elimination ideal, Krull
 dimension, zero-dimensional or not, Hilbert series, Hilbert polynomial and degree (the affine
-series too), radical, and is a radical ideal ([Ideal operations](python.md#ideal-operations)). The
-rows on `R/I` and the primary decomposition and minimal primes rows are Rust only today
-([#2389](https://github.com/mfaulk/zeebra/issues/2389) adds the last two to Python).
+series too), radical, is a radical ideal, primary decomposition, and minimal primes
+([Ideal operations](python.md#ideal-operations)). The last two are `primary_decomposition` and
+`minimal_primes` there, for a zero-dimensional ideal as in Rust. The rows on `R/I` are Rust only.
+
+The same rows are methods of an ideal of a Python `PolynomialRing`
+([Rings as objects](python.md#rings-as-objects)), which also reaches these rows of
+[Multivariate polynomials](#multivariate-polynomials): named variables with the arity chosen at
+run time, a ring over `GF(p^k)` with a named generator, a subfield's polynomial in the larger
+field's ring, arithmetic, total degree, leading term, evaluation and substitution. Over `GF(p^k)`
+it has every ideal row but the primary decomposition and the minimal primes.
 
 ## What is different in Zeebra
 
@@ -53,7 +60,8 @@ Four conventions account for most of the differences in the tables.
 - **A ring is a type, fixed at compile time.** `GF(13)` is the type `fields::Zp13`, and
   `GF(32003)[x, y, z]` is `MultivariatePolynomial<3, Zp32003>`: the number of variables is a const
   generic and the variables have no names except when parsing. A ring chosen at run time, with
-  named variables, is [#2358](https://github.com/mfaulk/zeebra/issues/2358).
+  named variables, is `runtime_ring::PolynomialRing`, behind the `runtime-ring` feature
+  ([a ring chosen at run time](runtime-ring.md#a-ring-as-a-value)).
   `fields::RuntimePrimeField` already takes a prime up to `2^31 - 1` at run time
   ([finite fields](finite-fields.md#a-prime-chosen-at-run-time)).
 - **An ideal is the slice of its generators.** There is no ideal object: `f4(&generators, order)`
@@ -95,7 +103,7 @@ Four conventions account for most of the differences in the tables.
 | Is a generator of `F*` | `a.multiplicative_order() == F.order() - 1` | `Order(a) eq #F - 1` | — | `fields::is_primitive(&a, &budget, &mut rng)` |
 | Discrete logarithm | `a.log(g)` | `Log(a)` | — | `fields::discrete_log(&g, &a, &budget, &mut rng)`, a `DiscreteLog` holding a `BigUInt` |
 | `r`-th root | `a.nth_root(r)` | `Root(a, r)` | — | `fields::nth_root(&a, r, &budget, &mut rng)`; `all_nth_roots(&a, r, max_roots, ..)`, `is_nth_power(&a, r)` |
-| A run-time `GF(p^k)` | `GF(p^k)` | `GF(p, k)` | `ring r = (p^k,a),x,dp;` | not yet ([#2358](https://github.com/mfaulk/zeebra/issues/2358)) |
+| A run-time `GF(p^k)` | `GF(p^k)` | `GF(p, k)` | `ring r = (p^k,a),x,dp;` | `fields::RuntimeExtensionField`, after `set_field(p, &default_modulus(p, k)?)`: one field per process, `p < 2^31`, `k <= 8`; as a ring's coefficients, `runtime_ring::Field::extension(p, k)` |
 | Factor an integer | `factor(n)` | `Factorization(n)` | `primefactors(n)` | `integers::factor(&n, &mut rng)` ([integers](number-theory.md)) |
 
 ```rust
@@ -108,7 +116,8 @@ use zeebra::{
         multiplicative_order, nth_root, try_primitive_element_with_budget, BabyBear, BabyBear4,
         BinaryFieldElement, Bls12_381Fq, Bls12_381Fr, Bn254Fr, DiscreteLog, DiscreteLogBudget,
         ExtensionFieldElement, Gf13Pow4, Gf16, Gf256, Gf32, Modulus13Pow4, PrimeFieldElement256,
-        PrimeFieldElement32, PrimeFieldElement64, PrimeModulus256, Zp13, Zp2, X8_X4_X3_X_1,
+        PrimeFieldElement32, PrimeFieldElement64, PrimeModulus256, RuntimeExtensionField, Zp13,
+        Zp2, X8_X4_X3_X_1,
     },
     integers::{big_uint::BigUInt, factor, EcmBudget},
     FiniteField, KnownOrder, One, Polynomial, UnivariatePolynomial, Zero,
@@ -195,6 +204,14 @@ assert!(is_nth_power(&eight, 3) && !is_nth_power(&two, 3));
 let quartic: ExtensionFieldElement<13, 4, Modulus13Pow4> = Gf13Pow4::new([1, 0, 1, 0]);
 assert_eq!(quartic * quartic.inverse(), Gf13Pow4::one());
 assert_eq!((Gf13Pow4::order_u128(), Gf13Pow4::characteristic_u128()), (Some(28561), Some(13)));
+
+// GF(7^2) named at run time, with the Conway polynomial a^2 + 6a + 3 that Sage's GF(49) uses.
+let modulus = RuntimeExtensionField::default_modulus(7, 2).unwrap();
+// SAFETY: this is the only thread, and no element of the type exists yet.
+unsafe { RuntimeExtensionField::set_field(7, &modulus) }.unwrap();
+let a = RuntimeExtensionField::generator();
+assert_eq!((a * a).to_polynomial_string("a"), "a + 4");
+assert_eq!(RuntimeExtensionField::order_u128(), Some(49));
 
 // Frobenius and the norm on a binomial extension, BabyBear[x]/(x^4 - 11).
 let b = BabyBear4::new([1, 2, 3, 4].map(BabyBear::new));
@@ -377,10 +394,13 @@ first name is the greatest variable.
 | Exact division | `f // g` | `ExactQuotient(f, g)` | `f / g` | `f.exact_div(&g)`, an `Option` |
 | Content in a variable | `f.polynomial(y).content_ideal().gen(0)` | — | — | `f.content(1)`, `f.primitive_part(1)` |
 | Squarefree decomposition | — | `SquarefreeFactorization(f)` | `sqrfree(f)` | `f.squarefree_decomposition()`, `f.squarefree_part()` |
-| Factor | `f.factor()` | `Factorization(f)` | `factorize(f)` | `f.factorize(&mut rng)`, a `Result`: a small field can refuse ([polynomials](polynomials.md#factoring-multivariate-polynomials)) |
+| Factor | `f.factor()` | `Factorization(f)` | `factorize(f)` | `f.factorize(&mut rng)`, a `Result`; a small field is factored through an extension ([polynomials](polynomials.md#factoring-multivariate-polynomials)) |
+| Absolute irreducibility | `len(f.change_ring(GF(q^d)).factor()) == 1` for `f` irreducible of degree `d` | `IsAbsolutelyIrreducible(f)` | — | `f.is_absolutely_irreducible(&mut rng)`, a `Result` ([polynomials](polynomials.md#small-fields-and-absolute-irreducibility)) |
 | Division by several polynomials | `f.reduce([g1, g2])` | — | `reduce(f, ideal(g1, g2))`, `division(f, ideal(g1, g2))` | `f.normal_form(&[g1, g2], order)`, `f.multi_div_rem(&[g1, g2], order)` |
 | S-polynomial | — | `SPolynomial(f, g)` | `spoly(f, g)` (`teachstd.lib`) | `grobner::s_polynomial(&f, &g, order)` |
-| Named variables, arity chosen at run time | `PolynomialRing(F, names)` | `PolynomialRing(F, n)` | `ring r = p,(x(1..n)),dp;` | not yet ([#2358](https://github.com/mfaulk/zeebra/issues/2358)) |
+| Named variables, arity chosen at run time | `PolynomialRing(F, names)` | `PolynomialRing(F, n)` | `ring r = p,(x(1..n)),dp;` | `runtime_ring::PolynomialRing::new(field, &names, order)`, with the `runtime-ring` feature ([a ring chosen at run time](runtime-ring.md#a-ring-as-a-value)) |
+| A ring over `GF(p^k)` with a named generator | `PolynomialRing(GF(p^k, 'a'), names)` | `PolynomialRing(GF(p, k), n)` | `ring r = (p^k,a),(x,y),dp;` | `PolynomialRing::new(Field::extension(p, k)?, &names, order)`; coefficients parse and print in `a` ([over an extension field](runtime-ring.md#over-an-extension-field)) |
+| A subfield's polynomial in the larger field's ring | `f.change_ring(K)` | `ChangeRing(f, K)` | `imap(r, f)` | `ring.embed(&f)`, for the prime field and for Conway moduli |
 
 ```rust
 use rand::{prelude::StdRng, SeedableRng};
@@ -488,6 +508,9 @@ side in its name.
 | Minimal polynomial | `A.minpoly()` | `MinimalPolynomial(A)` | — | `A.minimal_polynomial()`, exact and deterministic |
 | Eigenvalues in the field | `A.eigenvalues(extend=False)` | `Eigenvalues(A)` | — | `A.eigenvalues(&mut rng)`, each once, in no fixed order |
 | Diagonalizable over the field | `A.is_diagonalizable()` | `IsDiagonalizable(A)` | — | `A.is_diagonalizable_over_base(&mut rng)` |
+| Frobenius (rational canonical) form | `A.rational_form()` | `RationalForm(A)` | — | `A.frobenius_form()`: `form()`, `transform()`, `invariant_factors()`; Sage's block order and `format='right'` |
+| Invariant factors | `A.rational_form(format='invariants')` | `InvariantFactors(A)` | — | `A.invariant_factors()`, each dividing the next |
+| Similar matrices | `A.is_similar(B)` | `IsSimilar(A, B)` | — | `A.is_similar(&B)` |
 | Sparse matrix | `matrix(F, m, n, sparse=True)` | `SparseMatrix(F, m, n)` | — | `linalg::sparse::SparseMatrix`, and `linalg::gf2::BitMatrix` over GF(2) |
 
 ```rust
@@ -558,6 +581,15 @@ let d = Matrix::from_diag(&[f(2), f(2), f(5)]);
 assert_eq!(d.minimal_polynomial(), Ok(UnivariatePolynomial::new(&[f(10), f(534), f(1)])));
 assert_eq!(d.eigenvalues(&mut rng).unwrap().len(), 2);
 assert_eq!(d.is_diagonalizable_over_base(&mut rng), Ok(true));
+// Its invariant factors are x - 2 and (x - 2)(x - 5), and the form is their companion blocks.
+let frobenius = d.frobenius_form().unwrap();
+let linear = UnivariatePolynomial::new(&[f(539), f(1)]);
+assert_eq!(frobenius.invariant_factors(), [linear, d.minimal_polynomial().unwrap()]);
+assert_eq!(frobenius.form(), &matrix![f(2), f(0), f(0); f(0), f(0), f(531); f(0), f(1), f(7)]);
+let p = frobenius.transform();
+assert_eq!(&d * p, p * frobenius.form());
+assert_eq!(d.is_similar(frobenius.form()), Ok(true));
+assert_eq!(d.is_similar(&Matrix::from_diag(&[f(2), f(5), f(5)])), Ok(false));
 
 // Sparse rows are (column, value) pairs, and over GF(2) they pack to one bit an entry.
 let one = Zp2::one();
@@ -736,7 +768,7 @@ coordinates in the base field. A point is an array `[F; N]` in variable order.
 | Points over GF(2) without a basis | — | — | — | `grobner::gf2_all_points`, `gf2_solve_one` |
 | The eliminant in the last of two variables | `I.elimination_ideal([x]).gens()[0]` | `UnivariateEliminationIdealGenerator(I, 2)` | `eliminate(I, x)[1]` | the last element of `fglm_to_lex(&G, order)`; `zeebra --task eliminant` |
 | Resultant of two bivariate polynomials | `f.resultant(g, y)` | `Resultant(f, g, 2)` | `resultant(f, g, y)` | `grobner::resultant::bivariate_resultant(&f, &g, 1)` |
-| Points over an extension of the base field | `I.variety(GF(p^k))` | `Variety(I, GF(p, k))` | — | — (declare the system over the extension field) |
+| Points over an extension of the base field | `I.variety(GF(p^k))` | `Variety(I, GF(p, k))` | — | `ring.ideal(..)?.solve()` in a `runtime_ring::PolynomialRing` over `Field::extension(p, k)`, or the command line's field line `p^k/m` |
 
 ```rust
 use rand::{prelude::StdRng, SeedableRng};

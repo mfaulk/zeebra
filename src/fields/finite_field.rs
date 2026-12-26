@@ -432,6 +432,12 @@ pub fn trim_limbs(limbs: &'static [u64]) -> &'static [u64] {
     &limbs[..num_digits(limbs)]
 }
 
+/// `limbs` without its trailing zero limbs, owned: the canonical form of
+/// [`KnownOrder::prime_subfield_residue`].
+pub(crate) fn residue_limbs(limbs: &[u64]) -> Vec<u64> {
+    limbs[..num_digits(limbs)].to_vec()
+}
+
 /// Why a generator or a root of unity could not be constructed.
 ///
 /// Every variant is a fact about the field and the requested order rather than a programmer error:
@@ -567,6 +573,19 @@ pub trait KnownOrder: FiniteField {
     /// Not the same as [`Self::order_limbs`] unless k = 1. Extension fields must keep the
     /// distinction.
     fn characteristic_limbs() -> &'static [u64];
+
+    /// The coordinate of an element of the prime subfield: the integer `r` in `0..p` whose image
+    /// under the integer embedding [`FiniteField::new`] is this element, as little-endian 64-bit
+    /// limbs. `None` if the element is outside the prime subfield.
+    ///
+    /// Canonical: no trailing zero limb, so zero is the empty list. Over a prime field every
+    /// element has a coordinate, which is its residue. Over an extension the elements that have
+    /// one are those the Frobenius map fixes.
+    ///
+    /// Read from the element's stored coordinates, never from its text
+    /// (#2368). [`prime_subfield_element`](super::prime_subfield_element) carries the coordinate
+    /// into a prime field type.
+    fn prime_subfield_residue(&self) -> Option<Vec<u64>>;
 
     /// The order q, or `None` if it does not fit in a `u128`.
     fn order_u128() -> Option<u128> {

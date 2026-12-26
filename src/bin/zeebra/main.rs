@@ -10,6 +10,7 @@
 //!
 //! See `docs/guide/cli.md` for the formats, flags and exit codes.
 
+mod extension;
 mod input;
 mod output;
 mod wide;
@@ -28,8 +29,9 @@ use zeebra::grobner::external::{
 use zeebra::grobner::fglm::{ConversionStrategy, FglmOptions};
 use zeebra::grobner::{
     parse_memory_size, F4Limits, F4Options, F4Reduction, F4Verification, GradedEngine,
-    HilbertSeries, MonteCarloZeros, ZeroTestPolicy,
+    HilbertError, HilbertSeries, MonteCarloZeros, ZeroTestPolicy,
 };
+use zeebra::runtime_ring::{at_width, RingError, RingJob, ServedField};
 use zeebra::{BlockOrder, BlockOrderKind, Monomial, MonomialOrder};
 
 use input::Field;
@@ -48,7 +50,7 @@ const EXIT_FAILURE: u8 = 4;
 ///
 /// Each width is one more copy of F4 and FGLM over [`RuntimePrimeField`] in this binary, about
 /// 10 s of release-build CPU and 0.6 MB apiece (#1315), so the range stops where the corpus does.
-const MAX_RUNTIME_WIDTH: usize = 14;
+const MAX_RUNTIME_WIDTH: usize = zeebra::runtime_ring::MAX_WIDTH;
 
 /// Serve `GF(p)` at `width` variables through [`RuntimePrimeField`], for a pair the library does
 /// not compile.
@@ -81,15 +83,18 @@ fn serve_at_runtime(solver: ZeebraSolver, p: u64, width: usize) -> Result<Zeebra
         ModulusError::NotPrime(_) => Exit::new(EXIT_BAD_INPUT, error.to_string()),
         _ => Exit::new(EXIT_FAILURE, error.to_string()),
     })?;
-    macro_rules! register {
-        ($($n:literal),+) => {
-            match width {
-                $( $n => solver.with_instantiation::<$n, RuntimePrimeField>(), )+
-                _ => unreachable!("the width was checked against MAX_RUNTIME_WIDTH"),
-            }
-        };
+    struct Register(ZeebraSolver);
+    impl RingJob for Register {
+        type Output = Result<ZeebraSolver, RunFailure>;
+
+        fn run<const N: usize, const M: usize, F: ServedField>(self) -> Self::Output {
+            self.0.with_instantiation::<N, F>()
+        }
     }
-    register!(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14)
+    // Not `with_ring`: the solver keeps the instantiation past this call, and this process set
+    // its one modulus above.
+    at_width::<RuntimePrimeField, _>(width, Register(solver))
+        .expect("the width was checked against MAX_RUNTIME_WIDTH")
         .map_err(|failure| Exit::new(EXIT_FAILURE, failure.to_string()))
 }
 
@@ -182,7 +187,9 @@ USAGE
 
 INPUT (msolve's format)
     line 1     the variables, comma-separated, greatest first: x1,x2,x3
-    line 2     the characteristic, a prime p; or p^k/m for GF(p^k), reserved and not yet served
+    line 2     the characteristic, a prime p; or p^k/m for GF(p^k) modulo the polynomial whose
+               base-p digits are m: 2^8/283 is GF(2)[a]/(a^8+a^4+a^3+a+1). A coefficient is
+               then the element whose base-p digits are its coordinates: 87 is a^6+a^4+a^2+a+1
     the rest   the generators, comma-separated, any number per line: x1^2-3*x2, x1*x2+1
 
 OPTIONS
@@ -231,7 +238,9 @@ FIELDS AND VARIABLE COUNTS THIS BUILD SERVES
     Any prime up to {max_runtime}: 1 to {max_width} variables.
     These fields: 1 to {wide_width} variables.
 {wide_fields}    Built in at these pairs, including other primes above that bound:
-{fields}    Characteristic 0 and extension fields are not served.
+{fields}    GF(p^k) for a prime p up to {max_runtime} and k up to {max_degree}, written p^k/m with m below
+    2^64: 1 to {wide_width} variables.
+    Characteristic 0 is not served.
 
 EXIT STATUS
     0  answer written
@@ -246,6 +255,7 @@ EXIT STATUS
         wide_width = wide::MAX_WIDTH,
         max_runtime = MAX_RUNTIME_MODULUS,
         max_width = MAX_RUNTIME_WIDTH,
+        max_degree = zeebra::fields::MAX_RUNTIME_EXTENSION_DEGREE,
     )
 }
 
@@ -552,6 +562,8 @@ fn run(arguments: &Arguments, clocks: &mut Clocks) -> Result<String, Exit> {
     let parsed = input::parse(&text)
         .map_err(|error| Exit::new(EXIT_BAD_INPUT, format!("{}: {}", arguments.file, error)))?;
     clocks.lap("parse input");
+    // The dispatch's field and its characteristic, for an extension.
+    let mut served_extension = None;
     // The modulus in decimal names every field; the `u64` exists only below 2^64.
     let (modulus, small) = match parsed.field {
         Field::Prime(p) => (p.to_string(), Some(p)),
@@ -562,11 +574,23 @@ fn run(arguments: &Arguments, clocks: &mut Clocks) -> Result<String, Exit> {
                 "characteristic 0 is not supported: Zeebra computes over finite fields",
             ))
         }
-        Field::Extension { .. } => {
-            return Err(Exit::new(
-                EXIT_UNSUPPORTED,
-                "extension fields are not yet served by the command line; see zeebra --help",
-            ))
+        Field::Extension {
+            characteristic,
+            degree,
+            modulus,
+        } => {
+            let field = extension::field(characteristic, degree, modulus).map_err(|refusal| {
+                let (status, reason) = match refusal {
+                    extension::Refusal::Unserved(reason) => (EXIT_UNSUPPORTED, reason),
+                    extension::Refusal::Malformed(reason) => (EXIT_BAD_INPUT, reason),
+                };
+                Exit::new(
+                    status,
+                    format!("GF({}^{}): {}", characteristic, degree, reason),
+                )
+            })?;
+            served_extension = Some((field, characteristic));
+            (format!("{}^{}/{}", characteristic, degree, modulus), None)
         }
     };
     let characteristic = modulus.as_str();
@@ -634,7 +658,23 @@ fn run(arguments: &Arguments, clocks: &mut Clocks) -> Result<String, Exit> {
         order,
         task: arguments.task,
     };
-    let (status, measurement) = match (wide::run(&solver, &modulus, &problem, &limits), small) {
+    let finished = match served_extension {
+        Some((field, _)) => Some(wide::run_in(field, &solver, &problem, &limits).map_err(
+            |error| match error {
+                RingError::Width { .. } => Exit::new(
+                    EXIT_UNSUPPORTED,
+                    format!(
+                        "GF({}) with {} variables is not built into this binary; zeebra --help \
+                         lists what it serves",
+                        modulus, width
+                    ),
+                ),
+                refused => Exit::new(EXIT_BAD_INPUT, format!("GF({}): {}", modulus, refused)),
+            },
+        )?),
+        None => wide::run(&solver, &modulus, &problem, &limits),
+    };
+    let (status, measurement) = match (finished, small) {
         (Some(finished), _) => finished,
         (None, Some(p)) => {
             let built_in = ZeebraSolver::built_in_instantiations()
@@ -714,6 +754,31 @@ fn run(arguments: &Arguments, clocks: &mut Clocks) -> Result<String, Exit> {
         RunStatus::Failed(failure) => return Err(Exit::new(EXIT_FAILURE, failure.to_string())),
     };
 
+    // Over an extension the solver writes an element as its coordinates; the answer is in the
+    // input's convention, the element's index.
+    let answer = match served_extension {
+        Some((_, p)) => {
+            let indexed = |text: String| {
+                extension::indexed(&text, p).map_err(|error| Exit::new(EXIT_FAILURE, error))
+            };
+            let mut answer = answer;
+            if let Some(basis) = answer.basis.take() {
+                answer.basis = Some(basis.into_iter().map(indexed).collect::<Result<_, _>>()?);
+            }
+            if let Some(points) = answer.solutions.take() {
+                let points = points
+                    .into_iter()
+                    .map(|point| point.into_iter().map(indexed).collect::<Result<_, _>>())
+                    .collect::<Result<_, _>>()?;
+                answer.solutions = Some(points);
+            }
+            if let Some(eliminant) = answer.eliminant.take() {
+                answer.eliminant = Some(indexed(eliminant)?);
+            }
+            answer
+        }
+        None => answer,
+    };
     let missing = |what: &str| Exit::new(EXIT_FAILURE, format!("the engine reported no {}", what));
     let guarantee = answer.probabilistic;
     let render_failed =
@@ -876,22 +941,27 @@ fn hilbert_numerator(leading: &[String], variables: &[String]) -> Result<Vec<i12
             })?;
         exponents.push(vector);
     }
-    macro_rules! series {
-        ($($n:literal),+) => {
-            match variables.len() {
-                $( $n => HilbertSeries::of_monomial_ideal(
-                    &exponents.iter().map(|e| Monomial::<$n>::new(e)).collect::<Vec<_>>(),
-                ), )+
-                width => {
-                    return Err(Exit::new(
-                        EXIT_UNSUPPORTED,
-                        format!("--task dimension serves 1 to 14 variables, not {}", width),
-                    ))
-                }
-            }
-        };
+    struct Series<'a>(&'a [Vec<u32>]);
+    impl RingJob for Series<'_> {
+        type Output = Result<HilbertSeries, HilbertError>;
+
+        fn run<const N: usize, const M: usize, F: ServedField>(self) -> Self::Output {
+            let monomials: Vec<Monomial<N>> = self.0.iter().map(|e| Monomial::new(e)).collect();
+            HilbertSeries::of_monomial_ideal(&monomials)
+        }
     }
-    let series = series!(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14)
+    // A monomial ideal has no coefficient field, and the dispatch wants one named. The job
+    // makes no element of it.
+    let series = at_width::<RuntimePrimeField, _>(variables.len(), Series(&exponents))
+        .ok_or_else(|| {
+            Exit::new(
+                EXIT_UNSUPPORTED,
+                format!(
+                    "--task dimension serves 1 to 14 variables, not {}",
+                    variables.len()
+                ),
+            )
+        })?
         .map_err(|error| Exit::new(EXIT_LIMIT, format!("the Hilbert series: {}", error)))?;
     Ok(series.numerator().to_vec())
 }

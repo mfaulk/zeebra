@@ -9,22 +9,23 @@ mod ideal;
 #[path = "../../../src/bin/zeebra/input.rs"]
 #[allow(dead_code)]
 mod input;
+mod ring;
 #[path = "../../../src/bin/zeebra/wide.rs"]
 #[allow(dead_code)]
 mod wide;
 
-use std::sync::RwLock;
 use std::time::Duration;
 
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
-use zeebra::fields::{ModulusError, RuntimePrimeField, MAX_RUNTIME_MODULUS};
+use zeebra::fields::MAX_RUNTIME_MODULUS;
 use zeebra::grobner::external::{
-    ExternalSolver, FieldSpec, Instance, LimitStop, Limits, Measurement, RunFailure, RunStatus,
-    Task, Unsupported, ZeebraSolver,
+    ExternalSolver, FieldSpec, Instance, LimitStop, Limits, RunFailure, RunStatus, Task,
+    Unsupported, ZeebraSolver,
 };
-use zeebra::grobner::{F4Limits, F4Options, ParallelForward, ParallelSymbolic, RadicalOptions};
+use zeebra::grobner::{F4Limits, F4Options, ParallelForward, ParallelSymbolic, PrimaryOptions};
 use zeebra::integers::big_uint::BigUInt;
+use zeebra::runtime_ring::{Field as RingField, RingError};
 use zeebra::MonomialOrder;
 
 use input::Field;
@@ -98,53 +99,6 @@ impl From<RunStatus> for Outcome {
     }
 }
 
-/// Held shared while a solve uses [`RuntimePrimeField`], and exclusively to change its modulus.
-///
-/// Solves over one prime run side by side; a solve over another prime waits for them.
-static RUNTIME_MODULUS: RwLock<()> = RwLock::new(());
-
-/// Run `solve` with `p` as the runtime modulus.
-fn with_modulus<T>(p: u64, solve: impl Fn() -> T) -> Result<T, ModulusError> {
-    loop {
-        {
-            let _reading = RUNTIME_MODULUS.read().unwrap_or_else(|e| e.into_inner());
-            if RuntimePrimeField::modulus().map(u64::from) == Some(p) {
-                return Ok(solve());
-            }
-        }
-        let _writing = RUNTIME_MODULUS.write().unwrap_or_else(|e| e.into_inner());
-        // SAFETY: this module is the field's only user in the process, and it uses the field only
-        // under the read lock. With the write lock held no solve is running. No element survives
-        // one, because a solve returns strings and joins its worker threads before it returns.
-        // Every later use takes the read lock, and so is ordered after this call.
-        unsafe { RuntimePrimeField::replace_modulus(p) }?;
-    }
-}
-
-/// `problem` over `GF(p)` for a prime up to [`MAX_RUNTIME_MODULUS`], or `None` at a width outside
-/// the compiled range.
-fn run_runtime(
-    solver: &ZeebraSolver,
-    problem: &wide::Problem,
-    limits: &Limits,
-) -> Option<(RunStatus, Measurement)> {
-    macro_rules! widths {
-        ($($n:literal),+) => {
-            match problem.variables.len() {
-                $( $n => Some(solver.run_over::<$n, RuntimePrimeField>(
-                    problem.variables,
-                    problem.system,
-                    problem.order,
-                    problem.task,
-                    limits,
-                )), )+
-                _ => None,
-            }
-        };
-    }
-    widths!(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14)
-}
-
 fn dispatch(
     solver: &mut ZeebraSolver,
     modulus: &str,
@@ -168,9 +122,13 @@ fn dispatch(
         return unsupported();
     };
     if p <= u64::from(MAX_RUNTIME_MODULUS) {
-        return match with_modulus(p, || run_runtime(solver, problem, limits)) {
-            Ok(Some((status, _))) => status.into(),
-            Ok(None) => unsupported(),
+        // The library's dispatch owns the runtime modulus: solves over one prime run side by
+        // side, and a solve over another prime waits for them. A solve returns strings and
+        // joins its worker threads before it returns, so no element outlives it.
+        return match wide::run_in(RingField::Prime(p as u32), solver, problem, limits) {
+            Ok((status, _)) => status.into(),
+            Err(RingError::Width { .. }) => unsupported(),
+            // A refused modulus.
             Err(error) => Outcome::error("input", error.to_string()),
         };
     }
@@ -198,8 +156,14 @@ fn budgeted(
     time_limit: Option<f64>,
     budgets: Vec<(String, usize)>,
 ) -> PyResult<(BigUInt, F4Limits)> {
+    let p = BigUInt::from_dec_str(modulus)
+        .map_err(|e| PyValueError::new_err(format!("modulus: {e:?}")))?;
+    Ok((p, limits(time_limit, budgets)?))
+}
+
+/// The F4 limits of a call: `budgets` are F4 limits by name.
+fn limits(time_limit: Option<f64>, budgets: Vec<(String, usize)>) -> PyResult<F4Limits> {
     let bad = |what: String| PyValueError::new_err(what);
-    let p = BigUInt::from_dec_str(modulus).map_err(|e| bad(format!("modulus: {e:?}")))?;
     let max_wall_time = time_limit
         .map(Duration::try_from_secs_f64)
         .transpose()
@@ -217,7 +181,7 @@ fn budgeted(
             other => return Err(bad(format!("unknown budget {other:?}"))),
         }
     }
-    Ok((p, limits))
+    Ok(limits)
 }
 
 fn available_threads(threads: Option<usize>) -> usize {
@@ -303,9 +267,10 @@ fn f4_options(limits: F4Limits, workers: usize) -> F4Options {
     })
 }
 
-/// The radical's options, with its limits that are not F4's taken out of `budgets`.
-fn radical_options(budgets: &mut Vec<(String, usize)>) -> RadicalOptions {
-    let mut options = RadicalOptions::default();
+/// The options of the radical and of the primary decomposition, with their limits that are not
+/// F4's taken out of `budgets`.
+fn primary_options(budgets: &mut Vec<(String, usize)>) -> PrimaryOptions {
+    let mut options = PrimaryOptions::default();
     budgets.retain(|(name, value)| {
         match name.as_str() {
             // One dimension, bounded once where the quotient is built and once where it is used.
@@ -315,6 +280,8 @@ fn radical_options(budgets: &mut Vec<(String, usize)>) -> RadicalOptions {
             }
             "max_workspace_bytes" => options.spectral.max_workspace_bytes = *value,
             "max_work_units" => options.spectral.max_work_units = *value,
+            "max_form_draws" => options.max_form_draws = *value,
+            "max_element_draws" => options.max_element_draws = *value,
             _ => return true,
         }
         false
@@ -339,13 +306,13 @@ fn operate(
     threads: Option<usize>,
     mut budgets: Vec<(String, usize)>,
 ) -> PyResult<Outcome> {
-    let mut radical = radical_options(&mut budgets);
+    let mut primary = primary_options(&mut budgets);
     let (p, limits) = budgeted(modulus, time_limit, budgets)?;
     // Without a time limit each minimal polynomial keeps the library's own.
     if let Some(time_limit) = limits.max_wall_time {
-        radical.spectral.max_duration = time_limit;
+        primary.spectral.max_duration = time_limit;
     }
-    radical.f4 = f4_options(limits, available_threads(threads).max(1));
+    primary.f4 = f4_options(limits, available_threads(threads).max(1));
     let reduce = |texts: &[String]| -> Vec<String> {
         texts
             .iter()
@@ -393,6 +360,8 @@ fn operate(
         }
         "radical" => ideal::Operation::Radical,
         "is_radical" => ideal::Operation::IsRadical,
+        "primary_decomposition" => ideal::Operation::PrimaryDecomposition,
+        "minimal_primes" => ideal::Operation::MinimalPrimes,
         other => {
             return Err(PyValueError::new_err(format!(
                 "unknown operation {other:?}"
@@ -403,7 +372,7 @@ fn operate(
         variables: &variables,
         system: &system,
         operation,
-        radical: &radical,
+        limits: &primary,
     };
     let modulus = p.to_dec_str();
     let answer = py.detach(|| ideal::dispatch(&modulus, &request));
@@ -423,6 +392,8 @@ fn operate(
         Ok(ideal::Answer::Dimension(dimension)) => value(dimension.into_pyobject(py)?),
         Ok(ideal::Answer::Class(class)) => value(class.into_pyobject(py)?.into_any()),
         Ok(ideal::Answer::Flag(flag)) => value(flag.into_pyobject(py)?.to_owned().into_any()),
+        Ok(ideal::Answer::Components(components)) => value(components.into_pyobject(py)?),
+        Ok(ideal::Answer::Bases(bases)) => value(bases.into_pyobject(py)?),
         Ok(ideal::Answer::Series(series)) => {
             value(Bound::new(py, ideal::PyHilbertSeries(series))?.into_any())
         }
@@ -502,6 +473,10 @@ fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add("__version__", env!("CARGO_PKG_VERSION"))?;
     module.add("FIELDS", wide::FIELDS.to_vec())?;
     module.add_class::<ideal::PyHilbertSeries>()?;
+    module.add_class::<ring::PyRing>()?;
+    module.add_class::<ring::PyElement>()?;
+    module.add_function(wrap_pyfunction!(ring::ring_ideal, module)?)?;
+    module.add_function(wrap_pyfunction!(ring::extension_modulus, module)?)?;
     module.add_function(wrap_pyfunction!(solve, module)?)?;
     module.add_function(wrap_pyfunction!(operate, module)?)?;
     module.add_function(wrap_pyfunction!(compute, module)?)?;

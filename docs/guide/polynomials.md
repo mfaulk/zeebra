@@ -206,6 +206,11 @@ content comes out of every remainder, which is what keeps those powers from accu
 classical primitive PRS. The recursion terminates because the coefficients of a polynomial read in
 `x_v` do not involve `x_v`, so each content is a GCD in a strictly smaller ring.
 
+A content is folded over the coefficients from the one with the fewest terms. A constant
+coefficient, such as the leading one of a polynomial monic in `x_v`, makes the content one
+before any GCD of two polynomials is taken
+([`2437-content-smallest-first.md`](../research/2437-content-smallest-first.md)).
+
 | method | what it gives |
 |---|---|
 | `gcd(&other)` | the GCD, normalized so the lexicographic leading coefficient is one |
@@ -733,10 +738,7 @@ and a list of factors, each scaled so its lexicographic leading coefficient is o
 
 ```rust
 use rand::{prelude::StdRng, SeedableRng};
-use zeebra::{
-    fields::{Zp13, Zp2},
-    FactorizeBudget, FiniteField, MultivariateFactorizeError, MultivariatePolynomial,
-};
+use zeebra::{fields::Zp13, FactorizeBudget, FiniteField, MultivariatePolynomial};
 
 let mut rng = StdRng::seed_from_u64(0);
 let parse = |s| MultivariatePolynomial::<3, Zp13>::parse(s, ["x", "y", "z"]).unwrap();
@@ -753,22 +755,16 @@ let mut factors = factorization.into_factors();
 factors.sort_by_key(|(factor, multiplicity)| (*multiplicity, factor.degree()));
 assert_eq!(factors, vec![(plane, 1), (quadric, 1), (repeated, 2)]);
 
-// Over GF(2), (x + y)*(x + y + 1)*(x*y + 1) has no usable evaluation point, and the refusal
-// says so.
-let parse = |s| MultivariatePolynomial::<2, Zp2>::parse(s, ["x", "y"]).unwrap();
-let small = &(&parse("x + y") * &parse("x + y + 1")) * &parse("x*y + 1");
-assert!(matches!(
-    small.factorize(&mut rng),
-    Err(MultivariateFactorizeError::FieldTooSmall { exhaustive: true, .. })
-));
-
 // The two searches whose length depends on the input run under a budget.
 let budget = FactorizeBudget::default().with_recombinations(1_000);
 assert!(f.factorize_with_budget(&budget, &mut rng).is_ok());
 ```
 
-The squarefree decomposition comes first, so every characteristic is handled, including the one
-that divides a multiplicity. A squarefree part is then split by a main variable `x` into the
+There are two routes, which return the same factors. This is the one kept as the reference,
+`FactorizeRoute::UnivariateImage`; the default is described
+[below](#the-route-through-a-bivariate-image) by what it does differently. The squarefree
+decomposition comes first, so every characteristic is handled, including the one that divides a
+multiplicity. A squarefree part is then split by a main variable `x` into the
 factors with a nonzero derivative in `x` and the rest, which go to another main variable: `x^3 + y`
 over GF(3) is factored with `y` as the main variable. The first part is separable in `x`, so at a
 good point `a` for the other variables (the leading coefficient survives and the image
@@ -783,19 +779,18 @@ are built.
 
 The limits:
 
-- **Small fields.** The good points are the complement of a hypersurface, which can cover a small
-  field. When the field has at most `FactorizeBudget::DEFAULT_EVALUATION_POINTS` (256) points for
-  the variables being evaluated, every one is tried and `FieldTooSmall { exhaustive: true, .. }`
-  is exact. Otherwise the origin and then random points are tried. Factoring over an extension
-  field and taking norms is not implemented, and neither is `is_absolutely_irreducible`.
+- **Small fields** have their own route, [below](#small-fields-and-absolute-irreducibility).
 - **Recombination is exponential in the worst case.** A polynomial with few factors whose
   univariate images have many, such as `x^4 - 2*(2*y + 1)*x^2 + 1`, which is irreducible while
   every image of it splits, costs one candidate per subset. The search stops with
   `RecombinationBudgetExceeded` after `FactorizeBudget::DEFAULT_RECOMBINATIONS` (100 000)
-  candidates.
+  candidates. With three or more variables the default route,
+  [below](#the-route-through-a-bivariate-image), runs that search on a bivariate image.
 - **The lifting is dense.** With more than two variables the lift runs in all the other variables
   together, to the total degree of the polynomial in them, and a nonzero evaluation point fills a
-  sparse polynomial in. There is no sparse lifting and no reduction through a bivariate image.
+  sparse polynomial in. There is no sparse lifting.
+- **The squarefree decomposition can cost more than the factoring**, because it takes
+  multivariate GCDs. The default route skips it where an image shows there is no repeated factor.
 - The rng drives the univariate factorizations and the random evaluation points, and the factors
   come back in no specified order.
 
@@ -804,6 +799,162 @@ over GF(2), GF(3), GF(7), GF(32003), GF(13^4) and GF(2^8). Neither tool factors 
 polynomials over a prime field above 2^29, so over Goldilocks and BN254 `Fr` the reference cases
 are products of factors that Sage certifies irreducible through a univariate image
 (`tools/reference/2352-multivariate-factor.py`).
+
+### The route through a bivariate image
+`FactorizeBudget::with_route` chooses between two routes that return the same factors.
+`FactorizeRoute::UnivariateImage` is the one described above, and is kept as the reference.
+`FactorizeRoute::BivariateImage`, the default, differs in three places:
+
+- **No squarefree decomposition where an image shows there is nothing to decompose.** If an image
+  of the polynomial in a variable `x`, at one of a few points, keeps its degree and is squarefree,
+  then the factors `x` occurs in are distinct, of multiplicity one and separable in `x`. They are
+  the factors of the primitive part in `x`, and the content in `x` is factored the same way in
+  fewer variables.
+- **Multiplicities from a lift, where there are repeated factors.** A polynomial with a repeated
+  factor in every variable has no such image. At a point that keeps its degree in `x`, the image
+  is `c * ∏ u_k^(e_k)`. For each multiplicity `e` that occurs, the product of the `u_k^e` is
+  lifted as it is, one factor per distinct multiplicity: coprime factors are all the lift needs.
+  A lifted factor that divides the polynomial and is the `e`-th power of a polynomial `H` gives
+  `H`, which has a squarefree image and is factored as above, and every factor of `H` has
+  multiplicity `e`. The root is taken grade by grade, after `pth_root` has taken the powers of
+  the characteristic out of `e`. That replaces the multivariate GCDs of the squarefree
+  decomposition, which is still what a polynomial falls back to when a lifted factor fails
+  either test in every variable: at a point where factors of different multiplicities share a
+  root, which a small field may not avoid
+  ([`2412-multiplicities-from-one-lift.md`](../research/2412-multiplicities-from-one-lift.md)).
+- **The subset search runs on a bivariate image.** With three or more variables, the image in `x`
+  and one other variable is factored first, by the lifting and subset search above. Each of its
+  factors is the image of a product of true factors, so the univariate factors are multiplied
+  together by bivariate factor before they are lifted, and the subsets of the lifted groups are
+  searched. The bivariate image of an irreducible polynomial is irreducible at most points, so
+  there is usually one group per true factor and nothing to search. Where an image has more
+  factors than the polynomial, as that of `x^2 - y^4 - (z^3 - z)*y` over GF(3) does at every `z`,
+  the search over the groups is what keeps the answer exact.
+
+```rust
+use rand::{prelude::StdRng, SeedableRng};
+use zeebra::{fields::Zp32003, FactorizeBudget, FactorizeRoute, MultivariatePolynomial};
+
+let mut rng = StdRng::seed_from_u64(0);
+let parse = |s| MultivariatePolynomial::<3, Zp32003>::parse(s, ["x", "y", "z"]).unwrap();
+
+// x^4 - 2*(2*h + 1)*x^2 + 1 at h = y + z and at h = y*z + 2. Each is irreducible, and every
+// univariate image of each has two factors or four.
+let first = parse("x^4 - 4*x^2*y - 4*x^2*z - 2*x^2 + 1");
+let second = parse("x^4 - 4*x^2*y*z - 10*x^2 + 1");
+let f = &first * &second;
+
+let univariate = FactorizeBudget::default().with_route(FactorizeRoute::UnivariateImage);
+let bivariate = FactorizeBudget::default().with_route(FactorizeRoute::BivariateImage);
+let reference = f.factorize_with_budget(&univariate, &mut rng).unwrap();
+let grouped = f.factorize_with_budget(&bivariate, &mut rng).unwrap();
+assert_eq!(grouped.factors().len(), 2);
+assert!(grouped.factors().iter().all(|factor| reference.factors().contains(factor)));
+```
+
+Both subset searches test a candidate before they divide by it: the truncated product of a
+subset and what is left of the polynomial are evaluated at one random point, and the subset is
+divided only if its image divides. A candidate that fails the test cannot divide, so the factors
+are the same; `FactorizeBudget::with_trial_filter(false)` is the search that divides by every
+candidate, kept as the reference. A filtered candidate still counts against
+`FactorizeBudget::with_recombinations` (`docs/research/2411-trial-division-filter.md`).
+
+What it does not change: the lifting is still dense and linear, the search on the bivariate image
+is still by subsets, so `x^4 - 2*(2*y + 1)*x^2 + 1` itself costs what it did. The
+measurements and what would follow are in
+[`docs/research/2371-bivariate-image-route.md`](../research/2371-bivariate-image-route.md).
+
+The two routes are compared on every polynomial the unit tests factor, and on 104 polynomials in
+three and four variables over GF(2), GF(3), GF(7), GF(32003), Goldilocks, BN254 `Fr`, GF(13^4) and
+GF(2^8), where both agree with Singular 4.4.1's `factorize` through SageMath 10.10
+(`tools/reference/2371-bivariate-image.py`; over the two large primes the factors are certified
+as in #2352).
+
+### Small fields and absolute irreducibility
+The good points are the complement of a hypersurface, and a small field can lie inside it: over
+GF(2), `(x + y)*(x + y + 1)*(x*y + 1)` loses its leading coefficient at zero and has a repeated
+root at one, in either variable. When the coefficient field `GF(q)` has no good point for any main
+variable, `factorize` factors the polynomial over `GF(q^k)` for `k = 2, 3, ...`, the first that has
+one. The Frobenius map `c ↦ c^q` on coefficients permutes the factors found there, and the product
+of each orbit is an irreducible factor over `GF(q)`. Of the 1023 nonzero polynomials in two
+variables of total degree at most 3 over GF(2), 55 take this route.
+
+```rust
+use rand::{prelude::StdRng, SeedableRng};
+use zeebra::{
+    fields::{Zp13, Zp2},
+    FactorizeBudget, MultivariateFactorizeError, MultivariatePolynomial,
+};
+
+let mut rng = StdRng::seed_from_u64(0);
+let parse = |s| MultivariatePolynomial::<2, Zp2>::parse(s, ["x", "y"]).unwrap();
+
+// GF(2) has no usable evaluation point for this product, and GF(4) has.
+let small = &(&parse("x + y") * &parse("x + y + 1")) * &parse("x*y + 1");
+let factorization = small.factorize(&mut rng).unwrap();
+assert_eq!(factorization.factors().len(), 3);
+assert_eq!(factorization.expand(), small);
+
+// Kept inside GF(2), the factorization is refused, and the refusal says every point was tried.
+let inside = FactorizeBudget::default().with_extension_degree(1);
+assert!(matches!(
+    small.factorize_with_budget(&inside, &mut rng),
+    Err(MultivariateFactorizeError::FieldTooSmall { exhaustive: true, .. })
+));
+
+// x^2 + x*y + y^2 is irreducible over GF(2) and splits over GF(4), so it is not absolutely
+// irreducible. x^2 + x*y + y^2 + x stays irreducible over every extension.
+assert_eq!(parse("x^2 + x*y + y^2").is_absolutely_irreducible(&mut rng), Ok(false));
+assert_eq!(parse("x^2 + x*y + y^2 + x").is_absolutely_irreducible(&mut rng), Ok(true));
+
+// Over GF(13), 2 is not a square: x^2 - 2*y^2 is irreducible and splits over GF(13^2).
+let parse = |s| MultivariatePolynomial::<2, Zp13>::parse(s, ["x", "y"]).unwrap();
+assert_eq!(parse("x^2 - 2*y^2").is_absolutely_irreducible(&mut rng), Ok(false));
+assert_eq!(parse("x^2 + y^2 + 1").is_absolutely_irreducible(&mut rng), Ok(true));
+```
+
+`is_absolutely_irreducible` says whether a polynomial is irreducible over the algebraic closure of
+its coefficient field. Zero, a constant and a polynomial that is reducible over `GF(q)` are not. A
+polynomial irreducible over `GF(q)` is the product of `r` conjugate polynomials that are
+irreducible over the closure, so `r` divides its total degree and its degree in each variable, and
+it has `gcd(r, k)` factors over `GF(q^k)`. `r` also divides the degree of every irreducible factor
+over `GF(q)` of a squarefree univariate image at a point of `GF(q)`, because the Frobenius map
+fixes the point and permutes the conjugates. Up to four such images per main variable are factored
+first (#2400). When all those degrees have no common prime factor the answer is yes with no
+further work: `x^17 + y^17 + 1` over GF(13) is answered this way, since `x^17 + c` has a root in
+GF(13). Otherwise, for each prime `l` that divides them all, the polynomial is factored over
+`GF(q^k)` for the least multiple `k` of `l` that has a good point, and it is absolutely
+irreducible when each of those factorizations has one factor.
+
+- **The extension is private to the factorization.** It is `GF(q)[t]/(m)` for the least monic
+  irreducible `m` of degree `k` (`first_irreducible`), built at run time for any coefficient field,
+  and no element of it is returned. A field type chosen at run time is not part of the public API.
+- **The degree is at most `FactorizeBudget::MAX_EXTENSION_DEGREE` (32)**, and
+  `FactorizeBudget::with_extension_degree` lowers it; 0 or 1 keeps the factorization inside the
+  coefficient field. `factorize` reports `FieldTooSmall` when no extension up to the limit has a
+  good point, which with the default budget takes a polynomial of high degree over a small field.
+  `is_absolutely_irreducible` reports `ExtensionDegreeExceeded` when a prime that the images
+  leave standing is above the limit: a norm from `GF(q^37)`, or `x^3 - 2*y^3` over GF(7) with the
+  limit lowered to 2.
+- **An element of the extension is 8 elements of the coefficient field for `k` up to 8, and 32
+  above**, and its product is schoolbook. Two sizes and not one per degree, because each is
+  another compiled copy of the lifting for every field and variable count a caller factors at.
+- **Over a 256-bit field the images do the work.** On the 18 BN254 `Fr` reference cases an
+  absolutely irreducible polynomial is answered in about 1 ms where the extension took 6 to
+  20 ms, and a norm, which still needs the extension, in 12 to 67 ms as before
+  ([`2400-factorize-extension.md`](../research/2400-factorize-extension.md)).
+
+The 55 polynomials above are checked for irreducible factors by trial division, as is every
+polynomial of total degree at most 4 in two variables over GF(2) in the optimized tests. Singular
+4.4.1's `factorize`, through SageMath 10.10, agrees on 478 polynomials over GF(2), GF(3), GF(4),
+GF(5), GF(7), GF(9), GF(32003), GF(2^8) and GF(13^4) with no refusal; 41 of them, over GF(2),
+GF(3), GF(4) and GF(5), are refused when the factorization is kept inside the coefficient field
+(45 before the lift of powers, which needs no squarefree image and answers four of them there).
+`is_absolutely_irreducible` agrees with Sage on 258 polynomials, 96 of them absolutely
+irreducible, over the same fields but GF(5) and over Goldilocks and BN254 `Fr`. Over those two
+Sage does not factor, and the cases are norms from an extension of degree two or three and
+polynomials `v^n - g` with `g` not an `n`-th power (`tools/reference/2370-small-fields.py`). The
+literal cases of the unit tests are Singular's own output (`tools/reference/2370-small-fields.sing`).
 
 
 ## Multilinear polynomials and sumcheck

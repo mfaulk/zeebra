@@ -2,7 +2,8 @@
 
 The `zeebra` Python package computes Gröbner bases, solves polynomial systems and operates on ideals
 over prime fields, in process and without writing Rust. It also has
-[field elements, univariate polynomials and matrices](#elements-polynomials-and-matrices). It lives in `bindings/python`, a separate crate built with
+[field elements, univariate polynomials and matrices](#elements-polynomials-and-matrices), and
+[polynomial rings as objects](#rings-as-objects), which also serve `GF(p^k)`. It lives in `bindings/python`, a separate crate built with
 PyO3, so the core crate gains no dependency.
 
 ## Installing
@@ -110,6 +111,8 @@ Each takes the variables and the field as the solving tasks do. Everything is un
 | `ideal_power(variables, field, system, exponent)` | The reduced basis of `I^exponent`. `I^0` is the unit ideal |
 | `radical(variables, field, system)` | The reduced basis of the radical of a zero-dimensional ideal |
 | `is_radical(variables, field, system)` | Whether a zero-dimensional ideal is its own radical |
+| `primary_decomposition(variables, field, system)` | The primary components of a zero-dimensional ideal, a list of `PrimaryComponent` |
+| `minimal_primes(variables, field, system)` | The minimal primes of a zero-dimensional ideal, each as its reduced basis |
 
 `by` is one polynomial. All but `normal_form` and `is_groebner_basis` compute a Gröbner basis and
 take the [budgets](#budgets). Those two use the polynomials as given and take no
@@ -119,8 +122,10 @@ empty exactly for a member; against any other divisors it depends on their order
 
 These are the Rust functions of the same names ([grobner-bases.md](grobner-bases.md)), with a Gröbner basis
 computed first where the Rust function takes one. `radical` and `is_radical` are
-`radical_zero_dimensional` and `is_radical_zero_dimensional`. `saturate_by_variable` has no Python
-name: `saturate` by that variable is the same ideal.
+`radical_zero_dimensional` and `is_radical_zero_dimensional`, and `primary_decomposition` and
+`minimal_primes` are `primary_decomposition_zero_dimensional` and
+`minimal_primes_zero_dimensional`. `saturate_by_variable` has no Python name: `saturate` by that
+variable is the same ideal.
 
 ### Elimination
 
@@ -178,6 +183,55 @@ The cost grows as the square of that dimension in memory and its cube in time, f
 Each minimal polynomial also has the `time_limit`, or 30 seconds where none is given. A limit that
 runs out raises `BudgetExceeded` with `limit` set to its keyword.
 
+### Primary decomposition and minimal primes
+
+```python
+ring = ["x", "y"], 32003
+ideal = ["x^3 - x^2", "y^2 - x"]     # the origin four times over, and the points (1, 1), (1, -1)
+for c in zeebra.primary_decomposition(*ring, ideal):
+    print(c.prime, c.multiplicity, c.residue_degree)
+# [[(1, (0, 1))], [(1, (1, 0))]] 4 1                                       <y, x>
+# [[(1, (0, 1)), (1, (0, 0))], [(1, (1, 0)), (32002, (0, 0))]] 1 1         <y + 1, x - 1>
+# [[(1, (0, 1)), (32002, (0, 0))], [(1, (1, 0)), (32002, (0, 0))]] 1 1     <y - 1, x - 1>
+zeebra.minimal_primes(*ring, ideal)  # those three primes, in that order
+```
+
+`primary_decomposition` writes a **zero-dimensional** ideal as the intersection of primary ideals,
+one for each of its associated primes. It returns a list of `PrimaryComponent`, a named tuple:
+
+| Field | |
+|---|---|
+| `primary` | The reduced basis of the primary ideal `Q` |
+| `prime` | The reduced basis of its prime `P`, the radical of `Q`, which is a maximal ideal |
+| `multiplicity` | The dimension of the quotient by `Q`: the points of `V(Q)` over the algebraic closure, counted with multiplicity. Over the components these sum to `hilbert_series(...).degree()` |
+| `residue_degree` | The degree of the residue field over `GF(p)`, the dimension of the quotient by `P`: the number of points of `V(Q)` over the algebraic closure, which are conjugate. It divides `multiplicity` |
+
+`minimal_primes` returns the primes alone, computed from the radical. For a zero-dimensional ideal
+they are the associated primes: there is no embedded one, and the decomposition is unique. Both
+answers are sorted by residue degree and then by the primes, and `minimal_primes` lists the primes
+of the components in the components' order. The unit ideal has no component. Any other ideal that
+is not zero-dimensional, the zero ideal included, raises `PositiveDimensionalError`.
+
+**The answer does not depend on chance, and no seed is taken.** The ideal is split on elements
+drawn at random, from the operating system's source: first linear forms, in search of one whose
+minimal polynomial has one irreducible factor for each prime, and then, over a small field where
+no form need separate the points, variables and random elements of the quotient ring. Every
+component is certified primary before it is returned, so the draws change the route and the time
+and never the components. The route itself (`PrimaryRoute` in Rust) is not returned: it is the one
+part of the Rust answer that differs from call to call. The field is never extended.
+
+Both functions take the [budgets](#budgets), [the radical's three limits](#the-radical), which
+apply to each piece's minimal polynomials, and two of their own:
+
+| Keyword | Bounds |
+|---|---|
+| `max_form_draws` | The linear forms tried before the ideal is split recursively. Default 4. `0` splits recursively at once |
+| `max_element_draws` | The random elements tried on one piece that no variable splits. Default 64. `0` refuses such a piece at once |
+
+Each element draw splits such a piece at least half the time, so running out of
+`max_element_draws` means the limit was set low. It raises `BudgetExceeded` with `limit` set to
+`"max_element_draws"`, and no partial decomposition is returned. `max_form_draws` never raises.
+
 ### Hilbert series
 
 ```python
@@ -224,6 +278,125 @@ degree of the Krull dimension, and `dimension()` is the Krull dimension **plus o
 `str` gives the reduced form, and two series are equal when their stored forms are. The values are
 Python integers, counted in 128 bits: one that does not fit raises `UnsupportedError`, and a
 request for more than a million values raises `BudgetExceeded`.
+
+## Rings as objects
+
+The functions above take the variables, the field and the generators as strings on every call.
+`PolynomialRing` names them once, and gives elements with Python's operators and ideals with the
+operations as methods.
+
+```python
+from zeebra import GF, PolynomialRing
+
+R = PolynomialRing(GF(101), ["x", "y"], order="lex")     # or PolynomialRing(101, "x, y", "lex")
+x, y = R.gens
+f = x**2 + y**2 - 2
+str(f), str(f * (x - y)), int(f(1, 1))
+# ('x^2+y^2+99', 'x^3+100*x^2*y+x*y^2+99*x+100*y^3+2*y', 0)
+f.terms()
+# [(1, (2, 0)), (1, (0, 2)), (99, (0, 0))]
+
+I = R.ideal(f, x - y)
+I.groebner_basis(), I.dimension(), x - y in I
+# ([y^2+100, x+100*y], 0, True)
+[tuple(map(int, point)) for point in I.solutions()]
+# [(1, 1), (100, 100)]
+I.saturate(x - 1).gens, I.eliminate(x).gens, I == R.ideal(x - y, y**2 - 1)
+# ((x+1, y+1), (y^2+100,), True)
+[P.gens for P in I.minimal_primes()]
+# [(y+1, x+1), (y+100, x+100)]
+```
+
+- **A ring** is `PolynomialRing(field, names, order="grevlex")`. The field is a [`GF`](#fields)
+  or what `GF` takes; the names are a sequence, or one string with commas; the order is
+  `"grevlex"`, `"lex"` or `"deglex"`. Two rings are equal when their field, names and order are.
+  `R.gens` are the variables, `R.zero` and `R.one` the constants.
+- **An element** is made by `R(...)` from a string in the grammar of the functions above (with
+  `**` or `^`, and parentheses), an integer, the `(coefficient, exponents)` terms that
+  `f.terms()` gives, or an element of a ring over a subfield. Elements take `+`, `-`, `*`, `**`,
+  `==` and `hash`, and mix with integers. `f(1, 2)` is the value at a point, a constant of the
+  ring, and `int` reads a constant of the prime field. `f.degree()` is the total degree (`-1` for
+  zero), `f.leading_term()` is under the ring's order, and `f.substitute("y", g)` puts `g` in
+  place of a variable. `str(f)` is the text the Rust API prints, which `R(...)` reads back.
+- **An ideal** is `R.ideal(f, g, ...)` or `R.ideal([f, g, ...])`, and is its generators
+  (`I.gens`): nothing is computed until a method asks. A method that answers with an ideal
+  answers with generators, a Gröbner basis under the ring's order where the library computes one.
+
+| Method | Answer |
+|---|---|
+| `I.groebner_basis()`, `I.lex_basis()` | The reduced basis under the ring's order, and under lex in the ring with that order; by increasing leading monomial |
+| `I.solutions()`, `I.one_solution()` | The points with coordinates in the ring's field, as tuples of constants of the ring; the ideal must be zero-dimensional |
+| `I.eliminant()` | The monic polynomial in the last variable that generates the elimination ideal |
+| `I.saturate(g)`, `I.quotient(g)`, `I.intersect(J)`, `I.radical()` | An ideal |
+| `I.eliminate(variables)` | The elements that hold none of the variables, as an ideal of the same ring |
+| `I + J`, `I * J`, `I ** n` | The sum, the product and the power, as generators and not yet a basis |
+| `I.reduce(f)` | The remainder of `f` on division by the reduced basis: the canonical form modulo `I` |
+| `f in I`, `I.contains(f)`, `I.radical_contains(f)` | Membership in `I` and in `√I` |
+| `I == J`, `I.equals(J)`, `I.is_subideal(J)`, `I.is_proper()`, `I.is_radical()`, `I.is_groebner_basis()` | A flag |
+| `I.dimension()`, `I.classify()`, `I.hilbert_series(affine=False)` | As [`krull_dimension`, `classify_ideal`](#ideal-operations) and [`hilbert_series`](#hilbert-series); the series is of the leading terms under grevlex whatever the ring's order |
+| `I.primary_decomposition()`, `I.minimal_primes()` | `IdealComponent(primary, prime, multiplicity, residue_degree)` tuples and ideals; over prime fields |
+
+Every method that computes takes the [budgets](#budgets) as keyword arguments, and raises the
+[exceptions](#exceptions) of the functions. The functions stay as they are, and the two are the
+same library calls: `I.groebner_basis()` in a grevlex ring is `groebner_basis(...)` as elements.
+Where they differ:
+
+- **`I.reduce(f)` is not `normal_form`**, which divides by a list as it stands.
+- **`I.eliminate` stays in the ring**; the function answers in the ring of the variables that
+  remain.
+- **The questions the library's ring does not answer in one call are built from those it does.**
+  `I.is_subideal(J)` computes one basis of `J` and then reduces each generator of `I`, each a
+  call; `I.radical_contains(f)` saturates; `I.is_radical()` compares with the radical. On a large
+  ideal the function of the same name is one call.
+- **`I.one_solution()` finds every point first.**
+
+An object holds plain data and its ring, never a field element of the library, so rings over
+different fields are used side by side, from one thread or several ([Fields](#fields)). Each
+operation is one call that converts on the way in and out; a loop over many element operations
+pays that every time, so arithmetic at scale belongs in the Rust API.
+
+### Extension fields
+
+`GF(p, k)` is the field of `p^k` elements for a prime `p` up to `2^31 - 1` and `k` up to 8, as
+`GF(p)[a] / (m)`. The modulus `m` is the library's default, the Conway polynomial where its table
+has one (the field Sage's `GF(p^k)` is, for those), or the one given: `GF(2, 8, modulus=[1, 1, 0,
+1, 1, 0, 0, 0, 1])` is the AES field, the coefficients from the constant term up. `name="b"`
+writes the generator as `b`.
+
+```python
+K = GF(2, 2)                                  # GF(2)[a] / (a^2 + a + 1)
+S = PolynomialRing(K, ["x", "y"])
+a, (x, y) = S.generator, S.gens
+g = (a + 1) * x * y + a * x + 3
+str(g), g.terms(), str((x + a) ** 2)
+# ('(a+1)*x*y+a*x+1', [((1, 1), (1, 1)), ((0, 1), (1, 0)), ((1, 0), (0, 0))], 'x^2+a+1')
+
+S.ideal(x + a * y, y**2 + y + 1).solutions()  # y^2 + y + 1 has no root in GF(2)
+# [(1, a+1), (a+1, a)]
+
+h = PolynomialRing(2, ["x", "y"])("x*y + 1")  # over the prime field
+str(S(h) + a), str(h + a)
+# ('x*y+a+1', 'x*y+a+1')
+```
+
+- **A coefficient** is a polynomial in the generator. It prints highest power first, in
+  parentheses where a sum multiplies a monomial; in `terms()` it is its `k` coordinates, the
+  constant term first. An integer is its image in the field: `3` is `1` over `GF(4)`.
+- **Every ideal method is served** but the primary decomposition and the minimal primes, which
+  raise `UnsupportedError`. `solutions()` gives the points over `GF(p^k)`, so a system with
+  coefficients in `GF(p)` is solved over an extension by moving it there: `S.ideal([S(g) for g in
+  I.gens])`.
+- **Subfields.** `S(f)` and the operators carry an element of a ring over the prime field, in the
+  same variables and order, into `S`. A ring over `GF(p^d)` embeds in one over `GF(p^k)` when `d`
+  divides `k` and both moduli are Conway polynomials: the smaller generator goes to the power
+  `(p^k - 1) / (p^d - 1)` of the larger. Any other pair is an `InputError`.
+- **`GF(p, k)` is a coefficient field only.** Field elements, `Poly` and `Matrix` are over prime
+  fields, and raise `UnsupportedError` over an extension; a constant of a ring is its element.
+- **The string functions take prime fields only.**
+
+Sage 10.10 agrees with the ring objects on the recorded cases under each of the three orders, on
+seeded random systems over GF(2^8), GF(3^5) and GF(65521^2), on element arithmetic over eight
+fields and on the embeddings (`bindings/python/tests/sage_agreement.py`, class `Rings`).
 
 ## Elements, polynomials and matrices
 
@@ -348,18 +521,27 @@ type.
 | Any prime up to `2^31 - 1` | 1 to 14 |
 | `"Goldilocks"`, `"BN254"`, `"BLS12-381"` (the scalar fields), or the modulus as an integer | 1 to 10 |
 | The other 64-bit primes the library compiles ([cli.md](cli.md)) | Their fixed widths. Solving tasks only |
+| `GF(p, k)`: `p` a prime up to `2^31 - 1`, `k` up to 8 | 1 to 10. [Ring objects](#extension-fields) only |
 
 [Elements, polynomials and matrices](#elements-polynomials-and-matrices) serve the first two rows,
 where the number of variables does not enter.
 
-Extension fields and characteristic 0 are not served. The [ideal operations](#ideal-operations)
-serve the first two rows, and raise `UnsupportedError` on the third: those primes are compiled for
+Characteristic 0 is not served. The [ideal operations](#ideal-operations) and the
+[ring objects](#rings-as-objects) serve the first two rows, and raise `UnsupportedError` on the third: those primes are compiled for
 the solver at a few widths each, and the operations that add a variable would need each of them at
 one width more.
 
 A process can use as many primes as it likes. The modulus of a prime up to `2^31 - 1` is process
 state, though, so solves over different ones of those primes do not overlap: one waits for the
 other, while solves over the same prime run side by side. The wide fields never wait.
+
+An extension field is process state in the same way, with a count of its own: calls over one
+`GF(p^k)` and modulus run side by side, a call over another extension field waits for them, and
+neither waits for a call over a prime. No object keeps the state: a ring, an element and an
+ideal hold plain data, so objects over any number of fields exist at once.
+
+The package picks the compiled width and field through the library's one dispatch, which the
+command line shares and which holds that lock ([A ring chosen at run time](runtime-ring.md)).
 
 ## Budgets
 
@@ -372,7 +554,9 @@ other, while solves over the same prime run side by side. The wide fields never 
 
 The defaults are `F4Limits::default()` ([f4.md](f4.md)). `time_limit` does not bound the order
 conversion or root finding that follow the basis. An ideal operation that computes two bases gives
-each the whole `time_limit`. `radical` and `is_radical` take [three more](#the-radical).
+each the whole `time_limit`. `radical` and `is_radical` take [three more](#the-radical), and
+`primary_decomposition` and `minimal_primes` those and
+[two of their own](#primary-decomposition-and-minimal-primes).
 
 The GIL is released during a solve. **Ctrl-C does not interrupt one**: the engine has no
 cancellation point, so `KeyboardInterrupt` is raised when the solve returns. Set `time_limit` on
@@ -384,7 +568,7 @@ anything that might run long.
 |---|---|
 | `InputError` (a `ValueError`) | A malformed system, or a characteristic that is not prime |
 | `UnsupportedError` | The field is not served at this number of variables, or a Hilbert value does not fit 128 bits |
-| `PositiveDimensionalError` (an `UnsupportedError`) | The task, or the radical, needs finitely many points |
+| `PositiveDimensionalError` (an `UnsupportedError`) | The task, the radical or the primary decomposition needs finitely many points |
 | `BudgetExceeded` | A budget ran out. `limit` is its keyword, or `None` for a limit that no keyword raises, such as one of the order conversion. Says nothing about the ideal |
 | `InternalError` | The engine failed. Please report it with the system |
 

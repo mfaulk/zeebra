@@ -150,9 +150,6 @@ pub enum PrimeSubfieldError {
     CharacteristicMismatch,
     /// The element is not fixed by the Frobenius map, so it is outside the prime subfield.
     NotInPrimeSubfield,
-    /// `F` writes the element in a form this module could not read back as an integer below the
-    /// characteristic. No field in this crate reports it.
-    NoIntegerRepresentation,
 }
 
 impl Display for PrimeSubfieldError {
@@ -168,28 +165,33 @@ impl Display for PrimeSubfieldError {
             Self::NotInPrimeSubfield => {
                 write!(formatter, "the element is not in the prime subfield")
             }
-            Self::NoIntegerRepresentation => write!(
-                formatter,
-                "the field's text form of the element could not be read as an integer below the \
-                 characteristic"
-            ),
         }
     }
 }
 
 impl std::error::Error for PrimeSubfieldError {}
 
+/// The image of a nonnegative integer, given as little-endian 64-bit limbs, under the ring
+/// homomorphism from the integers into `F`: the integer copies of one.
+///
+/// [`FiniteField::new`](crate::FiniteField::new) for an integer wider than a word. Each limb
+/// goes through `new`, and the limbs are combined by Horner's rule at `2^64`.
+pub fn integer_image<F: FiniteField>(limbs: &[u64]) -> F {
+    // 2^64 as the square of 2^32, since `new` takes one word.
+    let radix = F::new(1 << 32).square();
+    limbs
+        .iter()
+        .rev()
+        .fold(F::ZERO, |image, limb| image * radix + F::new(*limb))
+}
+
 /// The element `c` of `F`'s prime subfield, as an element of the prime field `P`.
 ///
 /// `F` does not name its prime field as a type, so the caller does: `P` must be a prime field of
 /// `F`'s characteristic, for instance `BabyBear` for `BabyBear4` or `Zp2` for a binary field.
 ///
-/// The field traits have no coordinate accessor, so the integer is read from the text
-/// [`FiniteField::from_str`](crate::FiniteField::from_str) is contracted to read back: a decimal
-/// for a prime field or a bit pattern, a bracketed coefficient list for an extension. Wherever the
-/// characteristic fits a `u64` the result is checked against the integer embedding
-/// [`FiniteField::new`](crate::FiniteField::new), so a field whose text is not of that form gets
-/// an error and never a wrong value.
+/// The integer is [`KnownOrder::prime_subfield_residue`], the coordinate each field reads from
+/// its own stored form, and `P` receives it through [`integer_image`]. No text is read.
 ///
 /// # Errors
 /// [`PrimeSubfieldError`]: `P` is not a prime field of `F`'s characteristic, or `c` is outside the
@@ -198,32 +200,10 @@ pub fn prime_subfield_element<F: KnownOrder, P: KnownOrder>(
     c: &F,
 ) -> Result<P, PrimeSubfieldError> {
     check_prime_field_of::<F, P>()?;
-    if frobenius(c) != *c {
-        return Err(PrimeSubfieldError::NotInPrimeSubfield);
-    }
-
-    // An element of the prime subfield is written as one integer, or as a coefficient list whose
-    // first entry is that integer and whose other entries are zero.
-    let text = c.to_string();
-    let mut integers = text
-        .split(|character: char| !character.is_ascii_digit())
-        .filter(|token| !token.is_empty());
-    let unreadable = PrimeSubfieldError::NoIntegerRepresentation;
-    let first = integers.next().ok_or(unreadable.clone())?;
-    if integers.any(|token| token.bytes().any(|digit| digit != b'0')) {
-        return Err(unreadable);
-    }
-    let value = BigUInt::from_dec_str(first).map_err(|_| unreadable.clone())?;
-    if value >= BigUInt::new(F::characteristic_limbs()) {
-        return Err(unreadable);
-    }
-    if F::characteristic_limbs().len() == 1 {
-        let small = value.as_le_words().first().copied().unwrap_or(0);
-        if <F as FiniteField>::new(small) != *c {
-            return Err(unreadable);
-        }
-    }
-    P::from_str(first).map_err(|_| unreadable)
+    let residue = c
+        .prime_subfield_residue()
+        .ok_or(PrimeSubfieldError::NotInPrimeSubfield)?;
+    Ok(integer_image(&residue))
 }
 
 /// `P` is a prime field, of `F`'s characteristic.
@@ -441,8 +421,8 @@ mod tests {
     use crate::{
         fields::{
             irreducible_polynomials::Modulus5Pow3, BabyBear, BabyBear4, BinaryTower16,
-            BinaryTower32, BinaryTower8, Bn254Fr, ExtensionFieldElement, Gf13Pow4, Gf256,
-            Goldilocks2, Mersenne31, Mersenne31Complex3, Zp13, Zp18446744069414584321, Zp2,
+            BinaryTower32, BinaryTower8, Bls12_381Fq, Bn254Fr, ExtensionFieldElement, Gf13Pow4,
+            Gf256, Goldilocks2, Mersenne31, Mersenne31Complex3, Zp13, Zp18446744069414584321, Zp2,
         },
         is_irreducible, FiniteField, One, Polynomial, Zero,
     };
@@ -882,9 +862,8 @@ mod tests {
             Err(PrimeSubfieldError::CharacteristicMismatch)
         );
 
-        // A tower of extensions writes nested brackets.
+        // A tower of extensions: the coordinate is read through both levels.
         let nested = <Mersenne31Complex3 as FiniteField>::new(123_456);
-        assert_eq!(nested.to_string(), "[[123456, 0], [0, 0], [0, 0]]");
         assert_eq!(
             prime_subfield_element::<_, Mersenne31>(&nested),
             Ok(Mersenne31::new(123_456))
@@ -893,5 +872,108 @@ mod tests {
         // A wide prime field, whose characteristic no `u64` holds.
         let wide = Bn254Fr::zero() - Bn254Fr::one();
         assert_eq!(prime_subfield_element::<_, Bn254Fr>(&wide), Ok(wide));
+    }
+
+    /// The typed coordinate is there exactly on the elements the Frobenius map fixes, is
+    /// canonical and below the characteristic, and is inverted by the integer embedding.
+    fn assert_residue_properties<F: KnownOrder>(seed: u64) {
+        let characteristic = BigUInt::new(F::characteristic_limbs());
+        let mut elements = sample::<F>(48, seed);
+        // Elements of the prime subfield, which a random draw from an extension never is.
+        elements.extend((0..8).map(F::new));
+        elements.push(F::zero() - F::one());
+        let traces: Vec<F> = sample::<F>(16, seed + 1)
+            .iter()
+            .map(absolute_trace)
+            .collect();
+        elements.extend(traces);
+
+        let mut inside = 0;
+        for a in &elements {
+            match a.prime_subfield_residue() {
+                Some(limbs) => {
+                    inside += 1;
+                    assert_eq!(frobenius(a), *a, "{a} has a coordinate");
+                    assert_ne!(limbs.last(), Some(&0), "{a}: a trailing zero limb");
+                    assert!(BigUInt::new(&limbs) < characteristic, "{a}");
+                    assert_eq!(integer_image::<F>(&limbs), *a);
+                }
+                None => assert_ne!(frobenius(a), *a, "{a} has no coordinate"),
+            }
+        }
+        assert!(inside >= 27);
+        assert_eq!(F::zero().prime_subfield_residue(), Some(vec![]));
+        assert_eq!(F::one().prime_subfield_residue(), Some(vec![1]));
+    }
+
+    #[test]
+    fn test_the_prime_subfield_coordinate_in_every_field_family() {
+        assert_residue_properties::<Zp2>(1);
+        assert_residue_properties::<Zp13>(2);
+        assert_residue_properties::<BabyBear>(3);
+        assert_residue_properties::<Goldilocks>(4);
+        assert_residue_properties::<Bn254Fr>(5);
+        assert_residue_properties::<Bls12_381Fq>(6);
+        assert_residue_properties::<Gf5Pow3>(7);
+        assert_residue_properties::<Gf13Pow4>(8);
+        assert_residue_properties::<Gf256>(9);
+        assert_residue_properties::<BinaryTower8>(10);
+        assert_residue_properties::<BinaryTower32>(11);
+        assert_residue_properties::<BabyBear4>(12);
+        assert_residue_properties::<Goldilocks2>(13);
+        assert_residue_properties::<Mersenne31Complex3>(14);
+    }
+
+    #[test]
+    fn test_the_coordinate_is_the_stored_value_and_not_a_text() {
+        // Four limbs, the top one set: p - 1 for BN254's scalar field.
+        let wide = Bn254Fr::zero() - Bn254Fr::one();
+        let residue = wide.prime_subfield_residue().unwrap();
+        let mut order_minus_one = Bn254Fr::order_limbs().to_vec();
+        order_minus_one[0] -= 1;
+        assert_eq!(residue, order_minus_one);
+
+        // A small residue in a wide field is one limb, and 2^64 is two.
+        assert_eq!(Bn254Fr::new(7).prime_subfield_residue(), Some(vec![7]));
+        let two_to_64 = Bn254Fr::new(1 << 32).square();
+        assert_eq!(two_to_64.prime_subfield_residue(), Some(vec![0, 1]));
+
+        // Outside the prime subfield at each level of a tower of extensions.
+        let x = Mersenne31Complex3::element_at(1 << 62).unwrap();
+        assert_eq!(x.prime_subfield_residue(), None);
+        let i = Mersenne31Complex3::element_at((1 << 31) - 1).unwrap();
+        assert_eq!(i.prime_subfield_residue(), None);
+        assert_eq!(Gf256::new(2).prime_subfield_residue(), None);
+    }
+
+    #[test]
+    fn test_the_integer_image_reduces_an_integer_of_any_width() {
+        // 2^64 is 1 modulo 5, since 2^4 is, and 3 modulo 13, since 2^12 is 1 and 2^4 is 3.
+        assert_eq!(integer_image::<Zp13>(&[]), Zp13::new(0));
+        assert_eq!(integer_image::<Zp5>(&[0, 1]), Zp5::new(1));
+        assert_eq!(integer_image::<Zp13>(&[5, 1]), Zp13::new(5 + 3));
+        // In an extension the image stays in the prime subfield.
+        assert_eq!(integer_image::<Gf256>(&[3]), Gf256::one());
+        assert_eq!(
+            integer_image::<Gf13Pow4>(&[20]),
+            <Gf13Pow4 as FiniteField>::new(7)
+        );
+        // p itself maps to zero, and p - 1 to minus one.
+        let p = Bn254Fr::order_limbs();
+        assert_eq!(integer_image::<Bn254Fr>(p), Bn254Fr::zero());
+        let mut minus_one = p.to_vec();
+        minus_one[0] -= 1;
+        assert_eq!(
+            integer_image::<Bn254Fr>(&minus_one),
+            Bn254Fr::zero() - Bn254Fr::one()
+        );
+        // The same integer in another field, against its decimal digits read by Horner's rule.
+        let by_digits = BigUInt::new(p)
+            .to_string()
+            .bytes()
+            .fold(Goldilocks::zero(), |sum, digit| {
+                sum * Goldilocks::new(10) + Goldilocks::new(u64::from(digit - b'0'))
+            });
+        assert_eq!(integer_image::<Goldilocks>(p), by_digits);
     }
 }

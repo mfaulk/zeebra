@@ -304,8 +304,13 @@ impl<const N: usize, F: FiniteField> SparseMultiPoly<N, F> {
         gcd_profile::content();
         #[cfg(test)]
         content_calls::record();
+        // From the coefficient with the fewest terms (#2437): a constant one ends the fold before
+        // any GCD of two polynomials, and otherwise each GCD has the smallest operand there is.
+        let mut coefficients = self.coefficients_in(index);
+        coefficients.retain(|coefficient| !coefficient.is_zero());
+        coefficients.sort_by_key(|coefficient| coefficient.terms.len());
         let mut content = Self::zero();
-        for coefficient in self.coefficients_in(index) {
+        for coefficient in coefficients {
             content = content.gcd_by(&coefficient, route);
             // Nothing below one is reachable, so the remaining coefficients cannot change it.
             if content.is_one() {
@@ -1798,6 +1803,26 @@ mod tests {
             let f = parse("x^2 - y^2");
             let g = parse("x^3 + y^3");
             assert_eq!(f.gcd(&g), f.gcd_by(&g, GcdRoute::SubresultantPrs));
+        }
+
+        /// A constant coefficient makes the content one, and it is found without a GCD of two
+        /// polynomials: the one call counted is the outer one (#2437).
+        #[test]
+        fn test_the_content_of_a_monic_polynomial_takes_no_gcd() {
+            use crate::poly::multivariate::multivariate_gcd::content_calls;
+
+            let f = &(&parse("x + y^2 + 1") * &parse("x + y^3 + y + 2")) * &parse("x + y + 3");
+            let (content, calls) = content_calls::counting(|| f.content(0));
+            assert!(content.is_one());
+            assert_eq!(calls, 1);
+            // A constant term serves as well as a leading one.
+            let g = parse("x^2*y^3 + x*y^2 + x*y + 4");
+            let (content, calls) = content_calls::counting(|| g.content(0));
+            assert!(content.is_one());
+            assert_eq!(calls, 1);
+            // With no constant coefficient the content is what it was.
+            let h = &parse("y^2 + 1") * &parse("x^2*y + x + y");
+            assert_eq!(h.content(0), parse("y^2 + 1"));
         }
 
         // On this fixture the subresultant route computes the same GCD with fewer content calls.

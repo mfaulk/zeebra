@@ -1,0 +1,8 @@
+x,y
+13
+ideal: x^5-x^4-4*x^3+4*x^2+4*x-4, y^2-x^2
+by: x-1
+second: x-1, y-1
+polynomial: x^2*y+y^3
+eliminate: y
+exponent: 2

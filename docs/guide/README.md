@@ -31,6 +31,7 @@ one table per area, and says what Zeebra does not do yet.
 | [Solving polynomial systems](solving-systems.md) | Zero-dimensional solving end to end: routes, resultants, solution verification, and how the solver chooses |
 | [Command line](cli.md) | The `zeebra` binary: msolve's input format and output layout, tasks, flags and exit codes |
 | [Python](python.md) | The `zeebra` package: bases, points and eliminants in process, with budgets and typed exceptions |
+| [A ring chosen at run time](runtime-ring.md) | `runtime_ring`: one dispatch from a field and a variable count held as values onto the const-generic types, for a front end |
 | [Sage](sage.md) | Running Zeebra on a Sage ideal: bases, points and eliminants, as Sage objects |
 | [Julia and Oscar](julia.md) | Running Zeebra on an Oscar, Nemo or AbstractAlgebra ideal: bases, points and eliminants, in the same ring |
 | [F4 matrix files](f4-matrix-files.md) | Capturing an F4 matrix once and replaying its elimination offline |

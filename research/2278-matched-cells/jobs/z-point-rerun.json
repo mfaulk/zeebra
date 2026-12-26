@@ -1,0 +1,91 @@
+{
+ "schema": "bench-job-manifest-v1",
+ "mode": "publication",
+ "context": {
+  "issue": 2278,
+  "agent": "agent-a3c1eaa8368dcd564@worktree-agent-a3c1eaa8368dcd564",
+  "job": "m45-l-z-point"
+ },
+ "arms": [
+  {
+   "name": "zeebra-point-selected",
+   "commit": "1d0cf1e03a3961b9b8013c3313f8d113527fd61f",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/3ae82ea448738f915695e319daed966a384858237e6b829058d36d68e6452101/m34_matrix",
+   "sha256": "3ae82ea448738f915695e319daed966a384858237e6b829058d36d68e6452101",
+   "contract": "T-PT1",
+   "instances": [
+    "goldilocks/pt-poseidon2-rf2-rp3-s0"
+   ],
+   "workers": [
+    32
+   ],
+   "library": "zeebra",
+   "configuration": "dispatcher",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 1d0cf1e03a3961b9b8013c3313f8d113527fd61f | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix (research/2277-combined/build.sh)"
+   },
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--task",
+    "point",
+    "--engine",
+    "adaptive",
+    "--wall-s",
+    "13920",
+    "--live-budget-mb",
+    "274878",
+    "--matrix-side",
+    "100000000",
+    "--conversion-mb",
+    "274878",
+    "--conversion-dimension",
+    "40000",
+    "--stages"
+   ]
+  }
+ ],
+ "instances": [
+  {
+   "name": "goldilocks/pt-poseidon2-rf2-rp3-s0",
+   "params": {
+    "id": "pt-poseidon2-rf2-rp3-s0@goldilocks"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/442bdd3ac6cc759e04035bf26fe811bd79d40953e7e53f41c85f6ae313d8a115/goldilocks__pt-poseidon2-rf2-rp3-s0.record.json",
+     "sha256": "442bdd3ac6cc759e04035bf26fe811bd79d40953e7e53f41c85f6ae313d8a115"
+    }
+   }
+  }
+ ],
+ "run": {
+  "workers": [
+   32
+  ],
+  "cpus": "8-39",
+  "placement": "whole-ccd",
+  "repetitions": 3,
+  "interleave": "rotate",
+  "seeds": [
+   0
+  ],
+  "retries": 0,
+  "mode_wait_seconds": 3600,
+  "limits": {
+   "wall_seconds": 14400,
+   "rss_bytes": 274877906944,
+   "memory_max_bytes": 292057776128,
+   "kill_after_seconds": 60,
+   "live_bytes": null,
+   "aggregate_wall_seconds": 15360,
+   "output_bytes": 1073741824
+  }
+ }
+}

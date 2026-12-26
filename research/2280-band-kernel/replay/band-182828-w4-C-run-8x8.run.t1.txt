@@ -1,0 +1,14 @@
+sweeps=10 live_ns=5619303960 live_products=863934448 live_ns_per_product=6.5043
+arm=warm pass=0 threads=1 wall_ns=262954276 thread_ns=262953905 products=863934448 steps=422993888 ns_per_product=0.3044 ns_per_step=0.6216 digest=4bb4327f907a4455
+arm=block0 pass=0 threads=1 wall_ns=264681356 thread_ns=264680795 products=863934448 steps=422993888 ns_per_product=0.3064 ns_per_step=0.6257 digest=4bb4327f907a4455
+arm=block1024 pass=0 threads=1 wall_ns=313285405 thread_ns=313285045 products=863934448 steps=422993888 ns_per_product=0.3626 ns_per_step=0.7406 digest=4bb4327f907a4455
+arm=block4096 pass=0 threads=1 wall_ns=287461069 thread_ns=287460708 products=863934448 steps=422993888 ns_per_product=0.3327 ns_per_step=0.6796 digest=4bb4327f907a4455
+arm=block16384 pass=0 threads=1 wall_ns=271363357 thread_ns=271363107 products=863934448 steps=422993888 ns_per_product=0.3141 ns_per_step=0.6415 digest=4bb4327f907a4455
+arm=block1024 pass=1 threads=1 wall_ns=325416546 thread_ns=325416185 products=863934448 steps=422993888 ns_per_product=0.3767 ns_per_step=0.7693 digest=4bb4327f907a4455
+arm=block4096 pass=1 threads=1 wall_ns=294196882 thread_ns=294196502 products=863934448 steps=422993888 ns_per_product=0.3405 ns_per_step=0.6955 digest=4bb4327f907a4455
+arm=block16384 pass=1 threads=1 wall_ns=272286676 thread_ns=272286346 products=863934448 steps=422993888 ns_per_product=0.3152 ns_per_step=0.6437 digest=4bb4327f907a4455
+arm=block0 pass=1 threads=1 wall_ns=274928869 thread_ns=274928639 products=863934448 steps=422993888 ns_per_product=0.3182 ns_per_step=0.6500 digest=4bb4327f907a4455
+arm=block4096 pass=2 threads=1 wall_ns=291440213 thread_ns=291439862 products=863934448 steps=422993888 ns_per_product=0.3373 ns_per_step=0.6890 digest=4bb4327f907a4455
+arm=block16384 pass=2 threads=1 wall_ns=266743630 thread_ns=266743380 products=863934448 steps=422993888 ns_per_product=0.3088 ns_per_step=0.6306 digest=4bb4327f907a4455
+arm=block0 pass=2 threads=1 wall_ns=264025734 thread_ns=264025363 products=863934448 steps=422993888 ns_per_product=0.3056 ns_per_step=0.6242 digest=4bb4327f907a4455
+arm=block1024 pass=2 threads=1 wall_ns=321496703 thread_ns=321496413 products=863934448 steps=422993888 ns_per_product=0.3721 ns_per_step=0.7600 digest=4bb4327f907a4455

@@ -67,6 +67,8 @@ IDEAL_CASES = [
     "double-points",
     "goldilocks",
     "bn254-points",
+    "conjugate-points",
+    "goldilocks-points",
 ]
 
 
@@ -155,6 +157,20 @@ def test_ideal_operations_agree_with_the_rust_api(case):
     else:
         assert shown(zeebra.radical(*ring, ideal)) == answers["radical"]
         assert zeebra.is_radical(*ring, ideal) == flag("is_radical")
+
+    if answers["primary_decomposition"] == "positive_dimensional":
+        assert answers["minimal_primes"] == "positive_dimensional"
+        for function in (zeebra.primary_decomposition, zeebra.minimal_primes):
+            with pytest.raises(zeebra.PositiveDimensionalError):
+                function(*ring, ideal)
+    else:
+        # In the library's order, which the draws do not change.
+        components = zeebra.primary_decomposition(*ring, ideal)
+        rows = [f"{shown(c.primary)} | {shown(c.prime)} | {c[2]} | {c[3]}" for c in components]
+        assert ("; ".join(rows) or "none") == answers["primary_decomposition"]
+        primes = zeebra.minimal_primes(*ring, ideal)
+        assert ("; ".join(map(shown, primes)) or "none") == answers["minimal_primes"]
+        assert primes == [c.prime for c in components]
 
     affine = zeebra.hilbert_series(*ring, ideal, affine=True)
     assert str(affine) == answers["affine_hilbert_series"]
@@ -309,6 +325,95 @@ def test_the_radical_takes_its_limits():
         zeebra.is_proper(*ring, doubled, max_quotient_dimension=4)
 
 
+def test_the_primary_decomposition_of_a_zero_dimensional_ideal():
+    # x = 0 with y = 0, four times over, and the two points x = 1, y = 1 and y = -1.
+    ring = ["x", "y"], 32003
+    ideal = ["x^3 - x^2", "y^2 - x"]
+    x, y, one = (1, (1, 0)), (1, (0, 1)), (1, (0, 0))
+    minus = (32002, (0, 0))
+    components = zeebra.primary_decomposition(*ring, ideal)
+    assert components == [
+        ([[(1, (0, 2)), (32002, (1, 0))], [(1, (2, 0))]], [[y], [x]], 4, 1),
+        ([[y, one], [x, minus]], [[y, one], [x, minus]], 1, 1),
+        ([[y, minus], [x, minus]], [[y, minus], [x, minus]], 1, 1),
+    ]
+    origin = components[0]
+    assert isinstance(origin, zeebra.PrimaryComponent)
+    assert (origin.primary, origin.prime) == (origin[0], origin[1])
+    assert (origin.multiplicity, origin.residue_degree) == (4, 1)
+    assert zeebra.minimal_primes(*ring, ideal) == [c.prime for c in components]
+    # The components intersect in the ideal, and the primes in its radical.
+    meet = components[0].primary
+    for component in components[1:]:
+        meet = zeebra.intersect(*ring, meet, component.primary)
+    assert meet == zeebra.groebner_basis(*ring, ideal)
+    assert sum(c.multiplicity for c in components) == zeebra.hilbert_series(*ring, ideal).degree()
+    for component in components:
+        assert zeebra.radical(*ring, component.primary) == component.prime
+        assert zeebra.primary_decomposition(*ring, component.prime) == [
+            (component.prime, component.prime, component.residue_degree, component.residue_degree)
+        ]
+    # Over GF(2) no linear form separates the four points of the plane, each tripled here; the
+    # answer is the same on every call, whatever was drawn.
+    ring = ["x", "y"], 2
+    grid = ["x^6 + x^5 + x^4 + x^3", "y^2 + y"]
+    components = zeebra.primary_decomposition(*ring, grid)
+    assert [(c.multiplicity, c.residue_degree) for c in components] == [(3, 1)] * 4
+    for limits in ({}, {"max_form_draws": 0}, {"max_form_draws": 9, "threads": 1}):
+        assert zeebra.primary_decomposition(*ring, grid, **limits) == components
+        assert zeebra.minimal_primes(*ring, grid, **limits) == [c.prime for c in components]
+    # A residue field of degree 2: x is a primitive cube root of one.
+    ring = ["x", "y"], 2
+    (cube,) = zeebra.primary_decomposition(*ring, ["x^4 + x^2 + 1", "y + x"])
+    assert (cube.multiplicity, cube.residue_degree) == (4, 2)
+    # The unit ideal has no component, and an ideal with infinitely many points is refused.
+    for function in (zeebra.primary_decomposition, zeebra.minimal_primes):
+        assert function(*ring, ["x", "x + 1"]) == []
+        for system in (["x*y"], ["0"]):
+            with pytest.raises(zeebra.PositiveDimensionalError):
+                function(*ring, system)
+
+
+def test_the_primary_decomposition_takes_its_limits():
+    ring = ["x", "y"], 101
+    doubled = ["x^2 - 1", "y^2 - 2*x*y + x^2"]
+    for function in (zeebra.primary_decomposition, zeebra.minimal_primes):
+        with pytest.raises(zeebra.BudgetExceeded) as stopped:
+            function(*ring, doubled, max_quotient_dimension=3)
+        assert stopped.value.limit == "max_quotient_dimension"
+        assert len(function(*ring, doubled, max_quotient_dimension=4)) == 2
+        for name in ("max_workspace_bytes", "max_work_units"):
+            with pytest.raises(zeebra.BudgetExceeded) as stopped:
+                function(*ring, doubled, **{name: 1})
+            assert stopped.value.limit == name
+        for name in ("max_quotient_dimension", "max_workspace_bytes", "max_work_units"):
+            with pytest.raises(zeebra.InputError):
+                function(*ring, doubled, **{name: 0})
+        for name in ("max_form_draws", "max_element_draws"):
+            with pytest.raises(zeebra.InputError):
+                function(*ring, doubled, **{name: -1})
+            with pytest.raises(TypeError):
+                function(*ring, doubled, **{name: 1.5})
+        # Over GF(2), x and y are both primitive cube roots of one, y = x or y = x + 1, and no
+        # variable tells the two primes apart: without a form, only a drawn element does.
+        conjugate = ["x", "y"], 2, ["x^2 + x + 1", "y^2 + y + 1"]
+        assert len(function(*conjugate, max_form_draws=0)) == 2
+        with pytest.raises(zeebra.BudgetExceeded) as stopped:
+            function(*conjugate, max_form_draws=0, max_element_draws=0)
+        assert stopped.value.limit == "max_element_draws"
+        with pytest.raises(TypeError):
+            function(*ring, doubled, seed=1)
+        with pytest.raises(zeebra.BudgetExceeded) as stopped:
+            function(*katsura(8, M31), max_matrix_rows=20)
+        assert stopped.value.limit == "max_matrix_rows"
+        with pytest.raises(zeebra.BudgetExceeded) as stopped:
+            function(*katsura(8, M31), time_limit=1e-4)
+        assert stopped.value.limit == "time_limit"
+    # The other functions do not take the draws.
+    with pytest.raises(TypeError):
+        zeebra.radical(*ring, doubled, max_form_draws=4)
+
+
 def test_the_affine_hilbert_series_counts_up_to_a_degree():
     # Six points: y is a cube root of one and x a square root of y.
     ring = ["x", "y"], 32003
@@ -451,12 +556,19 @@ def test_ideal_operations_refuse_what_they_do_not_serve():
         assert zeebra.radical(names, field, [f"{names[0]}^2"] + names[1:]) == [
             [(1, tuple(int(i == j) for j in range(count)))] for i in reversed(range(count))
         ]
+        point = [[(1, tuple(int(i == j) for j in range(count)))] for i in reversed(range(count))]
+        fat = [f"{names[0]}^2"] + names[1:]
+        assert zeebra.minimal_primes(names, field, fat) == [point]
+        (component,) = zeebra.primary_decomposition(names, field, fat)
+        assert (component.prime, component.multiplicity, component.residue_degree) == (point, 2, 1)
         wider = names + ["y"]
         for refused in (
             lambda: zeebra.eliminate(wider, field, ["x0"], ["y"]),
             lambda: zeebra.ideal_contains(wider, field, ["x0"], "y"),
             lambda: zeebra.ideal_power(wider, field, ["x0"], 2),
             lambda: zeebra.is_radical(wider, field, wider),
+            lambda: zeebra.primary_decomposition(wider, field, wider),
+            lambda: zeebra.minimal_primes(wider, field, wider),
         ):
             with pytest.raises(zeebra.UnsupportedError):
                 refused()
@@ -516,21 +628,28 @@ def test_concurrent_solves_over_different_primes():
 
 
 def test_the_gil_is_released_during_a_solve():
-    started, finished = Event(), Event()
+    """While a solve runs in one thread, this one keeps taking turns. A solve that held the GIL
+    would give it a turn or two however long it ran, so the solve is made longer until it lasts
+    for several turns: on a fast machine katsura-8 is over in a few milliseconds."""
 
-    def solve():
-        started.set()
-        zeebra.groebner_basis(*katsura(8, M31), threads=1)
-        finished.set()
+    def turns_during(n):
+        started, finished = Event(), Event()
 
-    thread = Thread(target=solve)
-    thread.start()
-    started.wait()
-    turns = 0
-    while not finished.wait(0.001):
-        turns += 1
-    thread.join()
-    assert turns > 5
+        def solve():
+            started.set()
+            zeebra.groebner_basis(*katsura(n, M31), threads=1)
+            finished.set()
+
+        thread = Thread(target=solve)
+        thread.start()
+        started.wait()
+        turns = 0
+        while not finished.wait(0.001):
+            turns += 1
+        thread.join()
+        return turns
+
+    assert any(turns_during(n) > 5 for n in (8, 9, 10))
 
 
 def test_a_basis_vanishes_at_the_solutions():

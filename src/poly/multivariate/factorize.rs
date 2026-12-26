@@ -14,10 +14,26 @@
 //! Two variables are the case of one `y`. More variables take the same path: the grading by total
 //! degree lifts in all of them together, which is a dense lifting.
 //!
+//! That is [`FactorizeRoute::UnivariateImage`], the reference. The default,
+//! [`FactorizeRoute::BivariateImage`], differs in two places. It takes no squarefree
+//! decomposition when an image in some variable keeps its degree and is squarefree, which shows
+//! the factors that variable occurs in to be distinct and separable. And with three or more
+//! variables it first factors the image in `x` and one other variable, by the same lifting and
+//! subset search, and lifts the products of the univariate factors that the bivariate factors
+//! group together; that is the `bivariate` module.
+//!
+//! A small field can have no such point. The polynomial is then factored over an extension of the
+//! field, which has more points, and the factors found there are multiplied back into factors
+//! over the field; that is the `extension` module.
+//!
 //! # References
 //! * Modern Computer Algebra by von zur Gathen and Gerhard, 15.4–15.6 (Hensel lifting and factor
 //!   combination)
 //! * Algorithms for Computer Algebra by Geddes, Czapor and Labahn, 6.8 and 8.7
+
+mod bivariate;
+mod extension;
+mod powers;
 
 use rand::{CryptoRng, RngCore};
 
@@ -78,12 +94,41 @@ impl<const N: usize, F: FiniteField> MultivariateFactorization<N, F> {
     }
 }
 
+/// The route a factorization takes, for [`FactorizeBudget::with_route`].
+///
+/// Both routes return the same factors.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum FactorizeRoute {
+    /// Take the squarefree decomposition, then lift every factor of a univariate image of each
+    /// squarefree part in all the other variables together, and search the subsets of the lifted
+    /// factors for the true factors. The reference the other route is checked against.
+    UnivariateImage,
+
+    /// The default. It differs from [`Self::UnivariateImage`] in two places.
+    ///
+    /// The squarefree decomposition, which takes multivariate GCDs, is skipped when an image of
+    /// the polynomial in some variable keeps its degree and is squarefree: the factors that
+    /// variable occurs in are then distinct and of multiplicity one.
+    ///
+    /// With three or more variables, the image in the main variable and one other is factored
+    /// first, which groups the factors of the univariate image, and one product per group is
+    /// lifted. The bivariate image of an irreducible polynomial is irreducible at most points,
+    /// so the groups are usually the true factors: fewer factors are lifted, and the subset
+    /// search over truncated multivariate products happens only where an image has more factors
+    /// than the polynomial. The subset search on the bivariate image remains.
+    #[default]
+    BivariateImage,
+}
+
 /// How much work [`MultivariatePolynomial::factorize_with_budget`](SparseMultiPoly::factorize_with_budget)
-/// may spend on the two searches whose length depends on the input.
+/// may spend on the two searches whose length depends on the input, and the route it takes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FactorizeBudget {
     evaluation_points: u64,
     recombinations: u64,
+    extension_degree: u32,
+    route: FactorizeRoute,
+    trial_filter: bool,
 }
 
 impl FactorizeBudget {
@@ -93,8 +138,12 @@ impl FactorizeBudget {
     /// The default number of candidate factors built and trial-divided per squarefree part.
     pub const DEFAULT_RECOMBINATIONS: u64 = 100_000;
 
-    /// The number of evaluation points tried per main variable before
-    /// [`MultivariateFactorizeError::FieldTooSmall`].
+    /// The largest degree of an extension of the coefficient field a factorization can go
+    /// through, and the default for [`Self::with_extension_degree`].
+    pub const MAX_EXTENSION_DEGREE: u32 = extension::MAX_DEGREE as u32;
+
+    /// The number of evaluation points tried per main variable, over the coefficient field and
+    /// then over each extension of it, before [`MultivariateFactorizeError::FieldTooSmall`].
     ///
     /// When the field has no more points than this for the variables being evaluated, every one
     /// of them is tried and the refusal is exact. Otherwise the origin and then random points are
@@ -111,6 +160,37 @@ impl FactorizeBudget {
         self
     }
 
+    /// The largest degree `k` of an extension `GF(q^k)` of the coefficient field `GF(q)` that is
+    /// tried when `GF(q)` has no usable evaluation point, and that
+    /// [`MultivariatePolynomial::is_absolutely_irreducible`](SparseMultiPoly::is_absolutely_irreducible)
+    /// may test over.
+    ///
+    /// Zero or one keeps the factorization inside the coefficient field. A value above
+    /// [`Self::MAX_EXTENSION_DEGREE`] is taken as that.
+    pub fn with_extension_degree(mut self, extension_degree: u32) -> Self {
+        self.extension_degree = extension_degree.min(Self::MAX_EXTENSION_DEGREE);
+        self
+    }
+
+    /// The route the factorization takes. [`FactorizeRoute::BivariateImage`] unless set.
+    pub fn with_route(mut self, route: FactorizeRoute) -> Self {
+        self.route = route;
+        self
+    }
+
+    /// Whether the subset search tests a candidate at a random point before it divides by it,
+    /// which is the default.
+    ///
+    /// A candidate that divides has an image that divides the image of the polynomial, so a
+    /// candidate whose image does not is passed over without the exact division, and without
+    /// being made primitive. The factors are the same either way and so is the count
+    /// [`Self::with_recombinations`] limits; `false` is the search every candidate of which is
+    /// divided, kept as the reference.
+    pub fn with_trial_filter(mut self, trial_filter: bool) -> Self {
+        self.trial_filter = trial_filter;
+        self
+    }
+
     /// The limit [`Self::with_evaluation_points`] set.
     pub fn evaluation_points(&self) -> u64 {
         self.evaluation_points
@@ -120,6 +200,21 @@ impl FactorizeBudget {
     pub fn recombinations(&self) -> u64 {
         self.recombinations
     }
+
+    /// The limit [`Self::with_extension_degree`] set.
+    pub fn extension_degree(&self) -> u32 {
+        self.extension_degree
+    }
+
+    /// The route [`Self::with_route`] set.
+    pub fn route(&self) -> FactorizeRoute {
+        self.route
+    }
+
+    /// The choice [`Self::with_trial_filter`] set.
+    pub fn trial_filter(&self) -> bool {
+        self.trial_filter
+    }
 }
 
 impl Default for FactorizeBudget {
@@ -127,6 +222,9 @@ impl Default for FactorizeBudget {
         Self {
             evaluation_points: Self::DEFAULT_EVALUATION_POINTS,
             recombinations: Self::DEFAULT_RECOMBINATIONS,
+            extension_degree: Self::MAX_EXTENSION_DEGREE,
+            route: FactorizeRoute::default(),
+            trial_filter: true,
         }
     }
 }
@@ -138,14 +236,18 @@ pub enum MultivariateFactorizeError {
     Zero,
 
     /// No evaluation point was found at which the leading coefficient survives and the
-    /// univariate image is squarefree.
+    /// univariate image is squarefree, over the coefficient field or over any extension of it up
+    /// to [`FactorizeBudget::with_extension_degree`].
     ///
     /// Such points are the complement of a hypersurface, and a small field can lie entirely
     /// inside it. Over GF(2), `(x + y)*(x + y + 1)*(x*y + 1)` loses its leading coefficient at
-    /// zero and has a repeated root at one, in either variable. The remedy is to factor over an
-    /// extension field and take norms, which this crate does not yet do.
+    /// zero and has a repeated root at one, in either variable; it factors through GF(4). With
+    /// the default budget this is reported only for a polynomial of high degree over a small
+    /// field, or when the budget for evaluation points is too small.
     FieldTooSmall {
-        /// The order of the field, where it fits in a `u128`.
+        /// The order of the field the points were taken from, where it fits in a `u128`:
+        /// the coefficient field from a factorization, and the last extension tried from
+        /// [`MultivariatePolynomial::is_absolutely_irreducible`](SparseMultiPoly::is_absolutely_irreducible).
         order: Option<u128>,
         /// The number of points tried for the last main variable.
         points_tried: u64,
@@ -164,6 +266,18 @@ pub enum MultivariateFactorizeError {
         univariate_factors: usize,
         /// The budget that was spent.
         budget: u64,
+    },
+
+    /// Absolute irreducibility depends on an extension of the coefficient field whose degree is
+    /// above [`FactorizeBudget::with_extension_degree`].
+    ///
+    /// The degree is a prime that divides the total degree of the polynomial and its degree in
+    /// every variable.
+    ExtensionDegreeExceeded {
+        /// The degree of the extension that would decide it.
+        degree: u64,
+        /// The limit in force.
+        limit: u32,
     },
 
     /// The factors found do not divide back to the input. A defect in this module, reported in
@@ -197,6 +311,11 @@ impl std::fmt::Display for MultivariateFactorizeError {
                 "recombining {univariate_factors} lifted factors needed more than the budget of \
                  {budget} candidates"
             ),
+            Self::ExtensionDegreeExceeded { degree, limit } => write!(
+                f,
+                "absolute irreducibility depends on an extension of degree {degree}, above the \
+                 limit of {limit}"
+            ),
             Self::VerificationFailed => write!(
                 f,
                 "the factors found do not divide back to the input; this is a defect"
@@ -228,6 +347,11 @@ impl<const N: usize, F: KnownOrder> SparseMultiPoly<N, F> {
     /// constant factors into its unit and no factors. Every factor returned has been divided out
     /// of `self` exactly before the result is returned.
     ///
+    /// Where the coefficient field `GF(q)` has no usable evaluation point, the polynomial is
+    /// factored over `GF(q^k)` for `k = 2, 3, ...` up to
+    /// [`FactorizeBudget::with_extension_degree`], and the factors over `GF(q)` are the products
+    /// of the factors over `GF(q^k)` that the Frobenius map `c ↦ c^q` carries to each other.
+    ///
     /// The rng drives the univariate factorizations and the choice of evaluation points.
     ///
     /// # Errors
@@ -244,19 +368,10 @@ impl<const N: usize, F: KnownOrder> SparseMultiPoly<N, F> {
             return Err(MultivariateFactorizeError::Zero);
         }
         let unit = self.leading_coefficient(MonomialOrder::Lexicographic);
-        let decomposition = self
-            .squarefree_decomposition()
-            .map_err(|_| MultivariateFactorizeError::Zero)?;
-
         let mut factors = Vec::new();
-        for (squarefree, multiplicity) in &decomposition {
-            let mut irreducibles = Vec::new();
-            factor_squarefree(squarefree, budget, rng, &mut irreducibles)?;
-            factors.extend(
-                irreducibles
-                    .iter()
-                    .map(|factor| (lex_monic(factor), *multiplicity)),
-            );
+        match budget.route {
+            FactorizeRoute::UnivariateImage => factor_decomposed(self, budget, rng, &mut factors)?,
+            FactorizeRoute::BivariateImage => factor_certified(self, budget, rng, &mut factors)?,
         }
 
         let mut rest = self.clone();
@@ -272,6 +387,124 @@ impl<const N: usize, F: KnownOrder> SparseMultiPoly<N, F> {
         }
         Ok(MultivariateFactorization { unit, factors })
     }
+
+    /// Whether `self` is irreducible over the algebraic closure of its coefficient field.
+    ///
+    /// [`Self::is_absolutely_irreducible_with_budget`] with the default [`FactorizeBudget`].
+    ///
+    /// # Errors
+    /// As [`Self::is_absolutely_irreducible_with_budget`].
+    pub fn is_absolutely_irreducible<R: RngCore + CryptoRng>(
+        &self,
+        rng: &mut R,
+    ) -> Result<bool, MultivariateFactorizeError> {
+        self.is_absolutely_irreducible_with_budget(&FactorizeBudget::default(), rng)
+    }
+
+    /// Whether `self` is irreducible over the algebraic closure of its coefficient field, under a
+    /// budget.
+    ///
+    /// Zero, a constant and a polynomial that is reducible over the coefficient field `GF(q)` are
+    /// not. A polynomial irreducible over `GF(q)` is the product of `r` polynomials irreducible
+    /// over the closure, which the Frobenius map permutes cyclically, so `r` divides the total
+    /// degree and the degree in each variable, and the polynomial has `gcd(r, k)` factors over
+    /// `GF(q^k)`. It also divides the degree of every irreducible factor over `GF(q)` of a
+    /// squarefree univariate image at a point of `GF(q)`, and a few such images are factored
+    /// first. When all those degrees have no common prime factor the answer is yes with no
+    /// further work. Otherwise the polynomial is factored over `GF(q^k)` for one `k` divisible by
+    /// each prime `l` that divides them all, the least multiple of `l` that has a usable
+    /// evaluation point, and the answer is yes when every one of those factorizations has a
+    /// single factor.
+    ///
+    /// # Errors
+    /// As [`Self::factorize_with_budget`], except that the zero polynomial is `Ok(false)`;
+    /// [`MultivariateFactorizeError::ExtensionDegreeExceeded`] when a prime that divides every
+    /// one of those degrees is above [`FactorizeBudget::with_extension_degree`]; and
+    /// [`MultivariateFactorizeError::FieldTooSmall`], with the order of the last extension tried,
+    /// when no multiple of such a prime within that limit has a usable evaluation point.
+    pub fn is_absolutely_irreducible_with_budget<R: RngCore + CryptoRng>(
+        &self,
+        budget: &FactorizeBudget,
+        rng: &mut R,
+    ) -> Result<bool, MultivariateFactorizeError> {
+        if self.is_constant() {
+            return Ok(false);
+        }
+        let factorization = self.factorize_with_budget(budget, rng)?;
+        if !matches!(factorization.factors(), [(_, 1)]) {
+            return Ok(false);
+        }
+
+        let mut common = self.degree();
+        for i in 0..N {
+            common = gcd(common, u64::from(self.degree_in(i)));
+        }
+        // An irreducible polynomial is no p-th power, and is coprime to its nonzero derivatives.
+        let main_variables: Vec<usize> =
+            (0..N).filter(|&i| !self.derivative(i).is_zero()).collect();
+        let limit = budget.extension_degree;
+        // The degrees of the factors of a few univariate images over GF(q) are multiples of the
+        // number of absolutely irreducible factors too, and often leave no prime at all.
+        let common =
+            extension::conjugate_count_multiple(self, &main_variables, common, budget, rng);
+        for prime in prime_factors(common) {
+            if prime > u64::from(limit) {
+                return Err(MultivariateFactorizeError::ExtensionDegreeExceeded {
+                    degree: prime,
+                    limit,
+                });
+            }
+            let mut refusal = None;
+            let mut factors = None;
+            'degrees: for degree in (prime as usize..=limit as usize).step_by(prime as usize) {
+                for &x in &main_variables {
+                    match extension::factor_separable(self, x, degree, budget, rng) {
+                        Ok(found) => {
+                            factors = Some(found.over_extension);
+                            break 'degrees;
+                        }
+                        Err(error @ MultivariateFactorizeError::FieldTooSmall { .. }) => {
+                            refusal = Some(error);
+                        }
+                        Err(error) => return Err(error),
+                    }
+                }
+            }
+            match factors {
+                Some(1) => {}
+                Some(_) => return Ok(false),
+                None => return Err(refusal.expect("a prime within the limit was tried")),
+            }
+        }
+        Ok(true)
+    }
+}
+
+/// The greatest common divisor of two integers.
+fn gcd(mut a: u64, mut b: u64) -> u64 {
+    while b != 0 {
+        (a, b) = (b, a % b);
+    }
+    a
+}
+
+/// The distinct prime factors of `n`, in increasing order, by trial division.
+fn prime_factors(mut n: u64) -> Vec<u64> {
+    let mut primes = Vec::new();
+    let mut divisor = 2;
+    while divisor * divisor <= n {
+        if n.is_multiple_of(divisor) {
+            primes.push(divisor);
+            while n.is_multiple_of(divisor) {
+                n /= divisor;
+            }
+        }
+        divisor += 1;
+    }
+    if n > 1 {
+        primes.push(n);
+    }
+    primes
 }
 
 type Poly<const N: usize, F> = SparseMultiPoly<N, F>;
@@ -291,6 +524,117 @@ fn characteristic_exceeds<F: KnownOrder>(degree: u32) -> bool {
     F::characteristic_u128().is_none_or(|characteristic| characteristic > u128::from(degree))
 }
 
+/// How many evaluation points per main variable [`separable_variable`] tries.
+const CERTIFICATE_POINTS: u64 = 4;
+
+/// The irreducible factors of a nonzero `f`, normalized and with their multiplicities, appended
+/// to `out`: the squarefree decomposition, and then the factors of each squarefree part.
+fn factor_decomposed<const N: usize, F: KnownOrder, R: RngCore + CryptoRng>(
+    f: &Poly<N, F>,
+    budget: &FactorizeBudget,
+    rng: &mut R,
+    out: &mut Vec<(Poly<N, F>, u32)>,
+) -> Result<(), MultivariateFactorizeError> {
+    let decomposition = f
+        .squarefree_decomposition()
+        .map_err(|_| MultivariateFactorizeError::Zero)?;
+    for (squarefree, multiplicity) in &decomposition {
+        let mut irreducibles = Vec::new();
+        factor_squarefree(squarefree, budget, rng, &mut irreducibles)?;
+        out.extend(
+            irreducibles
+                .iter()
+                .map(|factor| (lex_monic(factor), *multiplicity)),
+        );
+    }
+    Ok(())
+}
+
+/// As [`factor_decomposed`], without the squarefree decomposition where an image shows it is not
+/// needed.
+///
+/// When an image of `f` in a variable `x` keeps its degree and is squarefree, the factors of `f`
+/// that `x` occurs in are distinct, of multiplicity one and separable in `x`. They are the
+/// factors of the primitive part of `f` in `x`, and what is left is the content, in fewer
+/// variables. A polynomial with a repeated factor in every variable has no such image and is
+/// decomposed.
+fn factor_certified<const N: usize, F: KnownOrder, R: RngCore + CryptoRng>(
+    f: &Poly<N, F>,
+    budget: &FactorizeBudget,
+    rng: &mut R,
+    out: &mut Vec<(Poly<N, F>, u32)>,
+) -> Result<(), MultivariateFactorizeError> {
+    let mut pending = f.clone();
+    while !pending.is_constant() {
+        let Some(x) = separable_variable(&pending, budget, rng) else {
+            break;
+        };
+        let content = pending.content(x);
+        let primitive = pending
+            .exact_div(&content)
+            .expect("the content divides the polynomial");
+        match factor_separable(&primitive, x, budget, rng) {
+            Ok(found) => out.extend(found.iter().map(|factor| (lex_monic(factor), 1))),
+            // The point that certified it was not drawn again: the general path.
+            Err(MultivariateFactorizeError::FieldTooSmall { .. }) => break,
+            Err(error) => return Err(error),
+        }
+        pending = content;
+    }
+    if pending.is_constant() {
+        return Ok(());
+    }
+    let pending = powers::factor_powers(&pending, budget, rng, out);
+    if pending.is_constant() {
+        return Ok(());
+    }
+    factor_decomposed(&pending, budget, rng, out)
+}
+
+/// A variable `x` with a point at which the image of `f` in `x` keeps its degree and is
+/// squarefree, among the first [`CERTIFICATE_POINTS`] points of each variable.
+fn separable_variable<const N: usize, F: KnownOrder, R: RngCore + CryptoRng>(
+    f: &Poly<N, F>,
+    budget: &FactorizeBudget,
+    rng: &mut R,
+) -> Option<usize> {
+    let few = FactorizeBudget::default()
+        .with_evaluation_points(budget.evaluation_points.min(CERTIFICATE_POINTS));
+    main_variables(f).into_iter().find(|&x| {
+        let degree = f.degree_in(x) as usize;
+        let derivative = f.derivative(x);
+        let others: Vec<usize> = (0..N).filter(|&i| i != x && f.degree_in(i) > 0).collect();
+        let mut points = Points::<N, F>::new(x, &others, &few);
+        while let Some(point) = points.next(rng) {
+            let at_point = image(f, x, &point);
+            if !at_point.is_zero()
+                && at_point.degree() as usize == degree
+                && crate::gcd(&at_point, &image(&derivative, x, &point)).is_one()
+            {
+                return true;
+            }
+        }
+        false
+    })
+}
+
+/// The variables `f` has a nonzero derivative in, those with a constant leading coefficient
+/// first and then by degree: the order in which a lift in them is cheaper.
+fn main_variables<const N: usize, F: FiniteField>(f: &Poly<N, F>) -> Vec<usize> {
+    let mut candidates: Vec<(bool, u32, usize)> = (0..N)
+        .filter(|&i| !f.derivative(i).is_zero())
+        .map(|i| {
+            let leading_is_constant = f
+                .coefficients_in(i)
+                .last()
+                .is_some_and(|leading| leading.is_constant());
+            (!leading_is_constant, f.degree_in(i), i)
+        })
+        .collect();
+    candidates.sort_unstable();
+    candidates.into_iter().map(|(_, _, i)| i).collect()
+}
+
 /// The irreducible factors of a squarefree `g`, appended to `out` up to units.
 fn factor_squarefree<const N: usize, F: KnownOrder, R: RngCore + CryptoRng>(
     g: &Poly<N, F>,
@@ -300,20 +644,9 @@ fn factor_squarefree<const N: usize, F: KnownOrder, R: RngCore + CryptoRng>(
 ) -> Result<(), MultivariateFactorizeError> {
     let mut pending = g.clone();
     while !pending.is_constant() {
-        // A squarefree polynomial is no p-th power, so some derivative is nonzero. The variables
-        // are tried with a constant leading coefficient first and then by degree, the cheaper
-        // lifts; a later one is reached only when an earlier one had no evaluation point.
-        let mut candidates: Vec<(bool, u32, usize)> = (0..N)
-            .filter(|&i| !pending.derivative(i).is_zero())
-            .map(|i| {
-                let leading_is_constant = pending
-                    .coefficients_in(i)
-                    .last()
-                    .is_some_and(|leading| leading.is_constant());
-                (!leading_is_constant, pending.degree_in(i), i)
-            })
-            .collect();
-        candidates.sort_unstable();
+        // A squarefree polynomial is no p-th power, so some derivative is nonzero. A later
+        // variable is reached only when an earlier one had no evaluation point.
+        let candidates = main_variables(&pending);
         assert!(
             !candidates.is_empty(),
             "a squarefree polynomial has a nonzero derivative"
@@ -321,7 +654,10 @@ fn factor_squarefree<const N: usize, F: KnownOrder, R: RngCore + CryptoRng>(
 
         let mut refusal = None;
         let mut next = None;
-        for &(_, degree, x) in &candidates {
+        // The main variables that were refused, each with its separable and inseparable parts.
+        let mut refused = Vec::new();
+        for &x in &candidates {
+            let degree = pending.degree_in(x);
             // The factors with a zero derivative in x. Above the characteristic those are the
             // ones free of x, which is the content.
             let inseparable = if characteristic_exceeds::<F>(degree) {
@@ -340,8 +676,25 @@ fn factor_squarefree<const N: usize, F: KnownOrder, R: RngCore + CryptoRng>(
                 }
                 Err(error @ MultivariateFactorizeError::FieldTooSmall { .. }) => {
                     refusal = Some(error);
+                    refused.push((x, separable, inseparable));
                 }
                 Err(error) => return Err(error),
+            }
+        }
+        if next.is_none() {
+            // No main variable has a point in the field: the smallest extension that has one.
+            'degrees: for degree in 2..=budget.extension_degree as usize {
+                for (x, separable, inseparable) in &refused {
+                    match extension::factor_separable(separable, *x, degree, budget, rng) {
+                        Ok(found) => {
+                            out.extend(found.factors);
+                            next = Some(inseparable.clone());
+                            break 'degrees;
+                        }
+                        Err(MultivariateFactorizeError::FieldTooSmall { .. }) => {}
+                        Err(error) => return Err(error),
+                    }
+                }
             }
         }
         match next {
@@ -501,6 +854,21 @@ impl<const N: usize, F: KnownOrder> Points<N, F> {
     }
 }
 
+/// A random point for the variables in `others`, with one at `x`, at which the subset search
+/// tests its candidates.
+fn filter_point<const N: usize, F: FiniteField, R: RngCore + CryptoRng>(
+    x: usize,
+    others: &[usize],
+    rng: &mut R,
+) -> [F; N] {
+    let mut point = [F::zero(); N];
+    point[x] = F::one();
+    for &i in others {
+        point[i] = F::random(rng);
+    }
+    point
+}
+
 /// The irreducible factors, up to units, of a squarefree `g` every factor of which has a nonzero
 /// derivative in `x`.
 ///
@@ -565,13 +933,23 @@ fn factor_separable<const N: usize, F: KnownOrder, R: RngCore + CryptoRng>(
             best = Some((point, factors));
         }
     }
-    let Some((point, univariate)) = best else {
+    let Some((point, mut univariate)) = best else {
         return Err(points.refusal());
     };
 
     let shifted = translate(g, &others, &point, false);
+    let filter_at = budget.trial_filter.then(|| filter_point(x, &others, rng));
+    let filter_at = filter_at.as_ref();
+    if budget.route == FactorizeRoute::BivariateImage && others.len() >= 2 {
+        univariate =
+            bivariate::grouped_images(&shifted, x, &others, &univariate, budget, filter_at)?;
+        let degrees: Vec<usize> = univariate.iter().map(|f| f.degree() as usize).collect();
+        for (slot, reachable) in possible.iter_mut().zip(subset_sums(&degrees)) {
+            *slot &= reachable;
+        }
+    }
     let lift = Lift::new(&shifted, x, &univariate);
-    let found = lift.recombine(&shifted, &possible, budget)?;
+    let found = lift.recombine(&shifted, &possible, budget, filter_at)?;
     Ok(found
         .iter()
         .map(|factor| translate(factor, &others, &point, true))
@@ -737,10 +1115,10 @@ impl<const N: usize, F: FiniteField> Lift<N, F> {
         }
     }
 
-    /// The polynomial a subset of the lifted factors multiplies to, if that subset is a true
-    /// factor: the leading coefficient times their product, cut off at the polynomial's grade and
-    /// made primitive in `x`.
-    fn candidate(&self, subset: &[usize]) -> Poly<N, F> {
+    /// The leading coefficient times the product of a subset of the lifted factors, cut off at
+    /// the polynomial's grade. For a subset that is a true factor `h` this is `h` times the
+    /// leading coefficient over that of `h`, so it divides the leading coefficient times `h`.
+    fn truncated_product(&self, subset: &[usize]) -> Poly<N, F> {
         let mut product = self.leading.clone();
         for &i in subset {
             product = multiply_graded(&product, &self.factors[i]);
@@ -749,10 +1127,16 @@ impl<const N: usize, F: FiniteField> Lift<N, F> {
         for part in product {
             sum += part;
         }
+        sum
+    }
+
+    /// The polynomial a subset multiplies to, if that subset is a true factor: its truncated
+    /// product made primitive in `x`.
+    fn primitive(&self, product: Poly<N, F>) -> Poly<N, F> {
         if self.leading_is_constant {
-            sum
+            product
         } else {
-            sum.primitive_part(self.x)
+            product.primitive_part(self.x)
         }
     }
 
@@ -761,12 +1145,26 @@ impl<const N: usize, F: FiniteField> Lift<N, F> {
     /// Subsets are tried in order of size, so a subset that divides has no proper subset that
     /// does and its product is irreducible. Once every size up to half of what is left has been
     /// tried, what is left is irreducible too.
+    ///
+    /// With a point in `filter_at`, a subset is divided only if the image there of its truncated
+    /// product divides the image of what is left: a true factor's does, because the truncated
+    /// product divides the leading coefficient times the factor and the leading coefficient's
+    /// image is a nonzero constant. A point the leading coefficient vanishes at filters nothing.
     fn recombine(
         &self,
         g: &Poly<N, F>,
         possible: &[bool],
         budget: &FactorizeBudget,
+        filter_at: Option<&[F; N]>,
     ) -> Result<Vec<Poly<N, F>>, MultivariateFactorizeError> {
+        let filter_at = filter_at.filter(|point| {
+            let leading = self
+                .leading
+                .iter()
+                .fold(F::zero(), |sum, part| sum + part.eval(&point[..]));
+            !leading.is_zero()
+        });
+        let mut remaining_image = filter_at.map(|point| image(g, self.x, point));
         let count = self.factors.len();
         let mut found = Vec::new();
         let mut remaining = g.clone();
@@ -792,9 +1190,21 @@ impl<const N: usize, F: FiniteField> Lift<N, F> {
                         });
                     }
                     tested += 1;
-                    let candidate = self.candidate(&subset);
-                    if let Some(quotient) = remaining.exact_div(&candidate) {
+                    let product = self.truncated_product(&subset);
+                    let may_divide = match (filter_at, &remaining_image) {
+                        (Some(point), Some(whole)) => {
+                            let part = image(&product, self.x, point);
+                            part.is_zero() || (whole % &part).is_zero()
+                        }
+                        _ => true,
+                    };
+                    let candidate = may_divide.then(|| self.primitive(product));
+                    let quotient = candidate
+                        .as_ref()
+                        .and_then(|candidate| remaining.exact_div(candidate));
+                    if let (Some(candidate), Some(quotient)) = (candidate, quotient) {
                         remaining = quotient;
+                        remaining_image = filter_at.map(|point| image(&remaining, self.x, point));
                         found.push(candidate);
                         for &i in &subset {
                             removed[i] = true;
@@ -834,7 +1244,10 @@ impl<const N: usize, F: FiniteField> Lift<N, F> {
 mod tests {
     use rand::{prelude::StdRng, Rng, SeedableRng};
 
-    use super::{FactorizeBudget, MultivariateFactorization, MultivariateFactorizeError};
+    use super::{
+        image, FactorizeBudget, FactorizeRoute, Lift, MultivariateFactorization,
+        MultivariateFactorizeError,
+    };
     use crate::{
         fields::{
             Bn254Fr, Gf13Pow4, Gf256, PrimeFieldElement32, Zp13, Zp18446744069414584321, Zp2,
@@ -856,7 +1269,7 @@ mod tests {
 
     /// A polynomial from an expression in `x`, `y`, `z` and `w` with integers, `+`, `-`, `*`, `^`
     /// and parentheses, which `SparseMultiPoly::parse` does not take.
-    fn parse<const N: usize, F: FiniteField>(s: &str) -> SparseMultiPoly<N, F> {
+    pub(super) fn parse<const N: usize, F: FiniteField>(s: &str) -> SparseMultiPoly<N, F> {
         let text: Vec<u8> = s.bytes().filter(|b| !b.is_ascii_whitespace()).collect();
         let mut at = 0;
         let p = sum(&text, &mut at);
@@ -985,9 +1398,58 @@ mod tests {
                 .all(|(factor, multiplicity)| found.contains(&(monic(factor), *multiplicity)))
     }
 
+    /// The factorization of `f` by [`FactorizeRoute::UnivariateImage`], the reference, after
+    /// checking that [`FactorizeRoute::BivariateImage`] returns the same factors or refuses for
+    /// the same reason. Where only the reference refuses, for want of a point, the other route's
+    /// answer is returned.
+    fn factorize_by_both_routes<const N: usize, F: KnownOrder>(
+        f: &SparseMultiPoly<N, F>,
+        budget: &FactorizeBudget,
+        rng: &mut StdRng,
+    ) -> Result<MultivariateFactorization<N, F>, MultivariateFactorizeError> {
+        // The reference divides by every candidate; the other two filter them first.
+        let unfiltered = budget
+            .with_route(FactorizeRoute::UnivariateImage)
+            .with_trial_filter(false);
+        let reference = f.factorize_with_budget(&unfiltered, rng);
+        for route in [
+            FactorizeRoute::UnivariateImage,
+            FactorizeRoute::BivariateImage,
+        ] {
+            let other = f.factorize_with_budget(&budget.with_route(route), rng);
+            match (&reference, &other) {
+                (Ok(reference), Ok(other)) => {
+                    assert_eq!(reference.unit(), other.unit(), "{f}");
+                    assert!(
+                        same_factors(other.factors(), reference.factors()),
+                        "{f} factored into {:?} by {route:?}, and into {:?}",
+                        other.factors(),
+                        reference.factors()
+                    );
+                }
+                (Err(reference), Err(other)) => assert_eq!(
+                    std::mem::discriminant(reference),
+                    std::mem::discriminant(other),
+                    "{f}"
+                ),
+                // Powers lifted as they are need no squarefree image, so the default route
+                // answers inside a small field where the reference has no point (#2412). The
+                // caller checks that answer.
+                (Err(MultivariateFactorizeError::FieldTooSmall { .. }), Ok(_))
+                    if route == FactorizeRoute::BivariateImage =>
+                {
+                    return other;
+                }
+                _ => panic!("{f}: {route:?} disagrees, {reference:?} against {other:?}"),
+            }
+        }
+        reference
+    }
+
     fn assert_factors<const N: usize, F: KnownOrder>(f: &str, expected: &[(&str, u32)]) {
         let f: SparseMultiPoly<N, F> = parse(f);
-        let factorization = f.factorize(&mut rng()).unwrap();
+        let factorization =
+            factorize_by_both_routes(&f, &FactorizeBudget::default(), &mut rng()).unwrap();
         assert_contract(&f, &factorization);
         let expected: Vec<(SparseMultiPoly<N, F>, u32)> =
             expected.iter().map(|(g, m)| (parse(g), *m)).collect();
@@ -1221,16 +1683,44 @@ mod tests {
         ));
     }
 
+    /// GF(2) has no good point for this polynomial in either variable, and GF(4) has.
     #[test]
-    fn test_a_field_with_no_good_point_is_a_typed_refusal() {
+    fn test_a_field_with_no_good_point_factors_through_an_extension() {
+        assert_factors::<2, Zp2>(
+            "(x + y)*(x + y + 1)*(x*y + 1)",
+            &[("x + y", 1), ("x + y + 1", 1), ("x*y + 1", 1)],
+        );
+        // Two factors over GF(4) that are conjugate, beside one that is its own conjugate.
+        assert_factors::<2, Zp2>(
+            "(x^2 + x*y + y^2)*(x + y)*(x + y + 1)*(x*y + 1)",
+            &[
+                ("x^2 + x*y + y^2", 1),
+                ("x + y", 1),
+                ("x + y + 1", 1),
+                ("x*y + 1", 1),
+            ],
+        );
+    }
+
+    #[test]
+    fn test_without_an_extension_a_field_with_no_good_point_is_a_typed_refusal() {
         let f: SparseMultiPoly<2, Zp2> = parse("(x + y)*(x + y + 1)*(x*y + 1)");
+        for degree in [0, 1] {
+            let inside = FactorizeBudget::default().with_extension_degree(degree);
+            assert_eq!(
+                f.factorize_with_budget(&inside, &mut rng()),
+                Err(MultivariateFactorizeError::FieldTooSmall {
+                    order: Some(2),
+                    points_tried: 2,
+                    exhaustive: true,
+                })
+            );
+        }
         assert_eq!(
-            f.factorize(&mut rng()),
-            Err(MultivariateFactorizeError::FieldTooSmall {
-                order: Some(2),
-                points_tried: 2,
-                exhaustive: true,
-            })
+            FactorizeBudget::default()
+                .with_extension_degree(u32::MAX)
+                .extension_degree(),
+            FactorizeBudget::MAX_EXTENSION_DEGREE
         );
         // The same polynomial over an extension of GF(2) has points to spare.
         let f: SparseMultiPoly<2, Gf256> = parse("(x + y)*(x + y + 1)*(x*y + 1)");
@@ -1247,6 +1737,78 @@ mod tests {
     }
 
     #[test]
+    fn test_the_route_defaults_to_the_bivariate_image() {
+        assert_eq!(
+            FactorizeBudget::default().route(),
+            FactorizeRoute::BivariateImage
+        );
+        let reference = FactorizeBudget::default().with_route(FactorizeRoute::UnivariateImage);
+        assert_eq!(reference.route(), FactorizeRoute::UnivariateImage);
+    }
+
+    /// Irreducible factors whose univariate images split, in three and four variables: the
+    /// groups of the bivariate image are the factors.
+    #[test]
+    fn test_factors_whose_univariate_images_split_through_a_bivariate_image() {
+        assert_factors::<3, Zp32003>(
+            "(x^4 - 2*(2*(y + z) + 1)*x^2 + 1)*(x^4 - 2*(2*(y + z^2 + 3) + 1)*x^2 + 1)",
+            &[
+                ("x^4 - 2*(2*(y + z) + 1)*x^2 + 1", 1),
+                ("x^4 - 2*(2*(y + z^2 + 3) + 1)*x^2 + 1", 1),
+            ],
+        );
+        assert_factors::<4, Zp32003>(
+            "(x^4 - 2*(2*(y + z*w) + 1)*x^2 + 1)*(w*x + y + z)^2",
+            &[("x^4 - 2*(2*(y + z*w) + 1)*x^2 + 1", 1), ("w*x + y + z", 2)],
+        );
+    }
+
+    /// Over GF(3), `z^3 - z` vanishes at every `z`, so the image in `x` and `y` of
+    /// `x^2 - y^4 - (z^3 - z)*y` is `(x - y^2)*(x + y^2)` wherever it is taken, while the
+    /// polynomial is irreducible: the subset search on the lifted groups is what finds that.
+    #[test]
+    fn test_a_bivariate_image_with_more_factors_than_the_polynomial() {
+        assert_factors::<3, Zp3>("x^2 - y^4 - (z^3 - z)*y", &[("x^2 - y^4 - (z^3 - z)*y", 1)]);
+        assert_factors::<3, Zp3>(
+            "(x^2 - y^4 - (z^3 - z)*y)*(x^2 + y^4 + z + 1)",
+            &[("x^2 - y^4 - (z^3 - z)*y", 1), ("x^2 + y^4 + z + 1", 1)],
+        );
+    }
+
+    /// An image certifies the factors a variable occurs in, and a repeated factor in every
+    /// variable leaves none.
+    #[test]
+    fn test_a_squarefree_image_names_a_variable_to_factor_in() {
+        let budget = FactorizeBudget::default();
+        let variable =
+            |f: &str| super::separable_variable(&parse::<3, Zp13>(f), &budget, &mut rng());
+        assert_eq!(variable("(x^2 + y)*(x + z + 1)"), Some(0));
+        assert_eq!(variable("(x + y)^2"), None);
+        assert_eq!(variable("(x + y)^2*(x + z)^3"), None);
+        // Only z sees no repeated factor.
+        assert_eq!(variable("(x + y)^2*(z^2 + x)"), Some(2));
+        assert_eq!(variable("5"), None);
+        let none = budget.with_evaluation_points(0);
+        assert_eq!(
+            super::separable_variable(&parse::<3, Zp13>("x + y"), &none, &mut rng()),
+            None
+        );
+    }
+
+    /// Repeated factors in the content of the variable whose image is squarefree, and under it.
+    #[test]
+    fn test_repeated_factors_beside_a_squarefree_image() {
+        assert_factors::<3, Zp13>(
+            "(x + y)^2*(z^2 + x)*y^3",
+            &[("x + y", 2), ("z^2 + x", 1), ("y", 3)],
+        );
+        assert_factors::<3, Zp3>(
+            "(x + y)^3*(z^2 + x*z + y)*(x^3 + y)",
+            &[("x + y", 3), ("z^2 + x*z + y", 1), ("x^3 + y", 1)],
+        );
+    }
+
+    #[test]
     fn test_the_recombination_budget_is_a_typed_refusal() {
         let f: SparseMultiPoly<2, Zp13> = parse("x^4 - 2*(2*y + 1)*x^2 + 1");
         let none = FactorizeBudget::default().with_recombinations(0);
@@ -1257,6 +1819,51 @@ mod tests {
         assert!(f
             .factorize_with_budget(&FactorizeBudget::default(), &mut rng())
             .is_ok());
+    }
+
+    /// The filter passes over a candidate without dividing by it and still counts it, so the
+    /// budget refuses the same searches with it and without.
+    #[test]
+    fn test_the_trial_filter_changes_neither_the_factors_nor_the_count() {
+        assert!(FactorizeBudget::default().trial_filter());
+        let f: SparseMultiPoly<2, Zp32003> =
+            parse("(x^4 - 2*(2*y + 1)*x^2 + 1)*(x^4 - 2*(2*y + 3)*x^2 + 1)");
+        let smallest = |filter: bool| {
+            (0..200u64)
+                .find(|&recombinations| {
+                    let budget = FactorizeBudget::default()
+                        .with_route(FactorizeRoute::UnivariateImage)
+                        .with_recombinations(recombinations)
+                        .with_trial_filter(filter);
+                    // One seed, so both searches lift the same factors in the same order.
+                    f.factorize_with_budget(&budget, &mut rng()).is_ok()
+                })
+                .expect("the search ends inside 200 candidates")
+        };
+        let (with, without) = (smallest(true), smallest(false));
+        assert!(with > 1, "the search tests more than one candidate: {with}");
+        assert_eq!(with, without);
+    }
+
+    /// A point the leading coefficient vanishes at says nothing about divisibility, and the
+    /// search divides as it does without a filter.
+    #[test]
+    fn test_a_filter_point_on_the_leading_coefficient_filters_nothing() {
+        let g: SparseMultiPoly<2, Zp13> = parse("(y + 1)*x^2 + x + y");
+        let origin = [Zp13::new(1), Zp13::new(0)];
+        let univariate: Vec<_> = crate::factorize(&image(&g, 0, &origin), &mut rng())
+            .into_iter()
+            .map(|(factor, _)| factor)
+            .collect();
+        let lift = Lift::new(&g, 0, &univariate);
+        let possible = vec![true; 3];
+        let budget = FactorizeBudget::default();
+        let on_leading = [Zp13::new(1), Zp13::new(12)];
+        let plain = lift.recombine(&g, &possible, &budget, None).unwrap();
+        let filtered = lift
+            .recombine(&g, &possible, &budget, Some(&on_leading))
+            .unwrap();
+        assert_eq!(plain, filtered);
     }
 
     #[test]
@@ -1276,6 +1883,13 @@ mod tests {
     /// Every polynomial up to a total degree: where a factorization is returned its factors are
     /// irreducible by trial division, and the only refusal is the small field.
     fn assert_exhaustive<const N: usize, F: KnownOrder>(degree: u32) -> (usize, usize) {
+        assert_exhaustive_with_budget::<N, F>(degree, &FactorizeBudget::default())
+    }
+
+    fn assert_exhaustive_with_budget<const N: usize, F: KnownOrder>(
+        degree: u32,
+        budget: &FactorizeBudget,
+    ) -> (usize, usize) {
         let divisors = all_polynomials::<N, F>(degree / 2);
         let mut rng = rng();
         let (mut factored, mut refused) = (0, 0);
@@ -1283,7 +1897,7 @@ mod tests {
             if f.is_zero() {
                 continue;
             }
-            match f.factorize(&mut rng) {
+            match factorize_by_both_routes(&f, budget, &mut rng) {
                 Ok(factorization) => {
                     factored += 1;
                     assert_contract(&f, &factorization);
@@ -1308,9 +1922,25 @@ mod tests {
         (factored, refused)
     }
 
+    /// The 58 that GF(2) has no point for factor through an extension, into factors that are
+    /// irreducible by trial division. Inside the field the default route answers three of them,
+    /// by a lift of prime powers, which needs no squarefree image (#2412).
     #[test]
     fn test_every_bivariate_polynomial_of_degree_three_over_gf2() {
-        assert_eq!(assert_exhaustive::<2, Zp2>(3), (965, 58));
+        assert_eq!(assert_exhaustive::<2, Zp2>(3), (1023, 0));
+        let inside = FactorizeBudget::default().with_extension_degree(1);
+        assert_eq!(
+            assert_exhaustive_with_budget::<2, Zp2>(3, &inside),
+            (968, 55)
+        );
+    }
+
+    /// Degree four over GF(2), where the divisors of degree two are still few. A minute in a
+    /// debug build, so it runs with the optimized tests.
+    #[test]
+    #[cfg_attr(debug_assertions, ignore = "slow without optimization")]
+    fn test_every_bivariate_polynomial_of_degree_four_over_gf2() {
+        assert_eq!(assert_exhaustive::<2, Zp2>(4), (32767, 0));
     }
 
     #[test]
@@ -1321,6 +1951,124 @@ mod tests {
     #[test]
     fn test_every_trivariate_polynomial_of_degree_two_over_gf2() {
         assert_eq!(assert_exhaustive::<3, Zp2>(2), (1023, 0));
+    }
+
+    fn absolutely_irreducible<const N: usize, F: KnownOrder>(f: &str) -> bool {
+        parse::<N, F>(f)
+            .is_absolutely_irreducible(&mut rng())
+            .unwrap()
+    }
+
+    #[test]
+    fn test_what_is_not_irreducible_is_not_absolutely_irreducible() {
+        assert!(!absolutely_irreducible::<2, Zp13>("0"));
+        assert!(!absolutely_irreducible::<2, Zp13>("5"));
+        assert!(!absolutely_irreducible::<2, Zp13>("x^2 - y^2"));
+        assert!(!absolutely_irreducible::<2, Zp13>("(x + y)^2"));
+        assert!(!absolutely_irreducible::<2, Zp2>(
+            "(x + y)*(x + y + 1)*(x*y + 1)"
+        ));
+    }
+
+    /// Degrees with no common factor decide it without an extension.
+    #[test]
+    fn test_coprime_degrees_are_absolutely_irreducible() {
+        assert!(absolutely_irreducible::<2, Zp13>("x + y"));
+        assert!(absolutely_irreducible::<2, Zp13>("x^3 + x*y + y^2 + 2"));
+        assert!(absolutely_irreducible::<3, Zp2>("x*y + z"));
+        let inside = FactorizeBudget::default().with_extension_degree(1);
+        assert_eq!(
+            parse::<2, Zp13>("x^2*y + 1")
+                .is_absolutely_irreducible_with_budget(&inside, &mut rng()),
+            Ok(true)
+        );
+    }
+
+    /// Irreducible over the field and a product of conjugates over an extension of it.
+    #[test]
+    fn test_a_norm_is_not_absolutely_irreducible() {
+        // Two is not a square modulo 13, nor a cube modulo 7.
+        assert!(!absolutely_irreducible::<2, Zp13>("x^2 - 2*y^2"));
+        assert!(!absolutely_irreducible::<2, Zp7>("x^3 - 2*y^3"));
+        assert!(!absolutely_irreducible::<3, Zp13>(
+            "(x + z)^2 - 2*(y + x*z)^2"
+        ));
+        assert!(!absolutely_irreducible::<2, Zp2>("x^2 + x*y + y^2"));
+        // The norm from GF(8) of x + a*y + a^2, with a^3 = a + 1.
+        assert!(!absolutely_irreducible::<2, Zp2>(
+            "x^3 + x*y^2 + y^3 + x*y + x + y + 1"
+        ));
+        // The norm from GF(4) of x^2 + a*y + 1, whose degrees have the common factor 2 twice.
+        assert!(!absolutely_irreducible::<2, Zp2>(
+            "x^4 + x^2*y + y^2 + y + 1"
+        ));
+    }
+
+    /// Irreducible over every extension, with degrees that share a prime.
+    #[test]
+    fn test_a_smooth_curve_is_absolutely_irreducible() {
+        assert!(absolutely_irreducible::<2, Zp13>("x^2 + y^2 + 1"));
+        assert!(absolutely_irreducible::<2, Zp7>("x^3 + y^3 + 1"));
+        assert!(absolutely_irreducible::<2, Zp2>("x^2 + x*y + y^2 + x"));
+        assert!(absolutely_irreducible::<2, Zp2>(
+            "x^2*y^2 + x*y + x + y + 1"
+        ));
+        assert!(absolutely_irreducible::<3, Zp13>("x^2 + y^2 + z^2 + 1"));
+        assert!(absolutely_irreducible::<2, Zp13>("x^6 + y^6 + x^3*y^2 + 1"));
+    }
+
+    #[test]
+    fn test_a_prime_above_the_extension_limit_is_a_typed_refusal() {
+        // A norm from GF(7^3): every image is irreducible of degree 3, so nothing rules 3 out,
+        // and with no extension of degree 3 allowed the question is not answered.
+        let norm: SparseMultiPoly<2, Zp7> = parse("x^3 - 2*y^3");
+        let below = FactorizeBudget::default().with_extension_degree(2);
+        assert_eq!(
+            norm.is_absolutely_irreducible_with_budget(&below, &mut rng()),
+            Err(MultivariateFactorizeError::ExtensionDegreeExceeded {
+                degree: 3,
+                limit: 2,
+            })
+        );
+        assert_eq!(FactorizeBudget::MAX_EXTENSION_DEGREE, 32);
+    }
+
+    /// The degrees of the factors of the images decide these with no extension at all, which
+    /// forbidding every extension shows.
+    #[test]
+    fn test_image_degrees_answer_without_an_extension() {
+        let none = FactorizeBudget::default().with_extension_degree(1);
+        let decided = |f: SparseMultiPoly<2, Zp13>| {
+            f.is_absolutely_irreducible_with_budget(&none, &mut rng())
+        };
+        assert_eq!(decided(parse("x^2 + y^2 + 1")), Ok(true));
+        // The Fermat curve of degree 17: x^17 + c has one root in GF(13), since 17 is prime to
+        // 12, and 17 does not divide 1.
+        assert_eq!(decided(parse("x^17 + y^17 + 1")), Ok(true));
+        assert_eq!(decided(parse("x^6 + y^6 + x^3*y^2 + 1")), Ok(true));
+        assert_eq!(
+            parse::<3, Zp13>("x^2 + y^2 + z^2 + 1")
+                .is_absolutely_irreducible_with_budget(&none, &mut rng()),
+            Ok(true)
+        );
+    }
+
+    /// An extension past the smaller element capacity: two is not an eleventh power modulo 23,
+    /// so `x^11 - 2*y^11` is irreducible over GF(23) and a product of eleven lines over
+    /// GF(23^11).
+    #[test]
+    fn test_a_norm_from_an_extension_of_degree_eleven() {
+        type Zp23 = PrimeFieldElement32<23>;
+        assert!(!absolutely_irreducible::<2, Zp23>("x^11 - 2*y^11"));
+        let below = FactorizeBudget::default().with_extension_degree(10);
+        assert_eq!(
+            parse::<2, Zp23>("x^11 - 2*y^11")
+                .is_absolutely_irreducible_with_budget(&below, &mut rng()),
+            Err(MultivariateFactorizeError::ExtensionDegreeExceeded {
+                degree: 11,
+                limit: 10,
+            })
+        );
     }
 
     /// A random polynomial with few terms and small exponents, never zero.
@@ -1380,7 +2128,7 @@ mod tests {
                     Err(error) => panic!("{g}: {error}"),
                 }
             }
-            match f.factorize(&mut rng) {
+            match factorize_by_both_routes(&f, &FactorizeBudget::default(), &mut rng) {
                 Ok(factorization) => {
                     assert_contract(&f, &factorization);
                     if !refused {
@@ -1511,7 +2259,7 @@ mod tests {
                             .pow(u128::from(*m))
                     });
                     tally.cases += 1;
-                    match f.factorize(&mut rng) {
+                    match factorize_by_both_routes(&f, &FactorizeBudget::default(), &mut rng) {
                         Ok(factorization) => {
                             assert_contract(&f, &factorization);
                             assert_eq!(factorization.unit(), reference_unit, "{context}");
@@ -1547,7 +2295,7 @@ mod tests {
     #[test]
     fn test_reference_zp3() {
         let tally = check_field::<Zp3>("zp3");
-        assert_eq!((tally.cases, tally.agreed, tally.refused), (55, 52, 3));
+        assert_eq!((tally.cases, tally.agreed, tally.refused), (55, 55, 0));
     }
 
     #[test]

@@ -34,6 +34,7 @@ mod poly;
 pub use poly::gcd_profile;
 pub mod r1cs;
 mod rings;
+pub mod runtime_ring;
 mod sorting;
 pub mod uniqueness;
 
@@ -61,9 +62,9 @@ pub use poly::{
     lcm, multiply_bivariate, multipoint_evaluate, partial_bezout, permutation_exponents, pow_mod,
     resultant, resultant_at_formal_degrees, resultant_from_coefficients, roots, sumcheck_fold,
     sumcheck_round, try_multiply_kronecker, xgcd, BlockOrder, BlockOrderError, BlockOrderKind,
-    BuildMonomialHasher, DenseMultilinearExtension, DivisionRoute, FactorizeBudget, GcdError,
-    GcdRoute, GraeffeError, GraeffeStats, ModularComposer, Monomial, MonomialHasher, MonomialMap,
-    MonomialOrder, MonomialSet, MultilinearError, MultivariateFactorization,
+    BuildMonomialHasher, DenseMultilinearExtension, DivisionRoute, FactorizeBudget, FactorizeRoute,
+    GcdError, GcdRoute, GraeffeError, GraeffeStats, ModularComposer, Monomial, MonomialHasher,
+    MonomialMap, MonomialOrder, MonomialSet, MultilinearError, MultivariateFactorization,
     MultivariateFactorizeError, MultivariatePolynomial, NormalFormError, Polynomial,
     PolynomialParams, PowerPermutation, RootStream, RootStreamCounters, RootStreamError,
     SquarefreeError, SubgroupRoute, UnivariatePolynomial, WeightedOrder, WeightedOrderError,
@@ -113,6 +114,7 @@ pub use poly::unstable::*;
 #[doc = include_str!("../docs/guide/reed-solomon.md")]
 #[doc = include_str!("../docs/guide/r1cs.md")]
 #[doc = include_str!("../docs/guide/rosetta.md")]
+#[doc = include_str!("../docs/guide/runtime-ring.md")]
 #[doc = include_str!("../docs/guide/sage.md")]
 #[doc = include_str!("../docs/guide/solving-systems.md")]
 #[doc = include_str!("../docs/guide/status.md")]

@@ -22,7 +22,8 @@ test = false
 pyo3 = { version = "0.30", features = ["abi3-py39"] }
 # The version Zeebra itself resolves: its randomized routines take an rng of this crate.
 rand = "0.8.5"
-zeebra = { path = "../.." }
+# `runtime-ring` is the library's `PolynomialRing`, which the ring objects are built on (#2396).
+zeebra = { path = "../..", features = ["runtime-ring"] }
 
 # Zeebra's own `[profile.release]` and `[profile.dev]`, which a separate package does not inherit.
 [profile.release]

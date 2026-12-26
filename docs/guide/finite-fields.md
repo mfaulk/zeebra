@@ -363,6 +363,70 @@ assert_eq!((a * a).value(), 1);
 - **Both elimination lanes** take their modulus at run time, so F4's dense kernels serve it as
   they serve `PrimeFieldElement32<P>`.
 
+## An extension field chosen at run time
+
+`RuntimeExtensionField` is `GF(p^k)` with the characteristic, the degree and the modulus
+polynomial as process state (`src/fields/runtime_extension.rs`, #2394): any prime `p` up to
+`2^31 - 1` and any degree up to `MAX_RUNTIME_EXTENSION_DEGREE`, which is 8.
+`ExtensionFieldElement` and `BinomialExtension` write all three in their type, so a program that
+reads its field from its input cannot name one. This type is one monomorphization for all of
+them, under `RuntimePrimeField`'s contract.
+
+```rust
+use zeebra::{fields::RuntimeExtensionField, FiniteField, KnownOrder};
+
+// GF(7^2) with the default modulus: the Conway polynomial a^2 + 6a + 3, constant term first.
+let modulus = RuntimeExtensionField::default_modulus(7, 2).unwrap();
+assert_eq!(modulus, [3, 6, 1]);
+// SAFETY: once, before any other thread exists and before the first element.
+unsafe { RuntimeExtensionField::set_field(7, &modulus) }.unwrap();
+assert_eq!(RuntimeExtensionField::order_u128(), Some(49));
+
+let a = RuntimeExtensionField::generator();
+let b = a * a + RuntimeExtensionField::new(5);
+assert_eq!(b.to_string(), "[2, 1]");
+assert_eq!(b.to_polynomial_string("a"), "a + 2");
+assert_eq!(RuntimeExtensionField::from_polynomial_str("a^2 + 5", "a"), Ok(b));
+assert_eq!(b * b.inverse(), RuntimeExtensionField::new(1));
+```
+
+- **One field at a time per process**, with `RuntimePrimeField`'s two calls. `set_field` fixes
+  the field; setting the one in force again is a no-op, and a different one is
+  `ExtensionFieldError::AlreadySet`. `replace_field` changes it under the stricter contract: no
+  other thread is using the type, and no element made under the old field is used again. Both
+  are `unsafe` for the reason `set_modulus` is. The same characteristic and degree with another
+  modulus is another field.
+- **The modulus is checked.** It is given constant term first and ending with its leading one,
+  each coefficient below `p`. A characteristic that is not a prime in range, a degree outside
+  `1..=8`, a modulus that is not monic or not reduced, and a reducible modulus are each a variant
+  of `ExtensionFieldError`. Irreducibility is Rabin's test, run on the type's own arithmetic, so
+  the check needs no other process state. It agrees with `is_irreducible` on 1,400 random
+  polynomials over GF(2), GF(3), GF(13) and GF(2^31 - 1).
+- **`default_modulus(p, k)`** is the modulus to use when the caller names none: the Conway
+  polynomial where the crate's table has one ([Polynomials](polynomials.md)), which is the
+  modulus Sage, Magma and GAP use, and otherwise the polynomial `first_irreducible` returns over
+  `GF(p)`. It reads and sets no process state.
+- **The element is eight 32-bit residues** at every degree, 32 bytes, low order first, with
+  zeros from the degree up. That is what lets `ZERO` and `ONE` be constants before any field is
+  set. A field of degree 2 carries six unused words in each element.
+- **Arithmetic.** Addition and subtraction are coefficientwise with branch-free corrections.
+  Multiplication is the schoolbook product with a Barrett reduction for each coefficient
+  product, folded down by the modulus. Inversion is the extended Euclidean algorithm against the
+  modulus, not a Fermat power.
+- **Text.** `Display` writes the bracketed coefficient list `ExtensionFieldElement` writes, and
+  `from_str` reads it back, or a bare decimal index whose base-`p` digits are the coefficients.
+  `to_polynomial_string(name)` and `from_polynomial_str(text, name)` write and read a polynomial
+  in a generator of the caller's naming.
+- **Everything generic over `KnownOrder` serves it**: `element_at`, the element algebra below
+  (trace, norm, conjugates, minimal polynomial), F4. Deserialization refuses an unreduced
+  residue and a nonzero coefficient at or above the degree.
+
+It agrees with `ExtensionFieldElement` at the same modulus on GF(3^2), GF(5^3), GF(13^4),
+GF(251^4) and GF(2^8), operation by operation and on F4's reduced bases, and with SageMath 10.10
+on 1,841 records in GF(7^5), GF(2^7), GF(3^8), GF(101^6), GF(65537^3) and GF((2^31 - 1)^2) and
+GF((2^31 - 1)^8), none of which has a compiled modulus (`tests/runtime_extension.rs`). No front
+end sets this field yet; the command line and the Python package reach it through #2395.
+
 ## Prime fields up to 256 bits
 
 `PrimeFieldElement256<M>` is a prime field of up to 256 bits, such as the scalar field of a
@@ -668,6 +732,8 @@ type and the traits are unchanged (#2348).
 | `minimal_polynomial_in(&a)` | the minimal polynomial over `GF(p)`, coefficients left in `F` |
 | `minimal_polynomial::<F, P>(&a)` | the same, over the prime field type `P` |
 | `prime_subfield_element::<F, P>(&c)` | an element of `F`'s prime subfield, as a `P` |
+| `a.prime_subfield_residue()` | the integer in `0..p` that `a` is the image of, as limbs; `None` outside `GF(p)` |
+| `integer_image::<F>(&limbs)` | the image in `F` of an integer of any width |
 | `multiplicative_order(&a, &budget, rng)` | the least `e >= 1` with `a^e = 1`, as a `BigUInt` |
 | `is_primitive(&a, &budget, rng)` | whether that order is `q - 1` |
 
@@ -696,6 +762,9 @@ assert_eq!(conjugates(&x).len(), 8);
 // lie in GF(2); they come back as elements of the field, and `prime_subfield_element` carries
 // one into the prime field type.
 assert_eq!(prime_subfield_element::<_, Zp2>(&absolute_trace(&x)), Ok(Zp2::new(0)));
+// The integer behind it is a typed coordinate: the norm is 1, and x is outside GF(2).
+assert_eq!(absolute_norm(&x).prime_subfield_residue(), Some(vec![1]));
+assert_eq!(x.prime_subfield_residue(), None);
 assert_eq!(absolute_norm(&x), Gf256::new(1));
 
 // x has order 51, so it is not primitive; x + 1 is. x^17 has order 3 and lies in GF(4).
@@ -733,10 +802,13 @@ refutes.
 
 **The prime field is a type the caller names.** A field type does not say which type its prime
 subfield is, so `minimal_polynomial::<F, P>` and `prime_subfield_element::<F, P>` take it as `P`
-and return `PrimeSubfieldError` if `P` is not a prime field of `F`'s characteristic. The traits
-have no coordinate accessor either: the integer is read from the element's `Display` text, which
-`from_str` is contracted to read back, and is checked against `FiniteField::new` wherever the
-characteristic fits a `u64`.
+and return `PrimeSubfieldError` if `P` is not a prime field of `F`'s characteristic. The integer
+itself is typed: `KnownOrder::prime_subfield_residue` returns it as little-endian 64-bit limbs with
+no trailing zero limb (zero is the empty list), read from the element's stored coordinates, and
+`None` for an element the Frobenius map moves. A prime field returns its residue at any width; an
+extension returns its constant coefficient when the others are zero, through each level of a
+tower. `integer_image` is the way back, and into any other field: `FiniteField::new` for an
+integer wider than a word. Every implementor of `KnownOrder` provides the method.
 
 The functions agree with SageMath 10.10 on 1,031 recorded elements of GF(2), GF(13), Goldilocks,
 BN254 `Fr`, GF(5^3), GF(13^4), GF(2^8), the binary towers of 8, 16 and 32 bits and `BabyBear4`.

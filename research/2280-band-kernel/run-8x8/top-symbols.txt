@@ -1,0 +1,16 @@
+ 51.56% 1212011 [.] zeebra::linalg::lane::band::apply_band - - 
+ 12.96% 2731330 [k] 0000000000000000 - - 
+ 11.86% 243554 [.] zeebra::grobner::sigf4::signature::first_hit::<<zeebra::grobner::sigf4::signature::Bucket<16>>::first_dividing::{closure#0}, <zeebra::grobner::sigf4::signature::Bucket<16>>::first_dividing::{closure#1}> - - 
+ 9.41% 171676 [.] <zeebra::linalg::lane::LaneWorkspace<zeebra::fields::prime_field_32::PrimeFieldElement32<2013265921>>>::reduce::<<zeebra::grobner::sigf4::engine::Workspace<zeebra::fields::prime_field_32::PrimeFieldElement32<2013
+ 6.43% 108532 [.] zeebra::grobner::sigf4::engine::subtract_field::<zeebra::fields::prime_field_32::PrimeFieldElement32<2013265921>, <zeebra::grobner::sigf4::engine::Workspace<zeebra::fields::prime_field_32::PrimeFieldElement32<201
+ 2.73% 64883 [.] <zeebra::linalg::lane::LaneWorkspace<zeebra::fields::prime_field_32::PrimeFieldElement32<2013265921>>>::reduce::<<zeebra::grobner::sigf4::engine::Workspace<zeebra::fields::prime_field_32::PrimeFieldElement32<20132
+ 0.67% 13803 [.] <zeebra::linalg::lane::band::LaneBand<zeebra::fields::prime_field_32::PrimeFieldElement32<2013265921>>>::sweep::<<zeebra::grobner::sigf4::claim::Claim<16, zeebra::fields::prime_field_32::PrimeFieldElement32<201326
+ 0.49% 11110 [.] <zeebra::poly::multivariate::monomial_order::MonomialOrder>::cmp::<16> - - 
+ 0.40% 6641 [.] zeebra::grobner::sigf4::engine::subtract_shared::<zeebra::fields::prime_field_32::PrimeFieldElement32<2013265921>, <zeebra::grobner::sigf4::engine::Workspace<zeebra::fields::prime_field_32::PrimeFieldElement32<2013
+ 0.37% 17017 [.] <zeebra::linalg::lane::band::LaneBand<zeebra::fields::prime_field_32::PrimeFieldElement32<2013265921>>>::sweep::<<zeebra::grobner::sigf4::claim::Claim<16, zeebra::fields::prime_field_32::PrimeFieldElement32<201326
+ 0.36% 7920 [.] <zeebra::grobner::sigf4::signature::SyzygyStore<16>>::dividing_positions - - 
+ 0.34% 30338 [.] <zeebra::grobner::sigf4::symbolic_team::Team<16>>::scan - - 
+ 0.30% 15584 [.] 0x0000000000000a8c - - 
+ 0.25% 10411 [.] __memmove_avx_unaligned_erms - - 
+ 0.24% 3800 [.] <zeebra::util::sha256::Sha256>::compress - - 
+ 0.17% 5174 [.] core::slice::sort::unstable::quicksort::quicksort::<(&zeebra::poly::multivariate::monomial::Monomial<16>, usize), <[(&zeebra::poly::multivariate::monomial::Monomial<16>, usize)]>::sort_unstable_by<m34_matrix::sort_

@@ -1,0 +1,12 @@
+{
+ "schema": "feistel-check-2278-v1",
+ "id": "feistel-mimc-r10@w59",
+ "characteristic": "18446744073709551557",
+ "variables": 10,
+ "elements": 10,
+ "eliminant_degree": 59049,
+ "terms": 88591,
+ "basis_sha256": "0cf2f7eac5f1c3794015951f6f6a4f79439f95ddf307eb245a457bfc3fbbe953",
+ "expect": "0cf2f7eac5f1c3794015951f6f6a4f79439f95ddf307eb245a457bfc3fbbe953",
+ "agrees": true
+}
