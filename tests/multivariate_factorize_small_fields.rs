@@ -573,3 +573,134 @@ fn route_timings() {
     time_field::<Goldilocks>("Goldilocks");
     time_field::<Bn254Fr>("BN254 Fr");
 }
+
+/// One row of the table of `docs/research/2411-trial-division-filter.md`: each route with every
+/// candidate of the subset search divided, and with the candidates filtered at a point first.
+/// The median of three reads, or a single read of whichever takes more than two seconds.
+fn time_filter<const N: usize, F: KnownOrder>(
+    shape: &str,
+    field: &str,
+    f: &MultivariatePolynomial<N, F>,
+) {
+    use std::time::Instant;
+
+    let mut factors = Vec::new();
+    let mut cells = Vec::new();
+    for route in [
+        FactorizeRoute::UnivariateImage,
+        FactorizeRoute::BivariateImage,
+    ] {
+        // Both arms of a read start from one seed, so they draw the same evaluation points and
+        // search the same lifted factors; the points differ from read to read.
+        let mut once = |filter: bool, seed: u64| {
+            let budget = FactorizeBudget::default()
+                .with_route(route)
+                .with_trial_filter(filter);
+            let mut rng = StdRng::seed_from_u64(seed);
+            let start = Instant::now();
+            let factorization = f.factorize_with_budget(&budget, &mut rng).unwrap();
+            let elapsed = start.elapsed().as_secs_f64() * 1e3;
+            let mut found = factorization.into_factors();
+            found.sort_by_key(|(factor, _)| format!("{factor}"));
+            factors.push(found);
+            elapsed
+        };
+        let mut reads = vec![(once(false, 0x2411), once(true, 0x2411))];
+        if reads[0].0 < 2e3 {
+            reads.extend((1..3).map(|k| (once(false, 0x2411 + k), once(true, 0x2411 + k))));
+        }
+        let median = |mut column: Vec<f64>| {
+            column.sort_by(f64::total_cmp);
+            column[column.len() / 2]
+        };
+        cells.push((median(reads.iter().map(|r| r.0).collect()), reads.len()));
+        cells.push((median(reads.iter().map(|r| r.1).collect()), reads.len()));
+    }
+    assert!(factors.iter().all(|found| found == &factors[0]), "{shape}");
+    let cell = |(ms, reads): (f64, usize)| format!("{ms:.2} ({reads})");
+    println!(
+        "| {shape} | {field} | {N} | {} | {} | {} | {} | {:.3} | {} | {} | {:.3} |",
+        f.terms().len(),
+        factors[0].len(),
+        cell(cells[0]),
+        cell(cells[1]),
+        cells[1].0 / cells[0].0,
+        cell(cells[2]),
+        cell(cells[3]),
+        cells[3].0 / cells[2].0
+    );
+}
+
+fn time_filter_field<F: KnownOrder>(field: &str) {
+    use shapes::{p, product, quartic, sum_of_square_roots};
+
+    time_filter::<2, F>("quartic-2", field, &quartic("y"));
+    time_filter::<3, F>(
+        "quartic-pair-3",
+        field,
+        &product(&[quartic("y + z"), quartic("y + z^2 + 3")]),
+    );
+    time_filter::<4, F>(
+        "quartic-pair-4",
+        field,
+        &product(&[
+            quartic("y + z*w"),
+            quartic("z + y*w + 2"),
+            p("x^2 + y*z + w"),
+        ]),
+    );
+    time_filter::<2, F>(
+        "roots-8-2",
+        field,
+        &sum_of_square_roots(&["y", "y + 1", "y + 2"]),
+    );
+    time_filter::<3, F>(
+        "roots-8-3",
+        field,
+        &sum_of_square_roots(&["y", "y + 1", "y + z"]),
+    );
+    time_filter::<4, F>(
+        "roots-8-4",
+        field,
+        &sum_of_square_roots(&["y", "z + 1", "w + y*z"]),
+    );
+    time_filter::<2, F>(
+        "roots-16-2",
+        field,
+        &sum_of_square_roots(&["y", "y + 1", "y + 2", "y + 3"]),
+    );
+    time_filter::<3, F>(
+        "roots-16-3",
+        field,
+        &sum_of_square_roots(&["y", "y + 1", "z", "y + z + 2"]),
+    );
+    time_filter::<4, F>(
+        "sparse-4",
+        field,
+        &product(&[
+            p("x^3 + y*z*w + 2*w^2 + 1"),
+            p("x^2*y + z^3 + w + 3"),
+            p("x^3*w + y^2*z + 5"),
+        ]),
+    );
+}
+
+/// The development figures of `docs/research/2411-trial-division-filter.md`:
+///
+/// ```text
+/// cargo test --release --test multivariate_factorize_small_fields -- --ignored --nocapture \
+///     --test-threads 1 trial_filter_timings
+/// ```
+#[test]
+#[ignore = "a timing harness for the research note of #2411, not a check"]
+fn trial_filter_timings() {
+    println!(
+        "| shape | field | variables | terms | factors | univariate image, every candidate \
+         divided, ms (reads) | filtered, ms (reads) | ratio | bivariate image, every candidate \
+         divided, ms (reads) | filtered, ms (reads) | ratio |"
+    );
+    println!("|---|---|---|---|---|---|---|---|---|---|---|");
+    time_filter_field::<Zp32003>("GF(32003)");
+    time_filter_field::<Goldilocks>("Goldilocks");
+    time_filter_field::<Bn254Fr>("BN254 Fr");
+}
