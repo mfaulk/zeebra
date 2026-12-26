@@ -1154,3 +1154,37 @@ fn test_the_python_packages_recorded_ring_case_is_the_facades() {
     let recorded = std::fs::read_to_string(&path).expect("the case's recorded answer");
     assert_eq!(recorded, answer, "{case}");
 }
+
+/// Every method of the façade is `#[inline]` (#2420). One that is not is compiled into the
+/// library with its job, at every (field, width) pair, and a crate with jobs of its own then
+/// holds each engine twice: `docs/research/2420-facade-instantiations.md`.
+#[test]
+fn test_the_facades_methods_are_inline() {
+    for source in [
+        include_str!("../src/runtime_ring/ring.rs"),
+        include_str!("../src/runtime_ring/ideal.rs"),
+    ] {
+        let mut inherent = false;
+        let mut previous = "";
+        let mut methods = 0;
+        for line in source.lines() {
+            if line.starts_with("impl") {
+                inherent = ["PolynomialRing", "RingElement", "RingIdeal"]
+                    .iter()
+                    .any(|name| line == format!("impl {name} {{"));
+            }
+            let declares = line.starts_with("    fn ")
+                || line.starts_with("    pub fn ")
+                || line.starts_with("    pub(super) fn ");
+            if inherent && declares {
+                methods += 1;
+                assert_eq!(previous.trim(), "#[inline]", "{line}");
+            }
+            previous = line;
+        }
+        assert!(
+            methods >= 20,
+            "{methods} methods found: has the layout changed?"
+        );
+    }
+}

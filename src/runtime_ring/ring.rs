@@ -5,6 +5,14 @@
 //! it outlives a change of the runtime modulus, and elements over two primes coexist. Every
 //! operation that needs the field is one job for the dispatch, which converts on the way in and
 //! on the way out.
+//!
+//! **Every method of the façade is `#[inline]`, here and in `ideal.rs`, and has to stay so.** A
+//! job is compiled at every (field, width) pair the dispatch serves, in the crate that names it.
+//! A method that is not generic and not inline is compiled into this crate, and its job with
+//! it: the library then carries the engines at every pair, and a crate that also runs jobs of
+//! its own carries them a second time, since an optimized build shares no instantiation across
+//! crates. That was 46% of the Python wheel (#2420). Inline, a method is compiled where it is
+//! called, beside the caller's own jobs. `tests/runtime_ring.rs` checks the attribute.
 
 use std::fmt::{self, Write};
 use std::sync::Arc;

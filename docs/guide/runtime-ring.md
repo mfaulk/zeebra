@@ -84,7 +84,10 @@ binary. Each further width is another copy of every engine a job reaches, so the
 where they do for a measured reason, and widening one is a decision with a price.
 
 The module is generic over the job, so the library compiles none of it. A job is compiled in the
-crate that writes it. That is also why its tests are an integration test
+crate that writes it. `PolynomialRing`'s own two jobs are compiled in the crate that calls its
+methods, which are all `#[inline]` for that reason: compiled into the library, they put every
+engine at every pair there, and a front end with jobs of its own then carried each engine twice
+([measured](../research/2420-facade-instantiations.md)). That is also why its tests are an integration test
 (`tests/runtime_ring_dispatch.rs`) and nothing in the library's own test harness calls it: one
 solver job there costs the harness every pair (#2167).
 
