@@ -33,6 +33,7 @@
 
 mod bivariate;
 mod extension;
+mod powers;
 
 use rand::{CryptoRng, RngCore};
 
@@ -580,6 +581,10 @@ fn factor_certified<const N: usize, F: KnownOrder, R: RngCore + CryptoRng>(
         }
         pending = content;
     }
+    if pending.is_constant() {
+        return Ok(());
+    }
+    let pending = powers::factor_powers(&pending, budget, rng, out);
     if pending.is_constant() {
         return Ok(());
     }
@@ -1395,7 +1400,8 @@ mod tests {
 
     /// The factorization of `f` by [`FactorizeRoute::UnivariateImage`], the reference, after
     /// checking that [`FactorizeRoute::BivariateImage`] returns the same factors or refuses for
-    /// the same reason.
+    /// the same reason. Where only the reference refuses, for want of a point, the other route's
+    /// answer is returned.
     fn factorize_by_both_routes<const N: usize, F: KnownOrder>(
         f: &SparseMultiPoly<N, F>,
         budget: &FactorizeBudget,
@@ -1426,6 +1432,14 @@ mod tests {
                     std::mem::discriminant(other),
                     "{f}"
                 ),
+                // Powers lifted as they are need no squarefree image, so the default route
+                // answers inside a small field where the reference has no point (#2412). The
+                // caller checks that answer.
+                (Err(MultivariateFactorizeError::FieldTooSmall { .. }), Ok(_))
+                    if route == FactorizeRoute::BivariateImage =>
+                {
+                    return other;
+                }
                 _ => panic!("{f}: {route:?} disagrees, {reference:?} against {other:?}"),
             }
         }
@@ -1909,14 +1923,15 @@ mod tests {
     }
 
     /// The 58 that GF(2) has no point for factor through an extension, into factors that are
-    /// irreducible by trial division.
+    /// irreducible by trial division. Inside the field the default route answers three of them,
+    /// by a lift of prime powers, which needs no squarefree image (#2412).
     #[test]
     fn test_every_bivariate_polynomial_of_degree_three_over_gf2() {
         assert_eq!(assert_exhaustive::<2, Zp2>(3), (1023, 0));
         let inside = FactorizeBudget::default().with_extension_degree(1);
         assert_eq!(
             assert_exhaustive_with_budget::<2, Zp2>(3, &inside),
-            (965, 58)
+            (968, 55)
         );
     }
 
