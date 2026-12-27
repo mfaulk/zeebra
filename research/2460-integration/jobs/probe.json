@@ -1,0 +1,144 @@
+{
+ "schema": "bench-job-manifest-v1",
+ "mode": "publication",
+ "context": {
+  "issue": 2339,
+  "agent": "agent-a2f9d8d6ef9b3fa9b@research/2460-integration",
+  "job": "m46-i-probe-decision"
+ },
+ "arms": [
+  {
+   "name": "probe-base",
+   "library": "zeebra",
+   "contract": "T-GB",
+   "configuration": "dispatcher",
+   "commit": "fe51d5a6e842d8e9964ea7961971e5c0b70b070b",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/a9e8bfcdf88bf76b8135382ca8223f5a8ea76a45725ba0b07159ad59a76fd05a/m34_matrix",
+   "sha256": "a9e8bfcdf88bf76b8135382ca8223f5a8ea76a45725ba0b07159ad59a76fd05a",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive fe51d5a6e842d8e9964ea7961971e5c0b70b070b | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix (research/2457-second-lane/build.sh; Z0: research/2456-baseline/build.sh)"
+   },
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--task",
+    "point",
+    "--engine",
+    "adaptive",
+    "--wall-s",
+    "300",
+    "--memory-ceiling",
+    "{rss_bytes}"
+   ]
+  },
+  {
+   "name": "probe-cand",
+   "library": "zeebra",
+   "contract": "T-GB",
+   "configuration": "dispatcher",
+   "commit": "5f9153d3c637d78a3f8d17b87221c0aa27d72e7c",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/0d44489655977031257d0dff3564d5a97fadc244f354be7d4378d0ce02ecfe34/m34_matrix",
+   "sha256": "0d44489655977031257d0dff3564d5a97fadc244f354be7d4378d0ce02ecfe34",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 5f9153d3c637d78a3f8d17b87221c0aa27d72e7c | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix (research/2457-second-lane/build.sh; Z0: research/2456-baseline/build.sh)"
+   },
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--task",
+    "point",
+    "--engine",
+    "adaptive",
+    "--wall-s",
+    "300",
+    "--memory-ceiling",
+    "{rss_bytes}"
+   ]
+  }
+ ],
+ "instances": [
+  {
+   "name": "babybear/katsura-12",
+   "params": {
+    "id": "katsura-12@babybear"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/570c82259c45783e81f8f6166bbaf49f3ca95be9b8dca0b294416eb8c3f9bed3/babybear__katsura-12.record.record.json",
+     "sha256": "570c82259c45783e81f8f6166bbaf49f3ca95be9b8dca0b294416eb8c3f9bed3"
+    }
+   }
+  },
+  {
+   "name": "m31/katsura-7",
+   "params": {
+    "id": "katsura-7@m31"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/725b0c191c4e8ffacd1ae2045130dcb38c3256c2acb5af80d05ec77f6859c752/m31__katsura-7.record.json",
+     "sha256": "725b0c191c4e8ffacd1ae2045130dcb38c3256c2acb5af80d05ec77f6859c752"
+    }
+   }
+  },
+  {
+   "name": "babybear/poseidon2-air-chain-1",
+   "params": {
+    "id": "poseidon2-air-chain-1@babybear"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/eb421da82beeb02b4dad399b06780084c0331201345abb2c8c3bfdbbca48426c/babybear__poseidon2-air-chain-1.record.json",
+     "sha256": "eb421da82beeb02b4dad399b06780084c0331201345abb2c8c3bfdbbca48426c"
+    }
+   }
+  },
+  {
+   "name": "babybear/poseidon2-air-chain-2",
+   "params": {
+    "id": "poseidon2-air-chain-2@babybear"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/33fcca7ff98087a8a369819591fc8ff3ba0c900242d1b5299cae6448e461972b/babybear__poseidon2-air-chain-2.record.json",
+     "sha256": "33fcca7ff98087a8a369819591fc8ff3ba0c900242d1b5299cae6448e461972b"
+    }
+   }
+  }
+ ],
+ "run": {
+  "workers": [
+   8
+  ],
+  "cpus": "8-39",
+  "placement": "whole-ccd",
+  "repetitions": 9,
+  "interleave": "rotate",
+  "seeds": [
+   0
+  ],
+  "retries": 0,
+  "mode_wait_seconds": 1800,
+  "limits": {
+   "wall_seconds": 330,
+   "kill_after_seconds": 30,
+   "rss_bytes": 68719476736,
+   "memory_max_bytes": 73014444032,
+   "live_bytes": null,
+   "output_bytes": 1073741824,
+   "aggregate_wall_seconds": 660
+  }
+ }
+}
