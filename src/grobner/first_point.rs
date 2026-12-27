@@ -5,7 +5,7 @@ pub use orchestrate::{solve, solve_batch, solve_with_control, Options};
 use std::{convert::Infallible, time::Duration};
 
 use super::{
-    transform::{satisfies, SliceOutcome},
+    transform::{satisfies_on, SliceOutcome},
     SolveError, SolveStatistics,
 };
 use crate::{FiniteField, KnownOrder, MultivariatePolynomial};
@@ -67,7 +67,16 @@ pub type Complete<const N: usize, F> = Outcome<N, F, Certificate>;
 impl<const N: usize, F: FiniteField, C> Outcome<N, F, C> {
     /// Pass the caller's generators and the candidate in the caller's coordinates.
     pub fn verify(original: &[MultivariatePolynomial<N, F>], candidate: [F; N]) -> Self {
-        if satisfies(original, &candidate) {
+        Self::verify_on(original, candidate, 1)
+    }
+
+    /// [`Self::verify`], substituting on a team of `workers`.
+    pub(crate) fn verify_on(
+        original: &[MultivariatePolynomial<N, F>],
+        candidate: [F; N],
+        workers: usize,
+    ) -> Self {
+        if satisfies_on(original, &candidate, workers) {
             Self::Found(VerifiedPoint(candidate))
         } else {
             Self::Unknown(Stop::Rejected)
@@ -130,7 +139,7 @@ mod tests {
         fields::Zp13 as F,
         grobner::{
             benchmark_systems::planted,
-            transform::{solve_slice, Specialization},
+            transform::{satisfies, solve_slice, Specialization},
             PlannedSolveOptions,
         },
         FiniteField,

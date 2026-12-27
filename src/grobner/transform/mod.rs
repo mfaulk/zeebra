@@ -17,4 +17,5 @@ pub use affine::{eliminate_affine, AffineElimination, Elimination, LinearError};
 pub use propagation::{propagate, Propagation};
 pub use reorder::{ReorderError, VariableOrder};
 pub use slices::{solve_slice, SliceOutcome};
+pub(crate) use specialization::satisfies_on;
 pub use specialization::{satisfies, specialize, Specialization, SpecializationError};
