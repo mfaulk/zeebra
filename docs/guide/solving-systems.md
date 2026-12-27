@@ -714,6 +714,74 @@ small orders cannot amortize. `fit_power_law` and `time_sylvester_determinants` 
 instruments. See [`docs/research/resultant-elimination.md`](../research/resultant-elimination.md)
 §6.9.
 
+### From the eliminant to a verified point (opt-in)
+
+The resultant above is an eliminant, and a root of it is a candidate. `resultant_points` and
+`resultant_points_on_slice` in `grobner::resultant` are the rest of the route (#2482), under one
+contract: **necessary, then verified**. Every base-field root of the eliminant is a candidate first
+coordinate; at each, the pair is specialized and the common roots in the eliminated variable are the
+roots of the gcd (a leading coefficient that vanishes there drops the degree, and the gcd does not
+care); every candidate point is lifted to the system it came from and evaluated in **every original
+generator** before it is returned, and one that fails is counted in `counts.rejected`, never
+dropped. The outcome is typed as `SliceOutcome` is — `ResultantPoints::Verified(points)`,
+`NoBaseFieldPoint`, `Inconsistent`, or `Stopped(ResultantStop)` for a crossed budget — and only
+`Verified` says anything about the variety. A refusal is a `ResultantError`: a common factor makes
+the eliminant vanish identically (`IdenticallyZero`); both polynomials vanishing on a whole line
+`x = a` is a positive-dimensional fibre (`PositiveDimensionalFibre`); anything but two polynomials
+in two variables is `NotAPair` or, after the slice, `NotBivariate`.
+
+The route is **opt-in with its own entry point**: nothing dispatches to it, and `solve_slice` and
+the solve entry points are unchanged. On a slice, `slice.apply(system)` pins the fixed variables,
+`eliminate_affine` removes them (and anything else an affine generator determines), the two
+survivors are projected to a pair, and `AffineElimination::lift` puts a point back before the
+check. The report carries the eliminant's `ResultantStages` and the later stages' counts and
+times, so a development read has one call per row.
+
+```rust
+use rand::{prelude::StdRng, SeedableRng};
+use zeebra::{fields::Zp2147483647, grobner::resultant::{resultant_points, resultant_points_on_slice,
+             ResultantBudget, ResultantPointOptions, ResultantPoints, ResultantStop},
+             grobner::transform::Specialization, FiniteField, MultivariatePolynomial, Zero};
+
+type F = Zp2147483647;
+let pair: Vec<MultivariatePolynomial<2, F>> = ["y - x", "y^2 - 4"]
+    .iter().map(|s| MultivariatePolynomial::parse(s, ["x", "y"]).unwrap()).collect();
+
+// Two verified points, (2, 2) and (-2, -2); the eliminant x^2 - 4 had two simple roots.
+let report = resultant_points(&pair, &ResultantPointOptions::default(),
+                              &mut StdRng::seed_from_u64(1)).unwrap();
+assert_eq!(report.outcome.points().unwrap().len(), 2);
+assert_eq!(report.counts.rejected, 0);
+assert_eq!(report.eliminant_roots.iter().map(|(_, m)| *m).sum::<usize>(), 2);
+
+// A budget stop is an outcome, not an answer: the bound needs three determinants, allow one.
+let budget = ResultantBudget::UNLIMITED.with_max_samples(1);
+let stopped = resultant_points(&pair, &ResultantPointOptions::default().with_budget(budget),
+                               &mut StdRng::seed_from_u64(1)).unwrap();
+assert!(matches!(stopped.outcome, ResultantPoints::Stopped(ResultantStop::Samples { .. })));
+assert!(!stopped.outcome.is_evidence_about_the_original_system());
+
+// A three-variable system whose affine generator determines z: reduced to a pair, lifted back.
+let system: Vec<MultivariatePolynomial<3, F>> =
+    ["z - x - 2*y - 1", "x*y + z - 15", "x^2 + y^2 - z - 4"]
+        .iter().map(|s| MultivariatePolynomial::parse(s, ["x", "y", "z"]).unwrap()).collect();
+let report = resultant_points_on_slice(&system, &Specialization::none(),
+                                       &ResultantPointOptions::default(),
+                                       &mut StdRng::seed_from_u64(2)).unwrap();
+let points = report.outcome.points().unwrap();
+assert!(points.contains(&[F::new(2), F::new(3), F::new(9)]));
+assert!(points.iter().all(|p| system.iter().all(|g| g.eval(p).is_zero())));
+```
+
+`ResultantBudget` has a wall-clock `deadline` and a `max_samples`, both checked between batches of
+determinants, and a `max_bytes` checked against `forecast_bytes` before the first determinant.
+Unlimited unless set. `ResultantPointOptions::resultant` is the eliminant's `ResultantOptions`
+(kernel, concurrency, off-domain checks, early termination), and `eliminate` names which of the
+pair's two variables the resultant removes. The route was built and tested on random pairs with
+planted points and on random systems reduced or sliced to two variables, differentially against
+`solve_zero_dimensional`; the admitted two-round slices (#2478) were not available when it was
+written (#2496).
+
 ### Checkpointing a conversion or a resultant
 
 Two long stages after the basis can keep a checkpoint file, in the manner of
