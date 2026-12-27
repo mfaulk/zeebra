@@ -8,14 +8,16 @@
  *   flint-primitives-driver --version
  *
  * The job format and the output format are in README.md beside this file. A modulus that fits a
- * machine word goes to nmod_poly, a wider one to fmpz_mod_poly. stdout gets `time_ns <median>`
- * and `min_ns <min>` over <reps> calls; a primitive this build has no entry point for prints
+ * machine word goes to nmod_poly, a wider one to fmpz_mod_poly. stdout gets `time_ns <median>`,
+ * `min_ns <min>` and `first_ns <first>` over <reps> calls, the peak-RSS growth across them, and the
+ * thread count (PRIMITIVE_THREADS); a primitive this build has no entry point for prints
  * `unsupported` and exits 3.
  */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <sys/resource.h>
 
 #include <gmp.h>
 #include <flint/flint.h>
@@ -66,10 +68,27 @@ static int compare_ll(const void *a, const void *b)
     return (x > y) - (x < y);
 }
 
-static void report(long long *times, int reps)
+/* The process's peak resident set size in bytes: Darwin reports bytes, Linux kilobytes. */
+static long long max_rss_bytes(void)
 {
+    struct rusage usage;
+    if (getrusage(RUSAGE_SELF, &usage) != 0)
+        return 0;
+#ifdef __APPLE__
+    return (long long) usage.ru_maxrss;
+#else
+    return (long long) usage.ru_maxrss * 1024LL;
+#endif
+}
+
+/* `rss_before` is read after the operands are built and before the first call (#2428). */
+static void report(long long *times, int reps, long long rss_before)
+{
+    long long first = times[0], rss_after = max_rss_bytes();
     qsort(times, (size_t) reps, sizeof *times, compare_ll);
-    printf("time_ns %lld\nmin_ns %lld\n", times[reps / 2], times[0]);
+    printf("time_ns %lld\nmin_ns %lld\nfirst_ns %lld\n", times[reps / 2], times[0], first);
+    printf("rss_growth_bytes %lld\nthreads %d\n",
+           rss_after > rss_before ? rss_after - rss_before : 0, flint_get_num_threads());
 }
 
 struct job
@@ -146,6 +165,7 @@ static int run_nmod(const struct job *job, int reps, FILE *out)
     long long *times = malloc(sizeof(long long) * (size_t) reps);
     slong n = 0, i;
     int rep;
+    long long rss_before;
 
     nmod_poly_init(a, p);
     nmod_poly_init(b, p);
@@ -183,6 +203,7 @@ static int run_nmod(const struct job *job, int reps, FILE *out)
         }
     }
 
+    rss_before = max_rss_bytes();
     for (rep = 0; rep < reps; rep++)
     {
         long long start = now_ns();
@@ -215,7 +236,7 @@ static int run_nmod(const struct job *job, int reps, FILE *out)
             die("unknown primitive");
         times[rep] = now_ns() - start;
     }
-    report(times, reps);
+    report(times, reps, rss_before);
 
     if (out != NULL)
     {
@@ -296,6 +317,7 @@ static int run_fmpz_mod(const struct job *job, int reps, FILE *out)
     long long *times = malloc(sizeof(long long) * (size_t) reps);
     slong n = 0, i;
     int rep;
+    long long rss_before;
 
     if (strcmp(name, "interpolate") == 0)
     {
@@ -326,6 +348,7 @@ static int run_fmpz_mod(const struct job *job, int reps, FILE *out)
         ys = _fmpz_vec_init(n);
     }
 
+    rss_before = max_rss_bytes();
     for (rep = 0; rep < reps; rep++)
     {
         long long start = now_ns();
@@ -356,7 +379,7 @@ static int run_fmpz_mod(const struct job *job, int reps, FILE *out)
             die("unknown primitive");
         times[rep] = now_ns() - start;
     }
-    report(times, reps);
+    report(times, reps, rss_before);
 
     if (out != NULL)
     {
@@ -426,7 +449,7 @@ int main(int argc, char **argv)
 
     if (argc == 2 && strcmp(argv[1], "--version") == 0)
     {
-        printf("flint-primitives-driver contract 1\n");
+        printf("flint-primitives-driver contract 2\n");
         printf("flint %s (headers %s), gmp %s\n", flint_version, FLINT_VERSION, gmp_version);
         printf("driver cflags: %s\n", DRIVER_CFLAGS);
         printf("flint threads: %d\n", flint_get_num_threads());
@@ -437,6 +460,9 @@ int main(int argc, char **argv)
     reps = atoi(argv[2]);
     if (reps < 1)
         die("reps must be at least 1");
+    /* PRIMITIVE_THREADS sets FLINT's thread count for the worker-scaling axis (#2428). */
+    if (getenv("PRIMITIVE_THREADS") != NULL && atoi(getenv("PRIMITIVE_THREADS")) > 1)
+        flint_set_num_threads(atoi(getenv("PRIMITIVE_THREADS")));
     read_job(argv[1], &job);
     if (argc == 4)
     {
