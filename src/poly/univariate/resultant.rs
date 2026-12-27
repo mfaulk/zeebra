@@ -135,42 +135,25 @@ fn exact_resultant_half_gcd<F: FiniteField>(a: &[F], b: &[F]) -> F {
     )
 }
 
-/// `Res(f, g)`, the resultant of two univariate polynomials, by the Euclidean algorithm.
+/// `Res(f, g)`, the resultant of two univariate polynomials.
 ///
 /// Zero if either argument is the zero polynomial, and zero exactly when `f` and `g` share a root
 /// in an extension of `F` (equivalently, when `gcd(f, g)` is nonconstant).
 ///
-/// Drives `f mod g` down the remainder sequence using the identity
-/// `Res(f, g) = (−1)^{deg f · deg g} · lc(g)^{deg f − deg r} · Res(g, r)`, so the cost is that of
-/// the classical Euclidean algorithm: `O(d²)` field operations against a Sylvester determinant's
-/// `O(d³)`.
+/// Below [`half_gcd_resultant_crossover_unstable`] in the smaller degree this is the Euclidean
+/// algorithm, driving `f mod g` down the remainder sequence with
+/// `Res(f, g) = (−1)^{deg f · deg g} · lc(g)^{deg f − deg r} · Res(g, r)` in two reused buffers:
+/// `O(d²)` field operations against a Sylvester determinant's `O(d³)`. From the crossover up it is
+/// [`resultant_half_gcd_unstable`], in `O(M(d) log d)`.
 pub fn resultant<F: FiniteField>(f: &UnivariatePolynomial<F>, g: &UnivariatePolynomial<F>) -> F {
     if f.is_zero() || g.is_zero() {
         return F::zero();
     }
-    let mut a = f.clone();
-    let mut b = g.clone();
-    let mut accumulated = F::one();
-
-    loop {
-        let (n, m) = (a.degree(), b.degree());
-        // Res(f, c) = c^{deg f} for a nonzero constant c, which is also the right answer when
-        // both are constants: the empty Sylvester determinant is one.
-        if m == 0 {
-            return accumulated * leading(&b).pow(u128::from(n));
-        }
-        let remainder = &a % &b;
-        if remainder.is_zero() {
-            // b divides a and deg b >= 1, so the two share a root.
-            return F::zero();
-        }
-        if (n * m) % 2 == 1 {
-            accumulated = -accumulated;
-        }
-        accumulated *= leading(&b).pow(u128::from(n - remainder.degree()));
-        a = b;
-        b = remainder;
+    let (n, m) = (f.degree() as usize, g.degree() as usize);
+    if n.min(m) >= half_gcd_resultant_crossover_unstable::<F>() {
+        return resultant_half_gcd_unstable(f, g);
     }
+    exact_resultant(&f.coefficients()[..=n], &g.coefficients()[..=m])
 }
 
 /// `det Syl_{n,m}(f, g)`, the Sylvester determinant taken at *formal* degrees `n` and `m`.
@@ -810,6 +793,44 @@ mod tests {
         check::<crate::fields::KoalaBear>(1);
         check::<crate::fields::Zp18446744069414584321>(2);
         check::<crate::fields::Bn254Fr>(3);
+    }
+
+    /// The public `resultant` against the Euclidean kernel either side of each width tier's
+    /// crossover, where it changes kernel (#2548): dense pairs, a planted shared factor (resultant
+    /// zero), a near-shared one (the factor's constant term moved by one in `g`, so the sequence
+    /// runs long before it ends at a constant), and a pair whose larger degree alone crosses.
+    #[test]
+    fn resultant_agrees_with_euclid_across_the_crossover() {
+        fn euclid<G: FiniteField>(f: &UnivariatePolynomial<G>, g: &UnivariatePolynomial<G>) -> G {
+            resultant_from_coefficients(f.coefficients(), g.coefficients())
+        }
+        fn check<G: FiniteField>(seed: u64) {
+            let mut rng = StdRng::seed_from_u64(seed);
+            let crossover = half_gcd_resultant_crossover_unstable::<G>();
+            for degree in [crossover - 1, crossover] {
+                let f = random_poly::<G>(degree + 1, &mut rng);
+                let g = random_poly::<G>(degree, &mut rng);
+                assert_eq!(resultant(&f, &g), euclid(&f, &g), "dense, degree {degree}");
+                assert_eq!(resultant(&g, &f), euclid(&g, &f), "swapped, degree {degree}");
+
+                let shared = random_poly::<G>(degree / 2, &mut rng);
+                let u = random_poly::<G>(degree - degree / 2 + 1, &mut rng);
+                let v = random_poly::<G>(degree - degree / 2, &mut rng);
+                let (f, g) = (&u * &shared, &v * &shared);
+                assert!(resultant(&f, &g).is_zero(), "shared factor, degree {degree}");
+
+                let mut near = shared.coefficients().to_vec();
+                near[0] += G::one();
+                let g = &v * &UnivariatePolynomial::new(&near);
+                assert_eq!(resultant(&f, &g), euclid(&f, &g), "near-shared, degree {degree}");
+            }
+            let f = random_poly::<G>(crossover + 5, &mut rng);
+            let g = random_poly::<G>(crossover / 2, &mut rng);
+            assert_eq!(resultant(&f, &g), euclid(&f, &g), "one side above");
+        }
+        check::<crate::fields::KoalaBear>(2548);
+        check::<crate::fields::Zp18446744069414584321>(2549);
+        check::<crate::fields::Bn254Fr>(2550);
     }
 
     /// The two implementations agree over every combination of formal degrees up to 2 on a
