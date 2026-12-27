@@ -1427,6 +1427,30 @@ fn test_an_unmerged_coprime_pair_still_blocks() {
     check::<314>(5, 133, 200);
 }
 
+/// #1916: once the lazily deleted entries outnumber the pending pairs the heap is purged of them,
+/// so a walk of it is never mostly over deleted entries; each deleted key still has its one entry
+/// until then.
+#[test]
+fn test_lazily_deleted_pairs_are_purged() {
+    for sparse in [false, true] {
+        let leads = random_leads::<6>(11, 400, 3, 3);
+        let mut queue = PairQueue::new().with_sparse_leads(sparse);
+        let mut counts = CriterionCounts::default();
+        let mut deleted = 0;
+        for added in 0..leads.len() {
+            queue.push_pairs_from_leads(&leads, added, &PairCriteria::ALL, &mut counts);
+            let footprint = queue.footprint();
+            deleted = deleted.max(footprint.removed);
+            assert!(
+                footprint.removed <= footprint.live.max(super::PURGE_FLOOR),
+                "sparse {sparse}, element {added}: {footprint:?}"
+            );
+            assert_eq!(footprint.heap_entries, footprint.live + footprint.removed);
+        }
+        assert!(deleted > 0, "sparse {sparse}: criterion B deleted nothing");
+    }
+}
+
 /// A stop that holds from the start leaves seeding with no queue.
 #[test]
 fn seeding_returns_none_once_stopped() {

@@ -400,6 +400,9 @@ fn support_divides(a_vars: &[u32], a_exps: &[u32], b_vars: &[u32], b_exps: &[u32
     true
 }
 
+/// Below this many lazily deleted heap entries the heap is left as it is: a purge rebuilds it.
+const PURGE_FLOOR: usize = 64;
+
 /// In what order the pending pairs of one degree are taken.
 ///
 /// **Not a criterion.** A criterion is a theorem that a pair need not be reduced at all; a schedule
@@ -1270,6 +1273,7 @@ impl<const N: usize> PairQueue<N> {
             self.live -= 1;
             counts.gebauer_moller += 1;
         }
+        self.purge_removed();
 
         // The deferred pairs are part of the pair set, so criterion B applies to them too. Removing
         // them here rather than after promotion is what makes a deferring strategy's pair-set
@@ -1436,6 +1440,7 @@ impl<const N: usize> PairQueue<N> {
             self.live -= 1;
             counts.gebauer_moller += 1;
         }
+        self.purge_removed();
         let before = self.deferred.len();
         self.deferred.retain(|pair| !condition(pair));
         counts.gebauer_moller += before - self.deferred.len();
@@ -1561,6 +1566,21 @@ impl<const N: usize> PairQueue<N> {
             *count as u64
         };
         (terms(pair.left) + terms(pair.right)).saturating_sub(2)
+    }
+
+    /// Drop every lazily deleted entry from the heap once they outnumber the pending pairs.
+    ///
+    /// Criterion B walks the whole heap at each update, and an entry it deleted stays until it
+    /// reaches the top. On a wide ring most of a walk was over deleted entries, one hash probe
+    /// each (#1916). Selection reads the heap through `Ord`, which is total, so rebuilding the
+    /// heap changes no order; the bound keeps the rebuilds to a constant per deletion.
+    fn purge_removed(&mut self) {
+        if self.removed.len() <= self.live.max(PURGE_FLOOR) {
+            return;
+        }
+        let removed = std::mem::take(&mut self.removed);
+        self.pending
+            .retain(|Reverse(entry)| !removed.contains(&(entry.left, entry.right)));
     }
 
     /// Drop lazily deleted entries from the top of the heap, so that the top is a pending pair.
