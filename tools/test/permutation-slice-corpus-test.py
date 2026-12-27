@@ -94,6 +94,41 @@ class PermutationSliceCorpus(unittest.TestCase):
                 else:
                     self.assertEqual(slices.evaluate(g, point, p), out[index + 1], name)
 
+    # The slice's choice of survivors is a parameter: any two free inputs for CICO-2, any free
+    # input and free output for CICO-1, with the same fixed values assigned positionally.
+    def test_other_survivor_choices_agree_with_the_independent_permutation(self):
+        rng = random.Random(2478)
+        name, field = 'poseidon2-slice-rf2-rp0-s0', 'koalabear'
+        p = models.FIELDS[field]['p']
+        f, g = slices.polynomials(name, field, survivors=(3, 5))
+        statement = corpus.statement(name, field)
+        for _ in range(2):
+            x = [rng.randrange(p), rng.randrange(p)]
+            inputs = [0] * 14
+            values = corpus.fixed_inputs(name, field)
+            for index in range(14):
+                inputs[index] = x[[3, 5].index(index)] if index in (3, 5) else values.pop(0)
+            out = models.permute(statement, inputs)
+            self.assertEqual(slices.evaluate(f, tuple(x), p), out[14], name)
+            self.assertEqual(slices.evaluate(g, tuple(x), p), out[15], name)
+        name, field = 'poseidon2-slice-rf2-rp1-s0', 'goldilocks'
+        p = models.FIELDS[field]['p']
+        f, g = slices.polynomials(name, field, survivors=(2, 3))
+        statement = corpus.statement(name, field)
+        x = rng.randrange(p)
+        inputs = [0] * 7
+        values = corpus.fixed_inputs(name, field)
+        for index in range(7):
+            inputs[index] = x if index == 2 else values.pop(0)
+        out = models.permute(statement, inputs)
+        self.assertEqual(slices.evaluate(f, (x, 0), p), out[7], name)
+        self.assertEqual(slices.evaluate(g, (x, out[3]), p), 0, name)
+        for bad in [(3, 3), (0, 15), (0,)]:
+            with self.assertRaises(ValueError):
+                slices.polynomials('poseidon2-slice-rf2-rp0-s0', 'koalabear', survivors=bad)
+        with self.assertRaises(ValueError):
+            slices.polynomials('feistel-mimc-slice-r4', 'w59', survivors=(0, 1))
+
     # The frontier rule refuses a slice id at or past the published attack, and the build budget
     # refuses a row whose dense pair is past this generator's term budget.
     def test_the_frontier_and_the_build_budget_refuse_slice_ids(self):

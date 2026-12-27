@@ -84,22 +84,40 @@ def parse(name, field):
     return primitive, parameters
 
 
-def slice_spec(name, field):
-    """The canonical slice of the statement: the surviving unknowns, the fixed inputs and the
-    constrained outputs. The fixed values are the model's: input j + k fixed to `seed * j`, and
-    the statement's own zero inputs stay zero."""
+def slice_spec(name, field, survivors=None):
+    """The slice of the statement: the surviving unknowns, the fixed inputs and the constrained
+    outputs. The fixed values are the model's: the j-th fixed input, in index order, gets
+    `seed * j`, and the statement's own zero inputs stay zero.
+
+    `survivors` is the slice's choice of unknowns: `(i, j)`, two 0-based indices into the
+    statement's free inputs, for CICO-2, or `(input, output)`, a free-input index and a
+    free-output index, for CICO-1. It defaults to the canonical slice: the first two kept inputs,
+    and for CICO-1 the first free output.
+    """
     primitive, parameters = parse(name, field)
     if primitive == 'poseidon2':
         shape = models.FIELDS[field]
         p, zero = shape['p'], shape['zero']
-        fixed = corpus.fixed_inputs(name, field)
-        indices = list(range(len(zero), shape['t'] - len(zero)))
+        free = list(range(shape['t'] - len(zero)))
+        values = corpus.fixed_inputs(name, field)
         if len(zero) == 2:
+            kept = list(survivors if survivors is not None else (0, 1))
+            if len(set(kept)) != 2 or any(i not in free for i in kept):
+                raise ValueError(f'{name}@{field}: the survivors are two distinct free input indices')
+            fixed = [(i, values.pop(0)) for i in free if i not in kept]
             return dict(kind='cico-2', variables=['x1', 'x2'], constrained=list(zero),
-                        fixed=list(zip(indices, fixed)))
+                        kept=tuple(kept), fixed=fixed)
+        kept = [survivors[0] if survivors is not None else 0]
+        output = survivors[1] if survivors is not None else 0
+        if kept[0] not in free or output not in range(shape['t'] - len(zero)):
+            raise ValueError(f'{name}@{field}: the survivors are a free input index and a free output index')
+        fixed = [(i, values.pop(0)) for i in free if i not in kept]
         return dict(kind='cico-1', variables=['x1', 'y1'], constrained=list(zero),
-                    free_output=0, fixed=list(zip(indices, fixed)))
-    return dict(kind='cico-1', variables=['x1', 'y1'], constrained=[1], free_output=0, fixed=[])
+                    free_output=output, kept=tuple(kept), fixed=fixed)
+    if survivors not in (None, (0, 0)):
+        raise ValueError(f'{name}@{field}: the statement has one free input and one free output')
+    return dict(kind='cico-1', variables=['x1', 'y1'], constrained=[1], free_output=0,
+                kept=(0,), fixed=[])
 
 
 def build_refusal(name, field):
@@ -191,29 +209,39 @@ def _degrees(polynomial):
 
 # --- The symbolic evaluation: the pair, from the parameters both tools share -------------------
 
-def polynomials(name, field):
+def polynomials(name, field, survivors=None):
     """The two slice polynomials `(f, g)`: the constrained output words first, then the
     reconstruction equation, as sparse maps over `(x1, x2)` — for CICO-1 `g` carries `y1` as the
-    second variable and `f` never uses it. Raises on a refused row."""
+    second variable and `f` never uses it. `survivors` chooses the unknowns as [`slice_spec`].
+    Raises on a refused row."""
     reason = refusal(name, field)
     if reason:
         raise ValueError(reason)
     primitive, parameters = parse(name, field)
+    spec = slice_spec(name, field, survivors)
     if primitive == 'feistel-mimc':
         return _feistel_mimc_pair(parameters['rounds'], parameters['seed'] or 0)
     shape = models.FIELDS[field]
     return _poseidon2_pair(shape['p'], shape['t'], shape['zero'], parameters['r_f'],
-                           parameters['r_p'], parameters['seed'])
+                           parameters['r_p'], parameters['seed'], spec)
 
 
-def _poseidon2_pair(p, t, zero, r_f, r_p, seed):
-    """The slice pair. The statement's state is [unknowns..., model-fixed inputs..., statement
-    zeros...]; the permutation is `permutation_models.poseidon2`, applied symbolically. CICO-2:
-    the two constrained words. CICO-1: the constrained word, and `y1 - out1(x1)`."""
+def _poseidon2_pair(p, t, zero, r_f, r_p, seed, spec):
+    """The slice pair. The statement's state is [free inputs..., statement zeros...]; the
+    permutation is `permutation_models.poseidon2`, applied symbolically with the surviving inputs
+    as variables and the rest fixed to the model's values. CICO-2: the two constrained words.
+    CICO-1: the constrained word, and `y1 - out_k(x1)` for the chosen free output k."""
     alpha, external, internal, constants = models.poseidon2_parameters(p, t, r_f, r_p)
-    fixed = [seed * j % p for j in range(1, t - 2 * len(zero) + 1)]
-    state = [{(1, 0): 1}, {(0, 1): 1}] if len(zero) == 2 else [{(1, 0): 1}]
-    state += [_constant(c, p) for c in fixed] + [{} for _ in zero]
+    fixed = dict(spec['fixed'])
+    kept = spec['kept']
+    variables = [{(1, 0): 1}, {(0, 1): 1}] if spec['kind'] == 'cico-2' else [{(1, 0): 1}]
+    state = []
+    for index in range(t - len(zero)):
+        if index in kept:
+            state.append(variables[kept.index(index)])
+        else:
+            state.append(_constant(fixed[index], p))
+    state += [{} for _ in zero]
     state = _apply(external, state, p)
     for round_constants in constants:
         if len(round_constants) == 1:
@@ -223,9 +251,10 @@ def _poseidon2_pair(p, t, zero, r_f, r_p, seed):
             state = _apply(external, [_power(_add(s, _constant(c, p), p), alpha, p)
                                       for s, c in zip(state, round_constants)], p)
     words = [dict(state[i]) for i in zero]
-    if len(zero) == 2:
+    if spec['kind'] == 'cico-2':
         return words[0], words[1]
-    return words[0], _add({(0, 1): 1}, {m: (-c) % p for m, c in state[0].items()}, p)
+    out = state[spec['free_output']]
+    return words[0], _add({(0, 1): 1}, {m: (-c) % p for m, c in out.items()}, p)
 
 
 def _feistel_mimc_pair(rounds, seed):
@@ -287,7 +316,8 @@ def record(name, field, revision, task='T-GB'):
                                  constrained=len(shape['zero']), seed=parameters['seed'])
     f, g = polynomials(name, field)
     family_parameters['slice'] = dict(
-        variables=spec['variables'], fixed={str(i): v for i, v in spec['fixed']},
+        variables=spec['variables'], kept=list(spec['kept']),
+        fixed={str(i): v for i, v in spec['fixed']},
         constrained=spec['constrained'], free_output=spec.get('free_output'))
     variables = spec['variables']
     equations = [_render(f, 2), _render(g, 2)]
@@ -409,7 +439,6 @@ def main():
             ok, note = accepts(name, field, point)
             print(note)
             return 0 if ok else 1
-        import subprocess as sp
         revision = args.revision or subprocess.run(['git', 'rev-parse', 'HEAD'], capture_output=True,
                                                    text=True, check=True).stdout.strip()
         records = [record(*row.rsplit('@', 1), revision, args.task) for row in args.rows]
