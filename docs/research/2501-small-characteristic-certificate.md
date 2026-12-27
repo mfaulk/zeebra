@@ -1,17 +1,13 @@
 # The squarefree step's GCD in small characteristic: certify over an extension instead (#2501)
 
-**Verdict:** adopted: where no image over `GF(q)` certifies a polynomial separable,
-`factorize` now looks for the certificate at points of `GF(q^k)` and factors the certified part
-over that extension, skipping the squarefree decomposition. On #2501's degree-32 shape in three
-variables one factorization went from 828 s to 19 ms over GF(5) and from 515 s to 15 ms over
-GF(3). The GCD itself is unchanged: it is slow on this shape in every field, and small
-characteristic was only what sent the factorization to it.
+**Verdict:** adopted: where no image over `GF(q)` certifies a polynomial separable, `factorize` now looks for the certificate at points of `GF(q^k)` and factors the certified part over that extension, skipping the squarefree decomposition. On #2501's degree-32 shape in three variables one factorization went from 828 s to 6 ms over GF(5) and from 515 s to 9 ms over GF(3). The GCD itself is unchanged: it is slow on this shape in every field, and small characteristic was only what sent the factorization to it.
 
 **Status:** laptop stage, 2026-12-27. Closes #2501.
-**Measured at:** before `2b0581ab` (main), after `d0d400b8` (the fix; the branch may be rebased
-after the read), 2026-12-27 UTC. Apple M4 Pro laptop, macOS 15.7.3 arm64, rustc 1.95.0,
+**Measured at:** before `2b0581ab` (main), after `2807c4ba` (tag `measured/2501-fix`; the
+branch was rebased after the read), 2026-12-27 UTC. Apple M4 Pro laptop, macOS 15.7.3 arm64, rustc 1.95.0,
 `--release` with `CARGO_PROFILE_RELEASE_LTO=thin CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16` on both
-sides. Development figures: one read each, unpinned, on a laptop with other work running.
+sides. Development figures, unpinned, on a laptop with other work running: one read each
+before, the median of three after.
 
 ## 1. The question
 
@@ -99,17 +95,19 @@ One `factorize` call on the shape, seed `0x2454`:
 
 | field | terms | before, s | after, s | factors |
 |---|---|---|---|---|
-| GF(3) | 350 | 515 | 0.015 | 1 |
-| GF(5) | 732 | 828 | 0.019 | 1 |
-| GF(7) | 802 | 0.025 | 0.027 | 1 |
-| GF(32003) | 969 | 0.059 | 0.052 | 1 |
+| GF(3) | 350 | 515 | 0.0086 | 1 |
+| GF(5) | 732 | 828 | 0.0061 | 1 |
+| GF(7) | 802 | 0.025 | 0.023 | 1 |
+| GF(32003) | 969 | 0.059 | 0.054 | 1 |
 
-GF(7) and GF(32003) take the same path before and after. #2454's probe calls `factorize`
-about twenty times per row in its bisection, which is how one call of 515 s became the three
-hours of processor time #2454's note reports for GF(3).
+GF(7) and GF(32003) take the same path before and after. The before reads return, which
+#2454's did not: its probe stopped GF(5) at 15 minutes, a little past the 828 s here, and
+its row makes at least three such calls; GF(3)'s three hours of processor time were not
+traced further.
 
-#2454's probe, `small_characteristic_recombination`, now runs to the end, 823 s for all 90
-rows, and fills the two missing ones:
+#2454's probe, `small_characteristic_recombination`, now runs to the end, in 910 s for all 90
+rows beside a full test run, and fills the two missing ones. The table is the same at
+`d0d400b8` (tag `measured/2501-first`), the first version of the change:
 
 | shape | field | variables | terms | degree | factors | smallest budget, subset search | default |
 |---|---|---|---|---|---|---|---|
