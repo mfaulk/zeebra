@@ -11,7 +11,10 @@
 //! ```
 //!
 //! `blocks` lists block sizes in elements, `0` meaning the default plan. Fields: `bn254_fr`,
-//! `bls12_381_fr`, `goldilocks`, `babybear`, `koalabear` (default: the two wide fields).
+//! `bls12_381_fr`, `goldilocks`, `babybear`, `koalabear` (default: the two wide fields), and the
+//! other 64-bit representations (#2545): `aux34` and `aux40`, the multi-modular product's
+//! Montgomery primes `2^64 - 2^34 + 1` and `2^64 - 2^40 + 1`, and `koalabear64`, KoalaBear's
+//! modulus in a `u64`, which is the canonical representation below 2^32.
 //!
 //! `kernel=packed` gives the blocked arm the field's own butterfly row, which is four-lane NEON
 //! over BabyBear and KoalaBear on aarch64 (#1208), and `against=blocked` makes the other arm the
@@ -30,10 +33,18 @@ use rand::{prelude::StdRng, SeedableRng};
 use std::{hint::black_box, time::Instant};
 use timing::median;
 use zeebra::{
-    fields::{BabyBear, Bls12_381Fr, Bn254Fr, KoalaBear, Zp18446744069414584321},
+    fields::{
+        BabyBear, Bls12_381Fr, Bn254Fr, KoalaBear, PrimeFieldElement64, Zp18446744069414584321,
+    },
     transform_blocked_unstable, transform_packed_unstable, transform_reference_unstable, FFTDomain,
     KnownOrder,
 };
+
+/// `2^64 - 2^34 + 1` and `2^64 - 2^40 + 1`, the multi-modular product's second and third primes.
+type Aux34 = PrimeFieldElement64<18_446_744_056_529_682_433>;
+type Aux40 = PrimeFieldElement64<18_446_742_974_197_923_841>;
+/// KoalaBear's modulus in a `u64`.
+type KoalaBear64 = PrimeFieldElement64<2_130_706_433>;
 
 /// Which kernels the two arms run.
 #[derive(Clone, Copy)]
@@ -186,6 +197,9 @@ fn main() {
         "goldilocks",
         "babybear",
         "koalabear",
+        "aux34",
+        "aux40",
+        "koalabear64",
     ]
     .into_iter()
     .filter(|f| args.iter().any(|a| a == f))
@@ -216,6 +230,9 @@ fn main() {
             "goldilocks" => run::<Zp18446744069414584321>(field, min, max, &blocks, rounds, arms),
             "babybear" => run::<BabyBear>(field, min, max, &blocks, rounds, arms),
             "koalabear" => run::<KoalaBear>(field, min, max, &blocks, rounds, arms),
+            "aux34" => run::<Aux34>(field, min, max, &blocks, rounds, arms),
+            "aux40" => run::<Aux40>(field, min, max, &blocks, rounds, arms),
+            "koalabear64" => run::<KoalaBear64>(field, min, max, &blocks, rounds, arms),
             _ => unreachable!(),
         }
     }
@@ -239,6 +256,9 @@ mod tests {
         run::<Bn254Fr>("bn254_fr", 2, 6, &[0, 2, 8], 1, scalar);
         run::<Zp18446744069414584321>("goldilocks", 2, 6, &[0, 4], 1, scalar);
         run::<BabyBear>("babybear", 2, 6, &[0, 4], 1, scalar);
+        run::<Aux34>("aux34", 2, 6, &[0, 4], 1, scalar);
+        run::<Aux40>("aux40", 2, 6, &[0, 4], 1, scalar);
+        run::<KoalaBear64>("koalabear64", 2, 6, &[0, 4], 1, scalar);
     }
 
     /// A tiled bit reversal on either arm leaves both equal to the reference.
