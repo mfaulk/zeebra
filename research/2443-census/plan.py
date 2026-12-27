@@ -11,6 +11,8 @@ Two binaries of one commit, both from the pinned store (`build.sh`): `census`, b
     plain    the census binary, `--stages`, nothing armed: what the compiled-in marks cost
     idle     the census binary, `--stages --team-idle`: #2444's stage split
     census   the census binary, `--stages --team-idle --cascade-census`: #2443's census
+    sleep    the census arm with `--cascade-sleep-us 50`: a wait past its spins sleeps 50 microseconds
+             where it would yield, a stand-in for parking that frees the cores and wakes late
 
 The command line is M44's wide one, as #2273 and #2277 ran these rows. Estimates are child wall
 from M45's records (`m45-s-signature.md` section 3, `m45-s-combined.md` section 6,
@@ -29,7 +31,8 @@ BUDGET = 7200  # 2.0 h of child wall of package C's 18
 WIDE = ['--catalog', '{inputs[record]}', '--id', '{id}', '--workers', '{workers}', '--task', 'gb',
         '--engine', 'adaptive', '--wall-s', '{wall}', '--live-budget-mb', '68720', '--matrix-side', '100000000',
         '--conversion-mb', '68720', '--conversion-dimension', '40000', '--memory-ceiling', '{rss_bytes}', '--stages']
-FLAGS = dict(base=[], plain=[], idle=['--team-idle'], census=['--team-idle', '--cascade-census'])
+FLAGS = dict(base=[], plain=[], idle=['--team-idle'], census=['--team-idle', '--cascade-census'],
+             sleep=['--team-idle', '--cascade-census', '--cascade-sleep-us', '50'])
 ROWS = {
     'babybear/bilinear-4x12-s8014': ('bilinear-4x12-s8014@babybear',
                                      '032c3ec83bc1c521c7a01798d4b29d03beec155fe20a509c09058fcb004be157'),
@@ -44,11 +47,12 @@ BB, GL, B8, G8 = ROWS
 # job: repetitions, estimate s, engine wall s, groups. group: (prefix, workers, arms, rows).
 JOBS = {
     # The held-out row at 8 and 32 workers under all four arms, and the same shape at Goldilocks
-    # (#2444, item 3). Per repetition: 4 x (17 + 11.5) s and 2 x (49 + 24) s.
-    'c412': (3, 900, 240, [('bb', [8, 32], ['base', 'plain', 'idle', 'census'], [BB]),
-                           ('gl', [8, 32], ['plain', 'census'], [GL])]),
-    # Bilinear 8x8 at BabyBear, 815-823 s a call on M45's final tree: the census and its unarmed twin.
-    'c8bb': (1, 1800, 3600, [('b8', [32], ['plain', 'census'], [B8])]),
+    # (#2444, item 3). Per repetition: 5 x (17 + 11.5) s and 2 x (49 + 24) s.
+    'c412': (3, 1000, 240, [('bb', [8, 32], ['base', 'plain', 'idle', 'census', 'sleep'], [BB]),
+                            ('gl', [8, 32], ['plain', 'census'], [GL])]),
+    # Bilinear 8x8 at BabyBear, 815-823 s a call on M45's final tree: the census, its unarmed twin and the
+    # sleeping waits.
+    'c8bb': (1, 2600, 3600, [('b8', [32], ['plain', 'census', 'sleep'], [B8])]),
     # Bilinear 8x8 at Goldilocks, 2,691-2,695 s a call: the census alone.
     'c8gl': (1, 3000, 5400, [('g8', [32], ['census'], [G8])]),
 }

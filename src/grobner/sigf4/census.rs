@@ -10,17 +10,20 @@
 //! (seated, between claims), idle (no row to take), computing (inside a claim and not waiting),
 //! or inside a claim waiting for the frontier (announcement) or for an earlier row (final).
 //! Each wait is cut where `claim::backoff` stops spinning and starts yielding.
+//!
+//! [`sleep_in_waits`] is the census's one arm that changes the schedule: a wait past its spins
+//! sleeps instead of yielding, which frees its core as a parked worker would and wakes it late.
 
 #[cfg(feature = "research-cascade-census")]
 mod recording;
 
 #[cfg(feature = "research-cascade-census")]
-pub(crate) use recording::{claim, round, unclaimed, wait, Batch};
+pub(crate) use recording::{claim, round, slept, unclaimed, wait, Batch};
 #[cfg(feature = "research-cascade-census")]
-pub use recording::{finish, start, BatchCensus, WorkerCensus};
+pub use recording::{finish, sleep_in_waits, start, BatchCensus, WorkerCensus};
 
 #[cfg(not(feature = "research-cascade-census"))]
-pub(crate) use off::{claim, round, unclaimed, wait, Batch};
+pub(crate) use off::{claim, round, slept, unclaimed, wait, Batch};
 
 /// What a cascade worker waits for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -97,6 +100,12 @@ mod off {
 
     #[inline(always)]
     pub(crate) fn round() {}
+
+    /// False: a wait past its spins yields.
+    #[inline(always)]
+    pub(crate) fn slept() -> bool {
+        false
+    }
 
     #[inline(always)]
     pub(crate) fn unclaimed(_rows: usize) {}

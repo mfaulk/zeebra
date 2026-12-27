@@ -220,7 +220,7 @@ fn backoff<const N: usize, F>(
     census::round();
     if *round < 64 {
         std::hint::spin_loop();
-    } else {
+    } else if !census::slept() {
         std::thread::yield_now();
     }
     if round.is_multiple_of(POLL) && deadline.is_some_and(|d| Instant::now() >= d) {
