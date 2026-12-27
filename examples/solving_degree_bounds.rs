@@ -57,7 +57,7 @@ use zeebra::{
         ParallelSymbolic,
     },
     util::Json,
-    FiniteField, KnownOrder, Monomial, MonomialOrder, MultivariatePolynomial,
+    KnownOrder, Monomial, MonomialOrder, MultivariatePolynomial,
 };
 
 // One conventional matrix as built, with its columns split against the batch's lcm degree: the
