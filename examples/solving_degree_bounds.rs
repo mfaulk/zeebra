@@ -134,11 +134,19 @@ fn batches_json(matrices: &Matrices) -> Json {
 fn conventional_run<const N: usize, F: KnownOrder>(
     system: &[MultivariatePolynomial<N, F>],
     args: &Args,
-) -> (Result<Vec<MultivariatePolynomial<N, F>>, String>, F4Statistics, Json) {
+) -> (
+    Result<Vec<MultivariatePolynomial<N, F>>, String>,
+    F4Statistics,
+    Json,
+) {
     let mut matrices = Matrices::default();
     let (result, s) =
         f4_observed_reported(system, ORDER, &conventional_options(args), &mut matrices);
-    (result.map_err(|e| e.to_string()), s, batches_json(&matrices))
+    (
+        result.map_err(|e| e.to_string()),
+        s,
+        batches_json(&matrices),
+    )
 }
 
 type Goldilocks = PrimeFieldElement64<18446744069414584321>;
@@ -266,7 +274,10 @@ fn catalog_system<const N: usize, F: KnownOrder>(
                 .map(|e| e.as_int().unwrap_or(0) as u32)
                 .collect();
             if exponents.len() != N {
-                return Err(format!("{row}: an exponent vector of length {}", exponents.len()));
+                return Err(format!(
+                    "{row}: an exponent vector of length {}",
+                    exponents.len()
+                ));
             }
             let coefficient = F::new(coefficient);
             if coefficient != F::zero() {
@@ -306,10 +317,10 @@ fn system_of<const N: usize, F: KnownOrder>(
             })
             .collect();
     }
-    let catalog = args
-        .catalog
-        .as_deref()
-        .ok_or(format!("{}: not a generated row and no --catalog", args.row))?;
+    let catalog = args.catalog.as_deref().ok_or(format!(
+        "{}: not a generated row and no --catalog",
+        args.row
+    ))?;
     catalog_system::<N, F>(catalog, &args.row, modulus)
 }
 
@@ -349,7 +360,10 @@ fn conventional_counters(s: &F4Statistics) -> Json {
             Json::object([
                 ("degree", Json::int(d.degree)),
                 ("pairs_considered", size(d.pairs_considered)),
-                ("pairs_rejected_at_selection", size(d.pairs_rejected_by_criteria)),
+                (
+                    "pairs_rejected_at_selection",
+                    size(d.pairs_rejected_by_criteria),
+                ),
                 ("pairs_reduced", size(d.pairs_reduced)),
                 ("batches", size(d.batches)),
                 ("reducer_rows", size(d.reducer_rows)),
@@ -359,7 +373,10 @@ fn conventional_counters(s: &F4Statistics) -> Json {
                 ("max_rows", size(d.max_matrix_rows)),
                 ("max_columns", size(d.max_matrix_columns)),
                 ("new_basis_elements", size(d.new_basis_elements)),
-                ("new_elements_below_degree", size(d.new_elements_below_degree)),
+                (
+                    "new_elements_below_degree",
+                    size(d.new_elements_below_degree),
+                ),
                 ("max_column_degree", Json::int(d.max_column_degree)),
             ])
         })
@@ -417,7 +434,10 @@ fn top_form_record<const N: usize, F: KnownOrder>(
         for i in 0..N {
             let mut power = [0u32; N];
             power[i] = modulus as u32;
-            top.push(MultivariatePolynomial::new(&[(Monomial::new(&power), F::one())]));
+            top.push(MultivariatePolynomial::new(&[(
+                Monomial::new(&power),
+                F::one(),
+            )]));
         }
         degrees.extend(std::iter::repeat_n(modulus, N));
     }
@@ -435,7 +455,10 @@ fn top_form_record<const N: usize, F: KnownOrder>(
     let call = started.elapsed();
     let mut fields = vec![
         ("generators", size(top.len())),
-        ("input_degrees", Json::Array(degrees.iter().map(|&d| Json::int(d)).collect())),
+        (
+            "input_degrees",
+            Json::Array(degrees.iter().map(|&d| Json::int(d)).collect()),
+        ),
         ("macaulay_bound", Json::int(macaulay)),
         ("semiregular_dreg", predicted.map_or(Json::Null, Json::int)),
         ("call_ns", Json::nanos(call)),
@@ -458,8 +481,14 @@ fn top_form_record<const N: usize, F: KnownOrder>(
                 fields.extend([
                     ("status", Json::string("complete")),
                     ("basis_elements", size(basis.len())),
-                    ("max_lead_degree", Json::int(lead_degrees.iter().copied().max().unwrap_or(0))),
-                    ("hilbert", Json::Array(values.iter().map(|&v| Json::int(v)).collect())),
+                    (
+                        "max_lead_degree",
+                        Json::int(lead_degrees.iter().copied().max().unwrap_or(0)),
+                    ),
+                    (
+                        "hilbert",
+                        Json::Array(values.iter().map(|&v| Json::int(v)).collect()),
+                    ),
                     ("dreg", dreg.map_or(Json::Null, Json::int)),
                 ]);
                 dreg
@@ -566,7 +595,10 @@ fn basis_fields<const N: usize, F: KnownOrder>(
                 .unwrap_or(Json::Null);
             vec![
                 ("status", Json::string("complete")),
-                ("basis_m33", Json::string(basis_digest::basis_digest(&basis, modulus.into()))),
+                (
+                    "basis_m33",
+                    Json::string(basis_digest::basis_digest(&basis, modulus.into())),
+                ),
                 ("basis_elements", size(basis.len())),
                 ("max_lead_degree", Json::int(max_lead)),
                 ("lead_hilbert", hilbert),
@@ -607,8 +639,14 @@ fn run<const N: usize, F: KnownOrder>(args: &Args, modulus: u64) -> Json {
         ("n", size(N)),
         ("m", size(system.len())),
         ("seed", Json::int(args.seed)),
-        ("degrees", Json::Array(degrees.iter().map(|&d| Json::int(d)).collect())),
-        ("terms", Json::Array(terms.iter().map(|&t| size(t)).collect())),
+        (
+            "degrees",
+            Json::Array(degrees.iter().map(|&d| Json::int(d)).collect()),
+        ),
+        (
+            "terms",
+            Json::Array(terms.iter().map(|&t| size(t)).collect()),
+        ),
         ("homogeneous", Json::Bool(is_homogeneous(&system))),
         ("field_equations", Json::Bool(field_equations)),
         ("generators_solved", size(solved.len())),
@@ -676,7 +714,9 @@ mod tests {
         assert_eq!(report.get("dreg"), Some(&Json::int(7)));
         assert_eq!(report.get("field_equations"), Some(&Json::Bool(false)));
         assert_eq!(
-            report.get("top_forms").and_then(|t| t.get("semiregular_dreg")),
+            report
+                .get("top_forms")
+                .and_then(|t| t.get("semiregular_dreg")),
             Some(&Json::int(7))
         );
         let f4 = report.get("f4").unwrap();
@@ -685,8 +725,20 @@ mod tests {
         assert_eq!(text(sig, "status"), "complete");
         assert_eq!(text(f4, "basis_m33"), text(sig, "basis_m33"));
         let counters = f4.get("counters").unwrap();
-        assert!(counters.get("pairs_reduced").and_then(Json::as_int).unwrap() > 0);
-        assert!(counters.get("max_pair_degree").and_then(Json::as_int).unwrap() >= 7);
+        assert!(
+            counters
+                .get("pairs_reduced")
+                .and_then(Json::as_int)
+                .unwrap()
+                > 0
+        );
+        assert!(
+            counters
+                .get("max_pair_degree")
+                .and_then(Json::as_int)
+                .unwrap()
+                >= 7
+        );
     }
 
     /// Over GF(7) the field equations are adjoined by default and `x_i^7` joins the top forms, so
