@@ -66,3 +66,18 @@ research/2457-second-lane/ab.py --arms z0,final /buildcache/bench-jobs/<id>...
 ```
 
 `ab.py` pairs within a job, so both sessions' job directories go on one command line.
+
+## K's re-read, staged (`k-reread.sh`)
+
+The plan's §3 C asks, after a go, for #2280's blocked two-pass sweep on the new scheduler, one
+pair on the bilinear 8×8 call. Its four commits (`1eeb7917`, `f9e3459f`, `9e494b59`, `2d4b8e75`,
+tag `measured/2280-band-block`) cherry-pick onto this branch without a conflict; the result has
+not been compiled, since the box was held for a publication session when it was staged.
+`build.sh <commit> kband` builds it with `--features research-band-trace`, and `k-reread.sh
+OUT_DIR` runs one binary twice on CPUs 8–39, shipped and then with `ZEEBRA_BAND_BLOCK=d65536`
+(K's choice), about 0.3 h. It is a development read, as K's own pair was: a `bench-job` arm cannot
+carry the environment variable.
+
+**What it can still show.** K's sweep replayed at 2.45× on the cascade pass's band sweeps and at
+about 1.0× on every other trace. A ranked pass now takes one row to a claim, so on a ranked batch
+those sweeps no longer exist and the blocked sweep acts in phase A only.
