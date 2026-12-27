@@ -212,8 +212,16 @@ JOBS = {
     # seven attempts of `sparse` the harness flagged. Declared after `sparse` was read.
     'sparseagain': (6, 600, 270, [
         ('sp', RULE, [8, 32], BOTH + [('bilinear', BILINEAR), ('coprime', COPRIME)], lambda: SPARSE6)]),
+    # Declared after `conventional` was read: the two cells over 1.02 on three pairs (AIR chain
+    # height 1 and the Goldilocks point control, both at 32 workers) and Noon-9's forced serial
+    # cell, at 1.019, six more pairs each; and the cells of two attempts with #2326's peak.
+    'convagain': (6, 500, 1800, [
+        ('air', M45.walled(F4.WIDE_ARGV, 600), [32], BOTH, lambda: ['babybear/poseidon2-air-chain-1']),
+        ('serial', FORCED, [1], BOTH + [('forward', FORWARD)], lambda: ['goldilocks/noon-9']),
+        ('named', FORCED, [1], BOTH, lambda: ['m31/cyclic-5']),
+        ('ctl', POINT_ARGV, [32], BOTH, lambda: ['goldilocks/pt-poseidon2-rf2-rp2-s0', 'babybear/mq-full-11-s0'])]),
 }
-ORDER = ['guards', 'claims9', 'sparse', 'conventional', 'h412', 'depkb', 'dep', 'reread', 'again', 'dephold', 'claimsagain', 'depclaim', 'sparseagain']
+ORDER = ['guards', 'claims9', 'sparse', 'conventional', 'h412', 'depkb', 'dep', 'reread', 'again', 'dephold', 'claimsagain', 'depclaim', 'sparseagain', 'convagain']
 POINT_GROUPS = ('ctl',)
 
 

@@ -1,3 +1,5 @@
 {
- "1d28975eef20:193:0": "peak 249.1 MB against 155.5 MB in the other eight attempts of the cell: the executable mapped with 2 MiB pages (#2326, #2470)"
+ "1d28975eef20:193:0": "peak 249.1 MB against 155.5 MB in the other eight attempts of the cell: the executable mapped with 2 MiB pages (#2326, #2470)",
+ "ceae37fac1b5:227:0": "peak 115.3 MB against 14.7 to 15.0 MB in the other five attempts of the cell: the executable mapped with 2 MiB pages (#2326, #2470)",
+ "ceae37fac1b5:257:0": "peak 289.9 MB against 168.6 to 173.1 MB in the other five attempts of the cell, with the solver's own peak_bytes the lowest of the six: the executable mapped with 2 MiB pages (#2326, #2470)"
 }
