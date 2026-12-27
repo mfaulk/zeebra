@@ -191,7 +191,7 @@ pub(crate) fn propagate_until<const N: usize, F: KnownOrder, R: RngCore + Crypto
     rng: &mut R,
     expired: impl Fn() -> bool,
 ) -> Propagation<N, F> {
-    propagate_metered(system, max_forks, rng, u64::MAX, expired).0
+    propagate_metered(system, max_forks, rng, u64::MAX, 1, expired).0
 }
 
 /// The input's term count, the unit [`propagate_metered`]'s work is counted in.
@@ -212,26 +212,78 @@ pub(crate) fn term_count<const N: usize, F: FiniteField>(
 /// `Unknown(Stop::BoundReached)`. The scan that finds no generator in one variable, and the
 /// final substitution of a candidate into every generator, are not counted: each is at most one
 /// pass over the input.
+///
+/// Those two passes over the dense input, the sparse copy of each generator and the final
+/// substitution, run on a team of `workers` (#2339); the result and the work are those of one.
 pub(crate) fn propagate_metered<const N: usize, F: KnownOrder, R: RngCore + CryptoRng>(
     system: &[MultivariatePolynomial<N, F>],
     max_forks: usize,
     rng: &mut R,
     work_limit: u64,
+    workers: usize,
     expired: impl Fn() -> bool,
 ) -> (Propagation<N, F>, u64) {
     let mut work = 0u64;
-    let result = metered(system, max_forks, rng, work_limit, &mut work, expired);
+    let limits = Limits {
+        max_forks,
+        work_limit,
+        workers,
+    };
+    let result = metered(system, limits, rng, &mut work, expired);
     (result, work)
+}
+
+/// What bounds one metered propagation, and the team its dense passes run on.
+#[derive(Clone, Copy)]
+struct Limits {
+    max_forks: usize,
+    work_limit: u64,
+    workers: usize,
+}
+
+/// The sparse copies of `rows`, on a team of `workers` where the field can cross threads.
+fn sparse_rows<const N: usize, F: FiniteField>(
+    rows: &[MultivariatePolynomial<N, F>],
+    workers: usize,
+) -> Vec<SparseRow<F>> {
+    if workers > 1 && rows.len() > 1 {
+        if let Ok(copies) = F::run_concurrent(Copies { rows, workers }) {
+            return copies;
+        }
+    }
+    rows.iter().map(SparseRow::new).collect()
+}
+
+struct Copies<'a, const N: usize, F: FiniteField> {
+    rows: &'a [MultivariatePolynomial<N, F>],
+    workers: usize,
+}
+
+impl<const N: usize, F: FiniteField> crate::fields::ConcurrentJob<F> for Copies<'_, N, F> {
+    type Output = Vec<SparseRow<F>>;
+
+    fn run(self) -> Self::Output
+    where
+        F: Send + Sync,
+    {
+        crate::util::team::map(self.workers, self.rows.len(), |index| {
+            SparseRow::new(&self.rows[index])
+        })
+    }
 }
 
 fn metered<const N: usize, F: KnownOrder, R: RngCore + CryptoRng>(
     system: &[MultivariatePolynomial<N, F>],
-    max_forks: usize,
+    limits: Limits,
     rng: &mut R,
-    work_limit: u64,
     work: &mut u64,
     expired: impl Fn() -> bool,
 ) -> Propagation<N, F> {
+    let Limits {
+        max_forks,
+        work_limit,
+        workers,
+    } = limits;
     let stopped = |forks| Propagation {
         outcome: Complete::Unknown(Stop::Budget),
         slice: None,
@@ -271,6 +323,18 @@ fn metered<const N: usize, F: KnownOrder, R: RngCore + CryptoRng>(
         choices: vec![],
         dirty: vec![false; system.len()],
     };
+    // The rows the work limit admits are copied first, on the team; the loop below then charges
+    // and stops exactly where it did when it copied each row itself.
+    let mut admitted = 0;
+    let mut charged = *work;
+    for row in system {
+        charged = charged.saturating_add(row.terms().len() as u64);
+        if charged > work_limit {
+            break;
+        }
+        admitted += 1;
+    }
+    let mut copies = sparse_rows(&system[..admitted], workers).into_iter();
     for (r, row) in system.iter().enumerate() {
         if expired() {
             return stopped(0);
@@ -280,7 +344,7 @@ fn metered<const N: usize, F: KnownOrder, R: RngCore + CryptoRng>(
             return over_limit(0);
         }
         *work += cost;
-        let sparse = SparseRow::new(row);
+        let sparse = copies.next().expect("a copy of every admitted row");
         for &(i, _) in &sparse.powers {
             if incident[i].last() != Some(&r) {
                 incident[i].push(r);
@@ -334,7 +398,7 @@ fn metered<const N: usize, F: KnownOrder, R: RngCore + CryptoRng>(
             if branch.values.iter().all(Option::is_some) {
                 let point = std::array::from_fn(|i| branch.values[i].unwrap());
                 return Propagation {
-                    outcome: Complete::verify(system, point),
+                    outcome: Complete::verify_on(system, point, workers),
                     slice: None,
                     forks,
                 };
@@ -403,6 +467,43 @@ mod tests {
             .map(|p| MultivariatePolynomial::parse(p, ["x", "y"]).unwrap())
             .collect();
         propagate(&system, forks, &mut StdRng::seed_from_u64(5))
+    }
+
+    /// #2339: a probe on a team of four spends the work of a probe on one and returns its
+    /// outcome, on a chain that propagates to a point, under a work limit that stops it in the
+    /// copy, and on a system whose candidate the final substitution rejects.
+    #[test]
+    fn a_team_probe_matches_the_serial_probe() {
+        use crate::fields::Zp2147483647 as P;
+        let chain: Vec<MultivariatePolynomial<6, P>> = [
+            "a - 3",
+            "b - a^2 - 1",
+            "c - a*b - 2",
+            "d - c^2 - b",
+            "e - d*a - c",
+            "f - e - d*c",
+        ]
+        .iter()
+        .map(|p| MultivariatePolynomial::parse(p, ["a", "b", "c", "d", "e", "f"]).unwrap())
+        .collect();
+        let mut contradictory = chain.clone();
+        contradictory.push(
+            MultivariatePolynomial::parse("a*f - f - 1", ["a", "b", "c", "d", "e", "f"]).unwrap(),
+        );
+        for system in [&chain, &contradictory] {
+            for limit in [u64::MAX, 5, 0] {
+                let probe = |workers| {
+                    let mut rng = StdRng::seed_from_u64(5);
+                    let (result, work) =
+                        propagate_metered(system, 0, &mut rng, limit, workers, || false);
+                    (format!("{:?}", result.outcome), result.forks, work)
+                };
+                assert_eq!(probe(4), probe(1), "work limit {limit}");
+            }
+        }
+        let mut rng = StdRng::seed_from_u64(5);
+        let (found, _) = propagate_metered(&chain, 0, &mut rng, u64::MAX, 4, || false);
+        assert!(matches!(found.outcome, Complete::Found(_)));
     }
 
     /// #2329: the sparse copy a reduction reads is the generator: it has the generator's value at every point of the plane, zero and repeated factors included.
