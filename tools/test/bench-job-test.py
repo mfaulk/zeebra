@@ -98,9 +98,18 @@ def bench_host_sysfs(sysfs):
     return sysfs
 
 
+def scratch(prefix):
+    """A temporary directory the pinned-store guard accepts. TMPDIR may sit where it refuses a store,
+    as `$CARGO_TARGET_DIR/tmp` does for doctests; /tmp then (#2505)."""
+    base = tempfile.gettempdir()
+    if ps.refusal(Path(base) / prefix):
+        base = '/tmp'
+    return Path(tempfile.mkdtemp(prefix=prefix, dir=base))
+
+
 class BenchJobTest(unittest.TestCase):
     def setUp(self):
-        self.tmp = Path(tempfile.mkdtemp(prefix='bench-job-test-'))
+        self.tmp = scratch('bench-job-test-')
         self.jobs = self.tmp / 'jobs'
         self.child = self.tmp / 'build' / 'child'
         self.child.parent.mkdir()
@@ -2349,6 +2358,14 @@ class OffReservationTest(unittest.TestCase):
         self.assertIsNone(bj.off_reservation({1, 2}, None))
         self.assertIsNone(bj.off_reservation({8, 9}, {8, 9, 10}))
         self.assertIsNone(bj.off_reservation({1, 2}, {8}))
+
+    # Where the OS has no CPU affinity (macOS), there is no reservation to keep off: no traceback (#2540).
+    def test_no_affinity_api_is_nothing_to_keep_off(self):
+        saved = {name: getattr(os, name) for name in ('sched_getaffinity', 'sched_setaffinity') if hasattr(os, name)}
+        for name in saved:
+            delattr(os, name)
+        self.addCleanup(lambda: [setattr(os, name, f) for name, f in saved.items()])
+        self.assertIsNone(bj.keep_off_reservation())
 
 
 class DrainPassTest(unittest.TestCase):

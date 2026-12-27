@@ -52,8 +52,9 @@ fn test_the_promotion_rule_admits_quadratic_input_and_nothing_of_higher_degree()
 /// pass's, and the basis is the shipping pass's on both.
 #[test]
 fn test_the_promotion_rule_promotes_on_quadratic_input_only() {
-    let off = serial(|_| {});
-    let rule = serial(|options| options.reduction.promote_first_on_quadratic = true);
+    let off = serial(|options| options.reduction.promote_first_on_quadratic = false);
+    let rule = serial(|_| {});
+    assert!(rule.reduction.promote_first_on_quadratic);
     let forced = serial(|options| options.reduction.promote_first = true);
     let admitted = katsura::<7, P>();
     let (basis, shipped) = work(&admitted, &off);
@@ -66,11 +67,11 @@ fn test_the_promotion_rule_promotes_on_quadratic_input_only() {
     assert_eq!(work(&refused, &forced).0, work(&refused, &off).0);
 }
 
-/// Every pending switch is off at the three presets, and `with_pending_defaults` sets exactly the
-/// seven: four shape rules, the uncounted forward pass and the two forward lanes.
+/// The seven switches M46's read adopted are on at `recommended` and `conventional` and off at
+/// `baseline`: four shape rules, the uncounted forward pass and the two forward lanes.
 #[test]
-fn test_the_pending_defaults_are_off_at_every_preset_and_set_together() {
-    fn pending(options: &F4Options) -> [bool; 7] {
+fn test_the_adopted_switches_are_on_at_the_shipping_presets_and_off_at_baseline() {
+    fn adopted(options: &F4Options) -> [bool; 7] {
         [
             options.signature.coprime_stop_on_overdetermined,
             options.signature.interreduction_lane_by_occupancy,
@@ -81,23 +82,8 @@ fn test_the_pending_defaults_are_off_at_every_preset_and_set_together() {
             options.lanes.prime64_lane,
         ]
     }
-    for preset in [
-        F4Options::baseline(),
-        F4Options::recommended(),
-        F4Options::conventional(),
-    ] {
-        assert_eq!(pending(&preset), [false; 7]);
-        let set = preset.clone().with_pending_defaults();
-        assert_eq!(pending(&set), [true; 7]);
-        let cleared = set.configured(|options| {
-            options.signature.coprime_stop_on_overdetermined = false;
-            options.signature.interreduction_lane_by_occupancy = false;
-            options.signature.sparse_bilinear_parallel = false;
-            options.reduction.promote_first_on_quadratic = false;
-            options.reduction.uncounted_forward = false;
-            options.lanes.prime31_lane = false;
-            options.lanes.prime64_lane = false;
-        });
-        assert_eq!(cleared, preset);
-    }
+    assert_eq!(adopted(&F4Options::baseline()), [false; 7]);
+    assert_eq!(adopted(&F4Options::recommended()), [true; 7]);
+    assert_eq!(adopted(&F4Options::conventional()), [true; 7]);
+    assert_eq!(adopted(&F4Options::default()), [true; 7]);
 }

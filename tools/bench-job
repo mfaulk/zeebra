@@ -2172,7 +2172,10 @@ READ_ONLY_COMMANDS = ('quiet-needed', 'status', 'report', 'scoreboard', 'window'
 
 
 def keep_off_reservation():
-    """Move this process off the reserved CPUs, which any process may do to itself."""
+    """Move this process off the reserved CPUs, which any process may do to itself. An OS with no
+    CPU affinity (macOS) has no reservation to keep off (#2540)."""
+    if not hasattr(os, 'sched_getaffinity'):
+        return
     try:
         cpus = off_reservation(os.sched_getaffinity(0), reserved_cpus())
         if cpus:
