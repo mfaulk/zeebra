@@ -41,6 +41,7 @@ opening doc comment gives its arguments. `support/` holds modules that examples 
 | `f4_matrix_files` | Dumps, replays and exports (SMS) captured F4 matrices; see [`f4-matrix-files.md`](../docs/guide/f4-matrix-files.md). |
 | `signature_matrix` | Captures and verifies [signature claim matrices](../docs/guide/f4-matrix-files.md#signature-claim-matrices) on the small and 31-bit lanes. |
 | `f4_matrix_corpus` | Inspects, pins and verifies the live F4 matrix capture corpus. |
+| `specialization_certificate` | Produces and checks certificates for the Kudo–Yokoyama one-example criterion (Fröberg and Moreno-Socías conjectures for one type), trusting no engine; msolve and F4 as corroboration (#2426). |
 
 ## Finite fields
 

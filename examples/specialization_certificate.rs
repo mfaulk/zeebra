@@ -272,10 +272,23 @@ fn run_produce(args: &Args) -> Result<ExitCode, String> {
                 ));
             }
         }
-        Ok::<_, String>((variables, generators))
+        let source = json
+            .get("source")
+            .and_then(Json::as_str)
+            .map(str::to_string)
+            .unwrap_or_else(|| {
+                format!(
+                    "system file {}",
+                    Path::new(p)
+                        .file_name()
+                        .unwrap_or_default()
+                        .to_string_lossy()
+                )
+            });
+        Ok::<_, String>((variables, generators, source))
     });
     let n: usize = match (&system_file, args.value("n")) {
-        (Some(Ok((variables, _))), _) => variables.len(),
+        (Some(Ok((variables, _, _))), _) => variables.len(),
         (Some(Err(e)), _) => return Err(e.clone()),
         (None, Some(n)) => n.parse().map_err(|e| format!("--n: {e}"))?,
         (None, None) => return Err("--n is required without --system".to_string()),
@@ -297,13 +310,13 @@ fn run_produce(args: &Args) -> Result<ExitCode, String> {
     dispatch(field, n, |tag, n| {
         with_n_and_field!(tag, n, |N, F| {
             let variable_names: Vec<String> = match &system_file {
-                Some(Ok((variables, _))) => variables.clone(),
+                Some(Ok((variables, _, _))) => variables.clone(),
                 _ => names(N),
             };
             let refs: Vec<&str> = variable_names.iter().map(String::as_str).collect();
             let array: [&str; N] = refs.as_slice().try_into().map_err(|_| "variable count")?;
             let (system, degrees, source): (Vec<MultivariatePolynomial<N, F>>, Vec<u64>, String) =
-                if let Some(Ok((_, generators))) = &system_file {
+                if let Some(Ok((_, generators, file_source))) = &system_file {
                     let system: Vec<MultivariatePolynomial<N, F>> = generators
                         .iter()
                         .map(|g| {
@@ -317,9 +330,7 @@ fn run_produce(args: &Args) -> Result<ExitCode, String> {
                     (
                         system,
                         degrees,
-                        source_text.clone().unwrap_or_else(|| {
-                            format!("system file {}", args.value("system").unwrap())
-                        }),
+                        source_text.clone().unwrap_or_else(|| file_source.clone()),
                     )
                 } else if let Some(seed) = args.value("mq-seed") {
                     let seed: u64 = seed.parse().map_err(|e| format!("--mq-seed: {e}"))?;
@@ -584,6 +595,3 @@ fn parse_msolve_basis<const N: usize, F: FiniteField>(
         })
         .collect()
 }
-
-#[allow(dead_code)]
-fn _path_is_used(_: &Path) {}

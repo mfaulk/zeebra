@@ -1,0 +1,144 @@
+{
+  "schema": "specialization-certificate-report-v1",
+  "name": "forms-4-d3-3-3-4-s0-gf31",
+  "source": "specialization_certificate::random_forms, seed 0, degrees [3, 3, 3, 4]",
+  "characteristic": 31,
+  "n": 4,
+  "degrees": [
+    3,
+    3,
+    3,
+    4
+  ],
+  "basis_elements": 33,
+  "basis_max_degree": 10,
+  "check_wall_ms_development_figure": 5,
+  "f4_agrees": {
+    "agrees": true,
+    "elements": 33,
+    "wall_ms_development_figure": 0
+  },
+  "msolve_agrees": {
+    "agrees": true,
+    "elements": 33,
+    "binary": "/opt/homebrew/bin/msolve"
+  },
+  "certifies": true,
+  "failures": [],
+  "hilbert_function": [
+    1,
+    4,
+    10,
+    17,
+    22,
+    22,
+    17,
+    10,
+    4,
+    1,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+  ],
+  "froberg_series": [
+    1,
+    4,
+    10,
+    17,
+    22,
+    22,
+    17,
+    10,
+    4,
+    1,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+  ],
+  "froberg_vanishes_from": 10,
+  "hilbert_matches_froberg": true,
+  "quotient_dimension": 108,
+  "s_polynomials": {
+    "pairs_reduced": 304,
+    "pairs_coprime": 69,
+    "pairs_above_truncation": 155,
+    "truncated_at": 10,
+    "all_reduce_to_zero": true
+  },
+  "froberg_inequality_applies": true,
+  "weakly_reverse_lexicographic": true,
+  "wrl_monomials_examined": 866,
+  "initial_ideal_generators_by_degree": {
+    "3": 3,
+    "4": 3,
+    "5": 5,
+    "6": 5,
+    "7": 7,
+    "8": 6,
+    "9": 3,
+    "10": 1
+  },
+  "initial_ideal": {
+    "3": [
+      "x1*x2^2",
+      "x1^2*x2",
+      "x1^3"
+    ],
+    "4": [
+      "x2^3*x3",
+      "x2^4",
+      "x1^2*x3^2"
+    ],
+    "5": [
+      "x3^5",
+      "x2*x3^4",
+      "x2^2*x3^3",
+      "x1*x3^4",
+      "x1*x2*x3^3"
+    ],
+    "6": [
+      "x3^4*x4^2",
+      "x2*x3^3*x4^2",
+      "x2^2*x3^2*x4^2",
+      "x1*x3^3*x4^2",
+      "x1*x2*x3^2*x4^2"
+    ],
+    "7": [
+      "x3^3*x4^4",
+      "x2*x3^2*x4^4",
+      "x2^2*x3*x4^4",
+      "x2^3*x4^4",
+      "x1*x3^2*x4^4",
+      "x1*x2*x3*x4^4",
+      "x1^2*x3*x4^4"
+    ],
+    "8": [
+      "x3^2*x4^6",
+      "x2*x3*x4^6",
+      "x2^2*x4^6",
+      "x1*x3*x4^6",
+      "x1*x2*x4^6",
+      "x1^2*x4^6"
+    ],
+    "9": [
+      "x3*x4^8",
+      "x2*x4^8",
+      "x1*x4^8"
+    ],
+    "10": [
+      "x4^10"
+    ]
+  }
+}

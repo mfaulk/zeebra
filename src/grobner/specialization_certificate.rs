@@ -437,9 +437,11 @@ impl<const N: usize> Report<N> {
         }
         if let Some(failure) = &self.wrl.failure {
             out.push(format!(
-                "not weakly reverse lexicographic: in degree {} the generator {:?} is below the \
-                 monomial {:?}, which is not in the initial ideal",
-                failure.degree, failure.generator, failure.missing
+                "not weakly reverse lexicographic: in degree {} the generator {} is below the \
+                 monomial {}, which is not in the initial ideal",
+                failure.degree,
+                monomial_text(&failure.generator),
+                monomial_text(&failure.missing)
             ));
         }
         out
@@ -692,8 +694,9 @@ impl std::error::Error for ProduceError {}
 /// `element_limit` bounds the basis size, a budget rather than a prediction. Pairs are processed
 /// in increasing lcm degree; after every degree `d` whose pairs are done the Hilbert function of
 /// the leading monomials is read at `d`, and a zero there ends the computation (the truncation
-/// argument in the module docs). The result is interreduced, monic, with cofactors adjusted
-/// through every step.
+/// argument in the module docs). The result is minimalized (one element per minimal leading
+/// monomial, which the given generators need not satisfy), interreduced and monic, with cofactors
+/// adjusted through every step.
 ///
 /// # Errors
 /// [`ProduceError`].
@@ -741,10 +744,7 @@ pub fn produce<const N: usize, F: FiniteField>(
         );
     }
 
-    loop {
-        let Some((&degree, _)) = pairs.iter().next() else {
-            break;
-        };
+    while let Some(degree) = pairs.keys().next().copied() {
         let batch = pairs.remove(&degree).expect("the first key");
         for (a, b) in batch {
             let (lead_a, lead_b) = (
@@ -1086,10 +1086,7 @@ pub fn report_json<const N: usize>(report: &Report<N>, variables: &[&str]) -> Js
         ("froberg_series", ints(&report.froberg.values)),
         (
             "froberg_vanishes_from",
-            report
-                .froberg
-                .vanishes_from
-                .map_or(Json::Null, |d| Json::int(d)),
+            report.froberg.vanishes_from.map_or(Json::Null, Json::int),
         ),
         (
             "hilbert_matches_froberg",
@@ -1097,9 +1094,7 @@ pub fn report_json<const N: usize>(report: &Report<N>, variables: &[&str]) -> Js
         ),
         (
             "quotient_dimension",
-            report
-                .quotient_dimension
-                .map_or(Json::Null, |d| Json::int(d)),
+            report.quotient_dimension.map_or(Json::Null, Json::int),
         ),
         (
             "s_polynomials",
@@ -1111,10 +1106,7 @@ pub fn report_json<const N: usize>(report: &Report<N>, variables: &[&str]) -> Js
                         "pairs_above_truncation",
                         Json::size(e.pairs_above_truncation),
                     ),
-                    (
-                        "truncated_at",
-                        e.truncated_at.map_or(Json::Null, |d| Json::int(d)),
-                    ),
+                    ("truncated_at", e.truncated_at.map_or(Json::Null, Json::int)),
                     ("all_reduce_to_zero", Json::Bool(e.failed.is_none())),
                 ])
             }),
@@ -1188,6 +1180,28 @@ fn monomial_quotient<const N: usize, F: FiniteField>(
         *slot = a.exponents()[i] - b.exponents()[i];
     }
     MultivariatePolynomial::new(&[(Monomial::new(&exponents), F::one())])
+}
+
+/// A monomial as text in the variables `x1 … xN`, for a message.
+fn monomial_text<const N: usize>(monomial: &Monomial<N>) -> String {
+    let factors: Vec<String> = monomial
+        .exponents()
+        .iter()
+        .enumerate()
+        .filter(|(_, &e)| e > 0)
+        .map(|(i, &e)| {
+            if e == 1 {
+                format!("x{}", i + 1)
+            } else {
+                format!("x{}^{e}", i + 1)
+            }
+        })
+        .collect();
+    if factors.is_empty() {
+        "1".to_string()
+    } else {
+        factors.join("*")
+    }
 }
 
 /// The minimal generating set of the monomial ideal `generators` span.
