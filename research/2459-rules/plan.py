@@ -198,8 +198,15 @@ JOBS = {
     # #2374's held row, left out of `dep` when it was staged: the one completed census row besides
     # the blocking two whose default route is the walk (D = 1,820, under the narrow dimension).
     'dephold': (3, 400, 1800, [('held', dep_argv('lex', []), [8], DEP_ARMS, dep(['bilinear-4x12-s1@babybear']))]),
+    # The cells of `claims9` that a flagged attempt left short of nine clean pairs, four more
+    # pairs each, declared after `claims9` was read.
+    'claimsagain': (4, 500, 1800, [
+        ('pl', RULE, [32], BOTH + [('coprime', COPRIME)], lambda: PLANTED),
+        ('mr', RULE, [32], BOTH + [('coprime', COPRIME), ('lane', LANE)], lambda: MINRANK[1:]),
+        ('mq20', WIDE, [32], BOTH + [('coprime', COPRIME)], lambda: MQ20),
+        ('ks', RULE, [8], BOTH, lambda: ['gf31/minrank-ks-m8-n8-k4-r4-s1', 'gf31/minrank-ks-m9-n9-k4-r5-s1'])]),
 }
-ORDER = ['guards', 'claims9', 'sparse', 'conventional', 'h412', 'depkb', 'dep', 'reread', 'again', 'dephold']
+ORDER = ['guards', 'claims9', 'sparse', 'conventional', 'h412', 'depkb', 'dep', 'reread', 'again', 'dephold', 'claimsagain']
 POINT_GROUPS = ('ctl',)
 
 
