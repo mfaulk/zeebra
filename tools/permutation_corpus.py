@@ -21,7 +21,9 @@ written as a `corpus-instance-v1` record. The statement is the bounty's
 
 **The frontier rule** (M41 plan, section 6). `FRONTIER` holds, per primitive and field, the best
 published attack that was carried out, and its source. A rung at or past it is refused here: it is
-"not attempted here". A primitive at a field with no entry is not admitted at all.
+"not attempted here". A primitive at a field with no entry is not admitted at all. The rule covers
+the `-slice` ids of #2478 too; those rows are built by `tools/permutation_slice_corpus.py`, which
+`record` here refuses with a pointer to it.
 """
 import argparse
 import json
@@ -36,8 +38,8 @@ import permutation_models as models  # noqa: E402
 
 REPOSITORY = 'https://github.com/mfaulk/zeebra'
 PATH = 'tools/permutation_corpus.py'
-ROW = re.compile(r'(?:poseidon2-rf(?P<rf>[0-9]+)-rp(?P<rp>[0-9]+)-s(?P<seed>[0-9]+)'
-                 r'|feistel-mimc-r(?P<r>[0-9]+)(?:-s(?P<fseed>[1-9][0-9]*))?)')
+ROW = re.compile(r'(?:poseidon2(?:-slice)?-rf(?P<rf>[0-9]+)-rp(?P<rp>[0-9]+)-s(?P<seed>[0-9]+)'
+                 r'|feistel-mimc(?:-slice)?-r(?P<r>[0-9]+)(?:-s(?P<fseed>[1-9][0-9]*))?)')
 CHARACTERISTIC = {'goldilocks': models.GOLDILOCKS, 'koalabear': models.KOALABEAR,
                   'm31': models.MERSENNE31, 'w59': models.W59}
 
@@ -101,16 +103,23 @@ NOT_ADMITTED = {
 
 
 def parse(name, field):
-    """A row as (primitive, parameters), or a ValueError naming what is wrong with it."""
+    """A row as (primitive, parameters), or a ValueError naming what is wrong with it.
+
+    A `-slice` id names the two-variable slice of the same statement (#2478), built by
+    `tools/permutation_slice_corpus.py`; its parameters carry `slice: True` and the frontier rule
+    of [`refusal`](#refusal) is the same one.
+    """
     m = ROW.fullmatch(name)
     if not m:
         primitive = name.split('-r')[0]
         if (primitive, field) in NOT_ADMITTED:
             return primitive, {}
         raise ValueError(f'{name}: not a permutation row')
+    sliced = '-slice-' in name
     if m['r']:
-        return 'feistel-mimc', dict(rounds=int(m['r']), seed=int(m['fseed']) if m['fseed'] else None)
-    return 'poseidon2', dict(r_f=int(m['rf']), r_p=int(m['rp']), seed=int(m['seed']))
+        return 'feistel-mimc', dict(rounds=int(m['r']), seed=int(m['fseed']) if m['fseed'] else None,
+                                    slice=sliced)
+    return 'poseidon2', dict(r_f=int(m['rf']), r_p=int(m['rp']), seed=int(m['seed']), slice=sliced)
 
 
 def refusal(name, field):
@@ -279,6 +288,8 @@ def record(name, field, revision, task='T-GB'):
     if not re.fullmatch('[0-9a-f]{40}', revision):
         raise ValueError(f'{revision}: not a full commit id')
     primitive, parameters = parse(name, field)
+    if parameters.get('slice'):
+        raise ValueError(f'{name}: a slice row is built by tools/permutation_slice_corpus.py')
     frontier, reference = FRONTIER[(primitive, field)], models.REFERENCES[primitive]
     if primitive == 'feistel-mimc':
         rounds = parameters['rounds']
