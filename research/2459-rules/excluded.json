@@ -1,5 +1,8 @@
 {
  "1d28975eef20:193:0": "peak 249.1 MB against 155.5 MB in the other eight attempts of the cell: the executable mapped with 2 MiB pages (#2326, #2470)",
  "ceae37fac1b5:227:0": "peak 115.3 MB against 14.7 to 15.0 MB in the other five attempts of the cell: the executable mapped with 2 MiB pages (#2326, #2470)",
- "ceae37fac1b5:257:0": "peak 289.9 MB against 168.6 to 173.1 MB in the other five attempts of the cell, with the solver's own peak_bytes the lowest of the six: the executable mapped with 2 MiB pages (#2326, #2470)"
+ "ceae37fac1b5:257:0": "peak 289.9 MB against 168.6 to 173.1 MB in the other five attempts of the cell, with the solver's own peak_bytes the lowest of the six: the executable mapped with 2 MiB pages (#2326, #2470)",
+ "0a030ae24aaa:45:0": "peak 452.5 MB against a cell median of 337.4 MB, with the solver's own peak_bytes (327.8 MB) inside the cell's range: the executable mapped with 2 MiB pages (#2326, #2470)",
+ "6fe35e460955:117:0": "peak 325.7 MB against a cell median of 222.2 MB, with the solver's own peak_bytes (207.8 MB) inside the cell's range: the executable mapped with 2 MiB pages (#2326, #2470)",
+ "3132d172ee4e:188:0": "peak 200.4 MB against a cell median of 83.8 MB, with the solver's own peak_bytes (56.7 MB) inside the cell's range: the executable mapped with 2 MiB pages (#2326, #2470)"
 }
