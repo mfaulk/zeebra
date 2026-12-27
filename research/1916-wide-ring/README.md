@@ -21,3 +21,26 @@ A census line's `dense` maps a site to `[monomials, exponent slots, nonzero slot
 maps an event to its count; the sites and events are documented on `Site` and `Event` in
 `src/grobner/wide_census.rs` at the commit. The counts are of the algorithm, not the machine. The
 stage clocks are development figures from a loaded host.
+
+## The builds' development A/B
+
+Reported by [`docs/research/1916-wide-ring-builds.md`](../../docs/research/1916-wide-ring-builds.md).
+
+- **Runner:** `tools/bench-job`, dev mode, pinned beside other sessions: CCDs 1 and 2 reserved,
+  8 workers on CPUs 8-15, 9 repetitions, arms interleaved with the order rotated.
+- **Build:** `m34_matrix` from a `git archive` of each arm's commit, `cargo build --release
+  --locked --example m34_matrix` in an empty target directory, `RUSTC_WRAPPER=""
+  CARGO_INCREMENTAL=0`. Each arm's commit and binary SHA-256 are in its job's manifest and on
+  every record line. `z0` is v0.11.0's pinned binary.
+- **Machine:** the bench host (Threadripper PRO 5995WX), 2026-12-27.
+
+| File | What |
+|---|---|
+| `jobs/8b4c6687a30c.json` | Job 1: the tree before the builds, the first three steps and the setup step stacked on them, and Z0, on the AIR chain at heights 1 to 4 and five narrow guards |
+| `jobs/caeef02806b0.json` | Job 2: `main` with two steps merged, the four later steps, and Z0, on the same rows |
+| `ab.jsonl.gz` | One line per attempt of the two jobs: instance, arm, repetition, commit, binary, `call_ns`, the basis or point digest, and whether the job flagged the attempt |
+| `ab.py` | `extract` made `ab.jsonl.gz` from the jobs' journals; `table` prints a paired table from it |
+| `pinned_manifest.py` | Writes the manifest of the publication read the issue still owes |
+
+An attempt the job flagged as contaminated is kept in `ab.jsonl.gz` and left out of every ratio.
+Every wall is a development figure; the paired ratios are the result.

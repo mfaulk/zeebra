@@ -6,7 +6,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 SETS=(default delayed-reduction comparand-replay research-work research-team-idle research-blocked research-sigf4 research-adjacent
     research-run-test research-cell-depth research-promotion-reach research-symbolic-rounds research-cascade-census research-zdd
-    research-wide-ring seed-agreement)
+    seed-agreement)
 
 usage() {
     printf 'usage: %s --sets | <set>\nsets: %s\n' "$0" "${SETS[*]}" >&2
@@ -232,10 +232,6 @@ case "$1" in
         cargo test --features research-cascade-census,m34-narrow-shapes --lib -- grobner::sigf4::census \
             grobner::sigf4::ranked_tests team_idle
         cargo test --features research-cascade-census,m34-narrow-shapes --example m34_matrix cascade_census
-        ;;
-    research-wide-ring)
-        cargo test --features research-wide-ring --lib grobner::wide_census
-        cargo test --features research-wide-ring --example wide_ring_counts
         ;;
     research-zdd)
         cargo test --features research-zdd --lib boolean
