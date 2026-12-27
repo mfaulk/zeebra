@@ -65,6 +65,34 @@ jobs:
             *) echo "Invalid CI scope outputs" >&2; exit 1 ;;
           esac
 
+  harness-probe:
+    name: Harness probe (-j${{ matrix.jobs }}, ${{ matrix.rep }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        jobs: [1, 2]
+        rep: [a, b, c]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: false
+      - name: Add swap
+        run: |
+          sudo fallocate -l 8G /mnt/ci-swap
+          sudo chmod 600 /mnt/ci-swap
+          sudo mkswap /mnt/ci-swap
+          sudo swapon /mnt/ci-swap
+          free -m
+      - name: Build the library test harness, with a memory log
+        run: |
+          (while sleep 15; do
+             echo "MEM $(date -u +%T) $(free -m | awk '/Mem:/{printf "used=%s avail=%s ",$3,$7} /Swap:/{printf "swap=%s",$3}') rustc_rss_kb=$(ps -C rustc -o rss= | sort -n | tail -1)"
+           done) &
+          /usr/bin/time -v timeout 25m cargo test --lib --no-run -j${{ matrix.jobs }}
+
   test:
     name: Build and test
     needs: changes
