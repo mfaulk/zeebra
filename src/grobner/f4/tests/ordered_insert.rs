@@ -272,3 +272,57 @@ fn test_ordered_insert_checkpoints_resume_to_the_same_basis() {
         assert_eq!(resumed.expect("resumes"), expected, "{limit:?}");
     }
 }
+
+/// #1916: the leads no other lead divides, the last of equal leads kept, are the ones the
+/// quadratic full-width scan keeps, at a narrow width and at one the support mask folds.
+#[test]
+fn test_undivided_leads_match_the_full_width_scan() {
+    fn reference<const N: usize>(leads: &[Monomial<N>]) -> Vec<bool> {
+        let mut keep = vec![true; leads.len()];
+        for i in 0..leads.len() {
+            for j in 0..leads.len() {
+                if i != j && keep[j] && crate::grobner::pairs::divides(&leads[j], &leads[i]) {
+                    keep[i] = false;
+                    break;
+                }
+            }
+        }
+        keep
+    }
+    fn check<const N: usize>(seed: u64) {
+        let mut state = seed;
+        let mut draw = |bound: u64| {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            state % bound
+        };
+        for _ in 0..40 {
+            let leads: Vec<Monomial<N>> = (0..1 + draw(60))
+                .map(|_| {
+                    let mut exponents = [0u32; N];
+                    for _ in 0..1 + draw(3) {
+                        // Five variables, so leads repeat and divide one another.
+                        exponents[draw(N as u64) as usize % 5 * (N / 5).max(1) % N] +=
+                            1 + draw(2) as u32;
+                    }
+                    Monomial::new(&exponents)
+                })
+                .collect();
+            assert_eq!(super::super::undivided_leads(&leads), reference(&leads));
+        }
+    }
+    check::<3>(0x9e37_79b9_7f4a_7c15);
+    check::<140>(0xd1b5_4a32_d192_ed03);
+    // Variables 2 and 130 fold onto one mask bit.
+    let folded = [
+        Monomial::<140>::univariate(2, 1),
+        Monomial::<140>::univariate(130, 1),
+        Monomial::<140>::univariate(2, 2),
+        Monomial::<140>::univariate(2, 1),
+    ];
+    assert_eq!(
+        super::super::undivided_leads(&folded),
+        [false, true, false, true]
+    );
+}
