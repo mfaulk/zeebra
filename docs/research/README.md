@@ -14,6 +14,7 @@ pending | superseded by <note> | reference`, and the index is regenerated with
 
 | | Document | Status |
 |---|---|---|
+| M47 | [Resultant Routes: Elimination Beyond Gröbner Bases, to a Verified Point](../MILESTONE-RESULTANT-ROUTES.md) | planned 2026-12-26. |
 | M46 | [Working Cores](../MILESTONE-WORKING-CORES.md) | planned 2026-12-26. |
 | M45 | [Defaults and Leads](../MILESTONE-DEFAULTS-AND-LEADS.md) | integrated 2026-12-26 at `5eb4e3a7`; scored Minimum (§6). |
 | M44 | [Breaking the Four-Hour Barrier](../MILESTONE-FOUR-HOUR-BARRIER.md) | integrated 2026-12-23 at `7c194615`; scored Minimum (§6). |
