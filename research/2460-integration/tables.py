@@ -45,6 +45,18 @@ def load(path):
 
 
 T.load = load
+pair_2277 = T.pair
+
+
+def pair(cells, num, den, label):
+    # #2277's block also pairs every arm it does not know against `z0` and `cand`; here those
+    # are the denominators of PAIRS read upside down.
+    if (num, den) not in T.PAIRS:
+        return None, None
+    return pair_2277(cells, num, den, label)
+
+
+T.pair = pair
 
 
 def flagged(path):
