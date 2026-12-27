@@ -62,13 +62,14 @@ class Tables(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / 'records.jsonl.gz'
             record = dict(instance='babybear/x', workers=2, arm='census', rep=0, flagged=False, reasons=[],
-                          reply=reply())
+                          reply=dict(reply(), status='complete'))
             with gzip.open(path, 'wt') as f:
                 f.write(json.dumps(record) + '\n')
             seen = io.StringIO()
             with contextlib.redirect_stdout(seen):
                 tables.tables(type('A', (), dict(records=str(path)))())
             self.assertIn('### babybear/x, 2 workers, `census`, repetition 0', seen.getvalue())
+            self.assertIn('| babybear/x | 2 | `census` | 1 (1) | 0.00 |', seen.getvalue())
 
 
 if __name__ == '__main__':

@@ -91,6 +91,9 @@ def batch_row(b):
                 waits=[sum(w['waits'][k] for w in b['per_worker']) for k in range(3)],
                 rounds=[sum(w['rounds'][k] for w in b['per_worker']) for k in range(3)],
                 claims=sum(w['claims'] for w in b['per_worker']), events=b['events'], tally=b['tally_ns'],
+                prompt=sum(w.get('prompt_ns', 0) for w in b['per_worker']),
+                unwaited=sum(w.get('unwaited_claims', 0) for w in b['per_worker']),
+                first=[sum(w.get('first_waits', [0, 0])[k] for w in b['per_worker']) for k in range(2)],
                 per_worker_compute=[w['ns'][COMPUTE] for w in b['per_worker']])
 
 
@@ -143,6 +146,12 @@ def census_tables(label, reply, out):
                f'every worker, **{wall / (state[COMPUTE] / workers):.2f}×** on the cascade and '
                f'{call / (call - wall + state[COMPUTE] / workers):.2f}× on the call.' if state[COMPUTE] and call
                else '- Bound: not computed.')
+    claims, prompt = sum(r['claims'] for r in rows), sum(r['prompt'] for r in rows)
+    first = [sum(r['first'][k] for r in rows) for k in range(2)]
+    out.append(f'- Before a claim\'s first wait: {s(prompt)} thread-s of compute, **{pct(prompt, state[COMPUTE])} '
+               f'of all compute**; {claims:,} claims, {pct(sum(r["unwaited"] for r in rows), claims)} never '
+               f'waited, and the first wait was for the frontier in {first[0]:,} and for an earlier row in '
+               f'{first[1]:,}.')
     out.append(f'- Waits: spinning {s(spin)} thread-s, yielding {s(yields)} thread-s '
                f'({pct(spin + yields, seat)} of the pass); {pct(open_wall, wall)} of the wall had a row no '
                f'worker held, and {pct(held[1], sum(held))} of the waits inside a claim and '
@@ -160,8 +169,8 @@ def census_tables(label, reply, out):
             out.append(f'| {n} | {s(ns)} | {pct(ns, wall)} | {pct(unheld[n], ns)} |')
     out.append('')
     out.append('| Batch | Targets | Columns | Promoted | Phase A (s) | Cascade (s) | Computing | Bound | '
-               'Announcement (thread-s) | Final (thread-s) | Idle (thread-s) | Waits a, f | Row unheld |\n'
-               '|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|')
+               'Announcement (thread-s) | Final (thread-s) | Idle (thread-s) | Waits a, f | Row unheld | '
+               'Prompt compute |\n|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|')
     for k, r in enumerate(rows):
         if r['wall'] < 0.01 * wall:
             continue
@@ -170,7 +179,7 @@ def census_tables(label, reply, out):
         out.append(f"| {k} | {r['targets']:,} | {r['columns']:,} | {r['promoted']:,} | {s(r['phase_a'])} | "
                    f"{s(r['wall'])} | {st[COMPUTE] / r['wall']:.2f} | {bound:.2f}× | {s(st[5] + st[6])} | "
                    f"{s(st[7] + st[8])} | {s(st[2] + st[3])} | {r['waits'][1]:,}, {r['waits'][2]:,} | "
-                   f"{pct(r['open_wall'], r['wall'])} |")
+                   f"{pct(r['open_wall'], r['wall'])} | {pct(r['prompt'], st[COMPUTE])} |")
     out.append('\nBatches under 1% of the cascade wall are left out.\n')
     spread = sorted(sum(r['per_worker_compute'][w] for r in rows if w < len(r['per_worker_compute']))
                     for w in range(workers))
@@ -204,8 +213,59 @@ def render(labelled):
     print('\n'.join(out))
 
 
+def census_totals(reply):
+    """(cascade wall, compute thread-s, mean computing) of a reply's census, in ns, or None."""
+    census = reply.get('cascade_census')
+    if not census or not census['batches']:
+        return None
+    rows = [batch_row(b) for b in census['batches']]
+    wall, compute = sum(r['wall'] for r in rows), sum(r['by_state'][COMPUTE] for r in rows)
+    return wall, compute, compute / wall
+
+
+def summary(records, out):
+    """One row a cell and arm: the median call over clean attempts, the digests, and the census's totals."""
+    cells = collections.defaultdict(list)
+    for r in records:
+        cells[(r['instance'], r['workers'], r['arm'])].append(r)
+    out.append('## Calls\n')
+    out.append('| Row | Workers | Arm | Attempts (clean) | Call (s), median | CPU (s) | Peak RSS (GiB) | Digests | '
+               'Cascade wall (s) | Computing |\n|---|--:|---|--:|--:|--:|--:|--:|--:|--:|')
+    for (instance, workers, arm), rs in sorted(cells.items()):
+        clean = [r for r in rs if not r['flagged'] and (r['reply'].get('status') == 'complete')]
+        use = clean or rs
+        med = lambda k: statistics.median((r['reply'].get(k) or 0) for r in use)  # noqa: E731
+        digests = {(r['reply'].get('basis_sha256') or '')[:12] for r in rs}
+        totals = [t for t in (census_totals(r['reply']) for r in use) if t]
+        wall = f"{statistics.median(t[0] for t in totals) / 1e9:,.2f}" if totals else '–'
+        mean = f"{statistics.median(t[2] for t in totals):.2f}" if totals else '–'
+        out.append(f"| {instance} | {workers} | `{arm}` | {len(rs)} ({len(clean)}) | {s(med('call_ns'))} | "
+                   f"{s(med('call_cpu_ns'))} | {med('call_peak_rss_bytes') / 2**30:.2f} | "
+                   f"{', '.join(f'`{d}`' for d in sorted(digests))} | {wall} | {mean} |")
+    out.append('\n## Paired call ratios\n')
+    out.append('| Row | Workers | Ratio | Pairs | Median | Range |\n|---|--:|---|--:|--:|---|')
+    for (instance, workers, arm), rs in sorted(cells.items()):
+        prefix, _, name = arm.rpartition('-')
+        for top, bottom in (('plain', 'base'), ('idle', 'plain'), ('census', 'plain'), ('sleep', 'census'),
+                            ('sleep', 'plain')):
+            if name != top:
+                continue
+            other = cells.get((instance, workers, f'{prefix}-{bottom}' if prefix else bottom), [])
+            call = lambda group: {r['rep']: r['reply'].get('call_ns') for r in group  # noqa: E731
+                                  if not r['flagged'] and r['reply'].get('status') == 'complete'}
+            a, b = call(rs), call(other)
+            ratios = sorted(a[k] / b[k] for k in a if k in b and a[k] and b[k])
+            if ratios:
+                out.append(f'| {instance} | {workers} | `{top}` ÷ `{bottom}` | {len(ratios)} | '
+                           f'{statistics.median(ratios):.3f} | [{ratios[0]:.3f}, {ratios[-1]:.3f}] |')
+    out.append('')
+
+
 def tables(a):
     records = [json.loads(line) for line in gzip.open(a.records, 'rt')]
+    head = []
+    summary(records, head)
+    print('\n'.join(head))
     labelled = []
     for r in records:
         flag = ' (flagged: ' + '; '.join(r['reasons']) + ')' if r['flagged'] else ''
