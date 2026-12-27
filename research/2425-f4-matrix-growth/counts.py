@@ -5,13 +5,16 @@
     counts.py pack counts.jsonl          # sort, then write counts.jsonl.gz
 
 A record is one cell (field, n, seed) of `research/2479-homogeneous-mq/cells.jsonl`, whose digest
-it must reproduce. It holds three arms, each one process under `--wall-s` (600) and `--rss-gib`
+it must reproduce. It holds four arms, each one process under `--wall-s` (600) and `--rss-gib`
 (16), killed by polling `ps`:
 
 - `f4`: `homogeneous_mq_counts --engine f4`, conventional F4's batches and degree profile;
 - `sigf4`: `--engine sigf4`, the signature engine's rounds;
-- `msolve`: `msolve -g 2 -v 2 -t 1`, its round log parsed (`deg sel pairs mat density new zero`),
-  for characteristics below 2^31.
+- `msolve`: `msolve -g 2 -v 2 -t 1` as shipped, its round log parsed (`deg sel pairs mat density
+  new zero`), for characteristics below 2^31. msolve 0.12.0 runs a signature-based F4 by default
+  over prime fields (`--signature-f4 -1`), so this arm's rounds are signature rounds;
+- `msolve_f4`: the same with `--signature-f4 0`, msolve's conventional F4, the engine the paper's
+  Tables 17, 18 and 24 logged (msolve 0.9.5 and 0.11.0, before the default changed).
 
 and the analysis side for the cell's own initial ideal (`bounds.measured`): per degree the
 Hilbert function, the minimal generators, `seed_bound` V_d, `region` |A_d| and `pair_bound`, and
@@ -100,22 +103,26 @@ def msolve_rounds(log):
     return dict(input=first, rounds=rounds, final=final)
 
 
-def msolve(args, field, n, seed, generators):
+def msolve(args, field, n, seed, generators, signature_f4=None):
+    """One msolve run; `signature_f4` is passed as `--signature-f4` when given."""
     modulus = MODULI[field]
+    tool = 'msolve' if signature_f4 is None else f'msolve --signature-f4 {signature_f4}'
     if modulus >= 2**31:
-        return dict(tool='msolve', status='characteristic not supported (2^31 and above)')
+        return dict(tool=tool, status='characteristic not supported (2^31 and above)')
     if not args.msolve:
-        return dict(tool='msolve', status='not run')
+        return dict(tool=tool, status='not run')
     variables = [f'x{i}' for i in range(1, n + 1)]
     with tempfile.TemporaryDirectory() as d:
         src, out = Path(d, 'in.ms'), Path(d, 'out.ms')
         src.write_text(','.join(variables) + f'\n{modulus}\n' + ',\n'.join(generators) + '\n')
-        run = guarded([args.msolve, '-f', str(src), '-o', str(out), '-t', '1', '-g', '2', '-v', '2'],
-                      args.wall_s, args.rss_gib << 30)
+        argv = [args.msolve, '-f', str(src), '-o', str(out), '-t', '1', '-g', '2', '-v', '2']
+        if signature_f4 is not None:
+            argv += ['--signature-f4', str(signature_f4)]
+        run = guarded(argv, args.wall_s, args.rss_gib << 30)
         text = out.read_text() if run['rc'] == 0 and out.exists() else ''
     body = text[text.find('[') + 1:text.rfind(']')] if '[' in text else ''
     texts = [t for t in body.replace('\n', '').split(',') if t.strip()]
-    record = dict(tool='msolve', wall_ns=run['wall_ns'], peak_rss_bytes=run['peak_rss_bytes'])
+    record = dict(tool=tool, wall_ns=run['wall_ns'], peak_rss_bytes=run['peak_rss_bytes'])
     if not texts:
         return dict(record, status=run['stop'] or f"exit {run['rc']}")
     # msolve logs to stdout or stderr depending on the build; the table is in one of them.
@@ -146,8 +153,10 @@ def cell(args, corpus, field, n, seed):
         [args.counts, '--field', field, '--n', str(n), '--seed', str(seed), '--engine', 'input'], text=True))
     assert case['digest'] == row['digest'], (field, row['name'])
     record['msolve'] = msolve(args, field, n, seed, case['generators'])
+    record['msolve_f4'] = msolve(args, field, n, seed, case['generators'], signature_f4=0)
     digests = {name: arm.get('basis_m33') for name, arm in (('f4', arms['f4']), ('sigf4', arms['sigf4']),
-                                                           ('msolve', record['msolve'])) if arm.get('basis_m33')}
+                                                           ('msolve', record['msolve']), ('msolve_f4', record['msolve_f4']))
+               if arm.get('basis_m33')}
     record['bases_agree'] = len(set(digests.values())) == 1 if len(digests) > 1 else None
     record['bases_compared'] = sorted(digests)
     record['leads_agree'] = leads['f4'] == leads['sigf4'] if len(leads) == 2 else None
@@ -170,7 +179,7 @@ def run(args):
         with lock, output.open('a') as f:
             f.write(json.dumps(record, sort_keys=True) + '\n')
         print(record['field'], record['name'], record['f4'].get('status'), record['sigf4'].get('status'),
-              record['msolve']['status'], record['bases_agree'], file=sys.stderr, flush=True)
+              record['msolve']['status'], record['msolve_f4']['status'], record['bases_agree'], file=sys.stderr, flush=True)
 
     with ThreadPoolExecutor(args.jobs) as pool:
         list(pool.map(one, todo))

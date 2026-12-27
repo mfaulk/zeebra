@@ -88,8 +88,8 @@ def sig_by_degree(record):
     return out
 
 
-def msolve_by_degree(record):
-    arm = record.get('msolve') or {}
+def msolve_by_degree(record, arm_name='msolve'):
+    arm = record.get(arm_name) or {}
     if arm.get('status') != 'complete':
         return {}
     out = {}
@@ -103,6 +103,10 @@ def msolve_by_degree(record):
         d['new'] += r['new']
         d['zeros'] += r['zero']
     return out
+
+
+def msolve_f4_by_degree(record):
+    return msolve_by_degree(record, 'msolve_f4')
 
 
 def measured_bounds(record):
@@ -163,6 +167,7 @@ def status_table(records):
             f4 = sum((c.get('f4') or {}).get('status') == 'complete' for c in cells)
             sig = sum((c.get('sigf4') or {}).get('status') == 'complete' for c in cells)
             ms = sum((c.get('msolve') or {}).get('status') == 'complete' for c in cells)
+            msf = sum((c.get('msolve_f4') or {}).get('status') == 'complete' for c in cells)
             agree = sum(c.get('bases_agree') is True for c in cells)
             disagree = sum(c.get('bases_agree') is False for c in cells)
             leads = sum(c.get('leads_agree') is True for c in cells)
@@ -171,9 +176,9 @@ def status_table(records):
             ss = sum(strongly_stable(c) for c in cells)
             odd = sorted(c['seed'] for c in cells if regular(c) and not almost_revlex(c))
             bad = sorted(c['seed'] for c in cells if not regular(c))
-            rows.append([n, field, len(cells), f4, sig, ms if ms else 'no comparand', agree, disagree, leads, reg, ar, ss,
+            rows.append([n, field, len(cells), f4, sig, ms if ms else 'no comparand', msf if msf else '—', agree, disagree, leads, reg, ar, ss,
                          ', '.join(map(str, bad)) or 'none', ', '.join(map(str, odd)) or 'none'])
-    return table(['n', 'field', 'cells', 'F4', 'sigF4', 'msolve', 'bases agree', 'disagree', 'leads agree',
+    return table(['n', 'field', 'cells', 'F4', 'sigF4', 'msolve', 'msolve_f4', 'bases agree', 'disagree', 'leads agree',
                   'regular', 'almost-revlex', 'strongly stable', 'not regular (seeds)', 'regular, not almost-revlex (seeds)'], rows)
 
 
@@ -196,15 +201,16 @@ def degree_tables(records):
             sgc = [sig_by_degree(c).get(d, {}).get('columns') for c in cells]
             sgr = [sig_by_degree(c).get(d, {}).get('rows') for c in cells]
             msc = [msolve_by_degree(c).get(d, {}).get('columns') for c in cells]
+            mfc = [msolve_f4_by_degree(c).get(d, {}).get('columns') for c in cells]
             vd = [measured_bounds(c).get(d, {}).get('seed_bound') for c in cells]
             ad = [measured_bounds(c).get(d, {}).get('region') for c in cells]
             m = mo[d]
             rows.append([d, fmt(m['hilbert']), fmt(m['ambient']), fmt(m['lefschetz']), span(ad), span(vd), fmt(m['prefix']),
-                         fmt(m['reachable']), span(f4c), span(f4r), span(f4p), span(f4z), span(sgc), span(sgr), span(msc)])
+                         fmt(m['reachable']), span(f4c), span(f4r), span(f4p), span(f4z), span(sgc), span(sgr), span(mfc), span(msc)])
         out.append(f'**n = {n}**, {len(cells)} generic cells '
                    f'({", ".join(f"{sum(c["field"] == f for c in cells)} at {f}" for f in FIELDS)}).\n\n'
                    + table(['d', 'H_d', 'N(m,d)', 'L_d', '|A_d|', 'V_d', '|L_2(d)|', '|R_d|', 'F4 columns', 'F4 rows',
-                            'F4 pivots', 'F4 zero', 'sigF4 columns', 'sigF4 rows', 'msolve columns'], rows))
+                            'F4 pivots', 'F4 zero', 'sigF4 columns', 'sigF4 rows', 'msolve F4 columns', 'msolve sig columns'], rows))
     return '\n\n'.join(out)
 
 
@@ -228,15 +234,77 @@ def peak_table(records):
         f4 = [peak(c, f4_by_degree) for c in cells]
         sg = [peak(c, sig_by_degree) for c in cells]
         ms = [peak(c, msolve_by_degree) for c in cells if msolve_by_degree(c)]
+        mf = [peak(c, msolve_f4_by_degree) for c in cells if msolve_f4_by_degree(c)]
         w = max(p[0] for p in f4)
         rows.append([n, f'{2 ** n:,}', f'{comb(2 * n, n + 1):,}', f'{max(r["ambient"] for r in mo.values()):,}',
                      f'{max(r["reachable"] for r in mo.values()):,}', f'{max(r["prefix"] for r in mo.values()):,}',
                      f'{max(r["lefschetz"] for r in mo.values()):,}',
                      span([p[0] for p in f4]), span([p[1] for p in f4]), f'{w / 2 ** n:.3f}', span([p[2] for p in f4]),
                      span([p[0] for p in sg]), span([p[1] for p in sg]), span([p[2] for p in sg]),
-                     span([p[0] for p in ms]), span([p[1] for p in ms])])
+                     span([p[0] for p in mf]), span([p[1] for p in mf]), span([p[0] for p in ms]), span([p[1] for p in ms])])
     return table(['n', '2^n', 'N(n, n+1)', 'max N(n,d), d ≤ n+2', 'max |R_d|', 'max |L_2(d)|', 'max L_d',
-                  'F4 W', 'at d', 'W / 2^n', 'F4 max rows', 'sigF4 W', 'at d', 'sigF4 max rows', 'msolve W', 'at d'], rows)
+                  'F4 W', 'at d', 'W / 2^n', 'F4 max rows', 'sigF4 W', 'at d', 'sigF4 max rows', 'msolve F4 W', 'at d',
+                  'msolve sig W', 'at d'], rows)
+
+
+# Table 24 of the paper: msolve 0.11.0's homogeneous-learning matrices on ten quadrics in ten
+# variables over F_17, seed 1701 (rows x columns by degree, degree 2 the input).
+PAPER_TABLE_24 = {2: (10, 55), 3: (99, 219), 4: (410, 560), 5: (950, 1006), 6: (1484, 1289), 7: (1726, 1222),
+                  8: (1552, 862), 9: (1129, 499), 10: (505, 200), 11: (135, 55), 12: (19, 10)}
+PAPER_TABLE_24_MODEL = {2: (10, 55), 3: (100, 220), 4: (530, 680), 5: (1554, 1610), 6: (3030, 2835), 7: (4269, 3765),
+                        8: (2300, 1610), 9: (1310, 680), 10: (525, 220), 11: (135, 55), 12: (19, 10)}
+
+
+def table_24(records):
+    """The paper's ten-variable trace beside the three engines' generic n = 10 cells."""
+    cells = [r for r in records if r['n'] == 10 and generic(r)]
+    if not cells:
+        return 'no generic n = 10 cell'
+    rows = []
+    for d in range(2, 13):
+        f4 = [f4_by_degree(c).get(d) for c in cells]
+        sg = [sig_by_degree(c).get(d) for c in cells]
+        ms = [msolve_by_degree(c).get(d) for c in cells if msolve_by_degree(c)]
+        mf = [msolve_f4_by_degree(c).get(d) for c in cells if msolve_f4_by_degree(c)]
+        pm, pr = PAPER_TABLE_24_MODEL[d], PAPER_TABLE_24[d]
+        rows.append([d, f'{pm[0]:,} × {pm[1]:,}', f'{pr[0]:,} × {pr[1]:,}',
+                     f'{span([v["rows"] for v in f4 if v])} × {span([v["columns"] for v in f4 if v])}',
+                     f'{span([v["rows"] for v in mf if v])} × {span([v["columns"] for v in mf if v])}',
+                     f'{span([v["rows"] for v in sg if v])} × {span([v["columns"] for v in sg if v])}',
+                     f'{span([v["rows"] for v in ms if v])} × {span([v["columns"] for v in ms if v])}'])
+    return table(['d', 'paper model (Table 24)', 'msolve 0.11.0, F_17 s1701 (Table 24)', 'F4, this corpus',
+                  'msolve 0.12.0 `--signature-f4 0`', 'sigF4, this corpus', 'msolve 0.12.0 as shipped'], rows)
+
+
+def work_table(records):
+    """Per n, generic cells: what each engine reduced in all, as sums over its rounds. `area` is
+    Σ rows × columns, the dense footprint the paper's cost model charges; nonzeros are the matrix
+    as built. Pairs are what reached a matrix (F4) or targets selected (sigF4); zero are rows that
+    reduced to zero."""
+    rows = []
+    by_n = defaultdict(list)
+    for r in records:
+        if generic(r):
+            by_n[r['n']].append(r)
+    for n in sorted(by_n):
+        cells = by_n[n]
+        f4 = [f4_by_degree(c) for c in cells]
+        sg = [sig_by_degree(c) for c in cells]
+        ms = [msolve_by_degree(c) for c in cells if msolve_by_degree(c)]
+        mf = [msolve_f4_by_degree(c) for c in cells if msolve_f4_by_degree(c)]
+        area = lambda per: sum(v['rows'] * v['columns'] for v in per.values())
+        rows.append([n,
+                     span([area(p) for p in f4]), span([sum(v['rows'] for v in p.values()) for p in f4]),
+                     span([sum(v.get('pairs_reduced', 0) for v in p.values()) for p in f4]),
+                     span([sum(v.get('zeros', 0) for v in p.values()) for p in f4]),
+                     span([area(p) for p in sg]), span([sum(v['rows'] for v in p.values()) for p in sg]),
+                     span([sum(v['selected'] for v in p.values()) for p in sg]),
+                     span([sum(v['zeros'] for v in p.values()) for p in sg]),
+                     span([area(p) for p in mf]), span([sum(v['zeros'] for v in p.values()) for p in mf]),
+                     span([area(p) for p in ms]), span([sum(v['zeros'] for v in p.values()) for p in ms]),
+                     f'{statistics.median([area(a) / area(b) for a, b in zip(f4, sg)]):.2f}'])
+    return table(['n', 'F4 area', 'F4 rows', 'F4 pairs', 'F4 zero', 'sigF4 area', 'sigF4 rows', 'sigF4 targets', 'sigF4 zero',
+                  'msolve F4 area', 'zero', 'msolve sig area', 'zero', 'F4 / sigF4 area'], rows)
 
 
 def explicit_bounds_table(records):
@@ -281,7 +349,8 @@ def exceedances(records):
     found = []
     checks = defaultdict(lambda: [0, 0])  # (engine, bound) -> [rounds checked, rounds above]
     for r in records:
-        arms = {'F4': f4_by_degree(r), 'sigF4': sig_by_degree(r), 'msolve': msolve_by_degree(r)}
+        arms = {'F4': f4_by_degree(r), 'sigF4': sig_by_degree(r), 'msolve F4': msolve_f4_by_degree(r),
+                'msolve sig': msolve_by_degree(r)}
         for engine, per in arms.items():
             for d, v in per.items():
                 if d < 3:
@@ -406,7 +475,7 @@ def off_generic_table(records):
     for r in records:
         if generic(r):
             generic_profile.setdefault(r['n'], f4_by_degree(r))
-    for r in records:
+    for r in sorted(records, key=lambda r: (r['n'], FIELDS.index(r['field']), r['seed'])):
         if almost_revlex(r):
             continue
         per = f4_by_degree(r)
@@ -441,6 +510,8 @@ def render(records):
         '## Cells', '', status_table(records), '',
         '## Columns by degree, generic cells', '', degree_tables(records), '',
         '## Peak widths', '', peak_table(records), '',
+        '## Work by engine', '', work_table(records), '',
+        '## The paper\'s Table 24 beside this corpus at n = 10', '', table_24(records), '',
         '## Explicit constants (Corollaries 3.26 and 5.3)', '', explicit_bounds_table(records), '',
         '## Exceedances', '', exceedance_table(records), '',
         '## Characteristic', '', characteristic_table(records), '', nonzero_table(records), '',
