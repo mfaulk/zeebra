@@ -1,7 +1,7 @@
 # M45 L: the standing panel against grobx 0.202.2 and msolve 0.12.0 (#2279)
 
-**Verdict:** reference: a mixed standing, moved against msolve. Against grobx at 32 workers Zeebra is ahead on all eight of M43's workstation rows (geometric mean 0.224, from 0.248) and behind on five of eight at 8 workers and five of seven at one, as at M43; on the eighth one-worker row, Poseidon2 R_P = 3, Zeebra completes in 1,682.6 s and grobx stops at the tier's 1,740 s wall, one attempt each. Against msolve 0.12.0 as it ships the mean is 0.50 at 32 workers, where it was 0.20 against 0.11.0: msolve's 32-worker times fell 1.2–3.6× and Zeebra's did not move. msolve's conventional F4 arm (`--signature-f4 0`) leads Zeebra by 2.3–4.0× on planted MQ-20 and 1.5–3.3× on bilinear 4×12. On the AIR chain's basis Zeebra is behind all three arms by 1.4–10.9×. Package P's clause holds: a verified point on AIR heights 1 and 2 in 0.45–0.50 of grobx's lex pipeline, nine pairs a cell. The 32-worker readings are one session and rank nothing yet (protocol §7.5).
-**Status:** M45 package L, 2026-12-26. One publication session; the second-day session §7.5 asks for is #2439.
+**Verdict:** reference: a mixed standing, moved against msolve. Against grobx at 32 workers Zeebra is ahead on all eight of M43's workstation rows (geometric mean 0.224, from 0.248) and behind on five of eight at 8 workers and five of seven at one, as at M43; on the eighth one-worker row, Poseidon2 R_P = 3, Zeebra completes in 1,682.6 s and grobx stops at the tier's 1,740 s wall, one attempt each. Against msolve 0.12.0 as it ships the mean is 0.50 at 32 workers, where it was 0.20 against 0.11.0: msolve's 32-worker times fell 1.2–3.6× and Zeebra's did not move. msolve's conventional F4 arm (`--signature-f4 0`) leads Zeebra by 2.3–4.0× on planted MQ-20 and 1.5–3.3× on bilinear 4×12. On the AIR chain's basis Zeebra is behind all three arms by 1.4–10.9×. Package P's clause holds: a verified point on AIR heights 1 and 2 in 0.45–0.50 of grobx's lex pipeline, nine pairs a cell. The 32-worker readings were one session when this note was written; a second session on 2026-12-27 repeats the twenty cells of M43's workstation rows and ranks every one the same way ([`m46-a-baseline.md`](m46-a-baseline.md) §5), and the AIR chain's 32-worker cells remain one session.
+**Status:** M45 package L, 2026-12-26. One publication session; the second-day session §7.5 asks for is #2439, run on 2026-12-27 and reported in [`m46-a-baseline.md`](m46-a-baseline.md) §5.
 **Measured at:** Zeebra `1d0cf1e03a3961b9b8013c3313f8d113527fd61f` (tag `measured/m45-final-tree`), `m34_matrix` SHA-256 `3ae82ea4…2101`, a `--release` build run with no flag; grobx 0.202.2 `4062aef6b7e226675071e2732f1f9d59ed50969d` through the scored driver of #2304 (SHA-256 `eba286ec…456d`); msolve 0.12.0 `ee8e27aa` (SHA-256 `dd49faeb…242f`); `comparand_arm` built at `559a2b7f` (SHA-256 `7256d4c4…548e`). Bench host, `tools/bench-job` publication mode on CPUs 8–39, 2026-12-26, fourteen jobs, 443 attempts, none flagged.
 **Issue:** #2279; plan [`MILESTONE-DEFAULTS-AND-LEADS.md`](../MILESTONE-DEFAULTS-AND-LEADS.md) §3 L and P; previous panel [`m43-i-integration.md`](m43-i-integration.md) §2.6–2.7. Records: [`research/2279-panel/`](../../research/2279-panel/README.md).
 
@@ -172,6 +172,14 @@ reads 14.0 s and 11.0–11.1 s here. Against the fastest of those the ratios are
 same side of 1. The widest interval against grobx in this session is planted MQ-20 at 2³¹ − 1's,
 [0.364, 0.627]: grobx's three samples there are 12.6 s, 21.4 s and 14.0 s. The 8-worker and
 one-worker columns are not under the rule.
+
+**Since this note (#2439).** The three 32-worker jobs ran again on 2026-12-27 from the same
+binaries ([`m46-a-baseline.md`](m46-a-baseline.md) §5, records in
+`research/2439-panel-second-session/`). All twenty cells of M43's workstation rows fall on the
+same side of 1 in both sessions and against the comparand's fastest and slowest medians: grobx 8
+ahead, msolve 5 ahead and 1 behind, msolve `--signature-f4 0` 2 ahead and 4 behind, none
+unstable. The table of §2 is the first session's and is not edited. The AIR chain's 32-worker
+cells were not repeated and stay descriptive.
 
 ### 2.5 Agreement
 
