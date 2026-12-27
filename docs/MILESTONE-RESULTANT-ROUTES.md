@@ -1,12 +1,19 @@
 # M47 — Resultant Routes: Elimination Beyond Gröbner Bases, to a Verified Point
 
-**Status:** planned 2026-12-26. A **laptop milestone** that runs beside
-[M46](MILESTONE-WORKING-CORES.md): it takes no P620 hours, reserves no CCDs, and edits none of
-M46's files. Tracker [#2486](https://github.com/mfaulk/zeebra/issues/2486).
+**Status:** integrated 2026-12-27; scored **below Minimum**, three of its four clauses met and #2430's verdict note missing (§6). The two unread papers (#2429, #2430), the multivariate step (#2483), the development read (#2484) and the route on the slice rows (#2496) are re-homed to a later session; the bench-host reads are #2519. Planned 2026-12-26. Tracker [#2486](https://github.com/mfaulk/zeebra/issues/2486).
 
-**Measured at:** nothing yet. Every figure quoted below is from the note it links to; the M47
-figures are targets and budgets. Any timing taken in M47 is a **development figure** on an
-unpinned laptop and is labelled so; the pinned read belongs to the bench milestone that follows.
+A **laptop milestone** that ran beside [M46](MILESTONE-WORKING-CORES.md): it took no P620 hours,
+reserved no CCDs, and edited none of M46's files.
+
+**Measured at:** `75501094` (tag `measured/2480-resultant-recost`) for the
+[re-cost](research/2480-resultant-recost.md); `e39c94c8` (`measured/2431-solving-degree-bounds`)
+for the [solving-degree panel](research/2431-solving-degree-bounds.md); `377e2028`
+(`measured/2425-f4-matrix-growth`) for the [matrix-growth read](research/2425-f4-matrix-growth.md);
+`7cb620db` for the [certificate campaign](research/2426-specialization-certificates.md). Every
+figure in §§1–5 is from the note it links to and the M47 figures there are targets and budgets.
+**Counts are the result.** Every timing taken in M47 is a **development figure** from an unpinned,
+shared macOS laptop and is labelled so; the pinned read belongs to the bench milestone that follows
+(#2519).
 
 ## 1. Objective
 
@@ -174,3 +181,123 @@ deviations, and the list of bench-host follow-ups filed. It adds the route to
 the research index, and leaves the status page alone: standing is written at a bench milestone's
 integration. No release of its own; the API additions carry `changelog.d/` fragments and ship with
 the next release.
+
+## 6. Integration report (#2485)
+
+**M47 scores below Minimum.** Three of the tier's four clauses are met: the slices are admitted
+with lineage and verifiers (#2478), the route is re-costed on today's kernels (#2480), and the
+homogeneous MQ counts are published against the Macaulay count (#2425). The fourth is not: of the
+three retrievable papers, #2431 and #2426 have verdict notes and #2430 does not. Its agent, and
+#2429's, stopped before writing anything, twice each, refused by the model's safeguards (the
+papers are resultant attacks on round-reduced Poseidon); the owner labelled both `cyber` and chose
+a session on another model over a retry on this one, so both are re-homed and score nothing here.
+Above Minimum, the clauses met are the ones a package finished: early termination is recorded, the
+three B tables are published with every exceedance filed, the certificate checker passes the
+paper's nine examples, and 17 certified types outside the literature the paper cites carry their
+`owner-action` issue (#2510). The route reached no admitted slice: #2478's rows landed last
+(`878d36c6`), after R's three packages had been built and read on synthetic pairs, and no session
+has run the route on them (#2496). D was not run. No P620 hour, no CCD, no edit in M46's files.
+
+| Tier | Status | Evidence |
+|---|---|---|
+| Minimum | **missed on one clause** | Met: 24 slice rows with lineage, a lift-and-verify check and a mutation test ([`crypto-corpus-families.md`](research/crypto-corpus-families.md) §8, PR #2516); the route re-costed per stage, both kernels, early termination off and on ([`2480-resultant-recost.md`](research/2480-resultant-recost.md)); 420 homogeneous MQ cells counted by degree against `N(m, d)` and the 2026/3150 bounds ([`2425-f4-matrix-growth.md`](research/2425-f4-matrix-growth.md)). Missed: a verdict note for #2430 (`cyber`, not read). #2431 and #2426 have theirs |
+| Successful | missed | Met: early termination recorded (2480 §2.1: the determinants halve, 13 123 → 6 576 samples at `d = 81`, and with the Euclidean kernel the saving goes to the Newton tail); the three B tables published, every exceedance filed (#2497; 2425 found none, its one finding is #2511); four of six paper notes, the two missing recorded above (not for want of PDFs: #2477 is closed). Not met: a verified point from the route on an admitted two-round Poseidon2 slice, same points as the default route (#2496) |
+| Strong | missed | Met: the certificate checks the paper's nine examples ([`2426-specialization-certificates.md`](research/2426-specialization-certificates.md) §3). Not met: no admitted rung where the default route stops was attempted (D not run); no multivariate prototype (#2483, blocked by #2429 and #2430) |
+| Exceptional | missed | Its second clause is met as written: 17 `(n; degrees)` types certified outside Proposition 3.9 and the results the paper cites, with #2510 for the owner; the note says it did not survey the wider literature. Its first clause was not attempted |
+
+- **Frozen revisions.** The merged packages, in merge order: #2479 → `aa2c4ec4` (PR #2490, the
+  generator and the 420-cell corpus); #2431 → `d23ee83e` (PR #2494; records at `e39c94c8`, tag
+  `measured/2431-solving-degree-bounds`); #2481 → `9bd6a20e` (PR #2495); #2482 → `316b71e2`
+  (PR #2503); #2480 → `6257c517` (PR #2504; records at `75501094`, tag
+  `measured/2480-resultant-recost`); #2425 → `da5258b4` (PR #2507; records at `377e2028`, tag
+  `measured/2425-f4-matrix-growth`); #2478 → `878d36c6` (PR #2516); #2426 → `6e0c4fe4` (PR
+  #2506; campaign at `7cb620db`). #2432's note was merged before this session opened; #2477 is closed with the three PDFs
+  in the ePrint cache. The report's tree is this PR's merge commit.
+- **Paper verdicts.** One row per issue of package P; the `**Verdict:**` header of each note is
+  the authority.
+
+  | Issue | Paper | Verdict |
+  |---|---|---|
+  | [#2430](https://github.com/mfaulk/zeebra/issues/2430) | 2026/1905, *A Better Bivariate Resultant Attack on Round-Reduced Poseidon* (ToSC 2026(4) copy cached) | **not read.** `cyber`: two claims lapsed with nothing written. Re-homed to a session on another model |
+  | [#2429](https://github.com/mfaulk/zeebra/issues/2429) | 2026/3174, *Improved Dixon Resultants: Applications to Poseidon* | **not read**, as #2430. The target #689 waits for is therefore still unnamed, and #2483's go rule is unwritten |
+  | [#2431](https://github.com/mfaulk/zeebra/issues/2431) | 2026/3007, Di Muzio–Semaev, the solving degree and pair criteria | **reference.** `d_solv ≤ d_reg` holds for an algorithm that first pays a full Macaulay elimination of the leading forms at `d_reg`; on a 49-row panel conventional F4 never processed a polynomial above `d_reg` either, one lcm degree of bookkeeping aside; the pair bound is 11 to 1.6 million times the pairs F4 reduced, the slack in the bound; the exact `d_reg` is not a planning feature, and the semiregular prediction the planner has equalled it on all 44 rows where it exists ([note](research/2431-solving-degree-bounds.md)) |
+  | [#2426](https://github.com/mfaulk/zeebra/issues/2426) | 2026/3151, Kudo–Yokoyama, a simultaneous criterion for Fröberg and Moreno-Socías | **adopted.** `grobner::specialization_certificate::check` trusts nothing beyond field arithmetic, a Hilbert-series recursion and three theorems; all nine of the paper's examples certify with the authors' Hilbert functions and basis sizes; 28 types certified, 17 new relative to the paper and the results it cites; the producer stopped at `(11; 2^11)` by the hour, the 16 GB budget never approached ([note](research/2426-specialization-certificates.md)) |
+  | [#2432](https://github.com/mfaulk/zeebra/issues/2432) | 2026/3327, practical results on split-and-lookup hashes (preliminary version) | **reference.** 104 results and their wall times, every method deferred to a full version, so none of its three mechanisms can be compared with Zeebra yet; nothing is built, and #2488 re-reads it when the methods are published ([note](research/2432-split-and-lookup-results.md)) |
+  | [#2425](https://github.com/mfaulk/zeebra/issues/2425) | 2026/3150, Suo–Liu–Chen–Wang, the complexity of F4 for MQ | **reference.** Conventional F4 is the paper's model, measured: on all 420 cells no round of either engine, or of msolve's two F4s, is above any bound whose hypothesis holds in its cell; Theorem 3.5's pair bound is exact on every generic cell; F4's columns are the almost-revlex closure itself at `n ≤ 7` and 94–100 % of it above, peak width 1.27–1.36 × 2^n; the signature engine's matrices are 0.45–0.9× as wide, which the model does not describe; only the nonzeros move with the characteristic on a generic cell ([note](research/2425-f4-matrix-growth.md)) |
+
+- **The re-cost and the route's stage counts** ([`2480-resultant-recost.md`](research/2480-resultant-recost.md),
+  `75501094`; synthetic total-degree pairs with a planted point, `d = 3, 9, 27, 81` and `243`,
+  over `m31`, Goldilocks and `p32003`, one worker). *Which stage dominates:* with the kernels as
+  shipped (dense default, early termination off) the sampling stage is the route, `(16/3) · d^5`
+  products and 99 % of the eliminant's laptop wall at `d = 81`; with the Euclidean kernel it is
+  still the largest stage of the eliminant (74 %, `≈ 2 d^4`) and the route to a point has a new
+  largest stage, root finding, which at `d = 81` on `m31` and Goldilocks costs more wall than the
+  whole eliminant (§3, §5). *The refit:* §3 of `resultant-elimination.md` had the exponent right
+  and the constant 3× high (`16` for `16/3`); the structural model handed to package R is
+  eliminant products `≈ 2 d^4` (Euclidean, proven bound), `d^4` plus `d^4/2` tail subtractions
+  (Euclidean, early termination), `(16/3) d^5` (dense), within 5 % at `d = 243` on both arms
+  (§2.2). The dense-to-Euclidean ratio is 59× at `d = 27` and 201× at `d = 81`; the kernel default
+  is the first thing to fix and is a bench read (#2519), not re-decided here. *Early termination:*
+  the bound is exactly 2× loose on every row and the determinants halve, but with the Euclidean
+  kernel the Newton tail's `S²/2` subtractions equal the determinant work and the terminated run
+  is slower at `d = 243` (12.1 → 12.7 s, development figures); 2480 §5 names the `O(S)` stop that
+  would replace it. *The ratio to the default route* (§4, counted products): the resultant's are
+  2 088× fewer than direct-lex F4 at `d = 9`, which does not finish `d = 27` in 300 s; against
+  grevlex-then-FGLM, 18× fewer at `d = 9`, 23× at `d = 27`, 101× at `d = 81` and 364× at
+  `d = 243`, a ratio that grows linearly in `d` because the FGLM operator's entries do
+  (`≈ 1.7 d^5` against `≈ 1.1 d^4`). Root finding, back-substitution and verification have no
+  field-operation counter (deferred, §6); the F4 count at `d ≥ 81` is unobserved because the
+  signature route's elimination is not instrumented.
+- **Package B's three tables.** (1) [`2425-f4-matrix-growth.md`](research/2425-f4-matrix-growth.md)
+  §3–§5: both engines' and msolve 0.12.0's matrices by degree on all 420 cells of #2479's corpus
+  against `N(m, d)` and the paper's six column bounds; 0 of 3 725 F4 rounds and 0 of 3 549
+  signature rounds above any bound whose hypothesis holds; the largest matrix of the corpus
+  7 229 × 5 249 at `n = 12` where the degree-`(m + 1)` Macaulay width is 2 496 144; 30 % of the
+  GF(31) cells leave the generic staircase and #2479's five odd seeds are one vanished pivot each
+  (§8). Filed: #2511. (2) [`2431-solving-degree-bounds.md`](research/2431-solving-degree-bounds.md)
+  §3: 49 rows (homogeneous MQ at four fields, `m = 2n` MQ, Katsura 6–12, three Poseidon2 CICO
+  rungs) against the solving-degree and pair bounds; F4's largest polynomial degree is `d_reg + 1`
+  on the homogeneous and Katsura rows and `d_reg` on the `m = 2n` rows, never more; on the
+  Poseidon2 rows `d_reg` does not exist and the theorem is true and empty. Filed: #2497 (the one
+  excess, worth nothing at these sizes), #2498 (deferred counters, after M46), #2499 (the
+  signature engine's live-entry refusal on `poseidon2-rf2-rp2`), #2500 (field equations paired at
+  degree `q`). (3) [`2426-specialization-certificates.md`](research/2426-specialization-certificates.md)
+  §3–§4: the paper's nine systems through the checker, then 19 further types over `F_31`,
+  `F_32003`, `F_65537` and `F_{2^31−1}` (39 cells), one cell not certifying (four cubics over
+  `F_31`, seed 0) and kept as the negative. Filed: #2509 (certificates without cofactor rows),
+  #2510 (`owner-action`, the new types).
+- **Package D.** Not run. #2484 runs on R's final tree over the admitted slice rungs, and those
+  rungs did not exist until `878d36c6`, after the re-cost and R's two builds; no session then ran
+  the route on them. There is no development timing to label: the only route-against-default
+  figures are 2480's, on synthetic pairs. The read waits on #2496 (the route on the slice rows,
+  laptop) and the pinned version is #2519.
+- **Deviations from §2–§3.** (1) The order inverted: §2 has #2481 and #2482 following #2478's
+  rows, and the rows landed last, so #2480, #2481 and #2482 ran on synthetic pairs and random
+  systems with planted points, differentially against `solve_zero_dimensional`; each note and PR
+  says so, and `EarlyTermination::DEFAULT_STABLE_SAMPLES = 2` is the plan's figure, not a measured
+  one (#2496). (2) No slice went through the route, so the Successful tier's first clause was not
+  attempted. (3) No multivariate prototype and no go rule: #2483 is blocked by the two unread
+  papers. (4) #2478's generator refuses a rung whose dense pair would pass 65 536 terms, so the
+  manifest carries KoalaBear `rp0–3`, `m31` `rp0–1`, Goldilocks `rp0–3` and Feistel-MiMC `r2–10`
+  where the issue's ladder allowed `rp ≤ 5`; #2512 asks how the higher rungs are carried. (5) Two
+  papers unread for a reason §1 did not foresee: not missing PDFs but the model's safeguards; the
+  owner's decision is recorded on both issues. (6) D not run. The scope decisions held: no cipher
+  or attack code in `src/`, no rung at or past a published attack, no edit under M46's paths (each
+  R PR says which `mod.rs` gained a line), no default changed, no P620 time, nothing built past a
+  go rule.
+- **Instruments.** No `research-*` feature was added, so none is retired: #2480's example is
+  behind the standing `research-work` feature, #2431's and #2425's behind the standing
+  `research-sigf4`, #2426's needs none, and `python3 tools/check-research-features.py --online` is
+  clean at this report. 2431 §6 says why its instrument stays (#2498 reruns the panel through it).
+- **Follow-ups filed.** Laptop: #2496 (R's differential tests and 2480's per-stage table on the
+  slice rows), #2497, #2499, #2500, #2509, #2511, #2512; after M46 integrates: #2498; waiting on
+  the authors: #2488 (from #2432). Owner: #2510. **Bench host**, filed here: #2519, the
+  determinant kernel default and the route's dispatch rule, with 2480's per-stage table pinned on
+  the slice rows. Re-homed with a comment on each: #2429 and #2430 stay open under `cyber` for a
+  session on another model; #2483, #2484 and #2496 wait on them and on the slice runs; #2512
+  waits on an owner decision.
+- **Release.** None of its own. The fragments `changelog.d/2479.md`, `2480.md`, `2481.md`,
+  `2482.md` and `2426.md` ship with the next release.
+- **Next milestone's inputs.** Bench host: #2519. Laptop, carried: #2429, #2430 (another
+  model), #2483, #2484, #2496, #2512. Named target for #689: none; the Dixon read that would name
+  it is #2429.
