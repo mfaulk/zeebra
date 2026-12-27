@@ -5,14 +5,14 @@
 #
 #   research/2428-primitive-axes/run.sh <zeebra-example-binary> <out-dir> [<set>...]
 #
-# Sets: structure, planted, workers, ntt, cliff. Default: all of them.
+# Sets: workers, ntt, cliff, planted, structure. Default: all of them, in that order.
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 harness="$here/../../tools/external/univariate-primitives-compare.sh"
 bin="$1"
 out="$2"
 shift 2
-sets="${*:-structure planted workers ntt cliff}"
+sets="${*:-workers ntt cliff planted structure}"
 work="${TMPDIR:-/tmp}/univariate-2428-jobs"
 mkdir -p "$out"
 
@@ -26,17 +26,23 @@ for set in $sets; do
   rm -f "$out/$set.md" "$out/$set.jsonl"
   case "$set" in
     structure)
-      sweep structure FIELDS="koalabear m31 goldilocks p64m59" \
-        STRUCTURES="dense sparse16 sparse256" PRIMITIVES="mul divrem gcd resultant interpolate" \
-        SIZES="1024 8192 65536" ROUNDS=3 CAP_S=2 ;;
+      # NTL's vector interpolation is quadratic (#1206), so interpolation stops at 2^13.
+      sweep structure FIELDS="koalabear goldilocks p64m59" \
+        STRUCTURES="dense sparse16 sparse256" PRIMITIVES="mul divrem gcd resultant" \
+        SIZES="1024 8192 65536" ROUNDS=2 CAP_S=2
+      sweep structure FIELDS="koalabear goldilocks p64m59" \
+        STRUCTURES="dense sparse16" PRIMITIVES=interpolate SIZES="1024 8192" ROUNDS=2 CAP_S=2 ;;
     planted)
       sweep planted FIELDS="koalabear m31 goldilocks p64m59" \
         STRUCTURES="gcdhalf gcdone gcdnear sqfree" PRIMITIVES="gcd resultant" \
-        SIZES="1024 8192 32768" ROUNDS=3 CAP_S=2 ;;
+        SIZES="1024 8192 32768" ROUNDS=2 CAP_S=2 ;;
     workers)
       for threads in 1 2 4 8; do
-        sweep workers THREADS="$threads" FIELDS="koalabear goldilocks p64m59" \
-          PRIMITIVES="mulfft divrem gcd interpolate" SIZES="16384 65536" ROUNDS=3 CAP_S=2
+        sweep workers THREADS="$threads" FIELDS="koalabear goldilocks" \
+          PRIMITIVES="mulfft divrem gcd" SIZES="16384 65536" ROUNDS=2 CAP_S=2
+        # NTL's quadratic interpolation would take most of the budget here, so FLINT alone.
+        sweep workers THREADS="$threads" FIELDS="koalabear goldilocks" NTL_DRIVER=none \
+          PRIMITIVES=interpolate SIZES="16384 65536" ROUNDS=2 CAP_S=2
       done ;;
     ntt)
       for threads in 1 2 4 8; do
