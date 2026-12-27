@@ -1,0 +1,108 @@
+{
+ "schema": "bench-job-manifest-v1",
+ "mode": "publication",
+ "context": {
+  "issue": 2339,
+  "agent": "agent-a2f9d8d6ef9b3fa9b@research/2460-integration",
+  "job": "m46-i-probe-k7-decision"
+ },
+ "arms": [
+  {
+   "name": "probe-base",
+   "library": "zeebra",
+   "contract": "T-GB",
+   "configuration": "dispatcher",
+   "commit": "fe51d5a6e842d8e9964ea7961971e5c0b70b070b",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/a9e8bfcdf88bf76b8135382ca8223f5a8ea76a45725ba0b07159ad59a76fd05a/m34_matrix",
+   "sha256": "a9e8bfcdf88bf76b8135382ca8223f5a8ea76a45725ba0b07159ad59a76fd05a",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive fe51d5a6e842d8e9964ea7961971e5c0b70b070b | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix (research/2457-second-lane/build.sh; Z0: research/2456-baseline/build.sh)"
+   },
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--task",
+    "point",
+    "--engine",
+    "adaptive",
+    "--wall-s",
+    "300",
+    "--memory-ceiling",
+    "{rss_bytes}"
+   ]
+  },
+  {
+   "name": "probe-cand",
+   "library": "zeebra",
+   "contract": "T-GB",
+   "configuration": "dispatcher",
+   "commit": "5f9153d3c637d78a3f8d17b87221c0aa27d72e7c",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/0d44489655977031257d0dff3564d5a97fadc244f354be7d4378d0ce02ecfe34/m34_matrix",
+   "sha256": "0d44489655977031257d0dff3564d5a97fadc244f354be7d4378d0ce02ecfe34",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 5f9153d3c637d78a3f8d17b87221c0aa27d72e7c | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix (research/2457-second-lane/build.sh; Z0: research/2456-baseline/build.sh)"
+   },
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--task",
+    "point",
+    "--engine",
+    "adaptive",
+    "--wall-s",
+    "300",
+    "--memory-ceiling",
+    "{rss_bytes}"
+   ]
+  }
+ ],
+ "instances": [
+  {
+   "name": "m31/katsura-7",
+   "params": {
+    "id": "katsura-7@m31"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/725b0c191c4e8ffacd1ae2045130dcb38c3256c2acb5af80d05ec77f6859c752/m31__katsura-7.record.json",
+     "sha256": "725b0c191c4e8ffacd1ae2045130dcb38c3256c2acb5af80d05ec77f6859c752"
+    }
+   }
+  }
+ ],
+ "run": {
+  "workers": [
+   8
+  ],
+  "cpus": "8-39",
+  "placement": "whole-ccd",
+  "repetitions": 45,
+  "interleave": "rotate",
+  "seeds": [
+   0
+  ],
+  "retries": 0,
+  "mode_wait_seconds": 1800,
+  "limits": {
+   "wall_seconds": 330,
+   "kill_after_seconds": 30,
+   "rss_bytes": 68719476736,
+   "memory_max_bytes": 73014444032,
+   "live_bytes": null,
+   "output_bytes": 1073741824,
+   "aggregate_wall_seconds": 420
+  }
+ }
+}

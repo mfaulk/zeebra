@@ -81,8 +81,11 @@ JOBS = {
 }
 EXTRA = {
     'probe': (9, 300, 330), 'air-comparands': (3, 900, 2070),
+    # Added after `probe` was scored: Katsura-7's call is 5 ms and its nine pairs read
+    # 0.987 [0.910, 1.052], an interval that reaches past 1.02. The same row alone, 45 more pairs.
+    'probe-k7': (45, 60, 330),
 }
-ORDER = ['probe', 'guards', 'air-comparands', 'guards-reread', 'guards-s2']
+ORDER = ['probe', 'probe-k7', 'guards', 'air-comparands', 'guards-reread', 'guards-s2']
 
 
 def zeebra_arm(name, which, argv):
@@ -97,15 +100,16 @@ def instance(name, row_id, path):
                 inputs=dict(record=dict(path=STORE + path, sha256=path.split('/')[0])))
 
 
-def probe(agent, mode, reps):
+def probe(agent, mode, reps, name='probe'):
     """#2339's decision: `main` against `main` with #2517, the draft's rows at 8 workers."""
-    declared, estimate, cap = EXTRA['probe']
+    declared, estimate, cap = EXTRA[name]
+    rows = PROBE_ROWS if name == 'probe' else [r for r in PROBE_ROWS if r[0] == 'm31/katsura-7']
     limits = dict(wall_seconds=cap, kill_after_seconds=30, rss_bytes=68719476736, memory_max_bytes=73014444032,
                   live_bytes=None, output_bytes=1073741824, aggregate_wall_seconds=estimate + cap + 30)
     return dict(schema='bench-job-manifest-v1', mode=mode,
-                context=dict(issue=2339, agent=agent, job='m46-i-probe-decision'),
+                context=dict(issue=2339, agent=agent, job=f'm46-i-{name}-decision'),
                 arms=[zeebra_arm('probe-base', 'base', PROBE_ARGV), zeebra_arm('probe-cand', 'probe', PROBE_ARGV)],
-                instances=[instance(*row) for row in PROBE_ROWS],
+                instances=[instance(*row) for row in rows],
                 run=dict(workers=[8], cpus='8-39', placement='whole-ccd', repetitions=reps or declared,
                          interleave='rotate', seeds=[0], retries=0, mode_wait_seconds=1800, limits=limits))
 
@@ -131,8 +135,8 @@ def air_comparands(agent, mode, reps):
 
 
 def manifest(name, agent, mode, reps=None, cells=None):
-    if name == 'probe':
-        return probe(agent, mode, reps)
+    if name in ('probe', 'probe-k7'):
+        return probe(agent, mode, reps, name)
     if name == 'air-comparands':
         return air_comparands(agent, mode, reps)
     if cells is not None:
