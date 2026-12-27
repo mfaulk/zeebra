@@ -55,15 +55,24 @@ def sha256_file(path):
     return h.hexdigest()
 
 
-def store_root():
-    root = Path(os.environ.get('ZEEBRA_PINNED_STORE') or DEFAULT_ROOT).resolve()
+def refusal(root):
+    """Why a store may not live at `root`, or None where it may."""
+    root = Path(root).resolve()
     for name, base in (('$HOME', Path.home().resolve()), ('the checkout', ROOT)):
         if root == base or base in root.parents:
-            raise StoreError(f'pinned store {root} is under {name}; set ZEEBRA_PINNED_STORE')
+            return f'pinned store {root} is under {name}; set ZEEBRA_PINNED_STORE'
     swept = [part for part in root.parts if part in SWEPT]
     if swept:
-        raise StoreError(f'pinned store {root} is inside a `{swept[0]}` directory, which sweeps and '
-                         '`cargo clean` empty; set ZEEBRA_PINNED_STORE')
+        return (f'pinned store {root} is inside a `{swept[0]}` directory, which sweeps and '
+                '`cargo clean` empty; set ZEEBRA_PINNED_STORE')
+    return None
+
+
+def store_root():
+    root = Path(os.environ.get('ZEEBRA_PINNED_STORE') or DEFAULT_ROOT).resolve()
+    reason = refusal(root)
+    if reason:
+        raise StoreError(reason)
     return root
 
 

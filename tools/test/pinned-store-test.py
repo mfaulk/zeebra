@@ -28,9 +28,18 @@ def writable(root):
             os.chmod(os.path.join(d, f), 0o644)
 
 
+def scratch(prefix):
+    """A temporary directory the store guard accepts. TMPDIR may sit where it refuses a store, as
+    `$CARGO_TARGET_DIR/tmp` does for doctests; /tmp then (#2505)."""
+    base = tempfile.gettempdir()
+    if ps.refusal(Path(base) / prefix):
+        base = '/tmp'
+    return Path(tempfile.mkdtemp(prefix=prefix, dir=base)).resolve()
+
+
 class PinnedStoreTest(unittest.TestCase):
     def setUp(self):
-        self.tmp = Path(tempfile.mkdtemp(prefix='pinned-store-test-'))
+        self.tmp = scratch('pinned-store-test-')
         self.root = self.tmp / 'store'
         self.env = dict(os.environ, ZEEBRA_PINNED_STORE=str(self.root))
         self.driver = self.tmp / 'build' / 'grobx-driver'
