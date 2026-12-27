@@ -602,7 +602,7 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
                 let j = j as usize;
                 let mut round = 0;
                 let mut waiting = None;
-                let mut pivot = shared.pivot_of(j, &t, order);
+                let mut pivot = shared.pivot_of(j, t, order);
                 if pivot.is_none() {
                     shared.final_waits.fetch_add(1, Relaxed);
                     waiting = Some(census::wait(Why::Final));
@@ -614,7 +614,7 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
                     if !backoff(shared, &mut round, self.deadline) {
                         return None;
                     }
-                    pivot = shared.pivot_of(j, &t, order);
+                    pivot = shared.pivot_of(j, t, order);
                 };
                 drop(waiting);
                 assert_eq!(pivot.kind, Kind::Element, "only an element is a pivot (E2)");
