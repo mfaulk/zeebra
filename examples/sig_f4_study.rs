@@ -34,7 +34,11 @@
 //! bilinear equations at full support, the first `K` variables being the `x` block, at m31, wide64,
 //! gf31, gf32003, babybear, w59 and goldilocks up to 18 variables. `mq-half-N-sS` (#1731) is the
 //! planted `mq-dense` row at half density, at any field; over gf2, where a full-density row is one
-//! repeated polynomial, it is the family's only row.
+//! repeated polynomial, it is the family's only row. `mq-homogeneous-N-sS` (#2479) is `N` quadratic
+//! forms in `N` variables with every degree-2 monomial present
+//! (`benchmark_systems::homogeneous_mq`), at any field but gf2 and gf7681; a complete run on one
+//! reports `regular_sequence`, whether the basis has the generic Hilbert series `(1 + z)^N`, and
+//! `quotient_dimension`.
 //!
 //! Every complete run reports `basis_m33`, the `m33-basis-v1` digest
 //! (`tools/external/basis_digest.py`) every M33 solver is compared by. `--digest-only` skips the
@@ -123,12 +127,17 @@ use zeebra::{
         Zp2147483647, Zp31, Zp32003,
     },
     grobner::{
-        benchmark_systems::{bilinear, cyclic, eco, katsura, noon, BilinearSpec},
+        benchmark_systems::{
+            bilinear, cyclic, eco,
+            homogeneous_mq::{self, is_regular},
+            katsura, noon, BilinearSpec,
+        },
         certify_f4_output_with_workers,
         differential::polynomial_to_string,
         external::{corpus, ExternalSolver, FieldSpec, Instance, Limits, SingularSolver, Task},
         f4::{BatchObserver, MonicBasis},
         f4_observed_reported, f4_reported, f4_signature_reported,
+        hilbert::HilbertSeries,
         pairs::{are_relatively_prime, leading_monomials},
         reference::buchberger_reference,
         sigf4::{
@@ -1061,6 +1070,18 @@ fn generated_shaped(field: &str, name: &str, equations: Option<usize>) -> Result
              m = {equations}, full support, constant planted"
         )))
     }
+    /// #2479's `n` quadratic forms in `n` variables at `seed`.
+    fn forms<F: FiniteField>(n: usize, seed: u64, p: u64) -> Option<Instance> {
+        macro_rules! sized {
+            ($($k:literal)*) => {
+                match n {
+                    $($k => Some(homogeneous_mq::instance::<$k, F>(seed, p, ORDER)),)*
+                    _ => None,
+                }
+            };
+        }
+        sized!(4 5 6 7 8 9 10 11 12 13 14 15 16)
+    }
     let p = modulus(field);
     let refused = || format!("--generate has no generator for {name}");
     if let Some(row) = name.strip_prefix("bilinear-") {
@@ -1095,7 +1116,8 @@ fn generated_shaped(field: &str, name: &str, equations: Option<usize>) -> Result
         Some((stem, seed))
             if stem.starts_with("mq-random-")
                 || stem.starts_with("mq-dense-")
-                || stem.starts_with("mq-half-") =>
+                || stem.starts_with("mq-half-")
+                || stem.starts_with("mq-homogeneous-") =>
         {
             (stem, Some(seed.parse::<u64>().map_err(|_| refused())?))
         }
@@ -1109,6 +1131,21 @@ fn generated_shaped(field: &str, name: &str, equations: Option<usize>) -> Result
         ("mq-half", Some(seed)) if n > 0 => {
             corpus::dense_mq_shaped(n, equations.unwrap_or(2 * n), 500, seed, p, ORDER, true)
         }
+        ("mq-homogeneous", Some(_)) if equations.is_some() => {
+            return Err("--m does not apply to mq-homogeneous rows: m = n".into());
+        }
+        ("mq-homogeneous", Some(seed)) => match field {
+            "gf31" => forms::<Zp31>(n, seed, p),
+            "gf32003" => forms::<Zp32003>(n, seed, p),
+            "m31" => forms::<Zp2147483647>(n, seed, p),
+            "babybear" => forms::<BabyBear>(n, seed, p),
+            "koalabear" => forms::<KoalaBear>(n, seed, p),
+            "goldilocks" => forms::<Goldilocks>(n, seed, p),
+            "wide64" => forms::<Wide>(n, seed, p),
+            "w59" => forms::<Zp18446744073709551557>(n, seed, p),
+            _ => None,
+        }
+        .ok_or_else(refused)?,
         ("mq-dense", Some(seed)) => match equations {
             None => corpus::dense_mq_instance(n, seed, p, ORDER, true),
             Some(m) => corpus::dense_mq_shaped(n, m, 1000, seed, p, ORDER, true),
@@ -1861,6 +1898,24 @@ fn run<const N: usize, F: FiniteField>(input: Input, args: &Args) -> Json {
     };
     #[cfg(not(feature = "research-run-test"))]
     let output_check = Json::Null;
+    // #2479: a seed is kept in the homogeneous corpus whether or not it is generic, so say which.
+    let regular = match &result {
+        Ok(basis) if args.name.starts_with("mq-homogeneous-") => {
+            let leads: Vec<_> = basis
+                .iter()
+                .map(|p| p.leading_monomial(args.order))
+                .collect();
+            let dimension = HilbertSeries::of_monomial_ideal(&leads)
+                .and_then(|series| series.quotient_dimension(&leads))
+                .ok()
+                .flatten();
+            (
+                is_regular(basis, args.order).map_or(Json::Null, Json::Bool),
+                dimension.map_or(Json::Null, Json::int),
+            )
+        }
+        _ => (Json::Null, Json::Null),
+    };
     Json::object([
         ("field", Json::string(&args.field)),
         ("name", Json::string(&args.name)),
@@ -1919,6 +1974,8 @@ fn run<const N: usize, F: FiniteField>(input: Input, args: &Args) -> Json {
                 Json::string(sha256_hex(b.join("\n").as_bytes()))
             }),
         ),
+        ("regular_sequence", regular.0),
+        ("quotient_dimension", regular.1),
         ("statistics", statistics),
         ("work", work),
         ("certification", certification),
@@ -2247,6 +2304,62 @@ mod tests {
                 "{field}/{name}"
             );
         }
+    }
+
+    /// #2479: the homogeneous rows are `n` forms with every quadratic monomial, at each field of
+    /// the first corpus; a seed and a field each change the digest, and `--m` is refused.
+    #[test]
+    fn generate_builds_the_homogeneous_mq_rows() {
+        let pins = [
+            (
+                "gf31",
+                "mq-homogeneous-6-s0",
+                "38ac0911bcb83ca8c71f26b2346434fece5f89d9be08344b02f5ca3084bf6df9",
+            ),
+            (
+                "m31",
+                "mq-homogeneous-6-s0",
+                "95ab10b4dfc48f398cf39235ee628f490bc65df666dd94d38a4344280d143c21",
+            ),
+            (
+                "goldilocks",
+                "mq-homogeneous-6-s0",
+                "6f6f9fa7416924a0f74abc013ad8dfaa60b01c1d34d64104f56b4c984cb54c7c",
+            ),
+            (
+                "gf31",
+                "mq-homogeneous-6-s1",
+                "a23d2d378edf40b54e1242d8ac4e4cdbdb4e53b172b9b10a2bb2483bbc6b2f6e",
+            ),
+        ];
+        for (field, name, pinned) in pins {
+            let input = generated(field, name).unwrap();
+            assert_eq!(input.digest, pinned, "{field}/{name}");
+            assert_eq!((input.variables.len(), input.generators.len()), (6, 6));
+            for generator in &input.generators {
+                assert_eq!(generator.split('+').count(), 21, "{generator}");
+            }
+            assert_eq!(
+                input.transformation.as_deref(),
+                Some(
+                    format!(
+                        "seeded homogeneous generation (#2479): seed {}, m = n = 6, every \
+                         monomial of degree 2",
+                        &name[name.len() - 1..]
+                    )
+                    .as_str()
+                )
+            );
+        }
+        assert_eq!(
+            generated("gf31", "mq-homogeneous-12-s19")
+                .unwrap()
+                .variables
+                .len(),
+            12
+        );
+        assert!(generated_shaped("gf31", "mq-homogeneous-6-s0", Some(7)).is_err());
+        assert!(generated("gf2", "mq-homogeneous-6-s0").is_err());
     }
 
     /// #1442: `--generate` reaches the campaign's 15- and 16-variable Katsura and Eco rungs, and a

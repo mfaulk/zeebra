@@ -5,6 +5,8 @@ use crate::{FiniteField, Monomial, MultivariatePolynomial};
 
 pub mod bilinear;
 pub use bilinear::{bilinear, BilinearSpec, BilinearSystem};
+pub mod homogeneous_mq;
+pub use homogeneous_mq::homogeneous_mq;
 
 /// The cyclic-n roots system, in n variables.
 ///
