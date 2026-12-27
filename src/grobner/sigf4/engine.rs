@@ -2226,7 +2226,10 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             fixed_bytes: rows_bytes,
             band_rows: self.options.band_width,
             band: self.options.band_cascade && self.sweeps(block),
-            one_row_pass: ranked.is_some_and(|(_, distinct)| !distinct),
+            // #2457: a ranked pass takes one row to a claim. A row then serves later rows from its
+            // announcement, which a band, publishing nothing until its sweep ends, cannot; phase
+            // A is banded all the same. Where candidate signatures repeat it must (#2242).
+            one_row_pass: ranked.is_some(),
             promote: ranked.map(|_| &promote as &super::claim::Promote<'_, N>),
             promote_capacity: ranked.map_or(0, |(count, _)| count),
             #[cfg(test)]
