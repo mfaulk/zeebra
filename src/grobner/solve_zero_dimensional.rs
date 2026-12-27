@@ -778,8 +778,16 @@ pub(crate) fn probe_point<const N: usize, F: KnownOrder>(
     let clock = StageClock::start(options);
     let work_limit = u64::from(probe.max_passes).saturating_mul(term_count(system).max(1));
     let mut rng = rand::rngs::StdRng::seed_from_u64(PROBE_SEED);
-    let (propagation, work) =
-        propagate_metered(system, probe.max_forks, &mut rng, work_limit, expired);
+    // #2339: the probe's two passes over the input run on the team F4's setup would use.
+    let workers = crate::grobner::f4::setup_workers(system, &options.f4);
+    let (propagation, work) = propagate_metered(
+        system,
+        probe.max_forks,
+        &mut rng,
+        work_limit,
+        workers,
+        expired,
+    );
     clock.charge(statistics, |s| &mut s.probe);
     let (point, stop) = match propagation.outcome {
         Complete::Found(point) => (Some(point), None),

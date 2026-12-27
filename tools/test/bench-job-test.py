@@ -98,9 +98,18 @@ def bench_host_sysfs(sysfs):
     return sysfs
 
 
+def scratch(prefix):
+    """A temporary directory the pinned-store guard accepts. TMPDIR may sit where it refuses a store,
+    as `$CARGO_TARGET_DIR/tmp` does for doctests; /tmp then (#2505)."""
+    base = tempfile.gettempdir()
+    if ps.refusal(Path(base) / prefix):
+        base = '/tmp'
+    return Path(tempfile.mkdtemp(prefix=prefix, dir=base))
+
+
 class BenchJobTest(unittest.TestCase):
     def setUp(self):
-        self.tmp = Path(tempfile.mkdtemp(prefix='bench-job-test-'))
+        self.tmp = scratch('bench-job-test-')
         self.jobs = self.tmp / 'jobs'
         self.child = self.tmp / 'build' / 'child'
         self.child.parent.mkdir()
