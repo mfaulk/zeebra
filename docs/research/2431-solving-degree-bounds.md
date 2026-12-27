@@ -467,4 +467,6 @@ cargo test --release --features research-sigf4 --example solving_degree_bounds
 
 The records are `research/2431-solving-degree-bounds/panel.jsonl` (one
 `solving-degree-bounds-v1` line a row, with the command that produced it) and `bounds.jsonl`
-(the same rows with the paper's figures added); the directory's README gives their hashes.
+(the same rows with the paper's figures added); the directory's README gives their hashes. The
+instrument uses the standing `research-sigf4` feature and stays, since #2498's rerun of the panel
+reads the counters through it; its tests run in `tools/ci-research.sh research-sigf4`.
