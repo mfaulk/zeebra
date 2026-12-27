@@ -38,10 +38,18 @@ const EXPECTED: [[u64; 2]; 2] = [[43_376_031, 606_202_941], [1_127_778_097, 592_
 fn main() {
     let mut args = std::env::args().skip(1);
     let path = args.next().expect("pair file path");
-    let workers = args
-        .next()
-        .and_then(|w| w.parse::<usize>().ok())
-        .unwrap_or(1);
+    let mut workers = 1;
+    while let Some(flag) = args.next() {
+        match flag.as_str() {
+            "--workers" => {
+                workers = args
+                    .next()
+                    .and_then(|w| w.parse::<usize>().ok())
+                    .expect("a worker count");
+            }
+            other => panic!("unknown argument {other}"),
+        }
+    }
     assert!(workers >= 1);
 
     let text = fs::read_to_string(&path).expect("pair file");
