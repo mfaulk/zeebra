@@ -118,7 +118,9 @@ fn dense<const N: usize, F: FiniteField>(
         .collect()
 }
 
-/// Options capping both the forward and the symbolic team at `count`.
+/// Options capping both the forward and the symbolic team at `count`, with M46's two dispatch
+/// rules cleared: the tables in this file are the dispatcher's without them, and `tests/rules.rs`
+/// has each rule's table against these.
 fn workers(count: usize) -> F4Options {
     F4Options {
         parallel: F4Parallel {
@@ -131,6 +133,10 @@ fn workers(count: usize) -> F4Options {
         },
         ..F4Options::conventional()
     }
+    .configured(|options| {
+        options.signature.coprime_stop_on_overdetermined = false;
+        options.signature.sparse_bilinear_parallel = false;
+    })
 }
 
 fn non_graded<const N: usize>() -> Vec<MonomialOrder> {

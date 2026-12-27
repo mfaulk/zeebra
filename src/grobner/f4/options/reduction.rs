@@ -558,8 +558,9 @@ pub struct F4Reduction {
     /// [`admits_quadratic`](Self::admits_quadratic) admits, and on no other. Katsura and dense MQ,
     /// where the pinned read had the promotion at 0.77 to 0.87 of the call, are quadratic; the row
     /// that blocked the unconditioned switch, Poseidon2 R_P = 3, has degree seven
-    /// (`docs/research/m46-r-rules.md`). The basis is the same either way. Off at every preset
-    /// until the pinned read.
+    /// (`docs/research/m46-r-rules.md`). The basis is the same either way. On at
+    /// [`recommended`](Self::recommended) and [`conventional`](Self::conventional) since M46's
+    /// pinned read, off at [`baseline`](Self::baseline).
     pub promote_first_on_quadratic: bool,
 
     /// Which algorithm computes a basis under a graded order. See [`GradedEngine`].
@@ -574,8 +575,10 @@ pub struct F4Reduction {
     /// the budget's error are the same either way; only the time differs (1.06 to 1.19x on the
     /// forward pass on a laptop, unpinned; `docs/research/1818-accumulator-bookkeeping.md`).
     ///
-    /// Off at every preset until a pinned read against M42's frozen baseline (#1804). No effect on
-    /// worker passes, lanes, the other backends, or under the `research-work` feature.
+    /// On at [`recommended`](Self::recommended) and [`conventional`](Self::conventional) since
+    /// M46's pinned read (`docs/research/m46-r-rules.md`), off at [`baseline`](Self::baseline).
+    /// No effect on worker passes, lanes, the other backends, or under the `research-work`
+    /// feature.
     pub uncounted_forward: bool,
 
     /// #1937: above 32 variables, symbolic preprocessing's first-applicable reducer search tests
@@ -701,6 +704,8 @@ impl F4Reduction {
             indexed_term_sort: true,
             support_term_sort: true,
             sparse_symbolic: true,
+            promote_first_on_quadratic: true,
+            uncounted_forward: true,
             ..Self::baseline()
         }
     }

@@ -1236,9 +1236,9 @@ tools/campaign_manifest.py arms --row chandrasekhar-h-6@wide64 --row pt-feistel-
   the scalar Wiedemann team is reused at 25,000 cells a member (#1969, the default since M45);
   `--parked-products CELLS` sets the gate and `--no-parked-products` spawns a team per product.
   `--no-moment-certificate` certifies by forward evaluation, as before M45. The classical walk's
-  dependence stage runs on one thread unless `--dependence-workers N` asks for a team
-  (`--no-dependence-team` is the default spelled out) or `--sized-dependence-team` asks for the
-  size rule (#2374); the last of the three given stands, and under `--stages` the lex task's
+  dependence stage takes its team from the size rule (#2374, the default since M46;
+  `--sized-dependence-team` spells it out) unless `--dependence-workers N` asks for a fixed team
+  or `--no-dependence-team` for one thread; the last of the three given stands, and under `--stages` the lex task's
   `fglm.dependence_team` is the team asked for on a classical walk.
 - **A conversion can be read with the basis outside the clock (#1963).**
   `m34_matrix --task gb --write-basis FILE` writes the reduced grevlex basis as a record's
@@ -1302,6 +1302,11 @@ could not reach the first-point orchestrator or the projection.
 | `--uncounted-forward` | `F4Reduction::uncounted_forward` (#1818) | conventional F4, serial pass | `uncounted_forward` |
 | `--f4-lane64` | `F4Lanes::prime64_lane` (#1409) | conventional F4, serial pass | `f4_lane64` |
 
+- **M46's rules are a group** (#2459). `--no-m46-rules` clears the seven switches that
+  milestone turned on (the four shape rules of [`f4.md`](f4.md), `uncounted_forward` and the
+  two forward lanes), which is its read's `off` arm; each rule also has its own flag and
+  `--no-` form, and a switch's own flag wins over the group's. The reply's `rules` names the
+  flags given.
 - **Each field is `true`, `false` or `null` in every reply.** `null` means neither form was given
   and the library default stands, so an `off` arm should pass the `--no-` form: its record then
   says `false` whatever the default becomes.

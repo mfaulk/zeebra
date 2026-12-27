@@ -193,9 +193,11 @@
 //! stands. `--sparse-bilinear-conventional` (#1858) sets the switch of that name, off by default.
 //! `--coprime-stop-on-overdetermined`, `--interreduction-lane-by-occupancy`,
 //! `--sparse-bilinear-parallel` and `--promote-first-on-quadratic` (#2459) each set the shape
-//! rule of that name, off by default; `--m46-rules` is `F4Options::with_pending_defaults`, those
-//! four with `--uncounted-forward`, `--lane31` and `--f4-lane64`. The reply's `rules` names the
-//! ones given, and `--route-only` says where the first and last fire.
+//! rule of that name and `--no-<rule>` clears it; all four are on by default since M46's read.
+//! `--no-m46-rules` clears the seven switches that read adopted, those four with
+//! `--uncounted-forward`, `--lane31` and `--f4-lane64`, which is the read's `off` arm;
+//! `--m46-rules` sets them. A switch's own flag wins over the group's. The reply's `rules` names
+//! the flags given, and `--route-only` says where the first and last rules fire.
 //! `--route-only` prints the dispatcher's decision under the arm's options
 //! (`route`, `team`, a `features` object) with `status` "route" and solves nothing.
 //! `sig` reports `symbolic_pieces`, the pieces the team read.
@@ -304,10 +306,11 @@
 //! since M45 (#1969, #2329); `--parked-products CELLS` sets the gate and `--no-parked-products`
 //! spawns the team per product as before. `--no-moment-certificate` certifies the conversion by
 //! forward evaluation, as before M45; `--moment-certificate` is accepted and changes nothing.
-//! `--dependence-workers N` sets `FglmOptions::dependence_workers`, the same for the classical
-//! walk's dependence stage; the library's default (1, the serial walk) without it, which
-//! `--no-dependence-team` also names. `--sized-dependence-team` (#2374) asks for the size rule,
-//! `FglmOptions::with_sized_dependence_team(16)`: a team of up to sixteen on a walk of the rule's
+//! `--dependence-workers N` sets `FglmOptions::dependence_workers`, a fixed team for the classical
+//! walk's dependence stage, and `--no-dependence-team` is the serial walk. With neither the
+//! library's default stands, the size rule since M46 (#2374, #2459), which
+//! `--sized-dependence-team` also names: `FglmOptions::with_sized_dependence_team(16)`, a team of
+//! up to sixteen on a walk of the rule's
 //! dimension and the calling thread on a smaller one. The last of the three given stands. Under
 //! `--stages` the `lex` task's `fglm.dependence_team` is the team the options asked for on a
 //! classical walk of the reply's dimension, completed or stopped, and null on another route.
@@ -473,7 +476,7 @@ struct Args {
     sparse_bilinear_conventional: bool,
     /// `--route-only`: report `signature_route`'s decision and features, and solve nothing.
     route_only: bool,
-    /// #2459's rule flags and `--m46-rules`.
+    /// #2459's rule flags and `--[no-]m46-rules`.
     rules: Rules,
     /// `--variable-count-rules`: clear the four row-sized rules the library turns on.
     variable_count_rules: bool,
@@ -894,11 +897,16 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             "--no-bilinear-conventional" => a.bilinear_conventional = Some(false),
             "--sparse-bilinear-conventional" => a.sparse_bilinear_conventional = true,
             "--route-only" => a.route_only = true,
-            "--m46-rules" => a.rules.all = true,
-            "--coprime-stop-on-overdetermined" => a.rules.coprime_stop = true,
-            "--interreduction-lane-by-occupancy" => a.rules.interreduction_lane = true,
-            "--sparse-bilinear-parallel" => a.rules.sparse_bilinear = true,
-            "--promote-first-on-quadratic" => a.rules.promote_first = true,
+            "--m46-rules" => a.rules.all = Some(true),
+            "--no-m46-rules" => a.rules.all = Some(false),
+            "--coprime-stop-on-overdetermined" => a.rules.coprime_stop = Some(true),
+            "--no-coprime-stop-on-overdetermined" => a.rules.coprime_stop = Some(false),
+            "--interreduction-lane-by-occupancy" => a.rules.interreduction_lane = Some(true),
+            "--no-interreduction-lane-by-occupancy" => a.rules.interreduction_lane = Some(false),
+            "--sparse-bilinear-parallel" => a.rules.sparse_bilinear = Some(true),
+            "--no-sparse-bilinear-parallel" => a.rules.sparse_bilinear = Some(false),
+            "--promote-first-on-quadratic" => a.rules.promote_first = Some(true),
+            "--no-promote-first-on-quadratic" => a.rules.promote_first = Some(false),
             "--resident-live-share" => a.resident_live_share = true,
             "--band-min-sparse" => {
                 a.band_min_sparse = Some(value()?.parse().map_err(|_| "--band-min-sparse")?)
@@ -1602,7 +1610,7 @@ fn options(args: &Args) -> F4Options {
             ..F4Diagnostics::default()
         };
         options.lanes = F4Lanes {
-            prime31_lane: args.lane31 == Some(true),
+            prime31_lane: args.lane31.unwrap_or(F4Lanes::default().prime31_lane),
             prime64_lane: args.f4_lane64.unwrap_or(F4Lanes::default().prime64_lane),
             small_prime_lane: args.lane16.unwrap_or(F4Lanes::default().small_prime_lane),
             wide_lane: args.f4_wide_lane.unwrap_or(F4Lanes::default().wide_lane),
@@ -1675,38 +1683,57 @@ fn options(args: &Args) -> F4Options {
         }),
         _ => shared,
     };
-    args.rules.applied(options)
+    args.rules.applied(args, options)
 }
 
-/// #2459: the shape rules a run asks for. Each flag sets one rule's option over whatever the
-/// library default is; `--m46-rules` is `F4Options::with_pending_defaults`, every switch that
-/// awaits M46's pinned read.
+/// #2459: the shape rules, on in the library since M46's read. A rule's flag sets it and its
+/// `--no-` form clears it. `--no-m46-rules` clears the seven switches that read adopted, the four
+/// rules with the uncounted forward pass and the two forward lanes, and `--m46-rules` sets them;
+/// a switch's own flag wins over the group's.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct Rules {
-    all: bool,
-    coprime_stop: bool,
-    interreduction_lane: bool,
-    sparse_bilinear: bool,
-    promote_first: bool,
+    all: Option<bool>,
+    coprime_stop: Option<bool>,
+    interreduction_lane: Option<bool>,
+    sparse_bilinear: Option<bool>,
+    promote_first: Option<bool>,
 }
 
 impl Rules {
-    fn applied(self, options: F4Options) -> F4Options {
-        let mut options = if self.all {
-            options.with_pending_defaults()
-        } else {
-            options
+    fn applied(self, args: &Args, mut options: F4Options) -> F4Options {
+        let set = |field: &mut bool, own: Option<bool>| {
+            if let Some(state) = own.or(self.all) {
+                *field = state;
+            }
         };
-        options.signature.coprime_stop_on_overdetermined |= self.coprime_stop;
-        options.signature.interreduction_lane_by_occupancy |= self.interreduction_lane;
-        options.signature.sparse_bilinear_parallel |= self.sparse_bilinear;
-        options.reduction.promote_first_on_quadratic |= self.promote_first;
+        set(
+            &mut options.signature.coprime_stop_on_overdetermined,
+            self.coprime_stop,
+        );
+        set(
+            &mut options.signature.interreduction_lane_by_occupancy,
+            self.interreduction_lane,
+        );
+        set(
+            &mut options.signature.sparse_bilinear_parallel,
+            self.sparse_bilinear,
+        );
+        set(
+            &mut options.reduction.promote_first_on_quadratic,
+            self.promote_first,
+        );
+        set(
+            &mut options.reduction.uncounted_forward,
+            args.uncounted_forward,
+        );
+        set(&mut options.lanes.prime31_lane, args.lane31);
+        set(&mut options.lanes.prime64_lane, args.f4_lane64);
         options
     }
 
     /// The reply's `rules` field: the flags given, or null.
     fn json(self) -> Json {
-        let given: Vec<&str> = [
+        let given: Vec<String> = [
             (self.all, "m46-rules"),
             (self.coprime_stop, "coprime-stop-on-overdetermined"),
             (self.interreduction_lane, "interreduction-lane-by-occupancy"),
@@ -1714,7 +1741,9 @@ impl Rules {
             (self.promote_first, "promote-first-on-quadratic"),
         ]
         .iter()
-        .filter_map(|&(set, name)| set.then_some(name))
+        .filter_map(|&(state, name)| {
+            state.map(|set| format!("{}{name}", if set { "" } else { "no-" }))
+        })
         .collect();
         if given.is_empty() {
             Json::Null
@@ -1827,9 +1856,9 @@ fn sig_options(args: &Args, wall: Duration) -> zeebra::grobner::sigf4::SigF4Opti
             lead_index: !args.no_lead_index,
             interreduction_lane: args.interreduction_lane,
             interreduction_lane_min_column_entries: args.interreduction_min_column_entries,
-            interreduction_lane_by_occupancy: args.rules.all
-                || args.rules.interreduction_lane
-                || default.interreduction_lane_by_occupancy,
+            interreduction_lane_by_occupancy: (args.rules.interreduction_lane)
+                .or(args.rules.all)
+                .unwrap_or(default.interreduction_lane_by_occupancy),
             interreduction_team: args
                 .interreduction_team
                 .unwrap_or(default.interreduction_team),
@@ -3676,7 +3705,7 @@ mod tests {
     use super::*;
 
     /// #2329, #2277: the conversion's M45 defaults are the library's (the moment certificate, the
-    /// team parked at 25,000 cells a member, a serial dependence stage), and each has a flag
+    /// team parked at 25,000 cells a member, the dependence team's size rule), and each has a flag
     /// that sets the other behaviour.
     #[test]
     fn the_conversion_defaults_are_on_and_each_has_an_escape() {
@@ -4437,37 +4466,56 @@ mod tests {
         assert_eq!(get("basis_sha256"), None);
     }
 
-    /// #2459: each rule flag sets its one option, `--m46-rules` is
-    /// `F4Options::with_pending_defaults`, and with no flag the options are the library's.
+    /// #2459: with no flag the options are the library's, where the rules are on; a rule's
+    /// `--no-` flag clears its one option, and `--no-m46-rules` clears the seven switches M46's
+    /// read adopted unless a switch's own flag sets it.
     #[test]
     fn rule_flags_reach_their_options() {
         let base = options(&args(&["--engine", "adaptive"]).unwrap());
-        let with = |flag: &str| options(&args(&["--engine", "adaptive", flag]).unwrap());
-        let coprime = with("--coprime-stop-on-overdetermined");
-        assert!(coprime.signature.coprime_stop_on_overdetermined);
-        assert!(!base.signature.coprime_stop_on_overdetermined);
-        let lane = with("--interreduction-lane-by-occupancy");
-        assert!(lane.signature.interreduction_lane_by_occupancy);
-        assert!(!lane.signature.interreduction_lane);
-        let bilinear = with("--sparse-bilinear-parallel");
-        assert!(bilinear.signature.sparse_bilinear_parallel);
-        assert!(!bilinear.signature.sparse_bilinear_conventional);
-        let promote = with("--promote-first-on-quadratic");
-        assert!(promote.reduction.promote_first_on_quadratic && !promote.reduction.promote_first);
-        for one in [&coprime, &lane, &bilinear, &promote] {
-            assert_ne!(one, &base);
-            assert_ne!(one, &base.clone().with_pending_defaults());
-        }
-        assert_eq!(with("--m46-rules"), base.clone().with_pending_defaults());
-        let forced = args(&["--engine", "f4", "--m46-rules"]).unwrap();
-        assert!(
-            options(&forced).lanes.prime31_lane && options(&forced).reduction.uncounted_forward
+        let with =
+            |flags: &[&str]| options(&args(&[&["--engine", "adaptive"], flags].concat()).unwrap());
+        let coprime = with(&["--no-coprime-stop-on-overdetermined"]);
+        assert!(base.signature.coprime_stop_on_overdetermined);
+        assert!(!coprime.signature.coprime_stop_on_overdetermined);
+        let lane = with(&["--no-interreduction-lane-by-occupancy"]);
+        assert!(base.signature.interreduction_lane_by_occupancy);
+        assert!(!lane.signature.interreduction_lane_by_occupancy);
+        let bilinear = with(&["--no-sparse-bilinear-parallel"]);
+        assert!(base.signature.sparse_bilinear_parallel);
+        assert!(!bilinear.signature.sparse_bilinear_parallel);
+        let promote = with(&["--no-promote-first-on-quadratic"]);
+        assert!(base.reduction.promote_first_on_quadratic);
+        assert!(!promote.reduction.promote_first_on_quadratic);
+        assert_eq!(with(&["--m46-rules"]), base);
+        let cleared = with(&["--no-m46-rules"]);
+        let seven = |o: &F4Options| {
+            [
+                o.signature.coprime_stop_on_overdetermined,
+                o.signature.interreduction_lane_by_occupancy,
+                o.signature.sparse_bilinear_parallel,
+                o.reduction.promote_first_on_quadratic,
+                o.reduction.uncounted_forward,
+                o.lanes.prime31_lane,
+                o.lanes.prime64_lane,
+            ]
+        };
+        assert_eq!(seven(&base), [true; 7]);
+        assert_eq!(seven(&cleared), [false; 7]);
+        let kept = with(&[
+            "--no-m46-rules",
+            "--uncounted-forward",
+            "--promote-first-on-quadratic",
+        ]);
+        assert_eq!(
+            seven(&kept),
+            [false, false, false, true, true, false, false]
         );
     }
 
     /// #2459: `--route-only` says where the coprime-stop and promotion rules fire. The record is
     /// two quadratics in two variables, which the dispatcher ships as small: the promotion
-    /// rule fires with its flag, and the coprime rule, which acts on the signature route, does not.
+    /// rule fires unless its flag clears it, and the coprime rule, which acts on the signature
+    /// route, does not.
     #[test]
     fn route_only_reports_the_rules_that_fire() {
         let fired = |flags: &[&str], key: &str| {
@@ -4477,19 +4525,22 @@ mod tests {
         };
         let promote = "promote_first_on_quadratic";
         let coprime = "coprime_stop_on_overdetermined";
-        assert_eq!(fired(&[], promote).as_deref(), Some("false"));
-        assert_eq!(fired(&["--m46-rules"], promote).as_deref(), Some("true"));
-        let one = ["--promote-first-on-quadratic"];
-        assert_eq!(fired(&one, promote).as_deref(), Some("true"));
-        assert_eq!(fired(&["--m46-rules"], coprime).as_deref(), Some("false"));
+        assert_eq!(fired(&[], promote).as_deref(), Some("true"));
+        assert_eq!(
+            fired(&["--no-m46-rules"], promote).as_deref(),
+            Some("false")
+        );
+        let one = ["--no-promote-first-on-quadratic"];
+        assert_eq!(fired(&one, promote).as_deref(), Some("false"));
+        assert_eq!(fired(&[], coprime).as_deref(), Some("false"));
         let named = |flags: &[&str]| {
             let fields = switch_fields(&args(flags).unwrap());
             field_of(&fields, "rules").map(Json::to_json)
         };
         assert_eq!(named(&[]).as_deref(), Some("null"));
         assert_eq!(
-            named(&["--m46-rules", "--sparse-bilinear-parallel"]).as_deref(),
-            Some("\"m46-rules sparse-bilinear-parallel\"")
+            named(&["--no-m46-rules", "--sparse-bilinear-parallel"]).as_deref(),
+            Some("\"no-m46-rules sparse-bilinear-parallel\"")
         );
     }
 
@@ -6224,7 +6275,7 @@ mod tests {
         );
         let on = options(&args(&["--f4-lane64"]).unwrap());
         assert!(!on.signature.prime64_lane);
-        let signature = options(&args(&["--lane64"]).unwrap());
+        let signature = options(&args(&["--lane64", "--no-f4-lane64"]).unwrap());
         assert!(signature.signature.prime64_lane && !signature.lanes.prime64_lane);
     }
 

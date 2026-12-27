@@ -120,8 +120,8 @@ pub struct SignatureTuning {
     /// ([`DispatchFeatures::sparse_bilinear_parallel`](dispatch::DispatchFeatures::sparse_bilinear_parallel)).
     /// The one cell M45's read lost under the unconditioned rule is a one-worker cell,
     /// `bilinear-7x7-s3-m17-d50` at 2.10 of the signature route, and the same row is the rule's
-    /// from five workers (`docs/research/m46-r-rules.md`). The basis is unchanged. Off by
-    /// default until the pinned read.
+    /// from five workers (`docs/research/m46-r-rules.md`). The basis is unchanged. On by
+    /// default since M46's pinned read, off at [`F4Options::baseline`](crate::grobner::F4Options::baseline).
     pub sparse_bilinear_parallel: bool,
     /// #1878: hold [`sparse_high_degree`](Self::sparse_high_degree)'s rule from degree 3
     /// ([`DispatchFeatures::sparse_cubic`](dispatch::DispatchFeatures::sparse_cubic)), sending a
@@ -158,8 +158,9 @@ pub struct SignatureTuning {
     /// for no other. A square system's check can only cost: M45's two rows over the bound with
     /// the unconditioned switch, Chandrasekhar-H 13 and Katsura-12, are square, and the stop has
     /// fired only on planted overdetermined input (`docs/research/m46-r-rules.md`). No effect
-    /// under the forced signature engine, which reads no features. The basis is unchanged. Off
-    /// by default until the pinned read.
+    /// under the forced signature engine, which reads no features. The basis is unchanged. On
+    /// by default since M46's pinned read, off at
+    /// [`F4Options::baseline`](crate::grobner::F4Options::baseline).
     pub coprime_stop_on_overdetermined: bool,
     /// #1183: reduce each batch in the 31-bit lane (`u32` values, `u64` cells; see
     /// [`crate::linalg::lane`]) when the field is a prime above
@@ -254,8 +255,9 @@ pub struct SignatureTuning {
     /// [`interreduction_lane_min_column_entries`](Self::interreduction_lane_min_column_entries)
     /// gates the small lane alone, so at a 31-bit prime such as BabyBear the lane ran on Noon's
     /// sparse matrix whatever the gate, which is the row that blocked it in M45
-    /// (`docs/research/m46-r-rules.md`). The reduced basis and every counter are unchanged. Off
-    /// by default until the pinned read.
+    /// (`docs/research/m46-r-rules.md`). The reduced basis and every counter are unchanged. On
+    /// by default since M46's pinned read, off at
+    /// [`F4Options::baseline`](crate::grobner::F4Options::baseline).
     pub interreduction_lane_by_occupancy: bool,
     /// #1655: sweep the column-space final interreduction's minimal elements on
     /// [`workers`](SigF4Options::workers) threads, and build each reduced element there. No element's
@@ -401,15 +403,15 @@ impl Default for SignatureTuning {
             band_min_sparse_percent: 50,
             bilinear_conventional: true,
             sparse_bilinear_conventional: false,
-            sparse_bilinear_parallel: false,
+            sparse_bilinear_parallel: true,
             check_signatures: false,
             column_scan: true,
             coprime_stop: false,
-            coprime_stop_on_overdetermined: false,
+            coprime_stop_on_overdetermined: true,
             id_terms: true,
             interreduction_lane: false,
             interreduction_lane_min_column_entries: 0,
-            interreduction_lane_by_occupancy: false,
+            interreduction_lane_by_occupancy: true,
             interreduction_team: true,
             pairs_team: true,
             keep_cascade: true,

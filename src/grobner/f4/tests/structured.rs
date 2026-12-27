@@ -780,9 +780,12 @@ fn test_uncounted_forward_changes_no_batch_and_no_statistic() {
                 forward: ParallelForward::Serial,
                 ..F4Parallel::default()
             },
+            reduction: F4Reduction {
+                uncounted_forward: false,
+                ..F4Reduction::conventional()
+            },
             ..F4Options::conventional()
         };
-        assert!(!off.reduction.uncounted_forward, "off at the preset");
         let on = F4Options {
             reduction: F4Reduction {
                 uncounted_forward: true,
@@ -790,6 +793,10 @@ fn test_uncounted_forward_changes_no_batch_and_no_statistic() {
             },
             ..off.clone()
         };
+        assert!(
+            F4Options::conventional().reduction.uncounted_forward,
+            "on at the preset"
+        );
         let order = MonomialOrder::GradedReverseLexicographic;
         let (expected, _) = f4_with_options(generators, order, &off).expect("within limits");
         let (actual, _) = f4_with_options(generators, order, &on).expect("within limits");
