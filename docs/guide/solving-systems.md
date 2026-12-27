@@ -588,7 +588,20 @@ set, not a general preprocessor and not nonlinear elimination. An affine relatio
 after some nonlinear cancellation is not found, and nothing looks for one. A generator that
 substitutes to a nonzero constant is **kept**, so an inconsistent system still reports `{1}`.
 
-### Elimination that is not a Gröbner basis
+### The resultant route (opt-in)
+
+`grobner::resultant` is elimination that is not a Gröbner basis: for two polynomials in two
+variables it computes the eliminant `Res_y(f, g)` by sampled Sylvester determinants, and
+`resultant_points` / `resultant_points_on_slice` (#2482) carry it on to a point under one contract,
+**necessary, then verified**. A root of the eliminant is a candidate first coordinate and nothing
+more; every candidate point is lifted to the system it came from and evaluated in every original
+generator before it is returned, and the outcome is typed so that only `Verified` says anything
+about the variety. The route is **opt-in with its own entry point**: nothing in dispatch or the
+solve entry points (`solve_zero_dimensional`, `solve_slice`, the first-point search) hands a system
+to it, and that stays so until a bench-host read decides a rule (#2519). The eliminant first, then
+the point.
+
+#### The eliminant
 
 `grobner::resultant::bivariate_resultant` computes `Res_y(f, g)` for two bivariate polynomials, as
 the determinant of their Sylvester matrix recovered by interpolating scalar determinants;
@@ -714,11 +727,11 @@ small orders cannot amortize. `fit_power_law` and `time_sylvester_determinants` 
 instruments. See [`docs/research/resultant-elimination.md`](../research/resultant-elimination.md)
 §6.9.
 
-### From the eliminant to a verified point (opt-in)
+#### From the eliminant to a verified point
 
 The resultant above is an eliminant, and a root of it is a candidate. `resultant_points` and
-`resultant_points_on_slice` in `grobner::resultant` are the rest of the route (#2482), under one
-contract: **necessary, then verified**. Every base-field root of the eliminant is a candidate first
+`resultant_points_on_slice` in `grobner::resultant` are the rest of the route (#2482), under the
+contract above: **necessary, then verified**. Every base-field root of the eliminant is a candidate first
 coordinate; at each, the pair is specialized and the common roots in the eliminated variable are the
 roots of the gcd (a leading coefficient that vanishes there drops the degree, and the gcd does not
 care); every candidate point is lifted to the system it came from and evaluated in **every original
@@ -730,8 +743,7 @@ the eliminant vanish identically (`IdenticallyZero`); both polynomials vanishing
 `x = a` is a positive-dimensional fibre (`PositiveDimensionalFibre`); anything but two polynomials
 in two variables is `NotAPair` or, after the slice, `NotBivariate`.
 
-The route is **opt-in with its own entry point**: nothing dispatches to it, and `solve_slice` and
-the solve entry points are unchanged. On a slice, `slice.apply(system)` pins the fixed variables,
+On a slice, `slice.apply(system)` pins the fixed variables,
 `eliminate_affine` removes them (and anything else an affine generator determines), the two
 survivors are projected to a pair, and `AffineElimination::lift` puts a point back before the
 check. The report carries the eliminant's `ResultantStages` and the later stages' counts and
@@ -779,8 +791,12 @@ Unlimited unless set. `ResultantPointOptions::resultant` is the eliminant's `Res
 (kernel, concurrency, off-domain checks, early termination), and `eliminate` names which of the
 pair's two variables the resultant removes. The route was built and tested on random pairs with
 planted points and on random systems reduced or sliced to two variables, differentially against
-`solve_zero_dimensional`; the admitted two-round slices (#2478) were not available when it was
-written (#2496).
+`solve_zero_dimensional`; the admitted two-variable slices of the permutation corpus (#2478,
+`tools/permutation_slice_corpus.py`) landed after it was written and have not yet been run through
+it (#2496). What the route costs per stage on synthetic rows of that shape, beside the default
+route's counters, is [`docs/research/2480-resultant-recost.md`](../research/2480-resultant-recost.md):
+the sampling stage dominates the eliminant, root finding dominates the route to a point at the
+corpus degrees, and the counts are development figures until the bench host reads them (#2519).
 
 ### Checkpointing a conversion or a resultant
 
