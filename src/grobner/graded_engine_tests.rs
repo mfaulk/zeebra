@@ -145,7 +145,7 @@ fn test_adaptive_option_equals_conventional_f4_on_every_route() {
 }
 
 /// Lex, `Weighted` and `Block` ignore the option: the conventional algorithm, its statistics, and
-/// no route.
+/// no route: `None`, not `Shipping(Order)`, since the dispatch is never consulted (#2435).
 #[test]
 fn test_non_graded_orders_keep_conventional_f4() {
     let system = katsura::<4, Zp32003>();

@@ -808,8 +808,11 @@ pub struct F4Statistics {
     pub monte_carlo: super::monte_carlo::MonteCarloStatistics,
 
     /// The dispatch decision under [`GradedEngine::Adaptive`](super::GradedEngine::Adaptive) on a
-    /// graded order; `None` when the option is off, the order is not graded, or the entry point
-    /// does not route.
+    /// graded order; `None` when the dispatch was not consulted: the option is off, the order is
+    /// not graded, a batch budget or Hilbert pair mode is set, or the entry point does not route.
+    /// A lex, weighted or block order runs conventional F4 without reaching the dispatch, so it
+    /// is `None` and not [`ShippingReason::Order`](crate::grobner::ShippingReason::Order), which
+    /// names a graded-lex decision (#2435).
     pub graded_route: Option<crate::grobner::SignatureDispatch>,
 
     /// Targets the signature engine reduced four to a sweep, under
