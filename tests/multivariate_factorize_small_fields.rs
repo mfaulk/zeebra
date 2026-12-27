@@ -1376,8 +1376,8 @@ fn small_characteristic_recombination() {
     probe_field::<Zp31>("GF(31)");
     probe_field::<Zp101>("GF(101)");
     probe_field::<Zp32003>("GF(32003)");
-    // Last, and from the largest field down: over GF(5) and GF(3) this shape does not get past
-    // the squarefree decomposition's GCD (#2454's note, section 3).
+    // Last, and from the largest field down: over GF(5) and GF(3) this shape did not get past
+    // the squarefree decomposition's GCD until #2501.
     let deep = radicands(32);
     probe::<3, Zp32003>("GF(32003)", "roots-32", &shapes::sum_of_square_roots(deep));
     probe::<3, Zp101>("GF(101)", "roots-32", &shapes::sum_of_square_roots(deep));
@@ -1388,4 +1388,23 @@ fn small_characteristic_recombination() {
     probe::<3, Zp7>("GF(7)", "roots-32", &shapes::sum_of_square_roots(deep));
     probe::<3, Zp5>("GF(5)", "roots-32", &shapes::sum_of_square_roots(deep));
     probe::<3, Zp3>("GF(3)", "roots-32", &shapes::sum_of_square_roots(deep));
+}
+
+/// The degree-32 shape in three variables over GF(5) and GF(3), where no image over the field
+/// is squarefree. The squarefree decomposition's GCD did not return on it; the separability is
+/// now certified at a point of an extension, and the decomposition skipped (#2501).
+#[test]
+fn test_factorize_certifies_separability_over_an_extension_in_a_small_characteristic() {
+    fn check<F: KnownOrder>(field: &str) {
+        let f: MultivariatePolynomial<3, F> = shapes::sum_of_square_roots(radicands(32));
+        let mut rng = StdRng::seed_from_u64(0x2501);
+        let found = f
+            .factorize(&mut rng)
+            .unwrap_or_else(|error| panic!("{field}: {error}"));
+        assert_eq!(found.expand(), f, "{field}");
+        assert_eq!(found.factors().len(), 1, "{field}: {:?}", found.factors());
+        assert_eq!(found.factors()[0].1, 1, "{field}");
+    }
+    check::<Zp5>("GF(5)");
+    check::<Zp3>("GF(3)");
 }
