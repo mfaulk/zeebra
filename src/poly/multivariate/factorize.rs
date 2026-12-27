@@ -637,11 +637,11 @@ fn factor_certified<const N: usize, F: KnownOrder, R: RngCore + CryptoRng>(
             };
             match found {
                 Ok(found) => break found,
-                // No point the lifting could use, though one certified the polynomial: the
-                // separable part is factored over a larger field, and failing that, the
-                // general path.
+                // No point the lifting could use, though one certified the polynomial. Over an
+                // extension the next one is tried; otherwise, and failing those, the general
+                // path, as before #2501.
                 Err(MultivariateFactorizeError::FieldTooSmall { .. })
-                    if degree < budget.extension_degree as usize =>
+                    if 1 < degree && degree < budget.extension_degree as usize =>
                 {
                     degree += 1;
                 }

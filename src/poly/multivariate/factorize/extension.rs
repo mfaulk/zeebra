@@ -571,11 +571,12 @@ fn factor_separable_at<const N: usize, F: KnownOrder, R: RngCore + CryptoRng, co
 /// decomposition's GCD can be the whole cost: on #2501's degree-32 shape the subresultant PRS
 /// grows its operands from a thousand terms to hundreds of thousands and does not return.
 ///
-/// The degrees are tried from two up to the budget's, and no further than the first extension
-/// of at least `2 d^2` elements, `d` the degree of `f`. The images a squarefree `f` has no
-/// certificate at are the zeros of a leading coefficient and a discriminant, of degree below
-/// `2 d^2`, so by then a failure says that `f` has a repeated factor, which the squarefree
-/// decomposition is for.
+/// The degrees are tried from two up to the budget's, and none once a field of at least
+/// `2 d^2` elements has failed, `d` the degree of `f`, the coefficient field included. The
+/// images a squarefree `f` has no certificate at are the zeros of a leading coefficient and a
+/// discriminant, of degree below `2 d^2`, so by then a failure says that `f` has a repeated
+/// factor, which the squarefree decomposition is for. A large field is never extended here: a
+/// modulus is not cheap to find over every one of them.
 pub(super) fn separable_variable<const N: usize, F: KnownOrder, R: RngCore + CryptoRng>(
     f: &Poly<N, F>,
     budget: &FactorizeBudget,
@@ -585,6 +586,9 @@ pub(super) fn separable_variable<const N: usize, F: KnownOrder, R: RngCore + Cry
     let base = BigUInt::new(F::order_limbs());
     let mut order = base.clone();
     for degree in 2..=budget.extension_degree as usize {
+        if order >= enough {
+            return None;
+        }
         order = &order * &base;
         let x = if degree <= SMALL_DEGREE {
             separable_variable_at::<N, F, R, SMALL_DEGREE>(f, degree, budget, rng)
@@ -593,9 +597,6 @@ pub(super) fn separable_variable<const N: usize, F: KnownOrder, R: RngCore + Cry
         };
         if let Some(x) = x {
             return Some((x, degree));
-        }
-        if order >= enough {
-            return None;
         }
     }
     None
