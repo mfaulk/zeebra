@@ -33,6 +33,7 @@ use std::{
 };
 
 use super::{
+    census,
     engine::{PivotRow, Reduced, ReducerBlock, Workspace, NONE},
     signature::Signature,
 };
@@ -163,6 +164,7 @@ struct Shared<const N: usize, F> {
     final_waits: AtomicU64,
     barrier_passed: OnceLock<Instant>,
     ranked: Option<Ranked<N>>,
+    census: census::Batch,
     #[cfg(test)]
     safe_points: AtomicU64,
 }
@@ -215,9 +217,10 @@ fn backoff<const N: usize, F>(
     deadline: Option<Instant>,
 ) -> bool {
     *round = round.wrapping_add(1);
+    census::round();
     if *round < 64 {
         std::hint::spin_loop();
-    } else {
+    } else if !census::slept() {
         std::thread::yield_now();
     }
     if round.is_multiple_of(POLL) && deadline.is_some_and(|d| Instant::now() >= d) {
@@ -260,6 +263,7 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
             announcement_waits: AtomicU64::new(0),
             final_waits: AtomicU64::new(0),
             barrier_passed: OnceLock::new(),
+            census: census::Batch::new(ranked.is_some(), m, ncols, workers),
             ranked,
             #[cfg(test)]
             safe_points: AtomicU64::new(0),
@@ -316,6 +320,8 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
             .ranked
             .as_ref()
             .map_or_else(Vec::new, Ranked::promoted);
+        let (phase_a, cascade) = (passed - started, ended - passed);
+        shared.census.finish(phase_a, cascade, promoted.len());
         let mut finals = shared.finals.into_iter().map(|f| f.0.into_inner());
         let outcomes = finals
             .by_ref()
@@ -336,8 +342,8 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
             final_waits: shared.final_waits.into_inner(),
             peak_live_bytes: shared.peak.into_inner(),
             scratch_bytes: shared.scratch.into_inner(),
-            phase_a: passed - started,
-            cascade: ended - passed,
+            phase_a,
+            cascade,
         })
     }
 

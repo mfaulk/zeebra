@@ -885,6 +885,40 @@ Read shares on reserved CCDs. The feature is kept as a diagnostics option;
 keep `--team-idle` off for timing reads until a pinned paired read prices it.
 Without the feature the stage and wait probes compile out.
 
+**Who computes in the ranked cascade (#2443).** `--features research-cascade-census` adds
+`--cascade-census` to a grevlex call on `sig` or `adaptive`; it can accompany `--stages` and
+`--team-idle`. The reply's `cascade_census.batches` has one object for each ranked batch
+(`SignatureTuning::ranked_cascade`, on by rule for bilinear inputs):
+
+- `per_worker[].ns`, indexed as `cascade_census.states`: a worker's nanoseconds out of the pass,
+  taking, idle (no row to take), computing, and waiting inside a claim for the frontier
+  (`announcement`) or for an earlier row (`final`), each wait cut where `claim::backoff` stops
+  spinning and yields. They sum to the batch's `wall_ns` for every worker.
+- `holders_ns[n]`: the wall with exactly `n` workers inside a claim. `computing_ns_drained[n]`
+  and `computing_ns_unclaimed[n]`: the wall with exactly `n` workers computing, while every row
+  was held and while a row no worker held existed. Each histogram sums to `wall_ns`.
+- `held_wait_ns_*` and `idle_wait_ns_*`: the waits' thread-nanoseconds under the same split;
+  `unclaimed_row_ns`: the time integral of the count of unheld rows.
+- `per_worker[].prompt_ns`: the compute of a claim before its first wait;
+  `unwaited_claims`: the claims that never waited; `first_waits`: the first wait of each claim
+  that did, as announcement, final.
+- `events` and `tally_ns`: the log's size and what merging it cost the calling thread after the
+  pass. The tally runs between batches, inside `call_ns`.
+
+```sh
+cargo build --release --locked --features research-cascade-census --example m34_matrix
+"${CARGO_TARGET_DIR:-target}/release/examples/m34_matrix" --catalog "$CATALOG" --id "$ID" \
+    --engine adaptive --workers 32 --stages --team-idle --cascade-census > reply.json
+python3 research/2443-census/tables.py reply row=reply.json
+```
+
+`--cascade-sleep-us N` (the same feature, with or without the census) makes a cascade wait sleep
+`N` microseconds where it would yield: a stand-in for parking a waiting worker, which frees its
+core and wakes late. The basis does not depend on it.
+
+An armed call reads a clock at every claim and wait and is not a timing read. The instrument
+belongs to #2443 and leaves with its note ([`research/2443-census/`](../../research/2443-census/README.md)).
+
 Each output line retains the source line and attempt identity. In each stage,
 `seats_ns` is team size times wall time. Busy, waiting and empty thread-nanoseconds
 must sum to that capacity. A caller joining a full team shares the last seat

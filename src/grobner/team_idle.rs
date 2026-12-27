@@ -28,12 +28,12 @@
 mod recording;
 
 #[cfg(feature = "research-team-idle")]
-pub(crate) use recording::{enlist, enter, stage, wait};
+pub(crate) use recording::{enlist, enter, stage, wait, WaitGuard};
 #[cfg(feature = "research-team-idle")]
 pub use recording::{finish, start, Report, StageIdle};
 
 #[cfg(not(feature = "research-team-idle"))]
-pub(crate) use off::{enlist, enter, stage, wait};
+pub(crate) use off::{enlist, enter, stage, wait, WaitGuard};
 
 /// A part of a Gröbner call, as the calling thread passes through it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
