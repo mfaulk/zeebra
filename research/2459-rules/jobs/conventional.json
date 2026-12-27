@@ -1,0 +1,579 @@
+{
+ "schema": "bench-job-manifest-v1",
+ "mode": "publication",
+ "context": {
+  "issue": 2459,
+  "agent": "agent-a1d5e0aab571c0fa1@research/2459-rules-staging",
+  "job": "m46-r-rules-conventional"
+ },
+ "arms": [
+  {
+   "name": "rp3-off",
+   "library": "zeebra",
+   "contract": "T-GB",
+   "configuration": "dispatcher",
+   "commit": "228a1463a001a83da1b6c69a5c856b8c9a463bed",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/bf25c4a62b432d2bb226eb1b015a19730f599e9eb83df5a802e1a9ec92d9a6d6/m34_matrix",
+   "sha256": "bf25c4a62b432d2bb226eb1b015a19730f599e9eb83df5a802e1a9ec92d9a6d6",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 228a1463a001a83da1b6c69a5c856b8c9a463bed | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix (research/2459-rules/build.sh, the recipe of research/2161-integration/build.sh)"
+   },
+   "workers": [
+    8
+   ],
+   "instances": [
+    "goldilocks/poseidon2-rf2-rp3-s0"
+   ],
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--task",
+    "gb",
+    "--engine",
+    "adaptive",
+    "--wall-s",
+    "1740",
+    "--live-budget-mb",
+    "68720",
+    "--matrix-side",
+    "100000000",
+    "--conversion-mb",
+    "68720",
+    "--conversion-dimension",
+    "40000",
+    "--memory-ceiling",
+    "{rss_bytes}"
+   ]
+  },
+  {
+   "name": "rp3-rules",
+   "library": "zeebra",
+   "contract": "T-GB",
+   "configuration": "dispatcher",
+   "commit": "228a1463a001a83da1b6c69a5c856b8c9a463bed",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/bf25c4a62b432d2bb226eb1b015a19730f599e9eb83df5a802e1a9ec92d9a6d6/m34_matrix",
+   "sha256": "bf25c4a62b432d2bb226eb1b015a19730f599e9eb83df5a802e1a9ec92d9a6d6",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 228a1463a001a83da1b6c69a5c856b8c9a463bed | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix (research/2459-rules/build.sh, the recipe of research/2161-integration/build.sh)"
+   },
+   "workers": [
+    8
+   ],
+   "instances": [
+    "goldilocks/poseidon2-rf2-rp3-s0"
+   ],
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--task",
+    "gb",
+    "--engine",
+    "adaptive",
+    "--wall-s",
+    "1740",
+    "--live-budget-mb",
+    "68720",
+    "--matrix-side",
+    "100000000",
+    "--conversion-mb",
+    "68720",
+    "--conversion-dimension",
+    "40000",
+    "--memory-ceiling",
+    "{rss_bytes}",
+    "--m46-rules"
+   ]
+  },
+  {
+   "name": "rp3-promote",
+   "library": "zeebra",
+   "contract": "T-GB",
+   "configuration": "dispatcher",
+   "commit": "228a1463a001a83da1b6c69a5c856b8c9a463bed",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/bf25c4a62b432d2bb226eb1b015a19730f599e9eb83df5a802e1a9ec92d9a6d6/m34_matrix",
+   "sha256": "bf25c4a62b432d2bb226eb1b015a19730f599e9eb83df5a802e1a9ec92d9a6d6",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 228a1463a001a83da1b6c69a5c856b8c9a463bed | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix (research/2459-rules/build.sh, the recipe of research/2161-integration/build.sh)"
+   },
+   "workers": [
+    8
+   ],
+   "instances": [
+    "goldilocks/poseidon2-rf2-rp3-s0"
+   ],
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--task",
+    "gb",
+    "--engine",
+    "adaptive",
+    "--wall-s",
+    "1740",
+    "--live-budget-mb",
+    "68720",
+    "--matrix-side",
+    "100000000",
+    "--conversion-mb",
+    "68720",
+    "--conversion-dimension",
+    "40000",
+    "--memory-ceiling",
+    "{rss_bytes}",
+    "--promote-first"
+   ]
+  },
+  {
+   "name": "air-off",
+   "library": "zeebra",
+   "contract": "T-GB",
+   "configuration": "dispatcher",
+   "commit": "228a1463a001a83da1b6c69a5c856b8c9a463bed",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/bf25c4a62b432d2bb226eb1b015a19730f599e9eb83df5a802e1a9ec92d9a6d6/m34_matrix",
+   "sha256": "bf25c4a62b432d2bb226eb1b015a19730f599e9eb83df5a802e1a9ec92d9a6d6",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 228a1463a001a83da1b6c69a5c856b8c9a463bed | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix (research/2459-rules/build.sh, the recipe of research/2161-integration/build.sh)"
+   },
+   "workers": [
+    8,
+    32
+   ],
+   "instances": [
+    "babybear/poseidon2-air-chain-1",
+    "babybear/poseidon2-air-chain-2",
+    "babybear/poseidon2-air-chain-3",
+    "babybear/poseidon2-air-chain-4"
+   ],
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--task",
+    "gb",
+    "--engine",
+    "adaptive",
+    "--wall-s",
+    "600",
+    "--live-budget-mb",
+    "68720",
+    "--matrix-side",
+    "100000000",
+    "--conversion-mb",
+    "68720",
+    "--conversion-dimension",
+    "40000",
+    "--memory-ceiling",
+    "{rss_bytes}"
+   ]
+  },
+  {
+   "name": "air-rules",
+   "library": "zeebra",
+   "contract": "T-GB",
+   "configuration": "dispatcher",
+   "commit": "228a1463a001a83da1b6c69a5c856b8c9a463bed",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/bf25c4a62b432d2bb226eb1b015a19730f599e9eb83df5a802e1a9ec92d9a6d6/m34_matrix",
+   "sha256": "bf25c4a62b432d2bb226eb1b015a19730f599e9eb83df5a802e1a9ec92d9a6d6",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 228a1463a001a83da1b6c69a5c856b8c9a463bed | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix (research/2459-rules/build.sh, the recipe of research/2161-integration/build.sh)"
+   },
+   "workers": [
+    8,
+    32
+   ],
+   "instances": [
+    "babybear/poseidon2-air-chain-1",
+    "babybear/poseidon2-air-chain-2",
+    "babybear/poseidon2-air-chain-3",
+    "babybear/poseidon2-air-chain-4"
+   ],
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--task",
+    "gb",
+    "--engine",
+    "adaptive",
+    "--wall-s",
+    "600",
+    "--live-budget-mb",
+    "68720",
+    "--matrix-side",
+    "100000000",
+    "--conversion-mb",
+    "68720",
+    "--conversion-dimension",
+    "40000",
+    "--memory-ceiling",
+    "{rss_bytes}",
+    "--m46-rules"
+   ]
+  },
+  {
+   "name": "serial-off",
+   "library": "zeebra",
+   "contract": "T-GB",
+   "configuration": "dispatcher",
+   "commit": "228a1463a001a83da1b6c69a5c856b8c9a463bed",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/bf25c4a62b432d2bb226eb1b015a19730f599e9eb83df5a802e1a9ec92d9a6d6/m34_matrix",
+   "sha256": "bf25c4a62b432d2bb226eb1b015a19730f599e9eb83df5a802e1a9ec92d9a6d6",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 228a1463a001a83da1b6c69a5c856b8c9a463bed | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix (research/2459-rules/build.sh, the recipe of research/2161-integration/build.sh)"
+   },
+   "workers": [
+    1
+   ],
+   "instances": [
+    "m31/mq-random-10-s1",
+    "m31/mq-random-10-s3",
+    "m31/katsura-12",
+    "m31/eco-11",
+    "m31/eco-12",
+    "m31/noon-7",
+    "goldilocks/katsura-11",
+    "goldilocks/noon-9",
+    "goldilocks/mq-random-10-s0"
+   ],
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--engine",
+    "f4",
+    "--task",
+    "gb",
+    "--live-budget-mb",
+    "68720",
+    "--matrix-side",
+    "100000000",
+    "--wall-s",
+    "300"
+   ]
+  },
+  {
+   "name": "serial-rules",
+   "library": "zeebra",
+   "contract": "T-GB",
+   "configuration": "dispatcher",
+   "commit": "228a1463a001a83da1b6c69a5c856b8c9a463bed",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/bf25c4a62b432d2bb226eb1b015a19730f599e9eb83df5a802e1a9ec92d9a6d6/m34_matrix",
+   "sha256": "bf25c4a62b432d2bb226eb1b015a19730f599e9eb83df5a802e1a9ec92d9a6d6",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 228a1463a001a83da1b6c69a5c856b8c9a463bed | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix (research/2459-rules/build.sh, the recipe of research/2161-integration/build.sh)"
+   },
+   "workers": [
+    1
+   ],
+   "instances": [
+    "m31/mq-random-10-s1",
+    "m31/mq-random-10-s3",
+    "m31/katsura-12",
+    "m31/eco-11",
+    "m31/eco-12",
+    "m31/noon-7",
+    "goldilocks/katsura-11",
+    "goldilocks/noon-9",
+    "goldilocks/mq-random-10-s0"
+   ],
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--engine",
+    "f4",
+    "--task",
+    "gb",
+    "--live-budget-mb",
+    "68720",
+    "--matrix-side",
+    "100000000",
+    "--wall-s",
+    "300",
+    "--m46-rules"
+   ]
+  },
+  {
+   "name": "serial-forward",
+   "library": "zeebra",
+   "contract": "T-GB",
+   "configuration": "dispatcher",
+   "commit": "228a1463a001a83da1b6c69a5c856b8c9a463bed",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/bf25c4a62b432d2bb226eb1b015a19730f599e9eb83df5a802e1a9ec92d9a6d6/m34_matrix",
+   "sha256": "bf25c4a62b432d2bb226eb1b015a19730f599e9eb83df5a802e1a9ec92d9a6d6",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 228a1463a001a83da1b6c69a5c856b8c9a463bed | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix (research/2459-rules/build.sh, the recipe of research/2161-integration/build.sh)"
+   },
+   "workers": [
+    1
+   ],
+   "instances": [
+    "m31/mq-random-10-s1",
+    "m31/mq-random-10-s3",
+    "m31/katsura-12",
+    "m31/eco-11",
+    "m31/eco-12",
+    "m31/noon-7",
+    "goldilocks/katsura-11",
+    "goldilocks/noon-9",
+    "goldilocks/mq-random-10-s0"
+   ],
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--engine",
+    "f4",
+    "--task",
+    "gb",
+    "--live-budget-mb",
+    "68720",
+    "--matrix-side",
+    "100000000",
+    "--wall-s",
+    "300",
+    "--uncounted-forward",
+    "--lane31",
+    "--f4-lane64"
+   ]
+  }
+ ],
+ "instances": [
+  {
+   "name": "goldilocks/poseidon2-rf2-rp3-s0",
+   "params": {
+    "id": "poseidon2-rf2-rp3-s0@goldilocks"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/210b6098c572a437e7887a64a43a1d14bc30edd35e79cc8fa59b10500eff6ea7/record.json",
+     "sha256": "210b6098c572a437e7887a64a43a1d14bc30edd35e79cc8fa59b10500eff6ea7"
+    }
+   }
+  },
+  {
+   "name": "babybear/poseidon2-air-chain-1",
+   "params": {
+    "id": "poseidon2-air-chain-1@babybear"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/eb421da82beeb02b4dad399b06780084c0331201345abb2c8c3bfdbbca48426c/babybear__poseidon2-air-chain-1.record.json",
+     "sha256": "eb421da82beeb02b4dad399b06780084c0331201345abb2c8c3bfdbbca48426c"
+    }
+   }
+  },
+  {
+   "name": "babybear/poseidon2-air-chain-2",
+   "params": {
+    "id": "poseidon2-air-chain-2@babybear"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/33fcca7ff98087a8a369819591fc8ff3ba0c900242d1b5299cae6448e461972b/babybear__poseidon2-air-chain-2.record.json",
+     "sha256": "33fcca7ff98087a8a369819591fc8ff3ba0c900242d1b5299cae6448e461972b"
+    }
+   }
+  },
+  {
+   "name": "babybear/poseidon2-air-chain-3",
+   "params": {
+    "id": "poseidon2-air-chain-3@babybear"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/a3a9e55538464dcd2464278b4d0d37d9b33a3e1b42adc095d48b9c9a593f62a4/babybear__poseidon2-air-chain-3.record.record.json",
+     "sha256": "a3a9e55538464dcd2464278b4d0d37d9b33a3e1b42adc095d48b9c9a593f62a4"
+    }
+   }
+  },
+  {
+   "name": "babybear/poseidon2-air-chain-4",
+   "params": {
+    "id": "poseidon2-air-chain-4@babybear"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/ff281b7a3bb714459ae3f04062df6462d8a26b6de00ef750bed889bc8f721011/babybear__poseidon2-air-chain-4.record.record.json",
+     "sha256": "ff281b7a3bb714459ae3f04062df6462d8a26b6de00ef750bed889bc8f721011"
+    }
+   }
+  },
+  {
+   "name": "m31/mq-random-10-s1",
+   "params": {
+    "id": "mq-random-10-s1@m31"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/b230d7ef6cac15de42a9b48ccf2cc8db6271f185be93ffd7b226e201f06d3d1b/m31__mq-random-10-s1.record.json",
+     "sha256": "b230d7ef6cac15de42a9b48ccf2cc8db6271f185be93ffd7b226e201f06d3d1b"
+    }
+   }
+  },
+  {
+   "name": "m31/mq-random-10-s3",
+   "params": {
+    "id": "mq-random-10-s3@m31"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/b8cc4dce1a2a8d9395f2561fd68f156ca3deb5b9e11759932c7788450dfde534/m31__mq-random-10-s3.record.json",
+     "sha256": "b8cc4dce1a2a8d9395f2561fd68f156ca3deb5b9e11759932c7788450dfde534"
+    }
+   }
+  },
+  {
+   "name": "m31/katsura-12",
+   "params": {
+    "id": "katsura-12@m31"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/9c9e454cf12fcb03556c3154d010453f25646132a0d937636fa6f5b5c09de40b/m31__katsura-12.record.json",
+     "sha256": "9c9e454cf12fcb03556c3154d010453f25646132a0d937636fa6f5b5c09de40b"
+    }
+   }
+  },
+  {
+   "name": "m31/eco-11",
+   "params": {
+    "id": "eco-11@m31"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/05bf7d963cc65f8f2e3cfdf3fe020cfd65b4ab2d4a99a18099c671e4579da145/m31__eco-11.record.json",
+     "sha256": "05bf7d963cc65f8f2e3cfdf3fe020cfd65b4ab2d4a99a18099c671e4579da145"
+    }
+   }
+  },
+  {
+   "name": "m31/eco-12",
+   "params": {
+    "id": "eco-12@m31"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/20ff63c41c1723c00e1dd15122536b71674d6ee160e94326fa880e52cf170a4a/m31__eco-12.record.json",
+     "sha256": "20ff63c41c1723c00e1dd15122536b71674d6ee160e94326fa880e52cf170a4a"
+    }
+   }
+  },
+  {
+   "name": "m31/noon-7",
+   "params": {
+    "id": "noon-7@m31"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/49d707f2e197c5f9e594994a4b2b442db59880875ebd167c04f6a5e0232589b2/m31__noon-7.record.json",
+     "sha256": "49d707f2e197c5f9e594994a4b2b442db59880875ebd167c04f6a5e0232589b2"
+    }
+   }
+  },
+  {
+   "name": "goldilocks/katsura-11",
+   "params": {
+    "id": "katsura-11@goldilocks"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/94036a9c81cdf046ff38455a239538861000fc7744c006e411e02187e93510ad/goldilocks__katsura-11.record.json",
+     "sha256": "94036a9c81cdf046ff38455a239538861000fc7744c006e411e02187e93510ad"
+    }
+   }
+  },
+  {
+   "name": "goldilocks/noon-9",
+   "params": {
+    "id": "noon-9@goldilocks"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/55b5c895ee8c038da844f8168b32cf1b8791886fa22c3e407be7ed24494476f6/goldilocks__noon-9.record.json",
+     "sha256": "55b5c895ee8c038da844f8168b32cf1b8791886fa22c3e407be7ed24494476f6"
+    }
+   }
+  },
+  {
+   "name": "goldilocks/mq-random-10-s0",
+   "params": {
+    "id": "mq-random-10-s0@goldilocks"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/d9a32060f34032018042df09210fc9e3e8a693106b78802b8c2e85f5e73d0669/goldilocks__mq-random-10-s0.record.json",
+     "sha256": "d9a32060f34032018042df09210fc9e3e8a693106b78802b8c2e85f5e73d0669"
+    }
+   }
+  }
+ ],
+ "run": {
+  "workers": [
+   1,
+   8,
+   32
+  ],
+  "cpus": "8-39",
+  "placement": "whole-ccd",
+  "repetitions": 3,
+  "interleave": "rotate",
+  "seeds": [
+   0
+  ],
+  "retries": 0,
+  "mode_wait_seconds": 1800,
+  "limits": {
+   "wall_seconds": 1800,
+   "kill_after_seconds": 30,
+   "rss_bytes": 68719476736,
+   "memory_max_bytes": 73014444032,
+   "live_bytes": null,
+   "output_bytes": 1073741824,
+   "aggregate_wall_seconds": 6230
+  }
+ }
+}

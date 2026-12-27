@@ -45,9 +45,10 @@ LANE = ['--interreduction-lane-by-occupancy']
 BILINEAR = ['--sparse-bilinear-parallel']
 PROMOTE = ['--promote-first-on-quadratic']
 FORWARD = ['--uncounted-forward', '--lane31', '--f4-lane64']
-# #2374's size rule for the dependence team is another package's. Its flags go here when its pull
-# request names them; until then the `dep` job is not generated.
-DEPENDENCE_RULE = None
+# #2374's size rule for the dependence team (#2471). The flag exists from `014f6211` on, so the
+# `dep` job needs a binary built at or after it: `build.json`'s is older, and `main` refuses it.
+DEPENDENCE_RULE = ['--sized-dependence-team']
+DEPENDENCE_SINCE = '014f6211'
 
 OFF = ('off', [])
 BOTH = [OFF, ('rules', RULES)]
@@ -109,15 +110,19 @@ JOBS = {
         ('ctl', POINT_ARGV, [8, 32], BOTH, lambda: M45.CONTROLS)]),
     # #1858's seeded sparse bilinear rows, where the bilinear rule ships conventional F4 from 8
     # workers. `bilinear` is that rule alone: under `rules` the shipped route also promotes first.
-    'sparse': (3, 2000, 270, [
-        ('sp', RULE, [8, 32], BOTH + [('bilinear', BILINEAR)], lambda: M45.SPARSE),
-        ('sp8', RULE, [8], BOTH + [('bilinear', BILINEAR)], lambda: M45.SPARSE_8)]),
+    # `coprime` keeps the signature route with the stop, which in development took 0.27 and 0.03 of
+    # the call on two of these rows at 1 and 4 workers: the arm that says which rule should hold them.
+    'sparse': (3, 2500, 270, [
+        ('sp', RULE, [8, 32], BOTH + [('bilinear', BILINEAR), ('coprime', COPRIME)], lambda: M45.SPARSE),
+        ('sp8', RULE, [8], BOTH + [('bilinear', BILINEAR), ('coprime', COPRIME)], lambda: M45.SPARSE_8)]),
     # Rows conventional F4 ships or is forced on, where `uncounted_forward` and the forward lanes
     # act and the promotion rule must not: Poseidon2 R_P = 3 at 8 workers (#2325's row), the AIR
     # chain, and the F4 read's serial rows at one worker, the cells #2326's excursions were seen
-    # in. `forward` is F4 and F5 without the promotion rule.
-    'conventional': (3, 3400, 1800, [
-        ('rp3', M45.walled(F4.WIDE_ARGV, 1740), [8], BOTH, lambda: list(F4.POSEIDON)),
+    # in. `forward` is F4 and F5 without the promotion rule. `rp3-promote` is the unconditioned
+    # `promote_first` on #2325's row, which the rule keeps off it: the arm that settles #2325.
+    'conventional': (3, 4400, 1800, [
+        ('rp3', M45.walled(F4.WIDE_ARGV, 1740), [8], BOTH + [('promote', ['--promote-first'])],
+         lambda: list(F4.POSEIDON)),
         ('air', M45.walled(F4.WIDE_ARGV, 600), [8, 32], BOTH, lambda: list(F4.AIR)),
         ('serial', FORCED, [1], BOTH + [('forward', FORWARD)], lambda: list(F4.SERIAL))]),
     # M45's held-out bilinear 4x12 row, on which no rule fires: the read's control at the widest team.
@@ -183,6 +188,11 @@ def main():
         total = sum(JOBS[n][1] for n in ORDER)
         print(f"the read ({', '.join(ORDER)}): {total} s ({total / 3600:.2f} h) of {BUDGET} s")
         return
+    if a.job == 'dep':
+        import subprocess
+        commit = binary()[0]
+        if subprocess.run(['git', '-C', str(ROOT), 'merge-base', '--is-ancestor', DEPENDENCE_SINCE, commit]).returncode:
+            sys.exit(f'plan.py: dep needs a binary at or after {DEPENDENCE_SINCE}; build.json has {commit[:12]}')
     print(json.dumps(manifest(a.job, a.agent, a.mode, a.only.split(',') if a.only else None, a.repetitions),
                      indent=1))
 

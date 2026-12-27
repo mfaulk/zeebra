@@ -2,7 +2,7 @@
 
 **Verdict:** pending — provisional, on development figures: four rules and two unblocked switches go to the pinned read as `--m46-rules`; `dense_quadratic_fewest_fl` gets no rule and stays opt-in; R3, R5 and P7 are struck. No default changes here.
 **Status:** M46 package R, development stage (plan §3 R). The rules are merged as options that are off by default; the combined read is staged under `research/2459-rules/` and not submitted. 2026-12-26.
-**Measured at:** the rule branch `1d0366b1099d` (tag `measured/2459-rules-dev`: `main` at `10140682` plus the rule options) for the route census; the S tree `dc6cdf8892a8ada8ceb8f403dddd7a98cdca1bd0` (tag `measured/m45-s-tree`) for every ratio quoted from M45's reads; M45's final tree `1d0cf1e03a3961b9b8013c3313f8d113527fd61f` (`m34_matrix` SHA-256 `3ae82ea448738f915695e319daed966a384858237e6b829058d36d68e6452101`) for §2, §3.3's worker curve and §3.4's counts; `10140682` built with `research-sigf4,research-work` for §3.2's matrix shapes and §3.5's products.
+**Measured at:** the rule branch `1d0366b1099d` (tag `measured/2459-rules-dev`: `main` at `10140682` plus the rule options) for the route census and §4's development A/Bs; the merged rule tree `228a1463a001a83da1b6c69a5c856b8c9a463bed` (`m34_matrix` SHA-256 `bf25c4a62b432d2bb226eb1b015a19730f599e9eb83df5a802e1a9ec92d9a6d6`, in the pinned store) is the staged read's binary, on which the census was repeated with the same 684 lines; the S tree `dc6cdf8892a8ada8ceb8f403dddd7a98cdca1bd0` (tag `measured/m45-s-tree`) for every ratio quoted from M45's reads; M45's final tree `1d0cf1e03a3961b9b8013c3313f8d113527fd61f` (`m34_matrix` SHA-256 `3ae82ea448738f915695e319daed966a384858237e6b829058d36d68e6452101`) for §2, §3.3's worker curve and §3.4's counts; `10140682` built with `research-sigf4,research-work` for §3.2's matrix shapes and §3.5's products.
 **Machine and mode:** the bench host (Threadripper PRO 5995WX, 64 cores in 8 CCDs, 502 GB). Ratios in §1 and §3.2 are quoted from M45's publication-mode records. **Every timing taken here is a development figure** (§3.3's worker curve, §3.4's calls): interleaved pairs under `taskset`, other sessions on the box, `--release`, `CARGO_INCREMENTAL=0`, no publication job live. Routes, counts, digests and the #2326 result are deterministic.
 **Records:** [`research/2459-rules/`](../../research/2459-rules/README.md).
 **Issues:** #2459; inputs #2325, #2326, #997; the harness follow-up #2470. Plan: [`MILESTONE-WORKING-CORES.md`](../MILESTONE-WORKING-CORES.md) §3 R and §4. What it starts from: [`m45-s-combined.md`](m45-s-combined.md) §5.
@@ -13,16 +13,16 @@ M45 left 19 switches opt-in, each with the row that blocked it. This stage takes
 
 | Switch (M45 id) | M45's blocker | Rule | Fires on | Development ratio, rule ÷ no flag | Provisional verdict |
 |---|---|---|---|---|---|
-| `coprime_stop` (S3) | on ÷ Z0, two square guards: Chandrasekhar-H 13 at 1 worker 1.026, Katsura-12 at 8 1.023 | `coprime_stop_on_overdetermined`: signature route and more generators than variables | 38 census rows (planted MQ, MinRank, dense MQ-14 to -20, sparse bilinear on the signature route); no guard | planted 16×29: 0.800, 0.755, 0.759 at 1, 8, 32 workers; 15×30: 0.982, 0.944, 0.888 | default by rule, if the read holds |
+| `coprime_stop` (S3) | on ÷ Z0, two square guards: Chandrasekhar-H 13 at 1 worker 1.026, Katsura-12 at 8 1.023 | `coprime_stop_on_overdetermined`: signature route and more generators than variables | 38 census rows (planted MQ, MinRank, dense MQ-14 to -20, sparse bilinear on the signature route); no guard | planted 16×29: 0.800, 0.755, 0.759 at 1, 8, 32 workers; 15×30: 0.982, 0.944, 0.888 | default by rule, if the read holds; MinRank q = 8 read 1.065 in development (§4) and may narrow it to quadratic input |
 | `interreduction_lane` (S2) | BabyBear Noon-9 and -10 at 1 worker, 1.06–1.08 | `interreduction_lane_by_occupancy`: the sweep's matrix at least half full | MinRank (69% full), dense MQ (59–60%), two guards among them; not Noon (2.5–3.3%) | MinRank q = 8: 0.745, 0.828, 0.910; q = 7: 0.777, 0.892, 0.992; dense MQ-11, -12 at BabyBear: 0.88–0.89 at 1, 0.92–0.94 at 8 | default by rule, if the read holds |
 | `sparse_bilinear_conventional` (R2) | `bilinear-7x7-s3-m17-d50` at 1 worker, 2.10× | `sparse_bilinear_parallel`: the same shape from 8 workers | 15 of the 23 sparse rows at 8 and 32 workers; no other row | 0.002–0.545 at 8 workers on the 15 | default by rule, if the read holds |
 | `promote_first` (F3) | Poseidon2 R_P = 3 at 8 workers, 1.026 | `promote_first_on_quadratic`: conventional F4 on quadratic input | 13 Kipnis–Shamir rows, the `mq-random-10` crossover cells, the shipped sparse rows | forced engine: 0.77–0.87 at 1 worker on five quadratic rows, Katsura-11 0.855 at 8; **unread on the rows it fires on by default** | to the read; no verdict before it |
 | `dense_quadratic_fewest_fl` (F2) | `mq-random-10-s3`, 1.05–1.10 | none found (§3.5) | — | products: 8 of 12 fresh seeds above 1.0, median 1.05 | kept opt-in, out of the read |
 | `uncounted_forward` (F4) | one attempt's peak, #2326 | none needed (§2) | conventional F4's forward pass | 0.83–0.90 at 1 worker on six serial rows | default, if the read holds |
 | forward lanes (F5) | one attempt's peak, #2326 | none needed (§2) | conventional F4 at one worker | Katsura-11 0.578, Katsura-12 0.598, `mq-random-10` 0.73 | default, if the read holds |
-| dependence team (P5) | #2374, another package | its own | — | — | an arm slot in the staged read |
+| dependence team (P5) | #2374, another package | its own (#2471, `--sized-dependence-team`) | — | [`2374-dependence-team-rule.md`](2374-dependence-team-rule.md) | the `dep` job of the staged read |
 
-**The ratios in this table are M45's pinned reads of the unconditioned switch** (`research/2273-…`, `2274-…`, `2275-…`, S tree `dc6cdf88`, publication mode), on rows where the rule fires. On such a row the rule sets exactly that switch, and on every other row the options are the no-flag options, which the unit tests and the census assert. No timing was taken on the rule binary itself (§7).
+**The ratios in this table are M45's pinned reads of the unconditioned switch** (`research/2273-…`, `2274-…`, `2275-…`, S tree `dc6cdf88`, publication mode), on rows where the rule fires. On such a row the rule sets exactly that switch, and on every other row the options are the no-flag options, which the unit tests and the census assert. Twelve development cells on the rule binary itself agree with them and add two findings (§4).
 
 No rule fires on any of M40's 24 guard rows at the dispatcher (`routes.tsv`, 342 cells, 0 violations). The lane rule acts inside the sweep, and takes the lane on two guards, dense MQ-11 and MQ-12 at BabyBear, where the lane gains; the staged read has it as its own arm there.
 
@@ -63,7 +63,7 @@ The interreduction lane gained 0.745 on MinRank and 0.88–0.94 on dense MQ and 
 
 ### 3.4 `promote_first_on_quadratic` (F3), and #2325
 
-`promote_first` gained 0.77–0.87 on quadratic serial rows and read 1.022–1.026 on Poseidon2 R_P = 3 at Goldilocks at eight workers, the one long row conventional F4 ships. The counts on that row go the other way (`promote-first-counts.tsv`, one loaded attempt an arm): row operations 566.5 M → 487.7 M (0.861), pivot inversions 8,156 → 2,843, backward products 62.3 G → 71.3 G (1.145), and the call 359.8 s → 325.1 s. On R_P = 2 at one worker the call is 0.935 with row operations at 0.873. So the switch does less arithmetic there and M45's 2–4% is not in any count this harness has; a development box cannot resolve 2% on a 300 s call, and #2325 stays open for the pinned read's `conventional` job, which reads the row with the rule (silent there) and can be re-run with `--promote-first`.
+`promote_first` gained 0.77–0.87 on quadratic serial rows and read 1.022–1.026 on Poseidon2 R_P = 3 at Goldilocks at eight workers, the one long row conventional F4 ships. The counts on that row go the other way (`promote-first-counts.tsv`, one loaded attempt an arm): row operations 566.5 M → 487.7 M (0.861), pivot inversions 8,156 → 2,843, backward products 62.3 G → 71.3 G (1.145), and the call 359.8 s → 325.1 s. On R_P = 2 at one worker the call is 0.935 with row operations at 0.873. So the switch does less arithmetic there and M45's 2–4% is not in any count this harness has; a development box cannot resolve 2% on a 300 s call, and #2325 stays open for the pinned read's `conventional` job, which reads the row under `off`, `rules` (the rule is silent there) and `rp3-promote`, the unconditioned switch.
 
 **Rule:** promote when conventional F4 runs on input with a generator of degree two and none above (`F4Reduction::admits_quadratic`). Every row that claimed the gain is quadratic; Poseidon2 R_P = 3 (degree 7), the AIR chain (degree 3) and Cyclic are not. Under the dispatcher it fires on the 13 Kipnis–Shamir rows, the `mq-random-10` rows the worker crossover ships, and the sparse bilinear rows once §3.3's rule ships them. It gives up Cyclic-7's 0.903.
 
@@ -82,18 +82,34 @@ Eight of the twelve ten-variable seeds do more work under the rule; the median i
 
 Unblocked by §2. No rule: `--m46-rules` sets them as they are.
 
-## 4. Development A/Bs on the rule binary: staged, not run
+## 4. Development A/Bs on the rule binary
 
-The batch is `research/2459-rules/dev-ab.sh` (51 paired cells: each rule on the rows it fires on, on its blocking row, and `--m46-rules` on seven guards). **It has not run.** The rule binary finished building at 22:11Z; from 22:18Z the bench host ran #2456's publication chain (the M46 baseline: guards, 4×12, AIR, 8×8, about 4 h of child wall), and no timing or build is taken beside a publication job. What the rules rest on until it runs or the pinned read replaces it:
+`research/2459-rules/dev-ab.sh` is the batch: 51 paired cells, each rule on rows it fires on and on its blocking row, and `--m46-rules` on seven guards. A is no flag, B the rule's flag, pairs interleaved, one digest a pair asserted. **Twelve cells ran** (`dev-ab.txt`), on CPUs 40–48 with other sessions building on the box (load 13 to 37). The host ran #2456's publication chain from 22:18Z to 00:28Z and package C's census from 00:55Z, and no timing is taken beside a publication job; the other 38 are not run. **Development figures.**
 
-| Rule | Evidence for the rows it fires on | Evidence that it is silent elsewhere |
-|---|---|---|
-| coprime | M45's `coprime` arm on the planted rows, 1, 8 and 32 workers (§1) | census: 0 of 24 guards; unit test over the guard shapes at both field widths |
-| lane | M45's `ir0` arm, which is the lane wherever the rule takes it (§3.2) | the fill of each guard's matrix against 50% (`interreduction-fill.tsv`) |
-| bilinear | M45's `r2` arm at 8 workers on all 23 sparse rows; the worker curve (§3.3) | census: the route moves on 15 sparse rows at 8 and 32 and nowhere else |
-| promote | M45's `f3` arm under the forced engine | census: no Poseidon2, AIR or Cyclic row; unit test of the admission |
-| F4, F5 | M45's `f4` and `f5` arms on the serial rows | — (no rule) |
+| Rule | Row | Workers | Pairs | Rule ÷ no flag [range] | Peak |
+|---|---|--:|--:|---|--:|
+| coprime | planted 16×29 at GF(31) | 8 | 5 | 0.784 [0.754, 0.795] | 0.999 |
+| | the same | 1 | 3 | 0.799 [0.795, 0.806] | 1.026 |
+| | planted 15×30 at GF(32003) | 8 | 5 | 0.942 [0.936, 0.947] | 0.997 |
+| | `mq-dense-18-s18@gf31` | 8 | 3 | 0.849 [0.842, 0.852] | 1.011 |
+| | `mq-dense-14-s14@m31` | 8 | 3 | 0.949 [0.942, 0.950] | 1.002 |
+| | MinRank q = 7 | 8 | 5 | 1.002 [0.997, 1.013] | 0.983 |
+| | MinRank q = 8 | 8 | 3 | **1.065 [0.992, 1.099]** | 0.999 |
+| | `bilinear-7x7-s3-m17-d50@babybear` | 1 | 3 | **0.273** [0.273, 0.278] | 0.380 |
+| | `bilinear-7x7-s4-m21-d100@babybear` | 4 | 3 | **0.030** [0.027, 0.033] | 0.087 |
+| lane | MinRank q = 7 | 1 | 3 | 0.737 [0.562, 0.779] | 1.002 |
+| | the same | 8 | 5 | 0.880 [0.694, 0.902] | 0.976 |
+| | MinRank q = 8 | 8 | 3 | 0.810 [0.798, 0.834] | 0.987 |
 
+A thirteenth cell, the lane on dense MQ-12 at BabyBear at one worker, read 0.862 while a publication job was starting and is marked contaminated in the file.
+
+Three things the twelve say:
+
+- **The rules reproduce M45's ratios on the rows M45 read** (planted 16×29: 0.755–0.800 there, 0.784–0.799 here; MinRank under the lane: 0.745–0.892 there, 0.737–0.880 here).
+- **The coprime rule may cost on MinRank.** 1.00 on q = 7 and 1.065 on q = 8, three loaded pairs whose range reaches 0.992. The minors systems have degree 6; every row the stop gains on is quadratic. The staged read has the rule alone on both rows at nine pairs (`over-coprime`). If it fails there, the rule narrows to overdetermined *quadratic* input, one more conjunct in `signature_route`.
+- **The coprime rule is large on the sparse bilinear rows at low worker counts**: 0.27 at one worker on the very row that blocked R2 there, and 0.03 at four on another. These rows are overdetermined and stay on the signature route below eight workers, so the stop fires. M45 never read the stop on them. From eight workers `--m46-rules` sends 15 of them to conventional F4, where the stop does not act, so the two rules compete for the same rows; the staged `sparse` job reads `bilinear` and `coprime` as separate arms beside `rules` to say which should hold them.
+
+What still rests on M45's reads of the unconditioned switch, not on the rule binary: the lane on dense MQ and its silence on Noon, the bilinear rule at 8 and 32 workers, the promotion rule everywhere, F4 and F5, and `--m46-rules` on the guards.
 
 ## 5. The three entries M45 left unread
 
@@ -103,7 +119,7 @@ The batch is `research/2459-rules/dev-ab.sh` (51 paired cells: each rule on the 
 
 ## 6. The staged read
 
-`research/2459-rules/plan.py`, modelled on `research/2277-combined`: publication mode on CCDs 1–4, rows and limits M45's, arms `off` and `rules` from one binary, and a per-rule arm where the census puts a rule on a guard (`lane` on the two dense MQ guards) or two rules on one row (`coprime` and `lane` on MinRank, `bilinear` beside `rules` on the sparse rows, `forward` beside `rules` on the serial rows). 14,500 s (4.0 h) of child wall against a 9 h budget, before #2374's dependence-team arm, whose flag its pull request has yet to name (`plan.DEPENDENCE_RULE`). The README has the table, the cut order and the commands. The panel's three dense MQ-20 rows were not run in development and are the coprime rule's held-out rows, nine pairs.
+`research/2459-rules/plan.py`, modelled on `research/2277-combined`: publication mode on CCDs 1–4, rows and limits M45's, arms `off` and `rules` from one binary, and a per-rule arm where the census puts a rule on a guard (`lane` on the two dense MQ guards) or two rules on one row (`coprime` and `lane` on MinRank, `bilinear` and `coprime` beside `rules` on the sparse rows, `forward` beside `rules` on the serial rows). 16,600 s (4.6 h) of child wall against a 9 h budget, with #2374's dependence-team arm (`dep`: `--sized-dependence-team` against no flag on the point controls, the D = 2,401 point and Katsura-13's lex task). That flag landed in #2471 after the staged binary was built, so `dep` has no manifest until the read's binary is rebuilt at or after `014f6211`. The manifests are in `jobs/`, generated against that binary; the README has the table, the cut order and the submit commands. The panel's three dense MQ-20 rows were not run in development and are the coprime rule's held-out rows, nine pairs.
 
 **The flips**, one line each, for a rule the read adopts:
 
@@ -115,11 +131,12 @@ The batch is `research/2459-rules/dev-ab.sh` (51 paired cells: each rule on the 
 
 ## 7. What is uncertain
 
-- **No timing on the rule binary.** §4. The rules are thin conditions over switches M45 read, but the composition `--m46-rules` has not been timed anywhere, and the promotion rule fires by default on rows (Kipnis–Shamir, the shipped sparse rows) where the promotion was never read. The pinned read is the first reading of both.
+- **Twelve of 51 development cells ran** (§4). `--m46-rules` as a whole has not been timed anywhere, and the promotion rule fires by default on rows (Kipnis–Shamir, the shipped sparse rows) where the promotion was never read. The pinned read is the first reading of both.
+- **The coprime rule on MinRank**, 1.065 on q = 8 in development, and **which rule should hold the sparse bilinear rows** (§4).
 - **Local tests.** Thirteen of the fourteen new unit tests passed on the bench host before the publication chain started; the fourteenth failed on its fixture (a five-variable system the dispatcher ships as small), was corrected, and was verified by PR CI, not locally. Clippy and the doctests were likewise left to CI.
 - **The lane's threshold** sits in a gap with nothing measured inside it: Katsura at 46% (neutral) and dense MQ at 59% (gains). A row between them could fall either way.
 - **Five to seven workers** on the sparse bilinear shape: conventional F4 is already ahead on the one row with a curve, and the rule leaves them on the signature route.
 - **#2325 is not explained.** The counts say `promote_first` does less on Poseidon2 R_P = 3; M45 read it 2–4% slower. The rule sidesteps the row and does not account for it.
 - **F4 and F5 at 8 and 32 workers.** Their claims are one-worker claims. The staged read takes `rules` on the shipped conventional rows at 8 and 32 (`conventional`, `claims9`) to see that they cost nothing there.
-- **#2374's flag** is not known yet; the `dep` job is generated when `plan.DEPENDENCE_RULE` is set.
+- **The `dep` job has no manifest**: its flag is newer than the staged binary (§6). `--m46-rules` does not set it; it is an FGLM option and is read as its own arm.
 - **Estimates** are from M45's solver clocks times 1.3, and `claims9` has 1,818 short cells whose per-process overhead is a guess.
