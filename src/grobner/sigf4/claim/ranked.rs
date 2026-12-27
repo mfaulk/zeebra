@@ -181,6 +181,7 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
         slot: usize,
         promotion: Option<(Signature<N>, u32)>,
     ) -> Option<Signature<N>> {
+        census::announced();
         let order = ranked.order;
         let m = ranked.targets;
         let entries = promotion.map(|(_, r)| self.block.reducer_entries(r as usize));

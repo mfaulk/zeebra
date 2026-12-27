@@ -906,6 +906,8 @@ Without the feature the stage and wait probes compile out.
   followed (announcement, final); with `prompt_ns` it sums to the compute.
   `after_wait_wall_ns`: the batch's wall by what the computing workers had waited for: nothing,
   the frontier only, a finished row only, both.
+- `per_worker[].tail_ns`: the compute of a claim after every row of it has announced;
+  `tail_only_wall_ns`: the batch's wall in which every computing worker was in such a tail.
 - `events` and `tally_ns`: the log's size and what merging it cost the calling thread after the
   pass. The tally runs between batches, inside `call_ns`.
 

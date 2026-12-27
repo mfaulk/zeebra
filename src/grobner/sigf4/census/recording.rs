@@ -19,6 +19,7 @@ const WAIT: u8 = 4;
 const YIELD: u8 = 5;
 const RESUME: u8 = 6;
 const UNCLAIMED: u8 = 7;
+const ANNOUNCED: u8 = 8;
 
 /// The `claim::backoff` round at which a wait stops spinning and yields.
 const YIELD_ROUND: u32 = 64;
@@ -54,6 +55,9 @@ pub struct WorkerCensus {
     /// Nanoseconds computing in a claim after a wait, by the wait they followed: announcement,
     /// final. With `prompt_ns` they sum to the compute.
     pub post_wait_ns: [u64; 2],
+    /// Nanoseconds computing in a claim after every row of it has announced: the reduction of
+    /// tails, which no later row's lead depends on.
+    pub tail_ns: u64,
 }
 
 /// One ranked batch's cascade pass.
@@ -85,6 +89,9 @@ pub struct BatchCensus {
     /// The wall by which waits the computing workers have behind them in their claims: none of
     /// them any, some an announcement wait only, some a final wait only, some of each.
     pub after_wait_wall_ns: [u64; 4],
+    /// The wall in which some worker computes and every computing worker's claim has announced
+    /// all its rows: the pass advances by tail reductions alone.
+    pub tail_only_wall_ns: u64,
     pub per_worker: Vec<WorkerCensus>,
 }
 
@@ -117,6 +124,8 @@ struct Cursor {
     waited: bool,
     /// The kind of the claim's latest wait: 0 announcement, 1 final.
     latest: Option<usize>,
+    /// Rows of the claim in hand that have not announced.
+    unannounced: u32,
     since: u64,
 }
 
@@ -130,6 +139,11 @@ impl Cursor {
             (_, None, true) => COMPUTE,
             (_, None, false) => TAKING,
         }
+    }
+
+    /// Whether this worker computes on a claim whose rows have all announced.
+    fn in_tail(&self) -> bool {
+        self.state() == COMPUTE && self.unannounced == 0
     }
 
     /// The kind of wait this worker's compute follows, when it computes after one.
@@ -186,12 +200,17 @@ fn tally(logs: &[Vec<Event>], workers: usize, unclaimed: usize) -> BatchCensus {
     let mut last = start;
     // Workers computing after an announcement wait and after a final wait.
     let mut after = [0usize; 2];
+    // Workers computing on a claim whose rows have all announced.
+    let mut tails = 0usize;
     let mut advance = |census: &mut BatchCensus,
                        to: u64,
                        team: (usize, usize, u64, u64),
                        rows: u64,
-                       after: [usize; 2]| {
+                       (after, tails): ([usize; 2], usize)| {
         let dt = to - last;
+        if team.1 > 0 && tails == team.1 {
+            census.tail_only_wall_ns += dt;
+        }
         census.after_wait_wall_ns[usize::from(after[0] > 0) + 2 * usize::from(after[1] > 0)] += dt;
         last = to;
         let open = usize::from(rows > 0);
@@ -208,7 +227,7 @@ fn tally(logs: &[Vec<Event>], workers: usize, unclaimed: usize) -> BatchCensus {
             at,
             (holding, computing, held, idle),
             unclaimed,
-            after,
+            (after, tails),
         );
         if event.kind == UNCLAIMED {
             unclaimed = u64::from(event.value);
@@ -220,6 +239,10 @@ fn tally(logs: &[Vec<Event>], workers: usize, unclaimed: usize) -> BatchCensus {
         worker.ns[before] += at - cursor.since;
         if before == COMPUTE && !cursor.waited {
             worker.prompt_ns += at - cursor.since;
+        }
+        if cursor.in_tail() {
+            worker.tail_ns += at - cursor.since;
+            tails -= 1;
         }
         let followed = cursor.follows();
         if let Some(kind) = followed {
@@ -239,6 +262,7 @@ fn tally(logs: &[Vec<Event>], workers: usize, unclaimed: usize) -> BatchCensus {
                 cursor.holding = true;
                 cursor.waited = false;
                 cursor.latest = None;
+                cursor.unannounced = event.value;
                 worker.claims += 1;
                 worker.rows += u64::from(event.value);
             }
@@ -260,6 +284,7 @@ fn tally(logs: &[Vec<Event>], workers: usize, unclaimed: usize) -> BatchCensus {
                 }
             }
             YIELD => cursor.yielding = true,
+            ANNOUNCED => cursor.unannounced = cursor.unannounced.saturating_sub(1),
             _ => {
                 if let Some(why) = cursor.wait.take() {
                     worker.rounds[why as usize] += u64::from(event.value);
@@ -270,6 +295,7 @@ fn tally(logs: &[Vec<Event>], workers: usize, unclaimed: usize) -> BatchCensus {
         if let Some(kind) = cursor.follows() {
             after[kind] += 1;
         }
+        tails += usize::from(cursor.in_tail());
         let after = cursor.state();
         let inside = |state: usize| state >= COMPUTE;
         let waits_inside = |state: usize| state > COMPUTE;
@@ -284,7 +310,7 @@ fn tally(logs: &[Vec<Event>], workers: usize, unclaimed: usize) -> BatchCensus {
         end,
         (holding, computing, held, idle),
         unclaimed,
-        after,
+        (after, tails),
     );
     for (cursor, worker) in cursors.iter().zip(&mut census.per_worker) {
         worker.ns[cursor.state()] += end - cursor.since;
@@ -492,6 +518,11 @@ pub(crate) fn unclaimed(rows: usize) {
     log(UNCLAIMED, rows);
 }
 
+/// A row of the claim in hand announced.
+pub(crate) fn announced() {
+    log(ANNOUNCED, 0);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -638,6 +669,39 @@ mod tests {
         assert_eq!((worker.prompt_ns, worker.unwaited_claims), (9, 1));
         assert_eq!((worker.ns[COMPUTE], worker.first_waits), (17, [1, 0]));
         assert_eq!(worker.post_wait_ns, [8, 0]);
+    }
+
+    /// Compute is tail compute once every row of the claim has announced, and the wall is
+    /// tail-only while no worker computes otherwise.
+    #[test]
+    fn compute_after_the_last_announcement_is_tail_compute() {
+        let first = vec![
+            event(0, SEAT, 0),
+            event(0, CLAIM, 2),
+            event(3, ANNOUNCED, 0),
+            event(5, ANNOUNCED, 0),
+            event(12, RELEASE, 0),
+            event(12, CLAIM, 1),
+            event(20, RELEASE, 0),
+            event(20, LEAVE, 0),
+        ];
+        let second = vec![
+            event(0, SEAT, 0),
+            event(0, CLAIM, 1),
+            event(2, WAIT, Why::Final as u32),
+            event(8, RESUME, 1),
+            event(10, ANNOUNCED, 0),
+            event(20, RELEASE, 0),
+            event(20, LEAVE, 0),
+        ];
+        let census = tally(&[first, second], 2, 0);
+        accounted(&census);
+        assert_eq!(
+            (census.per_worker[0].tail_ns, census.per_worker[1].tail_ns),
+            (7, 10)
+        );
+        // Tail-only: 5-8 (the first alone) and 10-12 (both in their tails).
+        assert_eq!(census.tail_only_wall_ns, 5);
     }
 
     /// Compute after a wait is charged to the kind of the wait it followed, not the claim's first.
