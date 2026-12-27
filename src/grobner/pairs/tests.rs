@@ -1398,6 +1398,35 @@ fn test_sparse_leads_tolerate_a_replayed_prefix() {
     assert_eq!(run(false), run(true));
 }
 
+/// #1916: a pair coprime to the new lead, whose lcm the sparse update never merges, still blocks an
+/// older pair under criterion M, with disjoint support masks and with masks that fold together.
+#[test]
+fn test_an_unmerged_coprime_pair_still_blocks() {
+    fn check<const N: usize>(h: usize, shared: usize, other: usize) {
+        let lead = |vars: &[(usize, u32)]| {
+            let mut exponents = [0u32; N];
+            for &(var, exp) in vars {
+                exponents[var] = exp;
+            }
+            Monomial::<N>::new(&exponents)
+        };
+        // `LM h * LM o` divides `lcm(LM h, LM g)`, and `LM o` is coprime to `LM h`.
+        let leads = [
+            lead(&[(h, 1), (shared, 1), (other, 2)]),
+            lead(&[(shared, 1), (other, 1)]),
+            lead(&[(h, 1)]),
+        ];
+        let dense = drained_with(&leads, &PairCriteria::ALL, false);
+        let sparse = drained_with(&leads, &PairCriteria::ALL, true);
+        assert_eq!(dense, sparse, "N {N}");
+        assert!(!sparse.0[2].contains(&(0, 2)), "N {N}: {:?}", sparse.0[2]);
+    }
+    check::<8>(0, 3, 5);
+    check::<314>(5, 200, 250);
+    // Variables 5 and 133 fold onto one mask bit: coprime, and the masks do not say so.
+    check::<314>(5, 133, 200);
+}
+
 /// A stop that holds from the start leaves seeding with no queue.
 #[test]
 fn seeding_returns_none_once_stopped() {
