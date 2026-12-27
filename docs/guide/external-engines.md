@@ -201,7 +201,11 @@ power, roots, multipoint evaluation, interpolation, modular composition and the 
 recipe is
 [`tools/external/univariate-primitives/README.md`](../../tools/external/univariate-primitives/README.md),
 and the results are in
-[`univariate-primitives-comparison.md`](../research/univariate-primitives-comparison.md).
+[`univariate-primitives-comparison.md`](../research/univariate-primitives-comparison.md). Since
+#2428 the harness also takes seeded input structures (`STRUCTURES`: sparse operands, planted
+common factors, a small squarefree part), a thread count for every arm (`THREADS`), explicit
+sizes (`SIZES`), and a JSONL record of first-call, RSS and allocation figures (`RECORDS`); those
+results are in [`2428-primitive-axes.md`](../research/2428-primitive-axes.md).
 
 Two **SAT solvers** are provisioned as oracles for #220, never as components:
 `tools/external/provision-sat.sh` builds kissat 4.0.4 and CryptoMiniSat 5.18.0 (with GMP, and with
