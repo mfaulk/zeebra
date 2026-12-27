@@ -218,8 +218,9 @@ two points, which is the agreement the reproduction checks for.
 The ratio to take away is **Zeebra's route is 47.5× the paper's at one worker and 23.3× at
 sixteen, same machine, same pair**. The gap decomposes into the structural one — their route
 samples `Õ(b)` inverse-Hankel moments per point against our `≈0.26·(2b)²` remainder-sequence
-products per sample (§1.1 #4), with the eliminant degree known up front instead of a 2×-loose
-Bézout bound — and the two known-fix items #2480 already ranked first (the kernel default; the
+products per sample (§1.1 #4), with the eliminant degree known up front from the pair's
+structure, where the shipped route discovers it by early termination against a 2×-loose Bézout
+bound — and the two known-fix items #2480 already ranked first (the kernel default; the
 dense validation, worth 8.3 s of the 24 s here). The prototype's go rule in §6 is written against
 that gap.
 
