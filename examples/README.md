@@ -41,6 +41,7 @@ opening doc comment gives its arguments. `support/` holds modules that examples 
 | `f4_matrix_files` | Dumps, replays and exports (SMS) captured F4 matrices; see [`f4-matrix-files.md`](../docs/guide/f4-matrix-files.md). |
 | `signature_matrix` | Captures and verifies [signature claim matrices](../docs/guide/f4-matrix-files.md#signature-claim-matrices) on the small and 31-bit lanes. |
 | `f4_matrix_corpus` | Inspects, pins and verifies the live F4 matrix capture corpus. |
+| `specialization_certificate` | Produces and checks certificates for the Kudo–Yokoyama one-example criterion (Fröberg and Moreno-Socías conjectures for one type), trusting no engine; msolve and F4 as corroboration (#2426). |
 
 ## Finite fields
 
@@ -92,7 +93,6 @@ opening doc comment gives its arguments. `support/` holds modules that examples 
 | `monomial_order_width` | F4 column sorts replayed with one-byte and two-word order dispatch. |
 | `monomial_degree_profile` | Monomial degrees F4 actually meets, on Katsura under several orders. |
 | `monomial_trace` | One F4 run's divisor queries, index inserts and term sorts, captured to a file and replayed; Mathic and FLINT read the same file (`research/2001-monomial-replay/`). |
-| `wide_ring_counts` | Conventional F4 on the Plonky3 Poseidon2 AIR chain at heights 1 to 4: the call, a basis fingerprint and the engine's counters; with `research-wide-ring`, the full-width monomials each stage passes over and how many of their exponents are nonzero (#1916). |
 | `zdd_normal_forms` | ZDD normal forms against the expanded-ANF route. |
 
 ## Linear algebra and elimination kernels

@@ -386,7 +386,7 @@ fn test_a_pair_in_both_sets_is_caught() {
         .0
         .pair
         .clone();
-    queue.deferred.push(duplicate);
+    queue.deferred.push(*duplicate);
     queue.check(&leads);
 }
 
@@ -402,7 +402,7 @@ fn test_a_deferred_pair_recorded_as_handled_is_caught() {
     let moved = queue.pending.pop().expect("the fixture seeds pairs").0.pair;
     queue.live -= 1;
     queue.handled.insert((moved.left, moved.right));
-    queue.deferred.push(moved);
+    queue.deferred.push(*moved);
     queue.check(&leads);
 }
 
@@ -1396,6 +1396,59 @@ fn test_sparse_leads_tolerate_a_replayed_prefix() {
         (queue.snapshot(), counts)
     };
     assert_eq!(run(false), run(true));
+}
+
+/// #1916: a pair coprime to the new lead, whose lcm the sparse update never merges, still blocks an
+/// older pair under criterion M, with disjoint support masks and with masks that fold together.
+#[test]
+fn test_an_unmerged_coprime_pair_still_blocks() {
+    fn check<const N: usize>(h: usize, shared: usize, other: usize) {
+        let lead = |vars: &[(usize, u32)]| {
+            let mut exponents = [0u32; N];
+            for &(var, exp) in vars {
+                exponents[var] = exp;
+            }
+            Monomial::<N>::new(&exponents)
+        };
+        // `LM h * LM o` divides `lcm(LM h, LM g)`, and `LM o` is coprime to `LM h`.
+        let leads = [
+            lead(&[(h, 1), (shared, 1), (other, 2)]),
+            lead(&[(shared, 1), (other, 1)]),
+            lead(&[(h, 1)]),
+        ];
+        let dense = drained_with(&leads, &PairCriteria::ALL, false);
+        let sparse = drained_with(&leads, &PairCriteria::ALL, true);
+        assert_eq!(dense, sparse, "N {N}");
+        assert!(!sparse.0[2].contains(&(0, 2)), "N {N}: {:?}", sparse.0[2]);
+    }
+    check::<8>(0, 3, 5);
+    check::<314>(5, 200, 250);
+    // Variables 5 and 133 fold onto one mask bit: coprime, and the masks do not say so.
+    check::<314>(5, 133, 200);
+}
+
+/// #1916: once the lazily deleted entries outnumber the pending pairs the heap is purged of them,
+/// so a walk of it is never mostly over deleted entries; each deleted key still has its one entry
+/// until then.
+#[test]
+fn test_lazily_deleted_pairs_are_purged() {
+    for sparse in [false, true] {
+        let leads = random_leads::<6>(11, 400, 3, 3);
+        let mut queue = PairQueue::new().with_sparse_leads(sparse);
+        let mut counts = CriterionCounts::default();
+        let mut deleted = 0;
+        for added in 0..leads.len() {
+            queue.push_pairs_from_leads(&leads, added, &PairCriteria::ALL, &mut counts);
+            let footprint = queue.footprint();
+            deleted = deleted.max(footprint.removed);
+            assert!(
+                footprint.removed <= footprint.live.max(super::PURGE_FLOOR),
+                "sparse {sparse}, element {added}: {footprint:?}"
+            );
+            assert_eq!(footprint.heap_entries, footprint.live + footprint.removed);
+        }
+        assert!(deleted > 0, "sparse {sparse}: criterion B deleted nothing");
+    }
 }
 
 /// A stop that holds from the start leaves seeding with no queue.

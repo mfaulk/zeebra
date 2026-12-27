@@ -1,1 +1,1 @@
-{"arm": "census", "commit": "f23bc5251bb62e56bf6a84730e9fc7a25196515f", "sha256": "eea49f22867526935e112bc562e31d76c50db70a2b01db6c8f6891e0323e5c2f", "features": "--features research-cascade-census"}
+{"arm": "census", "commit": "4411b04b417773fef3e2aaddeedf8bcfff283f99", "sha256": "39c685818058a7a752596a1e3bf0a3e9af6d0ca8d750667486a1865f41d8f619", "features": "--features research-cascade-census"}

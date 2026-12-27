@@ -29,15 +29,28 @@ pub(crate) fn sort_handles_descending<const N: usize>(
     monomials: &mut [(Monomial<N>, u32)],
     order: MonomialOrder,
 ) {
-    monomials.sort_unstable_by(|a, b| {
-        #[cfg(feature = "research-wide-ring")]
-        crate::grobner::wide_census::dense(
-            crate::grobner::wide_census::Site::ConstructionCompare,
-            1,
-            [&a.0, &b.0],
-        );
-        order.cmp(&b.0, &a.0)
-    });
+    monomials.sort_unstable_by(|a, b| order.cmp(&b.0, &a.0));
+}
+
+/// #1916: distinct `monomials` in descending order, each with the position it was given at. A
+/// wide ring's columns are sorted on support keys ([`positions_descending_by_support`]) and
+/// copied once; anywhere those decline, the pairs are sorted at full width as before.
+pub(crate) fn columns_descending<const N: usize>(
+    monomials: &[Monomial<N>],
+    order: MonomialOrder,
+) -> Vec<(Monomial<N>, u32)> {
+    if N >= SUPPORT_MIN_VARIABLES {
+        let references: Vec<&Monomial<N>> = monomials.iter().collect();
+        if let Some(positions) = positions_descending_by_support(&references, order) {
+            return positions
+                .into_iter()
+                .map(|position| (monomials[position as usize], position))
+                .collect();
+        }
+    }
+    let mut sorted: Vec<(Monomial<N>, u32)> = monomials.iter().copied().zip(0u32..).collect();
+    sort_handles_descending(&mut sorted, order);
+    sorted
 }
 
 /// The positions of `monomials` in descending order. The monomials must be distinct.
@@ -244,21 +257,17 @@ fn positions_by_support_keys<const N: usize>(
     for (position, monomial) in monomials.iter().enumerate() {
         let start = words.len();
         let mut degree = 0u64;
-        let exponents = monomial.exponents();
+        // `support` skips runs of zero exponents and yields the variables ascending.
+        for (variable, exponent) in monomial.support() {
+            degree += u64::from(exponent);
+            words.push(if reverse {
+                (variable as u64) << 32 | u64::from(exponent)
+            } else {
+                u64::from(u32::MAX - variable as u32) << 32 | u64::from(exponent)
+            });
+        }
         if reverse {
-            for (variable, &exponent) in exponents.iter().enumerate().rev() {
-                if exponent != 0 {
-                    degree += u64::from(exponent);
-                    words.push((variable as u64) << 32 | u64::from(exponent));
-                }
-            }
-        } else {
-            for (variable, &exponent) in exponents.iter().enumerate() {
-                if exponent != 0 {
-                    degree += u64::from(exponent);
-                    words.push(u64::from(u32::MAX - variable as u32) << 32 | u64::from(exponent));
-                }
-            }
+            words[start..].reverse();
         }
         if words.len() > budget {
             return None;
@@ -273,8 +282,6 @@ fn positions_by_support_keys<const N: usize>(
     );
     let list = |start: u32, len: u32| &words[start as usize..(start + len) as usize];
     keys.sort_unstable_by(|&(da, sa, la, _), &(db, sb, lb, _)| {
-        #[cfg(feature = "research-wide-ring")]
-        crate::grobner::wide_census::count(crate::grobner::wide_census::Event::SortKeyCompares, 1);
         db.cmp(&da).then_with(|| {
             if reverse {
                 list(sa, la).cmp(list(sb, lb))
@@ -415,6 +422,41 @@ mod tests {
         for order in ORDERS {
             check::<3>(&mut rng, order);
             check::<40>(&mut rng, order);
+        }
+    }
+
+    /// #1916: the columns come out in the comparator sort's order with their handles, in a narrow
+    /// ring, in wide ones where support keys serve, and under lex where they decline.
+    #[test]
+    fn test_columns_descending_match_the_comparator_sort() {
+        fn check<const N: usize>(rng: &mut StdRng, order: MonomialOrder) {
+            for len in [0, 1, 2, 17, 500] {
+                let mut monomials: Vec<Monomial<N>> = (0..len)
+                    .map(|_| {
+                        let mut exponents = [0u32; N];
+                        for _ in 0..rng.gen_range(0..4) {
+                            exponents[rng.gen_range(0..N)] += rng.gen_range(1..3);
+                        }
+                        Monomial::new(&exponents)
+                    })
+                    .collect();
+                let mut seen = std::collections::HashSet::new();
+                monomials.retain(|m| seen.insert(*m));
+                let mut expected: Vec<_> = monomials.iter().copied().zip(0u32..).collect();
+                sort_handles_descending(&mut expected, order);
+                assert_eq!(
+                    columns_descending(&monomials, order),
+                    expected,
+                    "{N} variables, {len} columns, {}",
+                    order.name()
+                );
+            }
+        }
+        let mut rng = StdRng::seed_from_u64(1916);
+        for order in ORDERS {
+            check::<3>(&mut rng, order);
+            check::<40>(&mut rng, order);
+            check::<300>(&mut rng, order);
         }
     }
 

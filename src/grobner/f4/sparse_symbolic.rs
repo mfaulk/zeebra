@@ -235,19 +235,7 @@ impl SparseTerms {
         for (index, &lead) in self.leads.iter().enumerate() {
             counts.divisor_scan_steps += 1;
             if lead & !mask != 0 {
-                #[cfg(feature = "research-wide-ring")]
-                crate::grobner::wide_census::count(
-                    crate::grobner::wide_census::Event::ReducerMaskDecided,
-                    1,
-                );
                 continue;
-            }
-            #[cfg(feature = "research-wide-ring")]
-            {
-                use crate::grobner::wide_census::{count, Event};
-                count(Event::ReducerTests, 1);
-                let slots = query.entries().len() + self.terms(index)[0].entries().len();
-                count(Event::ReducerSlots, slots);
             }
             if let Some(quotient) = query.checked_div(&self.terms(index)[0]) {
                 return Some((index, quotient));
@@ -352,18 +340,6 @@ pub(crate) fn close_over_rows<const N: usize, F: FiniteField>(
     }
 
     let monomials: Vec<Monomial<N>> = keys.iter().map(SparseKey::monomial).collect();
-    #[cfg(feature = "research-wide-ring")]
-    {
-        use crate::grobner::wide_census::{dense, Site};
-        dense(Site::SymbolicColumns, 1, &monomials);
-        dense(
-            Site::SymbolicReducers,
-            1,
-            rows[seeds..].iter().map(|r| &r.multiplier),
-        );
-        let leads = reducer_leads.iter().map(|&h| &monomials[h as usize]);
-        dense(Site::SymbolicReducers, 1, leads);
-    }
     covered.extend(reducer_leads.iter().map(|&h| monomials[h as usize]));
     Closure::Done(Ok(Preprocessed {
         rows,

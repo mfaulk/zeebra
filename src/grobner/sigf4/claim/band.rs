@@ -54,7 +54,7 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
             team_idle::enter(team_idle::Stage::Cascade);
         }
         if let Some(ranked) = &shared.ranked {
-            return self.ranked_pass(shared, ranked, None, Some(&mut band));
+            return self.ranked_pass(shared, ranked, None);
         }
         loop {
             let first = shared.next_c.fetch_add(self.band_rows, Relaxed);

@@ -176,6 +176,14 @@ cat "$ZEEBRA_EXT_PREFIX/bin/msolve-0.12.0.build"                 # commit, archi
 the pin. The 0.12.0 source is GitHub's unconfigured archive, so the script also builds pinned
 autoconf, automake and libtool into the prefix; `ZEEBRA_EXT_MSOLVE_CFLAGS` overrides the flags.
 
+Since 0.12.0 msolve runs a **signature-based F4 by default** over prime fields
+(`--signature-f4 -1`), handing over to F4 where it does not pay off. The basis it returns is the
+same, but its `-v 2` round log (`deg sel pairs mat …`) is then a signature engine's, with about
+half the columns of its conventional F4 at the middle degrees on homogeneous MQ. A read of
+msolve's matrix sizes against conventional F4, Zeebra's or the literature's (ePrint 2026/3150
+logged 0.9.5 and 0.11.0), passes `--signature-f4 0`; the two arms are recorded side by side in
+[`docs/research/2425-f4-matrix-growth.md`](../research/2425-f4-matrix-growth.md) §1.5.
+
 The same prefix's FLINT 3.6.0 (built for msolve) is also a **univariate-factoring comparand**
 (#784): `tools/external/provision-flint-factor.sh` builds a small C driver against it,
 `tools/external/smoke/flint-factor.sh` checks two hand-verified factorizations, and

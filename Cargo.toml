@@ -155,13 +155,6 @@ research-promotion-reach = ["research-sigf4"]
 # Owner: #1960
 research-symbolic-rounds = ["research-sigf4"]
 
-# #1916's census (`grobner::wide_census`): the full-width monomials conventional F4 reads, writes
-# or hashes at each stage and how many of their exponents are nonzero, with the support-list work
-# of the reducer search, the pair update and the setup sort. Atomic adds at every site; off in
-# every timed binary.
-# Owner: #1916
-research-wide-ring = []
-
 # #2443's census (`sigf4::census`): in each ranked batch's cascade pass, every worker's time in
 # claims against its waits in `claim::backoff` (spinning and yielding apart), the time-weighted
 # count of workers inside a claim and of workers computing, and whether a row no worker held
@@ -249,6 +242,11 @@ required-features = ["research-zdd"]
 
 [[example]]
 name = "sig_f4_study"
+required-features = ["research-sigf4"]
+
+# #2425: both exact engines' per-degree matrices on the homogeneous MQ corpus.
+[[example]]
+name = "homogeneous_mq_counts"
 required-features = ["research-sigf4"]
 
 [[example]]

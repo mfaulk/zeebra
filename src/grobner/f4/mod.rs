@@ -477,36 +477,106 @@ fn normalized_generators<const N: usize, F: FiniteField>(
     generators: &[MultivariatePolynomial<N, F>],
     order: MonomialOrder,
 ) -> Vec<MultivariatePolynomial<N, F>> {
-    normalized_generators_by(generators, order, false, &|| false).expect("never stopped")
+    normalized_generators_on(generators, order, false, 1, &|| false).expect("never stopped")
+}
+
+/// A wide input with fewer bytes of exponents than this is set up on the calling thread: below it
+/// a team's start costs more than the passes it shares out.
+const TEAM_SETUP_MIN_BYTES: usize = 8 << 20;
+
+/// The workers the setup of `generators` runs on (#1916): the caller's cap where the input's
+/// monomials amount to [`TEAM_SETUP_MIN_BYTES`], and otherwise one.
+fn setup_workers<const N: usize, F: FiniteField>(
+    generators: &[MultivariatePolynomial<N, F>],
+    options: &F4Options,
+) -> usize {
+    let terms: usize = generators.iter().map(|p| p.terms().len()).sum();
+    if terms.saturating_mul(std::mem::size_of::<Monomial<N>>()) < TEAM_SETUP_MIN_BYTES {
+        return 1;
+    }
+    let parallel = &options.parallel;
+    parallel
+        .forward
+        .max_workers()
+        .max(parallel.symbolic.workers())
+}
+
+/// `p` scaled monic, its leading coefficient found with the keyed scan if `indexed`.
+fn monic_generator<const N: usize, F: FiniteField>(
+    p: &MultivariatePolynomial<N, F>,
+    order: MonomialOrder,
+    indexed: bool,
+) -> MultivariatePolynomial<N, F> {
+    let lead = if indexed {
+        let terms = p.terms();
+        crate::sorting::largest_monomial_indexed(terms.keys(), order).map(|m| terms[m])
+    } else {
+        Some(p.leading_coefficient(order))
+    };
+    let lead = lead.expect("a nonzero generator has a leading term");
+    p.scale(&lead.inverse())
+}
+
+/// [`monic_generator`] over the nonzero generators, for a team where the field can cross threads.
+struct NormalizeJob<'a, const N: usize, F: FiniteField> {
+    generators: Vec<&'a MultivariatePolynomial<N, F>>,
+    order: MonomialOrder,
+    indexed: bool,
+    workers: usize,
+}
+
+impl<const N: usize, F: FiniteField> crate::fields::ConcurrentJob<F> for NormalizeJob<'_, N, F> {
+    type Output = Vec<MultivariatePolynomial<N, F>>;
+
+    fn run(self) -> Self::Output
+    where
+        F: Send + Sync,
+    {
+        crate::util::team::map(self.workers, self.generators.len(), |index| {
+            monic_generator(self.generators[index], self.order, self.indexed)
+        })
+    }
 }
 
 /// [`normalized_generators`], finding each leading coefficient with the keyed scan if `indexed`
-/// ([`F4Reduction::indexed_term_sort`], #1941). The same basis, or `None` once `stop` holds.
-fn normalized_generators_by<const N: usize, F: FiniteField>(
+/// ([`F4Reduction::indexed_term_sort`], #1941), on a team of `workers` where that is more than
+/// one. The same basis, or `None` once `stop` holds: asked before each generator on one worker,
+/// and before and after the team's pass on several.
+fn normalized_generators_on<const N: usize, F: FiniteField>(
     generators: &[MultivariatePolynomial<N, F>],
     order: MonomialOrder,
     indexed: bool,
+    workers: usize,
     stop: &dyn Fn() -> bool,
 ) -> Option<Vec<MultivariatePolynomial<N, F>>> {
     let mut basis: Vec<MultivariatePolynomial<N, F>> = Vec::new();
+    if workers > 1 {
+        if stop() {
+            return None;
+        }
+        let job = NormalizeJob {
+            generators: generators.iter().filter(|p| !p.is_zero()).collect(),
+            order,
+            indexed,
+            workers,
+        };
+        if let Ok(scaled) = F::run_concurrent(job) {
+            if stop() {
+                return None;
+            }
+            for monic in scaled {
+                if !basis.contains(&monic) {
+                    basis.push(monic);
+                }
+            }
+            return Some(basis);
+        }
+    }
     for p in generators.iter().filter(|p| !p.is_zero()) {
         if stop() {
             return None;
         }
-        let lead = if indexed {
-            let terms = p.terms();
-            crate::sorting::largest_monomial_indexed(terms.keys(), order).map(|m| terms[m])
-        } else {
-            Some(p.leading_coefficient(order))
-        };
-        let lead = lead.expect("a nonzero generator has a leading term");
-        let monic = p.scale(&lead.inverse());
-        #[cfg(feature = "research-wide-ring")]
-        {
-            use crate::grobner::wide_census::{dense, Site};
-            dense(Site::SetupLead, 1, p.terms().keys());
-            dense(Site::SetupClone, 1, p.terms().keys());
-        }
+        let monic = monic_generator(p, order, indexed);
         if !basis.contains(&monic) {
             basis.push(monic);
         }
@@ -562,10 +632,12 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
 
     // #1981: on a wide input, normalising and seeding the pairs can outlast a caller's wall, so a
     // stop is polled during them as well as in the batch loop.
-    let Some(mut basis) = normalized_generators_by(
+    let setup_workers = setup_workers(generators, options);
+    let Some(mut basis) = normalized_generators_on(
         generators,
         order,
         options.reduction.indexed_term_sort,
+        setup_workers,
         &|| observer.should_stop(),
     ) else {
         return Err(F4Error::StoppedByObserver);
@@ -595,6 +667,7 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
         options.reduction.indexed_term_sort,
         options.reduction.support_term_sort,
         options.diagnostics.measure_stages,
+        setup_workers,
     );
     statistics.signature_stages.setup_sort += setup_sort;
     if options.reduction.reducer_support_mask {
@@ -1487,41 +1560,41 @@ fn minimal_materialized<const N: usize, F: FiniteField>(
     monic: &MonicBasis<N, F>,
 ) -> Vec<MultivariatePolynomial<N, F>> {
     let leads: Vec<Monomial<N>> = monic.leading_monomials().collect();
-    let mut keep = vec![true; leads.len()];
-    for i in 0..leads.len() {
-        for j in 0..leads.len() {
-            #[cfg(feature = "research-wide-ring")]
-            if i != j && keep[j] {
-                use crate::grobner::wide_census::{dense, Site};
-                dense(Site::MaterializeDivides, 1, [&leads[j], &leads[i]]);
-            }
-            if i != j && keep[j] && crate::grobner::pairs::divides(&leads[j], &leads[i]) {
-                keep[i] = false;
-                break;
-            }
-        }
-    }
+    let keep = undivided_leads(&leads);
     let prefix = basis.len();
     let mut basis = basis.into_iter();
     keep.iter()
         .enumerate()
         .filter_map(|(index, &kept)| {
-            let element = if index < prefix {
-                basis.next()
-            } else {
-                #[cfg(feature = "research-wide-ring")]
-                {
-                    use crate::grobner::wide_census::{dense, Site};
-                    let terms = monic
-                        .element(index)
-                        .terms
-                        .iter()
-                        .map(|(monomial, _)| monomial);
-                    dense(Site::MaterializeTerms, 1, terms);
+            if index < prefix {
+                return basis.next().filter(|_| kept);
+            }
+            if !kept {
+                return None;
+            }
+            Some(monic.polynomial(index))
+        })
+        .collect()
+}
+
+/// Which of `leads` to keep so that none divides another: a lead no other lead properly divides,
+/// and of equal leads the last. A lead's degree and folded support decide most of the tests
+/// before any exponent is read (#1916).
+fn undivided_leads<const N: usize>(leads: &[Monomial<N>]) -> Vec<bool> {
+    let keys: Vec<(u64, u128)> = leads
+        .iter()
+        .map(|lead| (lead.degree(), symbolic::folded_support(lead)))
+        .collect();
+    (0..leads.len())
+        .map(|i| {
+            let (degree, support) = keys[i];
+            !keys.iter().enumerate().any(|(j, &(d, s))| {
+                if j == i || d > degree || s & !support != 0 {
+                    return false;
                 }
-                Some(monic.polynomial(index))
-            };
-            element.filter(|_| kept)
+                // A divisor of equal degree is the same lead, and the later copy stays.
+                (d < degree || j > i) && crate::grobner::pairs::divides(&leads[j], &leads[i])
+            })
         })
         .collect()
 }

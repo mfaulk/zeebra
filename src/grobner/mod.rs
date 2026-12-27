@@ -34,6 +34,7 @@ pub mod sigf4;
 mod sigf4;
 mod solve;
 mod solve_zero_dimensional;
+pub mod specialization_certificate;
 pub mod stage_heartbeat;
 mod step_checkpoint;
 pub mod syzygy;
@@ -43,8 +44,6 @@ pub mod team_idle;
 pub(crate) mod team_idle;
 pub mod transform;
 pub mod weight_detector;
-#[cfg(feature = "research-wide-ring")]
-pub mod wide_census;
 // Singular's weighted bases, committed as literals. Test data only: nothing on a shipping path
 // reads it, and `weighted_reference_bases::tests` is the differential check #624 asked for.
 #[cfg(test)]
@@ -152,6 +151,11 @@ pub use solve_zero_dimensional::{
     solve_one_with_options, solve_one_with_outcome, solve_zero_dimensional,
     solve_zero_dimensional_with_options, PointProbe, ProbeRecord, RootExtraction, SolveError,
     SolveOptions, SolveOutcome, SolveStages, SolveStatistics, SolveStrategy,
+};
+pub use specialization_certificate::{
+    check as check_specialization_certificate, produce as produce_specialization_certificate,
+    Certificate as SpecializationCertificate, CertificateError as SpecializationCertificateError,
+    Report as SpecializationReport,
 };
 pub use step_checkpoint::{
     StepCheckpointIdentity, StepCheckpointSchedule, STEP_CHECKPOINT_FORMAT_VERSION,

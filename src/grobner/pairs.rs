@@ -301,12 +301,6 @@ impl SparseLeads {
         if self.len() > added {
             self.truncate(added);
         }
-        #[cfg(feature = "research-wide-ring")]
-        crate::grobner::wide_census::dense(
-            crate::grobner::wide_census::Site::IndexLeads,
-            1,
-            &leads[self.len()..=added],
-        );
         for lead in &leads[self.len()..=added] {
             self.push(lead);
         }
@@ -399,6 +393,9 @@ fn support_divides(a_vars: &[u32], a_exps: &[u32], b_vars: &[u32], b_exps: &[u32
     }
     true
 }
+
+/// Below this many lazily deleted heap entries the heap is left as it is: a purge rebuilds it.
+const PURGE_FLOOR: usize = 64;
 
 /// In what order the pending pairs of one degree are taken.
 ///
@@ -564,7 +561,14 @@ struct ScheduledPair<const N: usize> {
     /// which is what keeps the `Ord` below consistent with the `Eq` beside it.
     pair_length: u64,
 
-    pair: CriticalPair<N>,
+    /// The pair's lcm degree and indices, held beside the pointer (#1916): a walk of the heap
+    /// reads these and follows the pointer only for a pair it has to test, and the heap moves
+    /// an entry of a few words where a pair is three monomials of the ring's width.
+    degree: u64,
+    left: usize,
+    right: usize,
+
+    pair: Box<CriticalPair<N>>,
 }
 
 /// Equality on the pair alone, so that `Ord` and `Eq` cannot disagree.
@@ -593,11 +597,11 @@ impl<const N: usize> Ord for ScheduledPair<N> {
                 .then(a.left.cmp(&b.left))
                 .then(a.right.cmp(&b.right))
         };
-        let (mine, theirs) = (&self.pair, &other.pair);
+        let (mine, theirs): (&CriticalPair<N>, &CriticalPair<N>) = (&self.pair, &other.pair);
         let order = self.order;
 
-        mine.degree
-            .cmp(&theirs.degree)
+        self.degree
+            .cmp(&other.degree)
             .then_with(|| match self.schedule {
                 PairSchedule::DegreeThenLcm => std::cmp::Ordering::Equal,
                 PairSchedule::SmallMultiplierDegree => mine
@@ -1085,7 +1089,7 @@ impl<const N: usize> PairQueue<N> {
         let mut pending: Vec<PairKey> = self
             .pending
             .iter()
-            .map(|Reverse(entry)| (entry.pair.left, entry.pair.right))
+            .map(|Reverse(entry)| (entry.left, entry.right))
             .filter(|key| !self.removed.contains(key))
             .collect();
         pending.sort_unstable();
@@ -1246,16 +1250,24 @@ impl<const N: usize> PairQueue<N> {
         let stale: Vec<PairKey> = self
             .pending
             .iter()
-            .map(|Reverse(entry)| &entry.pair)
-            .filter(|pair| !self.removed.contains(&(pair.left, pair.right)))
-            .filter(|pair| condition(pair))
-            .map(|pair| (pair.left, pair.right))
+            .map(|Reverse(entry)| entry)
+            .filter(|entry| !self.removed.contains(&(entry.left, entry.right)))
+            .filter(|entry| {
+                // Decided from the entry, as `condition` would from the pair behind it.
+                if degree_h > entry.degree {
+                    decided.set(decided.get() + 1);
+                    return false;
+                }
+                condition(&entry.pair)
+            })
+            .map(|entry| (entry.left, entry.right))
             .collect();
         for key in stale {
             self.removed.insert(key);
             self.live -= 1;
             counts.gebauer_moller += 1;
         }
+        self.purge_removed();
 
         // The deferred pairs are part of the pair set, so criterion B applies to them too. Removing
         // them here rather than after promotion is what makes a deferring strategy's pair-set
@@ -1358,17 +1370,20 @@ impl<const N: usize> PairQueue<N> {
         let (h_vars, h_exps) = sparse.support(added);
         let (degree_h, mask_h) = (sparse.degrees[added], sparse.masks[added]);
         for existing in 0..added {
+            let (degree_g, mask_g) = (sparse.degrees[existing], sparse.masks[existing]);
+            lcms.masks.push(mask_h | mask_g);
+            // Disjoint masks are disjoint supports. The lcm of a coprime pair is never merged:
+            // such a pair is kept without a test, and as a blocker it is read through
+            // `LM g` alone (below). On a wide ring that is nearly every pair (#1916).
+            if mask_h & mask_g == 0 {
+                lcms.offsets.push(lcms.vars.len());
+                lcms.degrees.push(degree_h + degree_g);
+                coprime.push(true);
+                continue;
+            }
             let (g_vars, g_exps) = sparse.support(existing);
             let shared = lcms.push_lcm(h_vars, h_exps, g_vars, g_exps);
-            #[cfg(feature = "research-wide-ring")]
-            {
-                use crate::grobner::wide_census::{count, Event};
-                count(Event::PairLcms, 1);
-                count(Event::PairLcmSlots, h_vars.len() + g_vars.len());
-            }
-            lcms.degrees
-                .push(degree_h + sparse.degrees[existing] - shared.overlap);
-            lcms.masks.push(mask_h | sparse.masks[existing]);
+            lcms.degrees.push(degree_h + degree_g - shared.overlap);
             coprime.push(!shared.common);
         }
 
@@ -1382,11 +1397,6 @@ impl<const N: usize> PairQueue<N> {
                 return false;
             }
             full += 1;
-            #[cfg(feature = "research-wide-ring")]
-            crate::grobner::wide_census::count(
-                crate::grobner::wide_census::Event::CriterionBSlots,
-                h_vars.len(),
-            );
             let exponents = pair.lcm.exponents();
             h_vars
                 .iter()
@@ -1395,24 +1405,20 @@ impl<const N: usize> PairQueue<N> {
                 && lcms.degrees[pair.left] != pair.degree
                 && lcms.degrees[pair.right] != pair.degree
         };
-        #[cfg(feature = "research-wide-ring")]
-        crate::grobner::wide_census::count(
-            crate::grobner::wide_census::Event::PendingVisited,
-            self.pending.len() + self.deferred.len(),
-        );
         let stale: Vec<PairKey> = self
             .pending
             .iter()
-            .map(|Reverse(entry)| &entry.pair)
-            .filter(|pair| !self.removed.contains(&(pair.left, pair.right)))
-            .filter(|pair| condition(pair))
-            .map(|pair| (pair.left, pair.right))
+            .map(|Reverse(entry)| entry)
+            .filter(|entry| !self.removed.contains(&(entry.left, entry.right)))
+            .filter(|entry| condition(&entry.pair))
+            .map(|entry| (entry.left, entry.right))
             .collect();
         for key in stale {
             self.removed.insert(key);
             self.live -= 1;
             counts.gebauer_moller += 1;
         }
+        self.purge_removed();
         let before = self.deferred.len();
         self.deferred.retain(|pair| !condition(pair));
         counts.gebauer_moller += before - self.deferred.len();
@@ -1433,7 +1439,13 @@ impl<const N: usize> PairQueue<N> {
                     return false;
                 }
                 tests += 1;
-                let (o_vars, o_exps) = lcms.support(other);
+                // `l` is a multiple of `LM h`, so a coprime `LM o` has `LM h * LM o` divide it
+                // exactly when `LM o` does.
+                let (o_vars, o_exps) = if coprime[other] {
+                    sparse.support(other)
+                } else {
+                    lcms.support(other)
+                };
                 support_divides(o_vars, o_exps, l_vars, l_exps)
             };
             let mut blocked = false;
@@ -1466,15 +1478,7 @@ impl<const N: usize> PairQueue<N> {
                 continue;
             }
             inserted += 1;
-            let pair = CriticalPair::from_leads(leads, existing, added);
-            // The lcm and the two multipliers, each written once.
-            #[cfg(feature = "research-wide-ring")]
-            crate::grobner::wide_census::dense(
-                crate::grobner::wide_census::Site::PairStored,
-                1,
-                [&pair.lcm, &pair.larger_multiplier, &pair.smaller_multiplier],
-            );
-            self.push(pair);
+            self.push(CriticalPair::from_leads(leads, existing, added));
         }
 
         let work = &mut self.update_counts;
@@ -1499,7 +1503,10 @@ impl<const N: usize> PairQueue<N> {
             schedule: self.schedule,
             order: self.order,
             pair_length,
-            pair,
+            degree: pair.degree,
+            left: pair.left,
+            right: pair.right,
+            pair: Box::new(pair),
         }));
     }
 
@@ -1531,13 +1538,28 @@ impl<const N: usize> PairQueue<N> {
         (terms(pair.left) + terms(pair.right)).saturating_sub(2)
     }
 
+    /// Drop every lazily deleted entry from the heap once they outnumber the pending pairs.
+    ///
+    /// Criterion B walks the whole heap at each update, and an entry it deleted stays until it
+    /// reaches the top. On a wide ring most of a walk was over deleted entries, one hash probe
+    /// each (#1916). Selection reads the heap through `Ord`, which is total, so rebuilding the
+    /// heap changes no order; the bound keeps the rebuilds to a constant per deletion.
+    fn purge_removed(&mut self) {
+        if self.removed.len() <= self.live.max(PURGE_FLOOR) {
+            return;
+        }
+        let removed = std::mem::take(&mut self.removed);
+        self.pending
+            .retain(|Reverse(entry)| !removed.contains(&(entry.left, entry.right)));
+    }
+
     /// Drop lazily deleted entries from the top of the heap, so that the top is a pending pair.
     fn drop_stale_top(&mut self) {
         while !self.removed.is_empty() {
             let Some(Reverse(top)) = self.pending.peek() else {
                 return;
             };
-            let key = (top.pair.left, top.pair.right);
+            let key = (top.left, top.right);
             if !self.removed.remove(&key) {
                 return;
             }
@@ -1564,7 +1586,7 @@ impl<const N: usize> PairQueue<N> {
         if processed && self.track_handled {
             self.handled.insert((pair.left, pair.right));
         }
-        Some(pair)
+        Some(*pair)
     }
 
     /// The lcm degree the next batch would be selected at, or `None` if nothing is pending.
@@ -1575,7 +1597,7 @@ impl<const N: usize> PairQueue<N> {
     /// same work `select_batch` would have done.
     pub fn next_degree(&mut self) -> Option<u64> {
         self.drop_stale_top();
-        self.pending.peek().map(|Reverse(entry)| entry.pair.degree)
+        self.pending.peek().map(|Reverse(entry)| entry.degree)
     }
 
     /// How many pending pairs are at `degree`.
@@ -1587,9 +1609,8 @@ impl<const N: usize> PairQueue<N> {
     pub fn pending_at_degree(&self, degree: u64) -> usize {
         self.pending
             .iter()
-            .map(|Reverse(entry)| &entry.pair)
-            .filter(|pair| pair.degree == degree)
-            .filter(|pair| !self.removed.contains(&(pair.left, pair.right)))
+            .filter(|Reverse(entry)| entry.degree == degree)
+            .filter(|Reverse(entry)| !self.removed.contains(&(entry.left, entry.right)))
             .count()
     }
 
@@ -1648,11 +1669,7 @@ impl<const N: usize> PairQueue<N> {
         let live = self
             .pending
             .iter()
-            .filter(|entry| {
-                !self
-                    .removed
-                    .contains(&(entry.0.pair.left, entry.0.pair.right))
-            })
+            .filter(|entry| !self.removed.contains(&(entry.0.left, entry.0.right)))
             .count();
         assert_eq!(
             self.live, live,
@@ -1790,7 +1807,7 @@ impl<const N: usize> PairQueue<N> {
         loop {
             self.drop_stale_top();
             match self.pending.peek() {
-                Some(Reverse(next)) if next.pair.degree == degree => {
+                Some(Reverse(next)) if next.degree == degree => {
                     let pair = self.take(false).expect("peeked at a pair that is there");
                     self.deferred.push(pair);
                     moved += 1;
@@ -1810,7 +1827,7 @@ impl<const N: usize> PairQueue<N> {
         loop {
             self.drop_stale_top();
             match self.pending.peek() {
-                Some(Reverse(next)) if next.pair.degree == degree => {
+                Some(Reverse(next)) if next.degree == degree => {
                     self.take(false).expect("peeked at a pair that is there");
                     discarded += 1;
                 }
@@ -1875,7 +1892,7 @@ impl<const N: usize> PairQueue<N> {
         while limit.is_none_or(|limit| batch.len() < limit) {
             self.drop_stale_top();
             match self.pending.peek() {
-                Some(Reverse(next)) if next.pair.degree == degree => {
+                Some(Reverse(next)) if next.degree == degree => {
                     batch.push(self.pop().expect("peeked at a pair that is there"));
                 }
                 _ => break,
