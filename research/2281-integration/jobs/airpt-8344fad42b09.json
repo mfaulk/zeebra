@@ -1,0 +1,193 @@
+{
+ "schema": "bench-job-manifest-v1",
+ "mode": "publication",
+ "context": {
+  "issue": 2281,
+  "agent": "agent-a88dd5364fb372197@worktree-agent-a88dd5364fb372197",
+  "job": "m45-i-airpt"
+ },
+ "arms": [
+  {
+   "name": "airpt-z0",
+   "library": "zeebra",
+   "contract": "T-GB",
+   "configuration": "dispatcher",
+   "commit": "7c194615dbc4f5d875fb2a78a1a71ddc3fdb3922",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/15273c653ba9271fd4b7ece9b631dfbfdee45973d9f70e471308a4885489aa5a/m34_matrix",
+   "sha256": "15273c653ba9271fd4b7ece9b631dfbfdee45973d9f70e471308a4885489aa5a",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 7c194615dbc4f5d875fb2a78a1a71ddc3fdb3922 | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix (research/2281-integration/build.sh, the recipe of research/2161-integration/build.sh)"
+   },
+   "workers": [
+    8,
+    32
+   ],
+   "instances": [
+    "babybear/poseidon2-air-chain-1",
+    "babybear/poseidon2-air-chain-2"
+   ],
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--task",
+    "point",
+    "--engine",
+    "adaptive",
+    "--wall-s",
+    "120",
+    "--live-budget-mb",
+    "68720",
+    "--matrix-side",
+    "100000000",
+    "--conversion-mb",
+    "68720",
+    "--conversion-dimension",
+    "40000"
+   ]
+  },
+  {
+   "name": "airpt-final",
+   "library": "zeebra",
+   "contract": "T-GB",
+   "configuration": "dispatcher",
+   "commit": "1d0cf1e03a3961b9b8013c3313f8d113527fd61f",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/3ae82ea448738f915695e319daed966a384858237e6b829058d36d68e6452101/m34_matrix",
+   "sha256": "3ae82ea448738f915695e319daed966a384858237e6b829058d36d68e6452101",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 1d0cf1e03a3961b9b8013c3313f8d113527fd61f | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix (research/2281-integration/build.sh, the recipe of research/2161-integration/build.sh)"
+   },
+   "workers": [
+    8,
+    32
+   ],
+   "instances": [
+    "babybear/poseidon2-air-chain-1",
+    "babybear/poseidon2-air-chain-2"
+   ],
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--task",
+    "point",
+    "--engine",
+    "adaptive",
+    "--wall-s",
+    "120",
+    "--live-budget-mb",
+    "68720",
+    "--matrix-side",
+    "100000000",
+    "--conversion-mb",
+    "68720",
+    "--conversion-dimension",
+    "40000"
+   ]
+  },
+  {
+   "name": "airpt-rc",
+   "library": "zeebra",
+   "contract": "T-GB",
+   "configuration": "dispatcher",
+   "commit": "5eb4e3a7ad936836b23279597b7f92217eef75f5",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/31329d169771ab11ba851800071997a2fc578fd54d50b6ba9ff2cc2abdd0bf3f/m34_matrix",
+   "sha256": "31329d169771ab11ba851800071997a2fc578fd54d50b6ba9ff2cc2abdd0bf3f",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 5eb4e3a7ad936836b23279597b7f92217eef75f5 | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix (research/2281-integration/build.sh, the recipe of research/2161-integration/build.sh)"
+   },
+   "workers": [
+    8,
+    32
+   ],
+   "instances": [
+    "babybear/poseidon2-air-chain-1",
+    "babybear/poseidon2-air-chain-2"
+   ],
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--task",
+    "point",
+    "--engine",
+    "adaptive",
+    "--wall-s",
+    "120",
+    "--live-budget-mb",
+    "68720",
+    "--matrix-side",
+    "100000000",
+    "--conversion-mb",
+    "68720",
+    "--conversion-dimension",
+    "40000"
+   ]
+  }
+ ],
+ "instances": [
+  {
+   "name": "babybear/poseidon2-air-chain-1",
+   "params": {
+    "id": "poseidon2-air-chain-1@babybear"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/eb421da82beeb02b4dad399b06780084c0331201345abb2c8c3bfdbbca48426c/babybear__poseidon2-air-chain-1.record.json",
+     "sha256": "eb421da82beeb02b4dad399b06780084c0331201345abb2c8c3bfdbbca48426c"
+    }
+   }
+  },
+  {
+   "name": "babybear/poseidon2-air-chain-2",
+   "params": {
+    "id": "poseidon2-air-chain-2@babybear"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/33fcca7ff98087a8a369819591fc8ff3ba0c900242d1b5299cae6448e461972b/babybear__poseidon2-air-chain-2.record.json",
+     "sha256": "33fcca7ff98087a8a369819591fc8ff3ba0c900242d1b5299cae6448e461972b"
+    }
+   }
+  }
+ ],
+ "run": {
+  "workers": [
+   8,
+   32
+  ],
+  "cpus": "8-39",
+  "placement": "whole-ccd",
+  "repetitions": 3,
+  "interleave": "rotate",
+  "seeds": [
+   0
+  ],
+  "retries": 0,
+  "mode_wait_seconds": 1800,
+  "limits": {
+   "wall_seconds": 630,
+   "kill_after_seconds": 30,
+   "rss_bytes": 68719476736,
+   "memory_max_bytes": 73014444032,
+   "live_bytes": null,
+   "output_bytes": 1073741824,
+   "aggregate_wall_seconds": 960
+  }
+ }
+}

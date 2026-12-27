@@ -365,7 +365,11 @@ mod shapes {
 
     /// A sum of terms in `x`, `y`, `z` and `w`.
     pub fn p<const N: usize, F: KnownOrder>(s: &str) -> Poly<N, F> {
-        Poly::parse(s, std::array::from_fn(|i| ["x", "y", "z", "w"][i])).unwrap()
+        Poly::parse(
+            s,
+            std::array::from_fn(|i| ["x", "y", "z", "w", "u", "v"][i]),
+        )
+        .unwrap()
     }
 
     pub fn product<const N: usize, F: KnownOrder>(factors: &[Poly<N, F>]) -> Poly<N, F> {
@@ -783,4 +787,469 @@ fn power_timings() {
     time_powers::<Zp32003>("GF(32003)");
     time_powers::<Goldilocks>("Goldilocks");
     time_powers::<Bn254Fr>("BN254 Fr");
+}
+
+/// The development figures of #2437: the content in `x` of a product of eight polynomials monic
+/// in `x`, which is one, and the factorization that begins with it.
+///
+/// ```text
+/// cargo test --release --test multivariate_factorize_small_fields -- --ignored --nocapture \
+///     --test-threads 1 content_timings
+/// ```
+#[test]
+#[ignore = "a timing harness for #2437, not a check"]
+fn content_timings() {
+    let factors = [
+        "x + y*z + w + 1",
+        "x + y^2 + z*w + 2",
+        "x + z^2 + y*w + 3",
+        "x + w^2 + y*z + 4",
+        "x + y + z^2*w + 5",
+        "x + y*w + z + 6",
+        "x + z*w + y^2 + 7",
+        "x + w + y*z^2 + 8",
+    ];
+    let f: MultivariatePolynomial<4, Zp32003> = shapes::product(&factors.map(shapes::p));
+    for index in 0..4 {
+        let start = std::time::Instant::now();
+        let content = f.content(index);
+        println!(
+            "content({index}): {:.3} ms",
+            start.elapsed().as_secs_f64() * 1e3
+        );
+        assert!(content.is_constant());
+    }
+    let mut rng = StdRng::seed_from_u64(0x2437);
+    let start = std::time::Instant::now();
+    let found = f.factorize(&mut rng).unwrap();
+    println!("factorize: {:.3} ms", start.elapsed().as_secs_f64() * 1e3);
+    assert_eq!(found.factors().len(), 8);
+}
+
+/// One row of the table of `docs/research/2409-sparse-evaluation-points.md`: the default route
+/// with every coordinate of a sampled point random, and with sparse points first. The median of
+/// three reads.
+fn time_lift<const N: usize, F: KnownOrder>(shape: &str, field: &str, factors: &[&str]) {
+    let f: MultivariatePolynomial<N, F> =
+        shapes::product(&factors.iter().map(|g| shapes::p(g)).collect::<Vec<_>>());
+    let mut rng = StdRng::seed_from_u64(0x2409);
+    let [dense, sparse] = [false, true].map(|sparse_points| {
+        let budget = FactorizeBudget::default().with_sparse_points(sparse_points);
+        let mut reads: Vec<f64> = (0..3)
+            .map(|_| {
+                let start = std::time::Instant::now();
+                let found = f.factorize_with_budget(&budget, &mut rng).unwrap();
+                let elapsed = start.elapsed().as_secs_f64() * 1e3;
+                assert_eq!(found.factors().len(), factors.len(), "{shape}");
+                elapsed
+            })
+            .collect();
+        reads.sort_by(f64::total_cmp);
+        reads[1]
+    });
+    println!(
+        "| {shape} | {field} | {N} | {} | {} | {} | {dense:.2} | {sparse:.2} | {:.3} |",
+        f.terms().len(),
+        f.degree(),
+        factors.len(),
+        sparse / dense
+    );
+}
+
+fn time_lift_field<F: KnownOrder>(field: &str) {
+    time_lift::<4, F>(
+        "constant-4",
+        field,
+        &[
+            "x^3 + y*z*w + 2*w^2 + 1",
+            "x^2*y + z^3 + w + 3",
+            "x^3*w + y^2*z + 5",
+        ],
+    );
+    time_lift::<4, F>(
+        "no-constant-4",
+        field,
+        &[
+            "x^3 + y*z*w + 2*w^2",
+            "x^2*y + z^3 + w",
+            "x^3*w + y^2*z + z",
+        ],
+    );
+    time_lift::<5, F>(
+        "constant-5",
+        field,
+        &[
+            "x^3 + y*z*w + 2*u^2 + 1",
+            "x^2*y + z^3 + w*u + 3",
+            "x^3*w + y^2*z + u + 5",
+        ],
+    );
+    time_lift::<5, F>(
+        "no-constant-5",
+        field,
+        &[
+            "x^3 + y*z*w + 2*u^2",
+            "x^2*y + z^3 + w*u",
+            "x^3*w + y^2*z + u",
+        ],
+    );
+    time_lift::<6, F>(
+        "constant-6",
+        field,
+        &[
+            "x^3 + y*z*w + 2*u^2*v + 1",
+            "x^2*y + z^3 + w*u + v + 3",
+            "x^3*w + y^2*z + u*v + 5",
+        ],
+    );
+    time_lift::<6, F>(
+        "no-constant-6",
+        field,
+        &[
+            "x^3 + y*z*w + 2*u^2*v",
+            "x^2*y + z^3 + w*u + v",
+            "x^3*w + y^2*z + u*v",
+        ],
+    );
+    time_lift::<6, F>(
+        "no-constant-6-high",
+        field,
+        &[
+            "x^4 + y^2*z*w + 2*u^3*v",
+            "x^3*y + z^4 + w*u + v^2",
+            "x^3*w + y^3*z + u*v^3",
+        ],
+    );
+    time_lift::<6, F>(
+        "shifted-6",
+        field,
+        &[
+            "x^3 + 3*x^2 + 3*x + 1 + y*z*w + 2*u^2*v",
+            "x^2*y + 2*x^2 + z^3 + w*u + v",
+            "x^3*w + y^2*z + u*v + x",
+        ],
+    );
+}
+
+/// The development figures of `docs/research/2409-sparse-evaluation-points.md`:
+///
+/// ```text
+/// cargo test --release --test multivariate_factorize_small_fields -- --ignored --nocapture \
+///     --test-threads 1 lift_timings
+/// ```
+#[test]
+#[ignore = "a timing harness for the research note of #2409, not a check"]
+fn lift_timings() {
+    println!(
+        "| shape | field | variables | terms | degree | factors | every coordinate random, ms | \
+         sparse points first, ms | ratio |"
+    );
+    println!("|---|---|---|---|---|---|---|---|---|");
+    time_lift_field::<Zp32003>("GF(32003)");
+    time_lift_field::<Goldilocks>("Goldilocks");
+    time_lift_field::<Bn254Fr>("BN254 Fr");
+}
+
+/// `count` polynomials of degree `degree` in `x`, each `x^degree` plus four terms of total degree
+/// up to `other` in the other variables and a constant.
+fn many_factors<const N: usize, F: KnownOrder>(
+    count: usize,
+    degree: u32,
+    other: u32,
+) -> Vec<MultivariatePolynomial<N, F>> {
+    let names = ["y", "z", "w", "u", "v"];
+    (0..count)
+        .map(|i| {
+            let mut text = format!("x^{degree} + {}", i + 1);
+            for term in 0..4usize {
+                let first = names[(i + term) % (N - 1)];
+                let second = names[(i + 2 * term + 1) % (N - 1)];
+                let a = 1 + (i + term) as u32 % other;
+                let b = other - a;
+                let power = (term as u32) % degree;
+                text += &format!(" + {}*x^{power}*{first}^{a}*{second}^{b}", 2 + term + i);
+            }
+            shapes::p(&text)
+        })
+        .collect()
+}
+
+fn time_many<const N: usize, F: KnownOrder>(field: &str, count: usize, degree: u32, other: u32) {
+    let factors = many_factors::<N, F>(count, degree, other);
+    let f = shapes::product(&factors);
+    let mut times = Vec::new();
+    let mut found = 0;
+    for _ in 0..3 {
+        let mut rng = StdRng::seed_from_u64(0x2410);
+        let start = std::time::Instant::now();
+        found = f.factorize(&mut rng).unwrap().factors().len();
+        times.push(start.elapsed().as_secs_f64() * 1e3);
+    }
+    times.sort_by(f64::total_cmp);
+    println!(
+        "| {count} of degree {degree} in x, {other} in the rest | {field} | {N} | {} | {} | {found} | {:.2} |",
+        f.terms().len(),
+        f.degree(),
+        times[1],
+    );
+}
+
+fn time_many_field<F: KnownOrder>(field: &str) {
+    for count in [8, 12, 24] {
+        time_many::<2, F>(field, count, 2, 3);
+    }
+    for count in [8, 12] {
+        time_many::<3, F>(field, count, 2, 3);
+    }
+    time_many::<3, F>(field, 16, 1, 2);
+    time_many::<3, F>(field, 6, 3, 5);
+    time_many::<4, F>(field, 6, 2, 3);
+    time_many::<4, F>(field, 8, 2, 4);
+}
+
+/// Products of many factors, where the linear lift was expected to be the cost and is not
+/// (`docs/research/2410-lift-cost.md`).
+#[test]
+#[ignore = "a timing harness for the research note of #2410, not a check"]
+fn lift_cost() {
+    println!("| factors | field | variables | terms | degree | factors found | ms |");
+    println!("|---|---|---|---|---|---|---|");
+    time_many_field::<Zp32003>("GF(32003)");
+    time_many_field::<Goldilocks>("Goldilocks");
+    time_many_field::<Bn254Fr>("BN254 Fr");
+}
+
+/// The radicands of [`shapes::sum_of_square_roots`] for the rows of
+/// `docs/research/2411-linear-recombination.md`, by the number of roots.
+fn radicands(roots: usize) -> &'static [&'static str] {
+    match roots {
+        // Squares at the origin, with the signed sums of their roots 1, 2, 4, 8, 16 distinct:
+        // the image there in x is squarefree and splits into linear factors.
+        4 => &["y + 1", "y + z + 4"],
+        8 => &["y + 1", "y + z + 4", "z + 16"],
+        16 => &["y + 1", "y + z + 4", "z + 16", "y + 2*z + 64"],
+        32 => &[
+            "y + 1",
+            "y + z + 4",
+            "z + 16",
+            "y + 2*z + 64",
+            "2*y + z + 256",
+        ],
+        _ => panic!("no shape of {roots} roots"),
+    }
+}
+
+/// Four radicands in `y` alone, squares at the origin as those of [`radicands`] are.
+const BIVARIATE_RADICANDS: &[&str] = &["y + 1", "2*y + 4", "3*y + 16", "5*y + 64"];
+
+/// A polynomial of degree 16 that is irreducible with every image splitting into factors of
+/// degree at most two. The subset search on its bivariate image has thousands of candidates to
+/// find that none divides; the linear recombination takes none of the budget (#2411).
+#[test]
+fn test_linear_recombination_answers_inside_a_budget_the_subset_search_exceeds() {
+    assert!(FactorizeBudget::default().linear_recombination());
+    let f: MultivariatePolynomial<3, Zp32003> = shapes::sum_of_square_roots(radicands(16));
+    let budget = FactorizeBudget::default().with_recombinations(100);
+    let mut rng = StdRng::seed_from_u64(0x2411);
+    let found = f.factorize_with_budget(&budget, &mut rng).unwrap();
+    assert_eq!(found.factors().len(), 1);
+    assert_eq!(found.expand(), f);
+    assert!(matches!(
+        f.factorize_with_budget(&budget.with_linear_recombination(false), &mut rng),
+        Err(MultivariateFactorizeError::RecombinationBudgetExceeded { budget: 100, .. })
+    ));
+
+    // The same of a polynomial in two variables, which is its own bivariate image.
+    let h: MultivariatePolynomial<2, Zp32003> = shapes::sum_of_square_roots(BIVARIATE_RADICANDS);
+    let found = h.factorize_with_budget(&budget, &mut rng).unwrap();
+    assert_eq!(found.factors().len(), 1);
+    assert_eq!(found.expand(), h);
+    assert!(matches!(
+        h.factorize_with_budget(&budget.with_linear_recombination(false), &mut rng),
+        Err(MultivariateFactorizeError::RecombinationBudgetExceeded { budget: 100, .. })
+    ));
+
+    // Times a second one: two factors of degree 8, sixteen lifted factors.
+    let g = &shapes::sum_of_square_roots::<3, Zp32003>(radicands(8))
+        * &shapes::sum_of_square_roots(&["z + 9", "y + 3*z + 36", "y + 144"]);
+    let found = g.factorize_with_budget(&budget, &mut rng).unwrap();
+    assert_eq!(found.factors().len(), 2);
+    assert_eq!(found.expand(), g);
+    // The subset search finds the same two, in whatever order.
+    let reference = FactorizeBudget::default().with_linear_recombination(false);
+    let sorted = |factorization: &zeebra::MultivariateFactorization<3, Zp32003>| {
+        let mut factors: Vec<String> = factorization
+            .factors()
+            .iter()
+            .map(|(factor, multiplicity)| format!("{multiplicity} {factor}"))
+            .collect();
+        factors.sort();
+        factors
+    };
+    assert_eq!(
+        sorted(&g.factorize_with_budget(&reference, &mut rng).unwrap()),
+        sorted(&found)
+    );
+}
+
+/// One row of the table of `docs/research/2411-linear-recombination.md`: the subset search on
+/// the bivariate image, and the linear recombination after a short search. The median of three
+/// reads, or the refusal.
+fn time_recombination<F: KnownOrder>(
+    shape: &str,
+    field: &str,
+    f: &MultivariatePolynomial<3, F>,
+    factors: usize,
+) {
+    let [subsets, linear] = [false, true].map(|linear| {
+        let budget = FactorizeBudget::default().with_linear_recombination(linear);
+        let mut reads = Vec::new();
+        for _ in 0..3 {
+            let mut rng = StdRng::seed_from_u64(0x2411);
+            let start = std::time::Instant::now();
+            match f.factorize_with_budget(&budget, &mut rng) {
+                Ok(found) => assert_eq!(found.factors().len(), factors, "{shape}"),
+                Err(MultivariateFactorizeError::RecombinationBudgetExceeded { .. }) => {
+                    return format!("refused after {:.0}", start.elapsed().as_secs_f64() * 1e3);
+                }
+                Err(error) => panic!("{error:?}"),
+            }
+            reads.push(start.elapsed().as_secs_f64() * 1e3);
+        }
+        reads.sort_by(f64::total_cmp);
+        format!("{:.2}", reads[1])
+    });
+    println!(
+        "| {shape} | {field} | {} | {} | {factors} | {subsets} | {linear} |",
+        f.terms().len(),
+        f.degree(),
+    );
+}
+
+fn time_recombination_field<F: KnownOrder>(field: &str) {
+    for roots in [4, 8, 16, 32] {
+        time_recombination::<F>(
+            &format!("roots-{roots}"),
+            field,
+            &shapes::sum_of_square_roots(radicands(roots)),
+            1,
+        );
+    }
+    time_recombination::<F>(
+        "roots-16, two variables",
+        field,
+        &shapes::sum_of_square_roots(BIVARIATE_RADICANDS),
+        1,
+    );
+    time_recombination::<F>(
+        "roots-32, two variables",
+        field,
+        &shapes::sum_of_square_roots(&["y + 1", "2*y + 4", "3*y + 16", "5*y + 64", "7*y + 256"]),
+        1,
+    );
+    time_recombination::<F>(
+        "roots-8 x roots-8",
+        field,
+        &(&shapes::sum_of_square_roots::<3, F>(radicands(8))
+            * &shapes::sum_of_square_roots(&["z + 9", "y + 3*z + 36", "y + 144"])),
+        2,
+    );
+    time_recombination::<F>(
+        "roots-16 x roots-8",
+        field,
+        &(&shapes::sum_of_square_roots::<3, F>(radicands(16))
+            * &shapes::sum_of_square_roots(&["z + 9", "y + 3*z + 36", "y + 144"])),
+        2,
+    );
+}
+
+/// Irreducible polynomials whose every image splits, where the subset search is exponential
+/// (`docs/research/2411-linear-recombination.md`).
+#[test]
+#[ignore = "a timing harness for the research note of #2411, not a check"]
+fn recombination_timings() {
+    println!("| shape | field | terms | degree | factors | subset search, ms | linear recombination, ms |");
+    println!("|---|---|---|---|---|---|---|");
+    time_recombination_field::<Zp32003>("GF(32003)");
+    time_recombination_field::<Goldilocks>("Goldilocks");
+    time_recombination_field::<Bn254Fr>("BN254 Fr");
+}
+
+/// The median of three reads of `run`, in milliseconds.
+fn median_ms<T>(mut run: impl FnMut() -> T) -> (f64, T) {
+    let mut reads = Vec::new();
+    let mut last = None;
+    for _ in 0..3 {
+        let start = std::time::Instant::now();
+        last = Some(run());
+        reads.push(start.elapsed().as_secs_f64() * 1e3);
+    }
+    reads.sort_by(f64::total_cmp);
+    (reads[1], last.expect("three reads"))
+}
+
+/// One row of the tables of `docs/research/2450-heap-exact-division.md`: a product of `count`
+/// polynomials divided by the product of the first `divisor` of them by each route, the same
+/// with one added to the dividend so that nothing divides, and the GCD of the products of the
+/// first and of the last `count - 1` of them.
+fn time_division<const N: usize, F: KnownOrder>(
+    field: &str,
+    count: usize,
+    degree: u32,
+    other: u32,
+    divisor: usize,
+) {
+    use zeebra::DivisionRoute;
+
+    let factors = many_factors::<N, F>(count, degree, other);
+    let f = shapes::product(&factors);
+    let d = shapes::product(&factors[..divisor]);
+    let [merge, heap] = [DivisionRoute::Merge, DivisionRoute::Heap].map(|route| {
+        let (ms, quotient) = median_ms(|| f.exact_div_with(&d, route).expect("it divides"));
+        assert_eq!(&quotient * &d, f);
+        ms
+    });
+    let off = &f + &shapes::p("1");
+    let [merge_off, heap_off] = [DivisionRoute::Merge, DivisionRoute::Heap].map(|route| {
+        let (ms, quotient) = median_ms(|| off.exact_div_with(&d, route));
+        assert!(quotient.is_none());
+        ms
+    });
+    let a = shapes::product(&factors[..count - 1]);
+    let b = shapes::product(&factors[1..]);
+    let (gcd, common) = median_ms(|| a.gcd(&b));
+    assert_eq!(
+        common.terms().len(),
+        shapes::product(&factors[1..count - 1]).terms().len()
+    );
+    println!(
+        "| {count} of degree {degree} in x, {other} in the rest, by {divisor} | {field} | {N} | {} | {} | {merge:.2} | {heap:.2} | {:.3} | {merge_off:.2} | {heap_off:.2} | {gcd:.2} |",
+        f.terms().len(),
+        d.terms().len(),
+        heap / merge,
+    );
+}
+
+fn time_division_field<F: KnownOrder>(field: &str) {
+    time_division::<2, F>(field, 12, 2, 3, 1);
+    time_division::<2, F>(field, 12, 2, 3, 6);
+    time_division::<3, F>(field, 8, 2, 3, 1);
+    time_division::<3, F>(field, 8, 2, 3, 4);
+    time_division::<3, F>(field, 12, 2, 3, 6);
+    time_division::<4, F>(field, 6, 2, 3, 1);
+    time_division::<4, F>(field, 6, 2, 3, 3);
+    time_division::<4, F>(field, 8, 2, 4, 1);
+    time_division::<4, F>(field, 8, 2, 4, 4);
+}
+
+/// Exact division by the two routes, and a GCD, on the products of `lift_cost`
+/// (`docs/research/2450-heap-exact-division.md`).
+#[test]
+#[ignore = "a timing harness for the research note of #2450, not a check"]
+fn division_timings() {
+    println!("| shape | field | variables | terms | divisor terms | merge, ms | heap, ms | ratio | not dividing: merge | heap | gcd, ms |");
+    println!("|---|---|---|---|---|---|---|---|---|---|---|");
+    time_division_field::<Zp32003>("GF(32003)");
+    time_division_field::<Goldilocks>("Goldilocks");
+    time_division_field::<Bn254Fr>("BN254 Fr");
 }

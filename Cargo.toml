@@ -7,7 +7,7 @@ description = "Computational algebra over finite fields for cryptography: fields
 repository = "https://github.com/mfaulk/zeebra"
 homepage = "https://github.com/mfaulk/zeebra"
 documentation = "https://docs.rs/zeebra"
-version = "0.10.0"
+version = "0.11.0"
 edition = "2021"
 # Measured: 1.90 lacks the stabilized `carrying_add`/`borrowing_sub`. CI's `msrv` job holds it.
 rust-version = "1.91"
@@ -154,6 +154,13 @@ research-promotion-reach = ["research-sigf4"]
 # the round loop. Off in every timed binary but its own.
 # Owner: #1960
 research-symbolic-rounds = ["research-sigf4"]
+
+# #1916's census (`grobner::wide_census`): the full-width monomials conventional F4 reads, writes
+# or hashes at each stage and how many of their exponents are nonzero, with the support-list work
+# of the reducer search, the pair update and the setup sort. Atomic adds at every site; off in
+# every timed binary.
+# Owner: #1916
+research-wide-ring = []
 
 # #1168's bounded ZDD normal-form prototype (`boolean`): Boolean polynomials in GF(2)[x]/<x_i^2+x_i>
 # under verified triangular rules. Research only; nothing else in the crate reads it.

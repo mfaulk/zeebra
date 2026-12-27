@@ -442,6 +442,12 @@ impl<const N: usize, F: FiniteField> MonicBasis<N, F> {
                     let unordered: Vec<(&Monomial<N>, &F)> = polynomial.terms().iter().collect();
                     let monomials: Vec<&Monomial<N>> =
                         unordered.iter().map(|&(monomial, _)| monomial).collect();
+                    #[cfg(feature = "research-wide-ring")]
+                    if N >= crate::sorting::SUPPORT_MIN_VARIABLES {
+                        use crate::grobner::wide_census::{dense, Site};
+                        dense(Site::SetupSortKey, 1, monomials.iter().copied());
+                        dense(Site::SetupWrite, 1, monomials.iter().copied());
+                    }
                     if let Some(positions) =
                         crate::sorting::positions_descending_by_support(&monomials, order)
                     {
@@ -668,6 +674,12 @@ impl<const N: usize, F: FiniteField> MonicBasis<N, F> {
             leading_monomial: terms[0].0,
             terms,
         });
+        #[cfg(feature = "research-wide-ring")]
+        if self.sparse_terms.is_some() {
+            use crate::grobner::wide_census::{dense, Site};
+            let pushed = &self.elements[self.elements.len() - 1];
+            dense(Site::IndexRows, 1, pushed.terms.iter().map(|(m, _)| m));
+        }
         self.refresh_divmask_leads();
         self.refresh_supports();
         self.refresh_sparse_terms();
@@ -705,6 +717,12 @@ impl<const N: usize, F: FiniteField> MonicBasis<N, F> {
             return;
         }
         self.sparse_terms = Some(super::sparse_symbolic::SparseTerms::new());
+        #[cfg(feature = "research-wide-ring")]
+        {
+            use crate::grobner::wide_census::{dense, Site};
+            let terms = self.elements.iter().flat_map(|e| &e.terms);
+            dense(Site::IndexGenerators, 1, terms.map(|(m, _)| m));
+        }
         self.refresh_sparse_terms();
     }
 
@@ -1271,12 +1289,26 @@ pub fn symbolic_preprocessing_seeded<const N: usize, F: FiniteField>(
             if rows.len() == max_rows {
                 return Err(RowBudgetExceeded { limit: max_rows });
             }
+            // Written by the division, read back for the closure's support list.
+            #[cfg(feature = "research-wide-ring")]
+            crate::grobner::wide_census::dense(
+                crate::grobner::wide_census::Site::SymbolicSeed,
+                2,
+                [&multiplier],
+            );
             rows.push(PreprocessedRow {
                 multiplier,
                 basis_index,
                 kind: RowKind::PairComponent { pair: position },
             });
         }
+        // Hashed into `covered`, and read back for the closure's seeded set.
+        #[cfg(feature = "research-wide-ring")]
+        crate::grobner::wide_census::dense(
+            crate::grobner::wide_census::Site::SymbolicSeed,
+            2,
+            [&pair.lcm],
+        );
         covered.insert(pair.lcm);
     }
 

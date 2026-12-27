@@ -355,9 +355,11 @@ impl<const N: usize, F: FiniteField> SparseMultiPoly<N, F> {
 /// How [`normal_form_with`](SparseMultiPoly::normal_form_with) and
 /// [`multi_div_rem_with`](SparseMultiPoly::multi_div_rem_with) hold the terms still to be reduced.
 ///
-/// The routes differ in cost and never in result. `Merge` is the default and what every caller in
-/// this crate uses; `Heap` exists so the two can be A/B'd on the same input, and
+/// The routes differ in cost and never in result. `Merge` is the default and what the normal
+/// forms of this crate use; `Heap` exists so the two can be A/B'd on the same input, and
 /// `docs/research/interreduction-cost.md` §3j records what that measured.
+/// [`exact_div`](SparseMultiPoly::exact_div) is the one caller on `Heap`
+/// (`docs/research/2450-heap-exact-division.md`).
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum DivisionRoute {
     /// A sorted working polynomial, rewritten by a windowed merge on every reduction step.

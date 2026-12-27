@@ -10,6 +10,302 @@ the release folds them in below.
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-26
+
+### Added
+
+- `FactorizeBudget::with_trial_filter` / `trial_filter` (#2411): whether the subset search of a
+  multivariate factorization tests a candidate at a point before dividing by it. `false` is the
+  search as it was, kept as the reference. Breaking: none.
+- `FactorizeBudget::with_sparse_points` / `sparse_points` (#2409): whether a multivariate
+  factorization lifts at a sparse evaluation point where there is one. `false` is the choice of
+  points as it was, kept as the reference. Breaking: none.
+- Python: `zeebra.PolynomialRing(field, names, order)`, its elements with Python's operators, and
+  `R.ideal(...)` with the ideal operations as methods (#2396). Breaking: none.
+- Python: `zeebra.GF(p, k)` and `GF(p, k, modulus=...)`, extension fields as the coefficient
+  field of a `PolynomialRing`, with elements printed in a named generator (#2396). `GF` gains
+  `degree`, `modulus` and `name`. Breaking: none.
+- `runtime_ring::Field::Extension` (#2395), with `Field::extension` and `Field::extension_modulo`:
+  `GF(p^k)` in the shared dispatch, at 1 to 10 variables, and `RingError::Extension`. Breaking: an
+  exhaustive `match` on `Field` or `RingError` needs the new arm.
+- `PolynomialRing` over an extension field (#2395): coefficients parse and print in a named
+  generator, `PolynomialRing::with_generator`, `generator` and `embed`, and
+  `runtime_ring::parse_expression`. Breaking: none.
+- The `zeebra` command line serves the field line `p^k/m` (#2395), every task, with a
+  coefficient written as its element's index. Breaking: none.
+- `fields::RuntimeExtensionField` (#2394): `GF(p^k)` with the characteristic, degree and modulus
+  set at run time, for a prime up to 2^31 - 1 and a degree up to 8. `set_field` and
+  `replace_field` check the modulus irreducible; `default_modulus` is the Conway polynomial
+  where the table has one. Breaking: none.
+- `runtime_ring::PolynomialRing`, `RingElement` and `RingIdeal` (#2393), behind the new
+  `runtime-ring` feature, off by default: a ring whose field, variable names and order are
+  values, with arithmetic on its elements and the library's ideal operations and solving on its
+  ideals. Breaking: none.
+- `runtime_ring` (#2392): `RingJob` with `with_ring(field, width, job)`, and `FieldJob` with
+  `with_field`, the one dispatch from a field and variable count held at run time onto the
+  const-generic types. `with_ring` owns `RuntimePrimeField`'s modulus across jobs. Breaking: none.
+- Python package (#2389): `primary_decomposition` and `minimal_primes` of a zero-dimensional
+  ideal. A component is a `PrimaryComponent` named tuple: `primary`, `prime`, `multiplicity`,
+  `residue_degree`. They take the radical's limits and `max_form_draws`, `max_element_draws`.
+  No seed: the draws never change the answer. Breaking: none.
+- Python package (#2384): `eliminate`, which returns the variables that remain with the basis in
+  their ring; `ideal_contains`, `radical_contains`, `is_subideal`, `ideals_equal`, `is_proper`;
+  `ideal_sum`, `ideal_product`, `ideal_power`. Breaking: none.
+- Python package (#2384): `radical` and `is_radical` of a zero-dimensional ideal, with the limits
+  `max_quotient_dimension`, `max_workspace_bytes` and `max_work_units`; and
+  `hilbert_series(..., affine=True)`. Breaking: none.
+- `Matrix::frobenius_form` (#2380): the Frobenius (rational canonical) form of a square matrix
+  over a finite field as a `linalg::FrobeniusForm`, with `form()`, `transform()` and
+  `invariant_factors()`. Exact and deterministic; equal to Sage's `rational_form()`. Breaking: none.
+- `Matrix::invariant_factors` and `Matrix::is_similar` (#2380). Breaking: none.
+- `FactorizeRoute` and `FactorizeBudget::with_route` / `route` (#2371): the route a multivariate
+  factorization takes. `FactorizeRoute::UnivariateImage` is the route of #2352, kept as the
+  reference. Breaking: none.
+- `MultivariatePolynomial::is_absolutely_irreducible` and `is_absolutely_irreducible_with_budget`
+  (#2370): whether a polynomial is irreducible over the algebraic closure of its coefficient
+  field. Breaking: none.
+- `FactorizeBudget::with_extension_degree`, `extension_degree` and `MAX_EXTENSION_DEGREE` (#2370),
+  and `MultivariateFactorizeError::ExtensionDegreeExceeded`. Breaking: an exhaustive `match` on
+  the error needs the new arm.
+- `KnownOrder::prime_subfield_residue` (#2368): the integer in `0..p` an element of the prime
+  subfield is the image of, as limbs, or `None` outside it. `fields::integer_image` maps an
+  integer of any width into a field.
+- `docs/guide/rosetta.md` (#2362): one table per area from Sage, Magma and Singular calls to
+  Zeebra's, with a "not yet" row and its issue for each operation Zeebra lacks. Breaking: none.
+- Python package (#2361): `GF(p)` with field elements (arithmetic, `sqrt`, `multiplicative_order`,
+  `log`, `nth_roots`), over a prime up to `2^31 - 1` or a named field. Breaking: none.
+- Python package (#2361): `Poly`, a univariate polynomial with `gcd`, `xgcd`, `factor`, `roots`,
+  evaluation, `Poly.interpolate`, `resultant`, `discriminant` and `inverse_mod`. Breaking: none.
+- Python package (#2361): `Matrix` with `rank`, `det`, `inverse`, `kernel`, `left_kernel`, `solve`,
+  `charpoly`, `minpoly` and `eigenvalues`. Breaking: none.
+- Python package (#2360): `saturate`, `ideal_quotient`, `intersect`, `krull_dimension`,
+  `classify_ideal`, `normal_form`, `is_groebner_basis`, and `hilbert_series` with a
+  `HilbertSeries` class (function, reduced form, dimension, degree, Hilbert polynomial).
+- Python package (#2360): a polynomial in the returned form, a list of terms, is accepted
+  wherever a string is. The zero polynomial is the empty list. Breaking: none.
+- `codes::LinearCode` (#2359): a linear code over any `FiniteField` from a generator or a
+  parity-check matrix, with `length`, `dimension`, `systematic_generator`, `standard_form`,
+  `dual`, `encode`, `unencode`, `syndrome` and `is_codeword`. Breaking: none.
+- `LinearCode::minimum_distance`, `weight_distribution` and `syndrome_table` (#2359), each under a
+  budget checked before it enumerates: `LinearCodeError::TooLarge`, or `BudgetExceeded` with the
+  proven lower and upper bounds on the distance. `SyndromeTable` decodes to the nearest codeword.
+- `LinearCode::hamming`, `simplex`, `repetition` and `cyclic` (#2359), to a length of
+  `codes::MAX_FAMILY_LENGTH`. Breaking: none.
+- `codes::BchCode<F, E>` (#2359): narrow-sense and general BCH codes over a prime field `F` with
+  roots in an extension type `E`, decoded to the designed radius through `berlekamp_massey`.
+  Breaking: none.
+- `grobner::{syzygies, lift}` (#2357): generators of the syzygy module of a generating set, and the
+  cofactors of an ideal member on the generators given, as Singular's `syz` and `lift`. They work
+  in a ring of `M >= N + generators + 1` variables that the caller names. Breaking: none.
+- `grobner::submodule_contains` and `SyzygyError` (#2357): membership of a vector of polynomials
+  in the submodule of a free module that a list of vectors generates.
+- `HilbertSeries::{reduced, dimension, degree, hilbert_polynomial, index_of_regularity}` (#2356),
+  and `Display` in the form `N(t) / (1 - t)^d`. `dimension()` is the Krull dimension of `R/I`, as
+  `krull_dimension`; the Hilbert polynomial has degree one less. Breaking: none.
+- `grobner::hilbert::{HilbertPolynomial, ReducedHilbertSeries}` (#2356): a Hilbert polynomial with
+  exact rational coefficients, and a series with the powers of `1 - t` cancelled.
+- `grobner::affine_hilbert_series` and `AffineHilbertError` (#2356): the affine Hilbert series of
+  an inhomogeneous ideal from a basis under a degree-compatible order.
+- `grobner::{primary_decomposition_zero_dimensional, minimal_primes_zero_dimensional}` (#2355):
+  the primary components of a zero-dimensional ideal, each with its prime and multiplicity, and
+  the route taken (`PrimaryRoute`). Limits are a `PrimaryOptions`, refusals a `PrimaryError`.
+- `grobner::{radical_zero_dimensional, is_radical_zero_dimensional}` (#2354): the radical of a
+  zero-dimensional ideal as a reduced basis, and whether the ideal is radical. Exact over a finite
+  field in every characteristic. Limits are a `RadicalOptions`, refusals a `RadicalError`.
+- `grobner::{eliminate, ideal_sum, ideal_product, ideal_power}` (#2353): the elimination ideal in
+  the ring of the variables left, and the sum, product and power of ideals, as reduced bases.
+- `grobner::{ideal_contains, is_subideal, ideals_equal, radical_contains, is_proper}` (#2353):
+  membership, inclusion, equality, radical membership and properness as plain `bool` answers.
+- `IdealOperationError::{RepeatedVariable, RemainingArity}` (#2353), for `eliminate`. Breaking: an
+  exhaustive match on `IdealOperationError`.
+- `IdealOperationCase` records the new operations (#2353), and `zeebra-differential
+  --ideal-operations` compares them with Singular. Breaking: a struct literal of the case.
+- `MultivariatePolynomial::factorize` and `factorize_with_budget` (#2352): the irreducible factors
+  of a polynomial in any number of variables over a finite field, as a `MultivariateFactorization`,
+  with `MultivariateFactorizeError::FieldTooSmall` when no evaluation point exists. Breaking: none.
+- `inverse_mod` and `crt` (#2351): the inverse of a univariate polynomial modulo another, and the
+  Chinese remainder over moduli that need not be coprime, with a `PolynomialModularError` where
+  there is no inverse or no solution. Breaking: none.
+- `rational_reconstruct` (#2351): the fraction `n/d` in lowest terms that a polynomial is modulo
+  another, at a chosen numerator degree: Padé approximation and Cauchy interpolation, over
+  `partial_bezout`. Breaking: none.
+- `discriminant` and `is_squarefree` (#2351): the discriminant of a univariate polynomial in
+  Sage's convention, exact where the characteristic divides the degree, and the squarefree test.
+  Breaking: none.
+- `first_irreducible`, `random_irreducible` and `count_irreducibles` (#2350): the least and a
+  uniformly random monic irreducible polynomial of a degree over any `KnownOrder` field, and the
+  necklace count as a `BigUInt`. Breaking: none.
+- `is_primitive_polynomial` and `random_primitive` (#2350): primitivity of a polynomial from the
+  factors of `q^n - 1` under an `EcmBudget`, with a typed error when the budget does not finish.
+  Breaking: none.
+- `cyclotomic_polynomial` and `cyclotomic_factor_pattern` (#2350): `Phi_n` over a field, and the
+  number, degree and multiplicity of its factors from the order of `q` modulo `n`, without
+  factoring. Breaking: none.
+- `conway_polynomial` and `conway_polynomial_coefficients` (#2350): a table of 199 Conway
+  polynomials for `p <= 97`, computed from the definition and checked against Sage's database;
+  `None` outside it. Breaking: none.
+- `fields::discrete_log` (#2349): Pohlig–Hellman with baby-step giant-step and Pollard's rho under
+  a `DiscreteLogBudget`, returning `DiscreteLog::{Log, NotInSubgroup, BudgetExceeded}`. Breaking:
+  none.
+- `fields::{nth_root, all_nth_roots, is_nth_power}` (#2349): `r`-th roots by
+  Adleman–Manders–Miller, generic over `KnownOrder`, with `NthRootError`. Breaking: none.
+- `fields::{frobenius, conjugates, absolute_trace, absolute_norm, degree_over_prime_field,
+  in_subfield, extension_degree, minimal_polynomial, minimal_polynomial_in,
+  prime_subfield_element}` (#2348): the Galois algebra of one element, generic over `KnownOrder`.
+  Breaking: none.
+- `fields::{multiplicative_order, is_primitive}` (#2348): an element's order from the factored
+  group order, under an `EcmBudget`, with `MultiplicativeOrderError` when the budget does not
+  finish. Breaking: none.
+- `Matrix::characteristic_polynomial` and `Matrix::minimal_polynomial` over a finite field
+  (#2347): Hessenberg reduction, and Krylov sequences through `berlekamp_massey` with a
+  deterministic span certificate, so both are exact. Breaking: none.
+- `Matrix::eigenvalues` and `Matrix::is_diagonalizable_over_base` (#2347), over the base field,
+  for a field of known order. Breaking: none.
+- `Matrix::right_kernel`, `left_kernel`, `row_space`, `column_space` and `rank_profile` over a
+  finite field (#2346): bases as rows in reduced row echelon form. Breaking: none.
+- `Matrix::solve` (#2346) for a `Vector` or a `Matrix` of right-hand sides, returning
+  `LinearSolution::{Unique, Affine, Inconsistent}`. Breaking: none.
+- `SolveOptions::probe`, `PointProbe`, `ProbeRecord`, `SolveStatistics::probe`,
+  `SolveStages::probe`, `SolvePlan::opening`, `Opening` and `ExperimentRecord::probe` (#2329): the
+  probe's limit and what it did. Breaking: a struct literal of `SolveOptions`, `SolveStatistics`,
+  `SolveStages`, `SolvePlan` or `ExperimentRecord` that names every field.
+- `solve_one_controlled` and `first_point::solve_with_control` (#2329): the one-point pipeline
+  under a caller's `FglmControl`, with `SolveError::StoppedByControl` for a stop in the search.
+  Breaking: an exhaustive match on `SolveError`.
+- `grobx::PINNED_VERSION` (#2304), `"0.202.2"`, which the driver's `--version` reply must name.
+  Breaking: none.
+- `SignatureTuning::ranked_on_bilinear` and `SignatureDispatch::ranked_on_bilinear` (#2277): a
+  dispatch rule that sets the ranked cascade for a bilinear input kept on the signature route.
+  Breaking: a struct literal naming every field of either type.
+- `F4Reduction::support_term_sort` (#2262): opt-in setup sort on support keys for conventional F4
+  at 32 or more variables, off at every preset; the basis is unchanged. Breaking: a struct
+  literal of `F4Reduction` without `..` must name the new field.
+- `MsolveSolver` serves `Task::ReducedGrobnerBasis` over GF(16) and GF(256) under msolve 0.12.0's
+  moduli, `msolve::GF16_MODULUS` (t^4+t+1) and `msolve::GF256_MODULUS` (0x11B, `Gf256`) (#2259).
+  It answered `Unsupported::ExtensionField` before; `Gf256Mq`'s 0x11D is now
+  `Unsupported::Representation`. Breaking: code that matches the old refusal.
+- `MsolveSolver::in_boolean_ring()` and `is_in_boolean_ring()` (#2259): msolve's `boolean` field
+  line, for a GF(2) instance that carries `x^2 + x` for every variable. Breaking: none.
+- `msolve::ring_input_file` and `msolve::MIN_VERSION_BINARY_FIELDS` (#2259): the input file in the
+  ring an instance is posed in, and the first release that reads the new lines. Breaking: none.
+- `tier_arm::Comparand::MsolveF4` (#2256), tag `msolve-f4`: msolve with `--signature-f4 0`, beside
+  the default arm that 0.12.0 runs on its signature engine. Breaking: an exhaustive `match` on
+  `Comparand` needs the new arm.
+- `Supervisor::run_with_output_grace` and `ProcessMeasurement::output_grace_entered` (#2163).
+  Breaking: a struct literal of `ProcessMeasurement` must name the new field.
+- `grobner::external::OpenF4Solver` (#2006): OpenF4 as a subprocess comparand for reduced grevlex
+  bases over primes below 2^32, GF(16) and GF(256) at both `0x11D` and AES's `0x11B`. Built by
+  `tools/external/provision-openf4.sh`. Breaking: none.
+- `linalg::lane::wide` (#1817): `WideLane`, `WideRow` and `WideWorkspace`, forward elimination
+  over a 4-limb Montgomery prime field in 9-limb cells with one reduction per cell read.
+  Breaking: none.
+- `SignatureTuning::wide_lane` and `wide_lane_min_reuse`, and `F4Lanes::wide_lane` (#1817): run
+  the signature engine's batches, or conventional F4's serial forward pass, in the 9-limb lane.
+  Off by default; every basis and counter is unchanged. Breaking: a new field on two public
+  structs, for a caller that names every field.
+- `WideLane::offered`, `WideWorkspace::reduce_field` and `FieldPivot` (#1817): the lane as the
+  engines select it, from a modulus of 2^192, and its reduction against pivots held as field
+  rows. Breaking: none.
+- `FiniteField::montgomery_representation` and `fields::MontgomeryRepresentation` (#1817): a
+  field's stored four-limb Montgomery residues, `None` by default. Breaking: none.
+
+### Changed
+
+- `MultivariatePolynomial::content` (#2437) folds its GCDs from the coefficient with the fewest
+  terms, so a polynomial with a constant coefficient costs none. Same content. Breaking: none.
+- `MultivariatePolynomial::factorize` (#2412) reads the multiplicities of a polynomial with
+  repeated factors off one Hensel lift, without the squarefree decomposition's GCDs. Same factors;
+  see `docs/research/2412-multiplicities-from-one-lift.md`. Breaking: none.
+- `MultivariatePolynomial::factorize` (#2411) filters the candidates of its subset search by
+  default. Same factors and the same recombination count; see
+  `docs/research/2411-trial-division-filter.md`. Breaking: none.
+- `MultivariatePolynomial::factorize` (#2410) verifies its answer by multiplying the factors
+  back, where it divided each one out, and `exact_div` by a constant scales. Same results; up to
+  3 times faster on products of many factors (`docs/research/2410-lift-cost.md`). Breaking: none.
+- `MultivariatePolynomial::factorize` (#2409) lifts at the sparsest good evaluation point, in the
+  main variable that has it. Same factors; see `docs/research/2409-sparse-evaluation-points.md`.
+  Breaking: none.
+- `MultivariatePolynomial::is_absolutely_irreducible` (#2400) reads the factor degrees of a few
+  univariate images before it leaves the coefficient field, so `x^17 + y^17 + 1` over GF(13) is
+  answered and not `ExtensionDegreeExceeded`. `FactorizeBudget::MAX_EXTENSION_DEGREE` is 32, up
+  from 16. Breaking: none.
+- `RingJob::run` and `at_width` are generic over `runtime_ring::ServedField` (#2395), which is
+  `KnownOrder` with an element's plain words. Breaking: an `impl RingJob` writes `F: ServedField`
+  where it wrote `F: KnownOrder`.
+- `MultivariatePolynomial::factorize` (#2371) takes `FactorizeRoute::BivariateImage` by default:
+  no squarefree decomposition where an image shows no repeated factor, and the subset search on a
+  bivariate image. Same factors; see `docs/research/2371-bivariate-image-route.md`. Breaking: none.
+- `MultivariatePolynomial::factorize` (#2370) factors through an extension `GF(q^k)` where
+  `GF(q)` has no usable evaluation point, so inputs that returned `FieldTooSmall` now factor;
+  `with_extension_degree(1)` keeps the refusal. Breaking: none.
+- `fields::prime_subfield_element` and `minimal_polynomial::<F, P>` (#2368) use that coordinate
+  and no longer read `Display` text. Breaking: `KnownOrder` has a new required method, and
+  `PrimeSubfieldError::NoIntegerRepresentation` is removed; no field in the crate returned it.
+- `FglmControl::unlimited()` (#2329) certifies a fresh scalar Wiedemann conversion from its
+  transpose moments and parks one product team at `PARKED_CELLS_PER_WORKER` (25,000) cells a
+  member. Breaking: none; `without_moment_certificate()` and `without_parked_products()`
+  restore the earlier behaviour.
+- Every one-point entry point (`solve_one` and its forms, `solve_one_planned`,
+  `first_point::solve`) opens with a propagation probe under a work limit (#2329), then runs the
+  complete route. Breaking: see the next two entries; `SolveOptions::complete_only()` restores
+  the complete route alone.
+- A system that is not zero-dimensional and has one base-field point the probe reaches returns
+  that point, where `solve_one` returned `Err(SolveError::PositiveDimensional)` (#2329).
+  Breaking: a caller that relies on the error.
+- `first_point::Options` holds the pipeline's `SolveOptions` as `solve` (#2329) in place of its
+  own `max_forks`, `strategy`, `f4` and `fglm`, and `Report` gains `error` and `statistics`.
+  Breaking: a caller that sets those fields or builds a `Report`.
+- The optional grobx adapter follows grobx 0.202.2 (#2304): `grobx::PINNED_REVISION` is
+  `4062aef6…`, and a driver built at 0.202.1 is refused until it is rebuilt
+  (`tools/external/provision-grobx.sh`). Breaking: a provisioned 0.202.1 driver.
+- `F4Reduction::support_term_sort` is on at `recommended` and `conventional` (#2277): conventional
+  F4's setup sort on support keys, at 32 or more variables under a graded order. The basis is
+  unchanged; set the field `false` for the earlier sort. Breaking: none.
+- `SignatureTuning::bilinear_conventional` is on by default (#2277): under the adaptive engine an
+  overdetermined partial bilinear input runs conventional F4 (`ShippingReason::Bilinear`). The
+  basis is unchanged; set the field `false` for the signature route. Breaking: none.
+- `SignatureTuning::ranked_on_bilinear` is on by default (#2254), off in `F4Options::baseline()`.
+  Breaking: none; the basis is unchanged, and setting the field to `false` restores the kept
+  cascade.
+- `evaluate_parallel` and `interpolate_parallel` (#2268): the transform's bit reversal runs by
+  tiles from 256 KiB of buffer up. Results are unchanged. Breaking: none.
+- External comparand msolve is pinned at 0.12.0 (#2256). `msolve::MAX_CHARACTERISTIC` is `2^62`
+  (was `2^31`), `MAX_CHARACTERISTIC_ELIMINANT` is `1515531528` (was `1515531529`) and
+  `MIN_CHARACTERISTIC_ELIMINANT` is `2` (was `3`). Breaking: code matching the old values.
+- `MsolveSolver` serves `Task::LexBasis` and `Task::LexBasisByConversion` with `-x 2`, below the
+  new `msolve::MAX_CHARACTERISTIC_LEX` (`2^31`); both were refused before. Breaking: none.
+- `grobner::external::tier_arm` (#2163): the tier's wall bounds the comparand's solve. `attempt`
+  takes an output grace, and `Outcome::OutputUnfinished` types a returned solve whose process was
+  killed still writing. Breaking: `attempt` has a sixth argument and `Outcome` a sixth variant.
+- `fft_multiplication_crossover` (#1208): 256 for BabyBear and KoalaBear on aarch64, where the
+  transform runs packed butterflies; 4096 for every other 4-byte field and target, as before.
+  Products and `roots` are unchanged in value. Breaking: none.
+- The radix-2 transform over BabyBear and KoalaBear on aarch64 (#1208): `evaluate`, `interpolate`
+  and transform multiplication run four-lane NEON butterflies from 2^7 elements. Results are
+  unchanged. Breaking: none.
+
+### Removed
+
+- The fill-gated projection (#2329, #1978): `transform::fill_gate`, `eliminate_affine_gated`,
+  `solve_one_projected`, `solve_one_eliminated`, `has_affine_generator`, `FillGate`,
+  `GatedElimination`, `ProjectedSolve` and `first_point::Options::projection`. Breaking: a caller
+  of any of them; `eliminate_affine` and `first_point::solve` remain.
+- `SignatureTuning::narrow_columns`, `packed_keys`, `row_reuse`, `table_prefetch` and
+  `syzygy_levels` (#2277), with `sigf4::TablePrefetch`, the `sigf4::row_reuse` module,
+  `SigF4Statistics::row_reuse` and `SyzygyStore::with_levels`. None was a default. Breaking: a
+  caller that names one.
+- `SignatureTuning::team_by_work`, `SIGNATURE_TEAM_WORK` and `SigF4Statistics::small_team_batches`
+  (#2277); the signature team is the dispatcher's. Breaking: a caller that names one.
+- `F4Reduction::tail_only_interreduction` (#2277); conventional F4's matrix interreduction is the
+  full echelon form. Breaking: a caller that sets it.
+- `linalg::lane::wide::FieldPivot::Narrow` (#2277), the two-byte column form of a field pivot.
+  Breaking: a caller that builds or matches it.
+
+### Fixed
+
+- `GrobxSolver` reports the pinned grobx release as its tool version (#2304); since #1549 it had
+  reported `0.155.1` for a 0.202.1 driver. Breaking: none.
+
 ## [0.10.0] - 2026-12-23
 
 ### Added
@@ -969,6 +1265,7 @@ breaking changes below matter only to anyone who built against a git revision.
 - **Breaking:** `grobner::research` — the cryptanalysis research moved out of the crate into a
   separate repository (#671).
 
+[0.11.0]: https://github.com/mfaulk/zeebra/releases/tag/v0.11.0
 [0.10.0]: https://github.com/mfaulk/zeebra/releases/tag/v0.10.0
 [0.9.0]: https://github.com/mfaulk/zeebra/releases/tag/v0.9.0
 [0.8.0]: https://github.com/mfaulk/zeebra/releases/tag/v0.8.0

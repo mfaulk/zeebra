@@ -29,7 +29,15 @@ pub(crate) fn sort_handles_descending<const N: usize>(
     monomials: &mut [(Monomial<N>, u32)],
     order: MonomialOrder,
 ) {
-    monomials.sort_unstable_by(|a, b| order.cmp(&b.0, &a.0));
+    monomials.sort_unstable_by(|a, b| {
+        #[cfg(feature = "research-wide-ring")]
+        crate::grobner::wide_census::dense(
+            crate::grobner::wide_census::Site::ConstructionCompare,
+            1,
+            [&a.0, &b.0],
+        );
+        order.cmp(&b.0, &a.0)
+    });
 }
 
 /// The positions of `monomials` in descending order. The monomials must be distinct.
@@ -265,6 +273,8 @@ fn positions_by_support_keys<const N: usize>(
     );
     let list = |start: u32, len: u32| &words[start as usize..(start + len) as usize];
     keys.sort_unstable_by(|&(da, sa, la, _), &(db, sb, lb, _)| {
+        #[cfg(feature = "research-wide-ring")]
+        crate::grobner::wide_census::count(crate::grobner::wide_census::Event::SortKeyCompares, 1);
         db.cmp(&da).then_with(|| {
             if reverse {
                 list(sa, la).cmp(list(sb, lb))

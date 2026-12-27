@@ -501,6 +501,12 @@ fn normalized_generators_by<const N: usize, F: FiniteField>(
         };
         let lead = lead.expect("a nonzero generator has a leading term");
         let monic = p.scale(&lead.inverse());
+        #[cfg(feature = "research-wide-ring")]
+        {
+            use crate::grobner::wide_census::{dense, Site};
+            dense(Site::SetupLead, 1, p.terms().keys());
+            dense(Site::SetupClone, 1, p.terms().keys());
+        }
         if !basis.contains(&monic) {
             basis.push(monic);
         }
@@ -543,9 +549,9 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
         });
     }
 
-    // #997: the conditional reducer rule, resolved once against the input.
+    // #997, #2459: the rules on the input's shape, resolved once against it.
     let resolved;
-    let options = if options.reduction.dense_quadratic_fewest_fl {
+    let options = if options.reduction.reads_the_input() {
         resolved = options
             .clone()
             .configured(|o| o.reduction = o.reduction.resolved_for(generators, order));
@@ -1484,6 +1490,11 @@ fn minimal_materialized<const N: usize, F: FiniteField>(
     let mut keep = vec![true; leads.len()];
     for i in 0..leads.len() {
         for j in 0..leads.len() {
+            #[cfg(feature = "research-wide-ring")]
+            if i != j && keep[j] {
+                use crate::grobner::wide_census::{dense, Site};
+                dense(Site::MaterializeDivides, 1, [&leads[j], &leads[i]]);
+            }
             if i != j && keep[j] && crate::grobner::pairs::divides(&leads[j], &leads[i]) {
                 keep[i] = false;
                 break;
@@ -1498,6 +1509,16 @@ fn minimal_materialized<const N: usize, F: FiniteField>(
             let element = if index < prefix {
                 basis.next()
             } else {
+                #[cfg(feature = "research-wide-ring")]
+                {
+                    use crate::grobner::wide_census::{dense, Site};
+                    let terms = monic
+                        .element(index)
+                        .terms
+                        .iter()
+                        .map(|(monomial, _)| monomial);
+                    dense(Site::MaterializeTerms, 1, terms);
+                }
                 Some(monic.polynomial(index))
             };
             element.filter(|_| kept)

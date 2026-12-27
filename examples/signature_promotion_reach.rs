@@ -10,9 +10,12 @@
 //!
 //! The system is `bilinear-KxL-s1@babybear`, #1034's census row: `K + L` planted affine bilinear
 //! quadrics with full support in `K + L` variables, seed 1, over BabyBear. Runs the default
-//! graded route (`F4Options::recommended()`, on `--workers` threads), refuses a system that route
-//! does not send to the signature engine, and prints one JSON line per abandoned batch, then one
-//! line for the run. The definitions are those of `zeebra::grobner::sigf4::promotion_reach`.
+//! graded route (`F4Options::recommended()`, on `--workers` threads) with
+//! `SignatureTuning::ranked_on_bilinear` off, refuses a system that route does not send to the
+//! signature engine, and prints one JSON line per abandoned batch, then one line for the run. The
+//! ranked cascade, the default on these shapes since #2378, admits a promotion and abandons no
+//! batch, so the kept cascade is what this counts. The definitions are those of
+//! `zeebra::grobner::sigf4::promotion_reach`.
 //!
 //! Counts only. Nothing here is timed.
 
@@ -38,6 +41,7 @@ const SEED: u64 = 1;
 
 fn options(workers: usize) -> F4Options {
     F4Options::recommended().configured(|options| {
+        options.signature.ranked_on_bilinear = false;
         options.parallel = if workers == 1 {
             F4Parallel {
                 forward: ParallelForward::Serial,

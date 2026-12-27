@@ -1,0 +1,437 @@
+{
+ "schema": "bench-job-manifest-v1",
+ "mode": "publication",
+ "context": {
+  "issue": 2281,
+  "agent": "agent-a88dd5364fb372197@worktree-agent-a88dd5364fb372197",
+  "job": "m45-i-guards"
+ },
+ "arms": [
+  {
+   "name": "guard-z0",
+   "library": "zeebra",
+   "contract": "T-GB",
+   "configuration": "dispatcher",
+   "commit": "7c194615dbc4f5d875fb2a78a1a71ddc3fdb3922",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/15273c653ba9271fd4b7ece9b631dfbfdee45973d9f70e471308a4885489aa5a/m34_matrix",
+   "sha256": "15273c653ba9271fd4b7ece9b631dfbfdee45973d9f70e471308a4885489aa5a",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 7c194615dbc4f5d875fb2a78a1a71ddc3fdb3922 | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix (research/2281-integration/build.sh, the recipe of research/2161-integration/build.sh)"
+   },
+   "workers": [
+    8,
+    32
+   ],
+   "instances": [
+    "babybear/eco-12",
+    "babybear/eco-13",
+    "babybear/eco-14",
+    "babybear/gen-chandrasekhar-h-11",
+    "babybear/gen-chandrasekhar-h-12",
+    "babybear/gen-chandrasekhar-h-13",
+    "babybear/gen-chandrasekhar-h-14",
+    "babybear/katsura-12",
+    "babybear/katsura-13",
+    "babybear/mq-full-11-s0",
+    "babybear/mq-full-12-s0",
+    "babybear/noon-9",
+    "babybear/noon-10",
+    "w59/eco-12",
+    "w59/eco-13",
+    "w59/gen-chandrasekhar-h-11",
+    "w59/gen-chandrasekhar-h-12",
+    "w59/gen-chandrasekhar-h-13",
+    "w59/katsura-12",
+    "w59/katsura-13",
+    "w59/mq-full-11-s0",
+    "w59/mq-full-12-s0",
+    "w59/noon-9",
+    "w59/noon-10"
+   ],
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--wall-s",
+    "300",
+    "--engine",
+    "adaptive"
+   ]
+  },
+  {
+   "name": "guard-rc",
+   "library": "zeebra",
+   "contract": "T-GB",
+   "configuration": "dispatcher",
+   "commit": "5eb4e3a7ad936836b23279597b7f92217eef75f5",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/31329d169771ab11ba851800071997a2fc578fd54d50b6ba9ff2cc2abdd0bf3f/m34_matrix",
+   "sha256": "31329d169771ab11ba851800071997a2fc578fd54d50b6ba9ff2cc2abdd0bf3f",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 5eb4e3a7ad936836b23279597b7f92217eef75f5 | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix (research/2281-integration/build.sh, the recipe of research/2161-integration/build.sh)"
+   },
+   "workers": [
+    8,
+    32
+   ],
+   "instances": [
+    "babybear/eco-12",
+    "babybear/eco-13",
+    "babybear/eco-14",
+    "babybear/gen-chandrasekhar-h-11",
+    "babybear/gen-chandrasekhar-h-12",
+    "babybear/gen-chandrasekhar-h-13",
+    "babybear/gen-chandrasekhar-h-14",
+    "babybear/katsura-12",
+    "babybear/katsura-13",
+    "babybear/mq-full-11-s0",
+    "babybear/mq-full-12-s0",
+    "babybear/noon-9",
+    "babybear/noon-10",
+    "w59/eco-12",
+    "w59/eco-13",
+    "w59/gen-chandrasekhar-h-11",
+    "w59/gen-chandrasekhar-h-12",
+    "w59/gen-chandrasekhar-h-13",
+    "w59/katsura-12",
+    "w59/katsura-13",
+    "w59/mq-full-11-s0",
+    "w59/mq-full-12-s0",
+    "w59/noon-9",
+    "w59/noon-10"
+   ],
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--wall-s",
+    "300",
+    "--engine",
+    "adaptive"
+   ]
+  }
+ ],
+ "instances": [
+  {
+   "name": "babybear/eco-12",
+   "params": {
+    "id": "eco-12@babybear"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/84c86dd6004cdf6f74d4cfca0eabdb9efe02dac1459018414d950dd05191f06c/babybear__eco-12.record.record.json",
+     "sha256": "84c86dd6004cdf6f74d4cfca0eabdb9efe02dac1459018414d950dd05191f06c"
+    }
+   }
+  },
+  {
+   "name": "babybear/eco-13",
+   "params": {
+    "id": "eco-13@babybear"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/87054ff23a6163dd8e4e5a84e060cee35b9c7b264223f1e083a6c3bf9fdaaac7/babybear__eco-13.record.record.json",
+     "sha256": "87054ff23a6163dd8e4e5a84e060cee35b9c7b264223f1e083a6c3bf9fdaaac7"
+    }
+   }
+  },
+  {
+   "name": "babybear/eco-14",
+   "params": {
+    "id": "eco-14@babybear"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/d2a7b8eee4a0e45ea747ef60978d7be539cc2106a3506e2aea66f38727948fd0/babybear__eco-14.record.record.json",
+     "sha256": "d2a7b8eee4a0e45ea747ef60978d7be539cc2106a3506e2aea66f38727948fd0"
+    }
+   }
+  },
+  {
+   "name": "babybear/gen-chandrasekhar-h-11",
+   "params": {
+    "id": "gen-chandrasekhar-h-11@babybear"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/5ca4c64873b385b20d8a18f41e1f994a7c5fe52c3d872d063e4bf7e1bc194b02/babybear__gen-chandrasekhar-h-11.record.record.json",
+     "sha256": "5ca4c64873b385b20d8a18f41e1f994a7c5fe52c3d872d063e4bf7e1bc194b02"
+    }
+   }
+  },
+  {
+   "name": "babybear/gen-chandrasekhar-h-12",
+   "params": {
+    "id": "gen-chandrasekhar-h-12@babybear"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/377569225d47ea542732ac7cfd2b22267f127cfd9750f65ffa3f49f1827421d5/babybear__gen-chandrasekhar-h-12.record.record.json",
+     "sha256": "377569225d47ea542732ac7cfd2b22267f127cfd9750f65ffa3f49f1827421d5"
+    }
+   }
+  },
+  {
+   "name": "babybear/gen-chandrasekhar-h-13",
+   "params": {
+    "id": "gen-chandrasekhar-h-13@babybear"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/c28fdb7fb90046d901f3ed66b17405996699b86608119abe51988d73fc37c89a/babybear__gen-chandrasekhar-h-13.record.record.json",
+     "sha256": "c28fdb7fb90046d901f3ed66b17405996699b86608119abe51988d73fc37c89a"
+    }
+   }
+  },
+  {
+   "name": "babybear/gen-chandrasekhar-h-14",
+   "params": {
+    "id": "gen-chandrasekhar-h-14@babybear"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/8db99a36456a50ef6e702e44264bf7fbf01f61bf70b516a60db7a501ce206134/babybear__gen-chandrasekhar-h-14.record.record.json",
+     "sha256": "8db99a36456a50ef6e702e44264bf7fbf01f61bf70b516a60db7a501ce206134"
+    }
+   }
+  },
+  {
+   "name": "babybear/katsura-12",
+   "params": {
+    "id": "katsura-12@babybear"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/570c82259c45783e81f8f6166bbaf49f3ca95be9b8dca0b294416eb8c3f9bed3/babybear__katsura-12.record.record.json",
+     "sha256": "570c82259c45783e81f8f6166bbaf49f3ca95be9b8dca0b294416eb8c3f9bed3"
+    }
+   }
+  },
+  {
+   "name": "babybear/katsura-13",
+   "params": {
+    "id": "katsura-13@babybear"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/ed701510efe593c6eac1a06023d0e19972b7a78810dbe619ce4d3179835af2f4/babybear__katsura-13.record.record.json",
+     "sha256": "ed701510efe593c6eac1a06023d0e19972b7a78810dbe619ce4d3179835af2f4"
+    }
+   }
+  },
+  {
+   "name": "babybear/mq-full-11-s0",
+   "params": {
+    "id": "mq-full-11-s0@babybear"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/f83ce82a0da9e85181562f7324d1d82f85a89118d7a848361005db330a0f4c14/babybear__mq-full-11-s0.record.record.json",
+     "sha256": "f83ce82a0da9e85181562f7324d1d82f85a89118d7a848361005db330a0f4c14"
+    }
+   }
+  },
+  {
+   "name": "babybear/mq-full-12-s0",
+   "params": {
+    "id": "mq-full-12-s0@babybear"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/8a7b4a93ef46fefa597880f7d78e3965611a68bcf50ad95f667210b3bfb1b943/babybear__mq-full-12-s0.record.record.json",
+     "sha256": "8a7b4a93ef46fefa597880f7d78e3965611a68bcf50ad95f667210b3bfb1b943"
+    }
+   }
+  },
+  {
+   "name": "babybear/noon-9",
+   "params": {
+    "id": "noon-9@babybear"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/8dc1234a4aa3cfd6b605420ae7117f30219ece328e3ebbcdb153c2a4a40e5bc1/babybear__noon-9.record.record.json",
+     "sha256": "8dc1234a4aa3cfd6b605420ae7117f30219ece328e3ebbcdb153c2a4a40e5bc1"
+    }
+   }
+  },
+  {
+   "name": "babybear/noon-10",
+   "params": {
+    "id": "noon-10@babybear"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/11f7a2b5f1cd08382f4de109f5def77551715b3fd685b4ef54e297466056de30/babybear__noon-10.record.record.json",
+     "sha256": "11f7a2b5f1cd08382f4de109f5def77551715b3fd685b4ef54e297466056de30"
+    }
+   }
+  },
+  {
+   "name": "w59/eco-12",
+   "params": {
+    "id": "eco-12@w59"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/2d543343679a8f60513a9ca3c50975ecfb739cc1710984bb4eaab8485773f71f/w59__eco-12.record.record.json",
+     "sha256": "2d543343679a8f60513a9ca3c50975ecfb739cc1710984bb4eaab8485773f71f"
+    }
+   }
+  },
+  {
+   "name": "w59/eco-13",
+   "params": {
+    "id": "eco-13@w59"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/f8d7c502da90ceb6967635a3c2cd79ab75a095dffb652ad97bf1e15b886dc0b1/w59__eco-13.record.record.json",
+     "sha256": "f8d7c502da90ceb6967635a3c2cd79ab75a095dffb652ad97bf1e15b886dc0b1"
+    }
+   }
+  },
+  {
+   "name": "w59/gen-chandrasekhar-h-11",
+   "params": {
+    "id": "gen-chandrasekhar-h-11@w59"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/b6ba7cc21f2917e3b4da815fbdcac47999c5c3866b35e58ef5783728e46a1bab/w59__gen-chandrasekhar-h-11.record.record.json",
+     "sha256": "b6ba7cc21f2917e3b4da815fbdcac47999c5c3866b35e58ef5783728e46a1bab"
+    }
+   }
+  },
+  {
+   "name": "w59/gen-chandrasekhar-h-12",
+   "params": {
+    "id": "gen-chandrasekhar-h-12@w59"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/0871530079ed038bfc2b48d1ca94e95091033a0ce53b6663b594dbaffad1b7cd/w59__gen-chandrasekhar-h-12.record.record.json",
+     "sha256": "0871530079ed038bfc2b48d1ca94e95091033a0ce53b6663b594dbaffad1b7cd"
+    }
+   }
+  },
+  {
+   "name": "w59/gen-chandrasekhar-h-13",
+   "params": {
+    "id": "gen-chandrasekhar-h-13@w59"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/48fd73011cfd53990e2391ba53534a793570f78ee56db036441cbb6ee266540b/w59__gen-chandrasekhar-h-13.record.record.json",
+     "sha256": "48fd73011cfd53990e2391ba53534a793570f78ee56db036441cbb6ee266540b"
+    }
+   }
+  },
+  {
+   "name": "w59/katsura-12",
+   "params": {
+    "id": "katsura-12@w59"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/59fd4199c7f3b7df600e425dd113a531f3df8e4b8542a02550d8d2df42792f6f/w59__katsura-12.record.record.json",
+     "sha256": "59fd4199c7f3b7df600e425dd113a531f3df8e4b8542a02550d8d2df42792f6f"
+    }
+   }
+  },
+  {
+   "name": "w59/katsura-13",
+   "params": {
+    "id": "katsura-13@w59"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/5b652514803a97dea4aa8198bdf723a9fb58940850d8721105cf922bedb2d857/w59__katsura-13.record.record.json",
+     "sha256": "5b652514803a97dea4aa8198bdf723a9fb58940850d8721105cf922bedb2d857"
+    }
+   }
+  },
+  {
+   "name": "w59/mq-full-11-s0",
+   "params": {
+    "id": "mq-full-11-s0@w59"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/889727b5e946ccaf6443a6d854500b510635879ca4a62b6549583574b0b64c90/w59__mq-full-11-s0.record.record.json",
+     "sha256": "889727b5e946ccaf6443a6d854500b510635879ca4a62b6549583574b0b64c90"
+    }
+   }
+  },
+  {
+   "name": "w59/mq-full-12-s0",
+   "params": {
+    "id": "mq-full-12-s0@w59"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/ca5b39b40c2762899d3d6ee60be645823a0c061802f1f2fa12d5540eca9e9e54/w59__mq-full-12-s0.record.record.json",
+     "sha256": "ca5b39b40c2762899d3d6ee60be645823a0c061802f1f2fa12d5540eca9e9e54"
+    }
+   }
+  },
+  {
+   "name": "w59/noon-9",
+   "params": {
+    "id": "noon-9@w59"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/1faf4428580bfd999d681231ce3a0ba4c7c9e2f708835754514df9f65969fd64/w59__noon-9.record.record.json",
+     "sha256": "1faf4428580bfd999d681231ce3a0ba4c7c9e2f708835754514df9f65969fd64"
+    }
+   }
+  },
+  {
+   "name": "w59/noon-10",
+   "params": {
+    "id": "noon-10@w59"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/073d4e5134f85de4328616e0fa9bb4a16c89ae4a85762d3f733673c1118f9e0b/w59__noon-10.record.record.json",
+     "sha256": "073d4e5134f85de4328616e0fa9bb4a16c89ae4a85762d3f733673c1118f9e0b"
+    }
+   }
+  }
+ ],
+ "run": {
+  "workers": [
+   8,
+   32
+  ],
+  "cpus": "8-39",
+  "placement": "whole-ccd",
+  "repetitions": 3,
+  "interleave": "rotate",
+  "seeds": [
+   0
+  ],
+  "retries": 0,
+  "mode_wait_seconds": 1800,
+  "limits": {
+   "wall_seconds": 330,
+   "kill_after_seconds": 30,
+   "rss_bytes": 68719476736,
+   "memory_max_bytes": 73014444032,
+   "live_bytes": null,
+   "output_bytes": 1073741824,
+   "aggregate_wall_seconds": 1860
+  }
+ }
+}

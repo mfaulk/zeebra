@@ -1,0 +1,230 @@
+{
+ "schema": "bench-job-manifest-v1",
+ "mode": "publication",
+ "context": {
+  "issue": 2279,
+  "agent": "agent-aa9d68c295bc33f01@worktree-agent-aa9d68c295bc33f01",
+  "job": "m45-l-panel-w8-held"
+ },
+ "arms": [
+  {
+   "name": "zeebra",
+   "commit": "1d0cf1e03a3961b9b8013c3313f8d113527fd61f",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/3ae82ea448738f915695e319daed966a384858237e6b829058d36d68e6452101/m34_matrix",
+   "sha256": "3ae82ea448738f915695e319daed966a384858237e6b829058d36d68e6452101",
+   "library": "zeebra",
+   "configuration": "dispatcher",
+   "contract": "T-GB",
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--task",
+    "gb",
+    "--engine",
+    "adaptive",
+    "--wall-s",
+    "1740",
+    "--live-budget-mb",
+    "68720",
+    "--matrix-side",
+    "100000000",
+    "--conversion-mb",
+    "68720",
+    "--conversion-dimension",
+    "40000",
+    "--memory-ceiling",
+    "{rss_bytes}"
+   ],
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 1d0cf1e03a3961b9b8013c3313f8d113527fd61f | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix (research/2277-combined/build.sh)"
+   },
+   "instances": [
+    "gf31/mq-dense-20-s1020"
+   ]
+  },
+  {
+   "name": "grobx",
+   "commit": "559a2b7f",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/7256d4c4906055824364d4cd5987488433485637f9b890172226d88706cc548e/comparand_arm",
+   "sha256": "7256d4c4906055824364d4cd5987488433485637f9b890172226d88706cc548e",
+   "contract": "T-GB",
+   "library": "grobx",
+   "library_version": "0.202.2",
+   "configuration": "grevlex-exact-reduction",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 559a2b7f | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked --example comparand_arm",
+    "comparand": "grobx 0.202.2 (4062aef6), the scored driver of #2304 (tools/external/grobx-driver/README.md) at /buildcache/bench-jobs/pinned/sha256/eba286ec3b996d40e28fb56b6161af3541eee61775be2321a63306b8d36e456d/grobx-driver, sha256 eba286ec3b996d40e28fb56b6161af3541eee61775be2321a63306b8d36e456d"
+   },
+   "pinned": {
+    "grobx": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/eba286ec3b996d40e28fb56b6161af3541eee61775be2321a63306b8d36e456d/grobx-driver",
+     "sha256": "eba286ec3b996d40e28fb56b6161af3541eee61775be2321a63306b8d36e456d"
+    }
+   },
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--arm",
+    "grobx",
+    "--tier",
+    "discovery",
+    "--wall-s",
+    "1740",
+    "--output-grace-s",
+    "300",
+    "--rss-bytes",
+    "68719476736",
+    "--binary",
+    "{pinned[grobx]}",
+    "--work-dir",
+    "/buildcache/bench-jobs/work-2279/kept/w8-held/grobx/{instance}-{workers}-{rep}"
+   ],
+   "instances": [
+    "gf31/mq-dense-20-s1020"
+   ]
+  },
+  {
+   "name": "msolve",
+   "commit": "559a2b7f",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/7256d4c4906055824364d4cd5987488433485637f9b890172226d88706cc548e/comparand_arm",
+   "sha256": "7256d4c4906055824364d4cd5987488433485637f9b890172226d88706cc548e",
+   "contract": "T-GB",
+   "library": "msolve",
+   "library_version": "0.12.0",
+   "configuration": "default",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 559a2b7f | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked --example comparand_arm",
+    "comparand": "msolve 0.12.0 (ee8e27aa), provisioned (#2256) at /home/mfaulk/.local/opt/zeebra-ext/msolve-0.12.0/bin/msolve, sha256 dd49faeb99588d4b03dfc0a8225560da10780a746e4f8eb275ce9bce1e33242f"
+   },
+   "pinned": {
+    "msolve": {
+     "path": "/home/mfaulk/.local/opt/zeebra-ext/msolve-0.12.0/bin/msolve",
+     "sha256": "dd49faeb99588d4b03dfc0a8225560da10780a746e4f8eb275ce9bce1e33242f"
+    }
+   },
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--arm",
+    "msolve",
+    "--tier",
+    "discovery",
+    "--wall-s",
+    "1740",
+    "--output-grace-s",
+    "300",
+    "--rss-bytes",
+    "68719476736",
+    "--binary",
+    "{pinned[msolve]}",
+    "--work-dir",
+    "/buildcache/bench-jobs/work-2279/kept/w8-held/msolve/{instance}-{workers}-{rep}"
+   ],
+   "instances": [
+    "gf31/mq-dense-20-s1020"
+   ]
+  },
+  {
+   "name": "msolve-f4",
+   "commit": "559a2b7f",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/7256d4c4906055824364d4cd5987488433485637f9b890172226d88706cc548e/comparand_arm",
+   "sha256": "7256d4c4906055824364d4cd5987488433485637f9b890172226d88706cc548e",
+   "contract": "T-GB",
+   "library": "msolve",
+   "library_version": "0.12.0",
+   "configuration": "no-signature-f4",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 559a2b7f | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked --example comparand_arm",
+    "comparand": "msolve 0.12.0 (ee8e27aa), provisioned (#2256) at /home/mfaulk/.local/opt/zeebra-ext/msolve-0.12.0/bin/msolve, sha256 dd49faeb99588d4b03dfc0a8225560da10780a746e4f8eb275ce9bce1e33242f"
+   },
+   "pinned": {
+    "msolve-f4": {
+     "path": "/home/mfaulk/.local/opt/zeebra-ext/msolve-0.12.0/bin/msolve",
+     "sha256": "dd49faeb99588d4b03dfc0a8225560da10780a746e4f8eb275ce9bce1e33242f"
+    }
+   },
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--arm",
+    "msolve-f4",
+    "--tier",
+    "discovery",
+    "--wall-s",
+    "1740",
+    "--output-grace-s",
+    "300",
+    "--rss-bytes",
+    "68719476736",
+    "--binary",
+    "{pinned[msolve-f4]}",
+    "--work-dir",
+    "/buildcache/bench-jobs/work-2279/kept/w8-held/msolve-f4/{instance}-{workers}-{rep}"
+   ],
+   "instances": [
+    "gf31/mq-dense-20-s1020"
+   ]
+  }
+ ],
+ "instances": [
+  {
+   "name": "gf31/mq-dense-20-s1020",
+   "params": {
+    "id": "mq-dense-20-s1020@gf31"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/f03dd9a463d5feb6f4a28cccceaab6fe1f15924aa3f611e25a2111c00504e526/gf31__mq-dense-20-s1020.record.json",
+     "sha256": "f03dd9a463d5feb6f4a28cccceaab6fe1f15924aa3f611e25a2111c00504e526"
+    }
+   }
+  }
+ ],
+ "run": {
+  "workers": [
+   8
+  ],
+  "cpus": "8-39",
+  "placement": "whole-ccd",
+  "repetitions": 9,
+  "interleave": "rotate",
+  "seeds": [
+   0
+  ],
+  "retries": 0,
+  "mode_wait_seconds": 3600,
+  "limits": {
+   "wall_seconds": 2070,
+   "rss_bytes": 68719476736,
+   "memory_max_bytes": 73014444032,
+   "kill_after_seconds": 60,
+   "live_bytes": null,
+   "output_bytes": 1073741824,
+   "aggregate_wall_seconds": 2930
+  }
+ }
+}

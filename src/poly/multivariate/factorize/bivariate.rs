@@ -22,7 +22,7 @@
 //!   System Sciences 31 (1985)
 //! * Algorithms for Computer Algebra by Geddes, Czapor and Labahn, 6.8
 
-use super::{image, FactorizeBudget, Lift, MultivariateFactorizeError, Poly};
+use super::{image, linear, FactorizeBudget, Lift, MultivariateFactorizeError, Poly};
 use crate::{FiniteField, Monomial, Polynomial, UnivariatePolynomial};
 
 /// The variable of `others` that `g` has the highest degree in once the rest of them are zero:
@@ -86,8 +86,33 @@ pub(super) fn grouped_images<const N: usize, F: FiniteField>(
     let bivariate = bivariate_image(g, y, others).primitive_part(x);
     // The degrees seen at other points bound the factors of g, not those of its image.
     let possible = vec![true; bivariate.degree_in(x) as usize + 1];
-    let factors =
-        Lift::new(&bivariate, x, univariate).recombine(&bivariate, &possible, budget, filter_at)?;
+    let lift = Lift::new(&bivariate, x, univariate);
+    let factors = if budget.linear_recombination {
+        // A short search first: where the lifted factors are the factors, or nearly, it ends
+        // inside a few candidates each and nothing more is computed.
+        let short = budget.with_recombinations(linear::short_search(budget, univariate.len()));
+        match lift.recombine(&bivariate, &possible, &short, filter_at) {
+            Ok(factors) => factors,
+            Err(MultivariateFactorizeError::RecombinationBudgetExceeded { .. }) => {
+                // By linear algebra where that settles it: the image of a factor at the origin
+                // is then the product of its set.
+                if let Some(sets) = linear::groups(&bivariate, x, y, univariate) {
+                    return Ok(sets
+                        .iter()
+                        .map(|set| {
+                            set.iter().fold(UnivariatePolynomial::one(), |product, &i| {
+                                &product * &univariate[i]
+                            })
+                        })
+                        .collect());
+                }
+                lift.recombine(&bivariate, &possible, budget, filter_at)?
+            }
+            Err(error) => return Err(error),
+        }
+    } else {
+        lift.recombine(&bivariate, &possible, budget, filter_at)?
+    };
 
     let mut origin = [F::zero(); N];
     origin[x] = F::one();

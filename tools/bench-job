@@ -2026,6 +2026,114 @@ def drain_refusals(directory):
     return bc.publication_refusals(snap, lock_owner(directory.name))
 
 
+def stored_problem(directory):
+    """Why this code cannot run the job's stored manifest, or None: everything the runner does with it
+    before its first attempt. A manifest is validated at submit by the submitter's code, which may be
+    newer than the checkout a drain runs from (#2421: `{pinned[...]}` under a drain from before
+    #2272), and the files `validate` reads may be gone by now, so this is not `validate` again."""
+    try:
+        m = load_manifest(directory)
+        _require(isinstance(m, dict) and m.get('schema') == SCHEMA, f'schema must be {SCHEMA!r}')
+        _require(m.get('mode') in MODES, f'mode must be one of {MODES}, not {m.get("mode")!r}')
+        for cell in expand(m):
+            argv(m, cell, directory)
+        journal_limits(m)
+        expand_cpus(m['run']['cpus'])
+    except JobError as e:
+        return str(e)
+    except Exception as e:  # a shape this code does not know fails wherever it is first read
+        return f'manifest: {type(e).__name__}: {e}'
+    return None
+
+
+def launch_cpus(directory, m):
+    """The CPU list `launch` hands `bench-reserve run`: `run.cpus`, or the lane a dev job claimed."""
+    lane = None if m['mode'] == 'publication' else job_lane(directory)
+    return lane if lane is not None else m['run']['cpus']
+
+
+def ccds_of(cpus):
+    """(the CCDs the CPU list lies on, every CCD of the machine), as sorted lists."""
+    topo = bp.topology()
+    missing = [c for c in expand_cpus(cpus) if c not in topo]
+    if missing:
+        raise bp.TopologyError(f'CPUs {compress_cpus(missing)} are not online')
+    return sorted({topo[c][0] for c in expand_cpus(cpus)}), sorted({ccd for ccd, _ in topo.values()})
+
+
+def reserved_ccds(state=None):
+    """The CCDs `bench-reserve.sh` holds, from its state file: a set, 'all' for a whole-box session,
+    or None when the file does not say."""
+    if state is None:
+        runtime = os.environ.get('XDG_RUNTIME_DIR', f'/run/user/{os.getuid()}')
+        state = Path(os.environ.get('ZEEBRA_BENCH_RESERVE_STATE', f'{runtime}/zeebra-bench-reserve'))
+    try:
+        text = Path(state).read_text()
+    except OSError:
+        return None
+    ccds = next((line[5:].strip() for line in text.splitlines() if line.startswith('ccds=')), '')
+    if ccds == 'all':
+        return 'all'
+    try:
+        return {int(c) for c in ccds.split(',')} if ccds else None
+    except ValueError:
+        return None
+
+
+def reservation_step(cpus, need, every, held, ours):
+    """What the drain does about the reservation before a job on `cpus`, which lie on CCDs `need` of
+    the machine's `every`: ('start', None), ('reserve', ccds) or ('hold', why). `held` is
+    `reserved_ccds()` of a standing reservation, or False when there is none; `ours` is whether this
+    drain took it. The job's manifest decides the CCDs (#2421): the default pair fit only a job on
+    CPUs 8-23. Every CCD is a whole-box session, which the drain never reserves for."""
+    names = ','.join(map(str, need))
+    if held is False or (ours and held not in (None, 'all') and not set(need) <= held):
+        if need == every:
+            return 'hold', (f'CPUs {cpus} are on every CCD, which only a whole-box session in a declared window '
+                            'takes (run.session)')
+        return 'reserve', ','.join(map(str, sorted(set(need) | (held or set()))))
+    if held in (None, 'all') or set(need) <= held:
+        return 'start', None
+    return 'hold', (f'CPUs {cpus} are on CCDs {names}, outside the reservation of CCDs '
+                    f'{",".join(map(str, sorted(held)))}, which this drain did not take and so does not widen')
+
+
+def code_files():
+    """The Python this process loaded or may load: a change to any of them is a change to the drain."""
+    return [Path(__file__).resolve(), *sorted(TOOLS.glob('*.py')), *sorted((TOOLS / 'external').glob('*.py'))]
+
+
+def code_stamp():
+    out = []
+    for path in code_files():
+        try:
+            st = path.stat()
+            out.append((str(path), st.st_mtime_ns, st.st_size))
+        except OSError:
+            out.append((str(path), None, None))
+    return out
+
+
+def code_identity():
+    """What a reader checks a running drain against: the script's SHA-256 (`sha256sum tools/bench-job`)
+    and the checkout's HEAD where there is one."""
+    script = Path(__file__).resolve()
+    words = [f'code {sha256_file(script)[:12]}', str(script)]
+    try:
+        head = subprocess.run(['git', '-C', str(ROOT), 'rev-parse', '--short=12', 'HEAD'], capture_output=True,
+                              text=True, timeout=30)
+        if head.returncode == 0 and head.stdout.strip():
+            words.append(f'at {head.stdout.strip()}')
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return ' '.join(words)
+
+
+# How long the files must stand unchanged before the drain execs them: a `git pull` writes them one by one.
+CODE_SETTLE_SECONDS = float(os.environ.get('ZEEBRA_BENCH_JOB_CODE_SETTLE', '2'))
+DRAIN_LOCK_FD = 'ZEEBRA_BENCH_JOB_DRAIN_LOCK_FD'
+
+
 def _reserve(*args, env=None):
     script = os.environ.get('ZEEBRA_BENCH_JOB_RESERVE', str(TOOLS / 'bench-reserve.sh'))
     return subprocess.run([script, *args], capture_output=True, text=True, env=dict(os.environ, **(env or {})))
@@ -2255,10 +2363,18 @@ def drain(once, poll, held_poll=30):
     reservation is taken when a job is about to start and none stands, and released at the end of
     the pass; one that stood already is left standing. SIGINT or SIGTERM lets the job in flight
     finish (`cancel` stops a job) and then exits. With `once`: 0 when nothing is left to start, 1
-    when a job is still held."""
+    when a job is still held.
+
+    Current code (#2421). A job is taken only if `stored_problem` finds nothing, so a manifest newer
+    than this code stays queued. Between passes, when the files of `code_stamp` have changed and
+    settled and the new script starts, the drain execs it: same process, `drain.lock` inherited. So
+    updating the checkout is enough, and the drain and the runners it starts are the same code."""
     root = jobs_root()
     root.mkdir(parents=True, exist_ok=True)
-    lock = open(root / 'drain.lock', 'a')
+    try:
+        lock = os.fdopen(int(os.environ.pop(DRAIN_LOCK_FD)), 'a')  # held across the exec below
+    except (KeyError, ValueError, OSError):
+        lock = open(root / 'drain.lock', 'a')
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
@@ -2286,6 +2402,10 @@ def drain(once, poll, held_poll=30):
 
     def why_not(directory):
         nonlocal reserved
+        problem = stored_problem(directory)
+        if problem:
+            return [f"this drain's code cannot run the manifest ({problem}); the job stays queued. Update the "
+                    f'checkout the drain runs from ({ROOT}), or run the job from a current one']
         m = load_manifest(directory)
         if m['mode'] == 'publication' and not build.held and not whole_box_refusals(m):
             say(directory.name, 'asked for the build lock')
@@ -2297,14 +2417,26 @@ def drain(once, poll, held_poll=30):
             waiting.add(directory.name)
         if load_manifest(directory)['run'].get('session') == 'whole-box':
             return refusals  # its session reserves and releases the whole box itself
-        if not refusals and not reserved and (status := _reserve('status').returncode) != 0:
-            r = _reserve('reserve') if status == 1 else None
-            reserved = r is not None and r.returncode == 0
-            if reserved:
-                say('reserved')
-            else:
-                refusals = [f'no reservation (status rc {status})', *([r.stderr.strip()] if r else [])]
-        return refusals
+        if refusals:
+            return refusals
+        status = _reserve('status').returncode
+        if status not in (0, 1):
+            return [f'no reservation (status rc {status})']
+        cpus = launch_cpus(directory, m)
+        try:
+            need, every = ccds_of(cpus)
+        except bp.TopologyError as e:
+            return [str(e)]
+        step, what = reservation_step(cpus, need, every, reserved_ccds() if status == 0 else False, reserved)
+        if step == 'hold':
+            return [what]
+        if step == 'reserve':
+            r = _reserve('reserve', what)
+            if r.returncode != 0:
+                return [f'could not reserve CCDs {what} (rc {r.returncode})', *filter(None, [r.stderr.strip()])]
+            reserved = True
+            say('reserved', f'CCDs {what}')
+        return []
 
     def start(directory, verb):
         waiting.discard(directory.name)
@@ -2321,8 +2453,35 @@ def drain(once, poll, held_poll=30):
             time.sleep(BUILD_TURN_SECONDS)
         return state
 
+    def exec_new_code():
+        """Exec the script on disk if it has changed, settled and starts; else return."""
+        nonlocal refused
+        seen = code_stamp()
+        if seen in (started, refused):
+            return
+        time.sleep(CODE_SETTLE_SECONDS)
+        if code_stamp() != seen or stopping:
+            return  # still being written: the next pass looks again
+        script = str(Path(__file__).resolve())
+        probe = subprocess.run([sys.executable, script, 'drain', '--help'], capture_output=True, text=True)
+        if probe.returncode != 0:
+            refused = seen
+            say('the code on disk changed but does not start; keeping the code this drain started with:',
+                (probe.stderr.strip().splitlines() or ['no output'])[-1])
+            return
+        say('the code on disk changed; starting it')
+        build.release()
+        os.set_inheritable(lock.fileno(), True)
+        sys.stdout.flush()
+        os.execve(sys.executable, [sys.executable, script, 'drain', '--poll', repr(poll), '--held-poll',
+                                   repr(held_poll)], dict(os.environ, **{DRAIN_LOCK_FD: str(lock.fileno())}))
+
+    started, refused = code_stamp(), None
+    say('started:', f'pid {os.getpid()}', code_identity())
     try:
         while True:
+            if not once:
+                exec_new_code()
             if (swept := sweep_whole_box()):
                 say(swept)
             # Read before the pass: a submit during it costs one more pass, never a missed wake.

@@ -2609,3 +2609,5 @@ fn observer_stop_is_typed_with_or_without_retaining_rounds() {
         assert_eq!(stats.batch_series.len(), if measure_stages { 2 } else { 0 });
     }
 }
+
+mod rules;

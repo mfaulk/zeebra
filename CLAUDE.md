@@ -107,7 +107,9 @@ esac
   *Reserved CCDs*).
 - **Check for a publication job before building.** On the bench host run
   `tools/bench-job quiet-needed` before a build: exit 0 lists the jobs a build would hold, so
-  wait; exit 1 means none. It also lists an open whole-box window.
+  wait; exit 1 means none. It also lists an open whole-box window. `scripts/preflight` asks it
+  before each cargo step and compiles nothing while it lists anything (`--wait` waits); a bare
+  `cargo` command is still yours to check.
 - **A whole-box session takes every CCD.** No other session can build, test or push through the
   pre-push hook while it runs. A job with `run.session: "whole-box"` runs only inside a window
   declared with `tools/bench-job window declare` and announced on the tracker; never start one

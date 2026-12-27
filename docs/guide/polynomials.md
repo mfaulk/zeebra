@@ -206,6 +206,11 @@ content comes out of every remainder, which is what keeps those powers from accu
 classical primitive PRS. The recursion terminates because the coefficients of a polynomial read in
 `x_v` do not involve `x_v`, so each content is a GCD in a strictly smaller ring.
 
+A content is folded over the coefficients from the one with the fewest terms. A constant
+coefficient, such as the leading one of a polynomial monic in `x_v`, makes the content one
+before any GCD of two polynomials is taken
+([`2437-content-smallest-first.md`](../research/2437-content-smallest-first.md)).
+
 | method | what it gives |
 |---|---|
 | `gcd(&other)` | the GCD, normalized so the lexicographic leading coefficient is one |
@@ -214,6 +219,7 @@ classical primitive PRS. The recursion terminates because the coefficients of a 
 | `content(i)` / `primitive_part(i)` | the GCD of the coefficients in `x_i`, and the quotient by it |
 | `degree_in(i)` / `coefficients_in(i)` | the univariate-in-`x_i` view the recursion is built on |
 | `exact_div(&divisor)` | the quotient, or `None` when the division leaves a remainder |
+| `exact_div_with(&divisor, route)` | the same by a chosen `DivisionRoute`; `exact_div` takes the heap division where the dividend has at least 16 times the divisor's terms ([`2450-heap-exact-division.md`](../research/2450-heap-exact-division.md)) |
 | `derivative(i)` | the formal partial derivative |
 | `squarefree_part()` / `squarefree_decomposition()` | the radical, and the factors with multiplicities |
 | `squarefree_decomposition_by_radicals()` | the reference route the above is tested against |
@@ -854,9 +860,39 @@ are the same; `FactorizeBudget::with_trial_filter(false)` is the search that div
 candidate, kept as the reference. A filtered candidate still counts against
 `FactorizeBudget::with_recombinations` (`docs/research/2411-trial-division-filter.md`).
 
-What it does not change: the lifting is still dense and linear, the search on the bivariate image
-is still by subsets, so `x^4 - 2*(2*y + 1)*x^2 + 1` itself costs what it did. The
-measurements and what would follow are in
+Both routes lift at a sparse evaluation point where there is one. The polynomial is translated
+so the point is the origin, which fills it in along every coordinate of the point that is not
+zero, and the lift then carries every monomial up to the total degree in those coordinates. So
+after the origin, points are tried that are nonzero only at the variables one term of the
+leading coefficient and one term of the constant coefficient in the main variable need, then
+with one more nonzero coordinate, and so on; the good point with the fewest is the one lifted
+at; and the main variable is the one whose first good point is the sparsest. The factors are the
+same. `FactorizeBudget::with_sparse_points(false)` is the origin and then points with every
+coordinate random, kept as the reference
+([`2409-sparse-evaluation-points.md`](../research/2409-sparse-evaluation-points.md)).
+
+Every answer is verified before it is returned: the unit times the factors, each to its
+multiplicity, is the polynomial, or the call is `MultivariateFactorizeError::VerificationFailed`.
+On a product of many factors the time was in the exact divisions of the factor search and not
+in the lift ([`2410-lift-cost.md`](../research/2410-lift-cost.md)). With the trial filter on,
+which is the default, the search does not divide: it takes a subset on its image at the filter
+point, and multiplies the factors back at the end, dividing at every candidate only if that
+product is not the polynomial
+([`2445-division-free-search.md`](../research/2445-division-free-search.md)).
+
+The search on a bivariate image, and on a polynomial in two variables, is by subsets only while
+that is short: after as many candidates as there are subsets of one and of two lifted factors,
+the lifted factors are grouped by linear algebra, the kernel of a matrix of coefficients of
+their logarithmic derivatives, in time polynomial in their number. The grouping is used only
+where it is verified, it takes nothing from `FactorizeBudget::with_recombinations`, and where it
+gives no answer, which a small characteristic can cause, the subsets are searched to the end.
+An irreducible polynomial of degree 32 whose image splits into 32 linear factors takes about
+55 ms over GF(32003), where it was refused. `FactorizeBudget::with_linear_recombination(false)` is the subset search
+alone, kept as the reference
+([`2411-linear-recombination.md`](../research/2411-linear-recombination.md)).
+
+What none of this changes: the lifting is still dense and linear, and the search over the
+groups of the multivariate lift is still by subsets. The first measurements are in
 [`docs/research/2371-bivariate-image-route.md`](../research/2371-bivariate-image-route.md).
 
 The two routes are compared on every polynomial the unit tests factor, and on 104 polynomials in

@@ -6,7 +6,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 SETS=(default delayed-reduction comparand-replay research-work research-team-idle research-blocked research-sigf4 research-adjacent
     research-run-test research-cell-depth research-promotion-reach research-symbolic-rounds research-zdd
-    seed-agreement)
+    research-wide-ring seed-agreement)
 
 usage() {
     printf 'usage: %s --sets | <set>\nsets: %s\n' "$0" "${SETS[*]}" >&2
@@ -49,6 +49,7 @@ case "$1" in
         python3 research/1352-small-prime-work/counts.py table | diff - research/1352-small-prime-work/tables.md
         python3 research/2257-msolve-012-work/test_counts.py
         python3 research/2257-msolve-012-work/counts.py table | diff - research/2257-msolve-012-work/tables.md
+        python3 research/2458-msolve-f4-products/counts.py table | diff - research/2458-msolve-f4-products/tables.md
         python3 research/1558-complete-forward/test_forward.py
         python3 research/1558-complete-forward/forward.py table | diff - research/1558-complete-forward/tables.md
         python3 research/1970-31bit-reattribution/manifest.py --self-test
@@ -218,6 +219,10 @@ case "$1" in
         cargo test --features research-symbolic-rounds --lib grobner::sigf4::round_clock
         cargo test --features research-symbolic-rounds --lib grobner::sigf4::symbolic_team
         cargo test --features research-symbolic-rounds --example signature_symbolic_rounds
+        ;;
+    research-wide-ring)
+        cargo test --features research-wide-ring --lib grobner::wide_census
+        cargo test --features research-wide-ring --example wide_ring_counts
         ;;
     research-zdd)
         cargo test --features research-zdd --lib boolean
