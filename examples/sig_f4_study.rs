@@ -128,8 +128,9 @@ use zeebra::{
     },
     grobner::{
         benchmark_systems::{
-            bilinear, cyclic, eco, homogeneous_mq, homogeneous_mq::is_regular, katsura, noon,
-            BilinearSpec,
+            bilinear, cyclic, eco,
+            homogeneous_mq::{self, is_regular},
+            katsura, noon, BilinearSpec,
         },
         certify_f4_output_with_workers,
         differential::polynomial_to_string,
@@ -1070,20 +1071,16 @@ fn generated_shaped(field: &str, name: &str, equations: Option<usize>) -> Result
         )))
     }
     /// #2479's `n` quadratic forms in `n` variables at `seed`.
-    fn forms<F: FiniteField>(name: &str, n: usize, seed: u64, p: u64) -> Option<Instance> {
+    fn forms<F: FiniteField>(n: usize, seed: u64, p: u64) -> Option<Instance> {
         macro_rules! sized {
             ($($k:literal)*) => {
                 match n {
-                    $($k => render(name, "mq-homogeneous", &homogeneous_mq::<$k, F>(seed), p),)*
-                    _ => return None,
+                    $($k => Some(homogeneous_mq::instance::<$k, F>(seed, p, ORDER)),)*
+                    _ => None,
                 }
             };
         }
-        let instance = sized!(4 5 6 7 8 9 10 11 12 13 14 15 16);
-        Some(instance.transformed(format!(
-            "seeded homogeneous generation (#2479): seed {seed}, m = n = {n}, \
-             every monomial of degree 2"
-        )))
+        sized!(4 5 6 7 8 9 10 11 12 13 14 15 16)
     }
     let p = modulus(field);
     let refused = || format!("--generate has no generator for {name}");
@@ -1138,14 +1135,14 @@ fn generated_shaped(field: &str, name: &str, equations: Option<usize>) -> Result
             return Err("--m does not apply to mq-homogeneous rows: m = n".into());
         }
         ("mq-homogeneous", Some(seed)) => match field {
-            "gf31" => forms::<Zp31>(name, n, seed, p),
-            "gf32003" => forms::<Zp32003>(name, n, seed, p),
-            "m31" => forms::<Zp2147483647>(name, n, seed, p),
-            "babybear" => forms::<BabyBear>(name, n, seed, p),
-            "koalabear" => forms::<KoalaBear>(name, n, seed, p),
-            "goldilocks" => forms::<Goldilocks>(name, n, seed, p),
-            "wide64" => forms::<Wide>(name, n, seed, p),
-            "w59" => forms::<Zp18446744073709551557>(name, n, seed, p),
+            "gf31" => forms::<Zp31>(n, seed, p),
+            "gf32003" => forms::<Zp32003>(n, seed, p),
+            "m31" => forms::<Zp2147483647>(n, seed, p),
+            "babybear" => forms::<BabyBear>(n, seed, p),
+            "koalabear" => forms::<KoalaBear>(n, seed, p),
+            "goldilocks" => forms::<Goldilocks>(n, seed, p),
+            "wide64" => forms::<Wide>(n, seed, p),
+            "w59" => forms::<Zp18446744073709551557>(n, seed, p),
             _ => None,
         }
         .ok_or_else(refused)?,
@@ -2314,17 +2311,33 @@ mod tests {
     #[test]
     fn generate_builds_the_homogeneous_mq_rows() {
         let pins = [
-            ("gf31", "mq-homogeneous-6-s0", "38ac0911bcb83ca8c71f26b2346434fece5f89d9be08344b02f5ca3084bf6df9"),
-            ("m31", "mq-homogeneous-6-s0", "95ab10b4dfc48f398cf39235ee628f490bc65df666dd94d38a4344280d143c21"),
-            ("goldilocks", "mq-homogeneous-6-s0", "6f6f9fa7416924a0f74abc013ad8dfaa60b01c1d34d64104f56b4c984cb54c7c"),
-            ("gf31", "mq-homogeneous-6-s1", "a23d2d378edf40b54e1242d8ac4e4cdbdb4e53b172b9b10a2bb2483bbc6b2f6e"),
+            (
+                "gf31",
+                "mq-homogeneous-6-s0",
+                "38ac0911bcb83ca8c71f26b2346434fece5f89d9be08344b02f5ca3084bf6df9",
+            ),
+            (
+                "m31",
+                "mq-homogeneous-6-s0",
+                "95ab10b4dfc48f398cf39235ee628f490bc65df666dd94d38a4344280d143c21",
+            ),
+            (
+                "goldilocks",
+                "mq-homogeneous-6-s0",
+                "6f6f9fa7416924a0f74abc013ad8dfaa60b01c1d34d64104f56b4c984cb54c7c",
+            ),
+            (
+                "gf31",
+                "mq-homogeneous-6-s1",
+                "a23d2d378edf40b54e1242d8ac4e4cdbdb4e53b172b9b10a2bb2483bbc6b2f6e",
+            ),
         ];
         for (field, name, pinned) in pins {
             let input = generated(field, name).unwrap();
             assert_eq!(input.digest, pinned, "{field}/{name}");
             assert_eq!((input.variables.len(), input.generators.len()), (6, 6));
             for generator in &input.generators {
-                assert_eq!(generator.split(" + ").count(), 21, "{generator}");
+                assert_eq!(generator.split('+').count(), 21, "{generator}");
             }
             assert_eq!(
                 input.transformation.as_deref(),

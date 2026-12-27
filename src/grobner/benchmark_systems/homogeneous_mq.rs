@@ -25,7 +25,12 @@
 use rand::{rngs::StdRng, SeedableRng};
 
 use crate::{
-    grobner::hilbert::{HilbertError, HilbertSeries}, FiniteField, Monomial, MonomialOrder, MultivariatePolynomial,
+    grobner::{
+        differential::polynomial_to_string,
+        external::{FieldSpec, Instance},
+        hilbert::{HilbertError, HilbertSeries},
+    },
+    FiniteField, Monomial, MonomialOrder, MultivariatePolynomial,
 };
 
 /// The `N` seeded quadratic forms in `N` variables over `F`.
@@ -34,7 +39,9 @@ use crate::{
 /// the coefficient of `x_i x_j` for `i = 0 … N − 1`, `j = i … N − 1`, each `F::random` redrawn
 /// until nonzero. The order is part of the family's definition: changing it changes every
 /// instance. A seed is reproducible over one field type.
-pub fn homogeneous_mq<const N: usize, F: FiniteField>(seed: u64) -> Vec<MultivariatePolynomial<N, F>> {
+pub fn homogeneous_mq<const N: usize, F: FiniteField>(
+    seed: u64,
+) -> Vec<MultivariatePolynomial<N, F>> {
     let mut rng = StdRng::seed_from_u64(seed);
     (0..N)
         .map(|_| {
@@ -58,6 +65,34 @@ pub fn homogeneous_mq<const N: usize, F: FiniteField>(seed: u64) -> Vec<Multivar
         .collect()
 }
 
+/// The corpus row `mq-homogeneous-<N>-s<seed>`: [`homogeneous_mq`] in the external contract's
+/// canonical form, variables `x1 … xN`, with the seed and shape in the transformation line its
+/// digest covers. `characteristic` must be `F`'s, a prime.
+pub fn instance<const N: usize, F: FiniteField>(
+    seed: u64,
+    characteristic: u64,
+    order: MonomialOrder,
+) -> Instance {
+    let names: Vec<String> = (1..=N).map(|i| format!("x{i}")).collect();
+    let refs: Vec<&str> = names.iter().map(String::as_str).collect();
+    let generators = homogeneous_mq::<N, F>(seed)
+        .iter()
+        .map(|p| polynomial_to_string(p, &refs, order))
+        .collect();
+    Instance::new(
+        format!("mq-homogeneous-{N}-s{seed}"),
+        "mq-homogeneous",
+        FieldSpec::prime(characteristic),
+        names,
+        generators,
+        order,
+    )
+    .transformed(format!(
+        "seeded homogeneous generation (#2479): seed {seed}, m = n = {N}, every monomial of \
+         degree 2"
+    ))
+}
+
 /// Whether `basis`, a Gröbner basis under `order` of `N` quadratic forms in `N` variables, is that
 /// of a regular sequence: its Hilbert series is `(1 + z)^N`, so the quotient has dimension `2^N`.
 ///
@@ -73,7 +108,7 @@ pub fn is_regular<const N: usize, F: FiniteField>(
 
 #[cfg(test)]
 mod tests {
-    use super::{homogeneous_mq, is_regular};
+    use super::{homogeneous_mq, instance, is_regular};
     use crate::{
         fields::{PrimeFieldElement64, Zp2147483647, Zp31},
         grobner::{f4, hilbert::HilbertSeries},
@@ -107,6 +142,27 @@ mod tests {
         let leads: Vec<Monomial<5>> = basis.iter().map(|p| p.leading_monomial(ORDER)).collect();
         let series = HilbertSeries::of_basis(&basis, ORDER).unwrap();
         assert_eq!(series.quotient_dimension(&leads).unwrap(), Some(32));
+    }
+
+    /// The row's text is the generator's, and its digest covers the seed.
+    #[test]
+    fn test_the_instance_renders_the_generator_and_names_its_seed() {
+        let row = instance::<6, Zp31>(3, 31, ORDER);
+        assert_eq!(row.name, "mq-homogeneous-6-s3");
+        assert_eq!((row.variables.len(), row.system.len()), (6, 6));
+        let parsed: Vec<MultivariatePolynomial<6, Zp31>> = row
+            .system
+            .iter()
+            .map(|t| {
+                MultivariatePolynomial::parse(t, ["x1", "x2", "x3", "x4", "x5", "x6"]).unwrap()
+            })
+            .collect();
+        assert_eq!(parsed, homogeneous_mq::<6, Zp31>(3));
+        assert_eq!(
+            row.transformation.as_deref(),
+            Some("seeded homogeneous generation (#2479): seed 3, m = n = 6, every monomial of degree 2")
+        );
+        assert_ne!(row.digest(), instance::<6, Zp31>(4, 31, ORDER).digest());
     }
 
     /// Two forms with a common linear factor are not a regular sequence, and the check says so.
