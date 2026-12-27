@@ -704,3 +704,14 @@ And three negative findings, kept because they are the kind that gets quietly dr
 - **Of twenty-one entries, the API's classification was precisely right on two** (Groebner.jl, and
   BRiAl only because `NOASSERTION` was correctly read as "go look"). Verification was not a
   formality; it changed eighteen rows and one of #274's own conclusions.
+
+---
+
+## 13. Readings recorded by later studies
+
+One entry per third-party implementation a study read after the table above was verified, with
+what was taken from it. The rule of §4 stands: reading is unrestricted, and nothing is copied.
+
+| Repository | Read on | Licence | What was read | What entered the repository |
+|---|---|---|---|---|
+| `Momonari-Kudo/moreno-socias-magma-examples` at `82a9ec00` (the data repository of ePrint 2026/3151) | 2026-12-26, #2426 | **No licence file and no grant in any file read**; the paper's data-availability statement publishes the contents for verification of its Proposition 3.9 | `README.md`, `check.m`, `setup.m`, `verify.m`, `examples.m`, `equations/m08..m16.txt` | The nine integer coefficient matrices and the monomial order of `examples.m`, transcribed as the system files under `research/2426-specialization-certificates/paper/` (mathematical data the paper itself defines, checked term by term against `equations/`); **no Magma code**. The WRL check in `src/grobner/specialization_certificate.rs` is written from the paper's Definition 2.1, and the Hilbert-series comparison from eq. (2.3); `check.m` was read to confirm what the authors verified, not as a source. |
