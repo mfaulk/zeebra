@@ -1,0 +1,29 @@
+| Row | Workers | Pairs (flagged) | lane / base, median | Range | base (s) | lane (s) | Digests | Status |
+|---|--:|--:|--:|---|--:|--:|---|---|
+| babybear/bilinear-4x12-s8014 | 8 | 5 (0) | 0.946 | [0.923, 0.957] | 18.46 | 17.04 | cb899664f389 | complete |
+| babybear/bilinear-4x12-s8014 | 32 | 5 (4) | 0.904 | [0.877, 0.917] | 12.38 | 11.04 | cb899664f389 | complete |
+| babybear/bilinear-8x8-s1 | 32 | 1 (1) | 0.621 | [0.621, 0.621] | 825.65 | 512.34 | b7363eeebc66 | complete |
+| babybear/eco-12 | 8 | 1 (0) | 0.983 | [0.983, 0.983] | 0.35 | 0.34 | 64998158fb4a | complete |
+| babybear/eco-13 | 8 | 1 (0) | 0.990 | [0.990, 0.990] | 1.60 | 1.58 | 8ea04ac671a3 | complete |
+| babybear/eco-14 | 8 | 1 (0) | 0.984 | [0.984, 0.984] | 9.59 | 9.44 | c4b03379bc5f | complete |
+| babybear/gen-chandrasekhar-h-11 | 8 | 1 (0) | 0.999 | [0.999, 0.999] | 0.27 | 0.27 | de9f5c35feb8 | complete |
+| babybear/gen-chandrasekhar-h-12 | 8 | 1 (1) | 0.941 | [0.941, 0.941] | 1.13 | 1.06 | 39150ededf89 | complete |
+| babybear/gen-chandrasekhar-h-13 | 8 | 1 (0) | 0.985 | [0.985, 0.985] | 4.37 | 4.30 | 02920b5e4e67 | complete |
+| babybear/gen-chandrasekhar-h-14 | 8 | 1 (0) | 0.997 | [0.997, 0.997] | 19.13 | 19.06 | 7bbf8dd8f2ca | complete |
+| babybear/katsura-12 | 8 | 1 (0) | 0.970 | [0.970, 0.970] | 0.36 | 0.35 | 283ce416b70e | complete |
+| babybear/katsura-13 | 8 | 1 (0) | 0.968 | [0.968, 0.968] | 1.63 | 1.58 | 60c13a7ce668 | complete |
+| babybear/mq-full-11-s0 | 8 | 1 (0) | 1.033 | [1.033, 1.033] | 0.23 | 0.23 | fcd1867197c5 | complete |
+| babybear/mq-full-12-s0 | 8 | 1 (0) | 0.989 | [0.989, 0.989] | 1.22 | 1.21 | e97d55e73c40 | complete |
+| babybear/noon-10 | 8 | 1 (0) | 0.995 | [0.995, 0.995] | 3.25 | 3.23 | 763a5d2797a5 | complete |
+| babybear/noon-9 | 8 | 1 (0) | 0.989 | [0.989, 0.989] | 0.53 | 0.52 | 07bbb904f45a | complete |
+| w59/eco-12 | 8 | 1 (0) | 0.997 | [0.997, 0.997] | 0.45 | 0.45 | b4b9df3bc7b5 | complete |
+| w59/eco-13 | 8 | 1 (0) | 1.001 | [1.001, 1.001] | 2.59 | 2.60 | b839d54a4e40 | complete |
+| w59/gen-chandrasekhar-h-11 | 8 | 1 (0) | 0.990 | [0.990, 0.990] | 0.29 | 0.29 | 493feda84e9b | complete |
+| w59/gen-chandrasekhar-h-12 | 8 | 1 (0) | 0.990 | [0.990, 0.990] | 1.12 | 1.11 | e44d016a54eb | complete |
+| w59/gen-chandrasekhar-h-13 | 8 | 1 (0) | 0.998 | [0.998, 0.998] | 4.97 | 4.96 | abf806358947 | complete |
+| w59/katsura-12 | 8 | 1 (0) | 0.996 | [0.996, 0.996] | 0.53 | 0.53 | bdc6785816a0 | complete |
+| w59/katsura-13 | 8 | 1 (0) | 1.000 | [1.000, 1.000] | 3.12 | 3.11 | 73ab7185615a | complete |
+| w59/mq-full-11-s0 | 8 | 1 (0) | 0.995 | [0.995, 0.995] | 0.46 | 0.45 | d22d79fdeb35 | complete |
+| w59/mq-full-12-s0 | 8 | 1 (0) | 0.999 | [0.999, 0.999] | 2.79 | 2.79 | 03d84913cbc8 | complete |
+| w59/noon-10 | 8 | 1 (0) | 1.014 | [1.014, 1.014] | 3.39 | 3.44 | 0106560c304e | complete |
+| w59/noon-9 | 8 | 1 (0) | 0.994 | [0.994, 0.994] | 0.55 | 0.54 | 3acc1f01a8c2 | complete |

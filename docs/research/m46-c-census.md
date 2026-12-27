@@ -1,8 +1,8 @@
 # M46 C: who computes in the ranked cascade, and what #2457 should build (#2443, #2444)
 
-**Verdict:** reference: build neither candidate as posed. In the signature engine's ranked cascade pass **one worker of 32 computes for 72.5% of the pass's wall** on bilinear 8×8 at BabyBear and 3.09 compute on average; the pass is 524 s of the 817 s call. The other workers are not short of rows: 31.7 of 32 hold one and wait in `claim::backoff` for an earlier row. Parking them (a) is worth **1.00×** on the call, measured with sleeping waits, and saves 61% of the CPU. Wider claims (b) are worth **1.00×**: 24 more held rows on bilinear 4×12 add 0.38 computing workers and no wall. Neither meets #2457's 1.25× build gate. What bounds the pass is a chain: a row waits for the *finished* (tail-reduced) row of each earlier pivot, and the compute a claim does after its first wait runs 1.18 wide. The one build with headroom is a second lane that lets a row be used as a pivot from its announcement; its bound on the 8×8 call is 1.64× and its gate needs a count this census does not take (§4).
+**Verdict:** reference: build neither candidate as posed. In the signature engine's ranked cascade pass **one worker of 32 computes for 72.5% of the pass's wall** on bilinear 8×8 at BabyBear and 3.09 compute on average; the pass is 524 s of the 817 s call. The other workers are not short of rows: 31.7 of 32 hold one and wait in `claim::backoff` for an earlier row. Parking them (a) is worth **1.00×** on the call, measured with sleeping waits, and saves 61% of the CPU. Wider claims (b) are worth **1.00×**: 24 more held rows on bilinear 4×12 add 0.38 computing workers and no wall. Neither meets #2457's 1.25× build gate. What bounds the pass is a chain: a row waits for the *finished* (tail-reduced) row of each earlier pivot, and the compute a claim does after its first wait runs 1.18 wide. The one build with headroom is a second lane that lets a row be used as a pivot from its announcement; its bound on the 8×8 call is 1.64× and its gate needs a count this census does not take (§4). **Added for #2457 (§4a, §4b):** the counts were taken. For 325.85 s of the 817.72 s call the pass advances by tail reductions alone, which projects 1.66× at most; an unguarded head is unsound and a guarded one keeps every digest; the guarded build reads 0.621 of `main` on the 8×8 call in one development pair and 0.904 on 4×12 at 32 workers. No scored read yet.
 
-**Measured at:** Zeebra `f23bc525` (tag `measured/2443-census`): `main` at `228a1463` plus the instrument, feature `research-cascade-census`. Two binaries of that commit, `m34_matrix --release`: `census` (SHA-256 `eea49f22…5c2f`, the feature on) and `base` (`7886c1bc…a80f`, as the tree ships). Bench host, Threadripper PRO 5995WX, CCDs 1–4 reserved (CPUs 8–39), `tools/bench-job` publication mode, 2026-12-27. Records: [`research/2443-census/`](../../research/2443-census/).
+**Measured at:** Zeebra `f23bc525` (tag `measured/2443-census`); §4a at `5ac5df89` and `4411b04b` (tags `measured/2457-gate`, `measured/2457-tail`); §4b, development, at `17ea5556` against `0c7f205a` (tag `measured/2457-lane-dev`). The first: `main` at `228a1463` plus the instrument, feature `research-cascade-census`. Two binaries of that commit, `m34_matrix --release`: `census` (SHA-256 `eea49f22…5c2f`, the feature on) and `base` (`7886c1bc…a80f`, as the tree ships). Bench host, Threadripper PRO 5995WX, CCDs 1–4 reserved (CPUs 8–39), `tools/bench-job` publication mode, 2026-12-27. Records: [`research/2443-census/`](../../research/2443-census/).
 
 **Issue:** #2443 and #2444; the build this decides is #2457. Plan: [`MILESTONE-WORKING-CORES.md`](../MILESTONE-WORKING-CORES.md) §3 C. The instrument stays in the tree until #2457's study ends, since its after-read needs the same census; `# Owner:` in `Cargo.toml` names it.
 
@@ -15,7 +15,7 @@
 | Is a row no worker holds reducible by a waiting worker? | No. The held rows are that experiment: 31.7 are held and 3.1 compute. A row of later rank waits on the same pivots |
 | (a) Park and wake | 1.00× on the 8×8 call (sleeping waits, measured); 0.97× on 4×12. CPU 23,563 → 9,108 s on 8×8 |
 | (b) Wider claims | 1.00×: 8 → 32 held rows on 4×12 moves the cascade from 4.59 s to 4.68 s |
-| (b′) Second lane, pivots usable from announcement | Bound 1.64× on the 8×8 call; meets 1.25× only if it recovers 51% of the wall now spent behind finished-row waits. Not measured |
+| (b′) Second lane, pivots usable from announcement | §4: bound 1.64×. §4a: the tail count projects 1.66× at most. §4b: 0.621 of `main` on 8×8 (one development pair), 0.904 on 4×12 at 32 |
 | #2444: 4×12 from 8 to 32 workers | Phase A scales 3.0× (6.67 → 2.22 s); the cascade does not (4.59 → 4.68 s) and is the largest stage at 32 |
 | Price of the marks in the default build | `plain` ÷ `base` 1.005 at 32 and 1.006 at 8 on 4×12 |
 
@@ -153,6 +153,30 @@ By batch on 8×8: batch 7, 101.9 s of 198.0 s tail-only; batch 8, 188.7 s of 262
 1. the guard, which sends a later row back to waiting where a reducer signature lies between the head's row and it; how often is not counted yet;
 2. the band sweep, which the prototype does not cover (above);
 3. the inherited tail: a row reduced by a head does the head's unfinished reductions itself.
+
+## 4b. The second lane, development A/B (#2457)
+
+The build (branch `feat/2457-second-lane`, `17ea5556` on `main` at `0c7f205a`) is the guarded head of §4a with one change that makes it reach the gate rows without touching the band kernel: **a ranked pass takes one row to a claim**, as it already did where candidate signatures repeat (#2242); phase A stays banded. It is the tree's default, behind no flag.
+
+**Development figures, not scored.** `tools/bench-job` dev mode on CCDs 1–4 with other sessions on the box (five of the eleven pairs below carry the harness's contamination flag on one arm); `main` against the branch, arms rotated; 0.52 h of child wall. Records and scripts: [`research/2457-second-lane/`](../../research/2457-second-lane/).
+
+| Row | Workers | Pairs | `lane` ÷ `base`, median | Range | `base` (s) | `lane` (s) | Digest |
+|---|--:|--:|--:|---|--:|--:|---|
+| Bilinear 8×8 BabyBear | 32 | 1 | **0.621** | – | 825.65 | 512.34 | same |
+| Bilinear 4×12 BabyBear, held out | 32 | 5 | 0.904 | 0.877–0.917 | 12.38 | 11.04 | same |
+| Bilinear 4×12 BabyBear, held out | 8 | 5 | 0.946 | 0.923–0.957 | 18.46 | 17.04 | same |
+
+On 8×8 the one pair reads 1.61× against the 1.66× projected: elimination 713.8 s → 392.2 s, CPU 23,744 s → 13,465 s, peak RSS 27.59 → 27.56 GiB. Against Z0 that is 512.34 ÷ 817.4 = 0.63. On 4×12 the saving is 1.34 s of the 2.69 s tail-only wall, and 11.04 s is 0.96 of Z0's 11.49 s: the lane does not reach 0.80 there. What is left on 4×12 is the single-threaded stages of §5 and the part of the chain the lane does not touch.
+
+**Guards.** M40's 24 guard rows at 8 workers, one attempt an arm: every row complete on both arms with the same basis digest; single-pair call ratios 0.941–1.033.
+
+**What the build costs.**
+
+- *Products depend on the schedule.* A row reduced by a head does what was left of that row's tail reduction, so `coefficient_products` and its two parts vary from run to run on ranked batches above one worker. They were a function of the input before. The wide-lane test that compared them across working rows leaves them out there. Rows, outcome counters and bases are unchanged.
+- *The band sweep leaves the ranked pass.* The one-row pass does 23% more compute on 4×12's cascade than the banded one (16.8 against 13.7 thread-s, development reads), which the lane more than pays back. The ranked band code (`ranked_band`) is now reached only by the claim-level tests; publishing a row from inside the sweep would bring the band back and is the next step if 4×12 is to move further.
+- *Heads are charged to the live budget* like final rows, and are freed with the batch. Peak RSS did not move on 8×8.
+
+**Not done.** No scored read. One 8×8 pair, flagged. Goldilocks 8×8 is not read. The guard's refusals are not counted, so how much of the remaining tail-only wall is the guard's is unknown.
 
 ## 5. #2444: the stage split on bilinear 4×12 at 8 and 32
 

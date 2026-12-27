@@ -820,7 +820,7 @@ signature engine's four stage clocks (`bookkeeping_ns`, `symbolic_ns`, `eliminat
 |---|---|---|
 | `elimination_setup_ns` | the calling thread | a batch's rows, pivot map and lane block, before its passes |
 | `claim_phase_a_ns` | the team | wall of the parallel cascade's pass against the reducer block; zero at one worker |
-| `claim_cascade_ns` | the team | wall of its pass over earlier targets; `claim_announcement_waits` and `claim_final_waits` count its waits |
+| `claim_cascade_ns` | the team | wall of its pass over earlier targets; `claim_announcement_waits` and `claim_final_waits` count its waits, `claim_head_pivots` its reductions by a row's head (#2457) |
 | `elimination_prereduce_ns` | the team | wall of design 2's pass against the reducer block, on a batch redone after a promotion; zero at one worker |
 | `elimination_settle_ns` | the calling thread | outcomes settled in signature order |
 

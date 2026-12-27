@@ -28,3 +28,8 @@ Neither arm passes a flag: the lane is the default of its tree.
 | `build.sh` | one arm's binary from a commit, pinned |
 | `plan.py` | the jobs: `plan.py ab --agent ID` writes `jobs/ab-*.json` |
 | `ab.py` | the paired ratios and the digest comparison from the jobs' journals |
+| `dev-ab.md` | its output for the three jobs: `ab-bb` `6ede1be3baf4`, `ab-b8` `e6f76c67ad8c`, `guards-guard` `f3fc5854f8ab` |
+
+## What ran
+
+2026-12-27, bench host (Threadripper PRO 5995WX), CCDs 1–4 reserved, dev mode with other sessions on the box. `base` `0c7f205a` (binary `fe472a7f…`), `lane` `17ea5556` (binary `4f813a5b…`), full digests in `build-*.json`. 1,889 s of child wall (0.52 h).
