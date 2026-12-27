@@ -18,12 +18,12 @@
 mod recording;
 
 #[cfg(feature = "research-cascade-census")]
-pub(crate) use recording::{claim, round, slept, unclaimed, wait, Batch};
+pub(crate) use recording::{announced, claim, round, slept, unclaimed, wait, Batch};
 #[cfg(feature = "research-cascade-census")]
 pub use recording::{finish, sleep_in_waits, start, BatchCensus, WorkerCensus};
 
 #[cfg(not(feature = "research-cascade-census"))]
-pub(crate) use off::{claim, round, slept, unclaimed, wait, Batch};
+pub(crate) use off::{announced, claim, round, slept, unclaimed, wait, Batch};
 
 /// What a cascade worker waits for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -109,4 +109,7 @@ mod off {
 
     #[inline(always)]
     pub(crate) fn unclaimed(_rows: usize) {}
+
+    #[inline(always)]
+    pub(crate) fn announced() {}
 }

@@ -27,7 +27,7 @@ import sys
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 STORE = ROOT / 'tools' / 'pinned_store.py'
-BUDGET = 7200  # 2.0 h of child wall of package C's 18
+BUDGET = 9100  # 2.0 h of child wall of package C's 18, and 2 x 950 s for #2457's gate counts
 WIDE = ['--catalog', '{inputs[record]}', '--id', '{id}', '--workers', '{workers}', '--task', 'gb',
         '--engine', 'adaptive', '--wall-s', '{wall}', '--live-budget-mb', '68720', '--matrix-side', '100000000',
         '--conversion-mb', '68720', '--conversion-dimension', '40000', '--memory-ceiling', '{rss_bytes}', '--stages']
@@ -61,8 +61,14 @@ JOBS = {
     # attempts 26-31 (01:08:50Z-01:11:38Z, five cargo builds reported around 01:10Z).
     'c412r': (1, 250, 240, [('bb', [8, 32], ['base', 'plain', 'idle', 'census', 'sleep'], [BB])]),
     'c412g': (1, 200, 240, [('gl', [8, 32], ['plain', 'census'], [GL])]),
+    # #2457's gate count, on a later commit's census binary: compute after a wait by the kind of
+    # the wait, on the row the gate is set on and on the held-out 4x12 row.
+    'gate': (1, 950, 3600, [('b8', [32], ['census'], [B8]), ('bb', [32], ['census'], [BB])]),
+    # The same again on a third commit's binary, which also splits compute at the claim's last
+    # announcement: the tails are what the second lane takes off the chain.
+    'tail': (1, 950, 3600, [('b8', [32], ['census'], [B8]), ('bb', [32], ['census'], [BB])]),
 }
-ORDER = ['c412', 'c8bb', 'c8gl', 'c412r', 'c412g']
+ORDER = ['c412', 'c8bb', 'c8gl', 'c412r', 'c412g', 'gate', 'tail']
 
 
 def store_path(digest):

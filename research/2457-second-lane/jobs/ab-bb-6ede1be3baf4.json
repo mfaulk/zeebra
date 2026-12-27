@@ -1,0 +1,141 @@
+{
+ "schema": "bench-job-manifest-v1",
+ "mode": "dev",
+ "context": {
+  "issue": 2457,
+  "agent": "agent-a96c4ee26ae272201@feat/2457-second-lane",
+  "job": "m46-c-second-lane-ab-bb"
+ },
+ "arms": [
+  {
+   "name": "bb-base",
+   "library": "zeebra",
+   "contract": "T-GB",
+   "configuration": "dispatcher",
+   "commit": "0c7f205a158cb8a3ec5da0d219c94acc7709ee35",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/fe472a7f0691b20303d70521b606ddf850c23824318db2c65c406a9a917ac6dc/m34_matrix",
+   "sha256": "fe472a7f0691b20303d70521b606ddf850c23824318db2c65c406a9a917ac6dc",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 0c7f205a158cb8a3ec5da0d219c94acc7709ee35 | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix (research/2457-second-lane/build.sh)"
+   },
+   "workers": [
+    8,
+    32
+   ],
+   "instances": [
+    "babybear/bilinear-4x12-s8014"
+   ],
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--task",
+    "gb",
+    "--engine",
+    "adaptive",
+    "--wall-s",
+    "240",
+    "--live-budget-mb",
+    "68720",
+    "--matrix-side",
+    "100000000",
+    "--conversion-mb",
+    "68720",
+    "--conversion-dimension",
+    "40000",
+    "--memory-ceiling",
+    "{rss_bytes}",
+    "--stages"
+   ]
+  },
+  {
+   "name": "bb-lane",
+   "library": "zeebra",
+   "contract": "T-GB",
+   "configuration": "dispatcher",
+   "commit": "17ea5556d9699f9131b606e39ff8b1a7c6189f3a",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/4f813a5badeaea670a2f0caa65b214ca4dbd0a0bf1af0fe29c4f78e0f26b56e3/m34_matrix",
+   "sha256": "4f813a5badeaea670a2f0caa65b214ca4dbd0a0bf1af0fe29c4f78e0f26b56e3",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 17ea5556d9699f9131b606e39ff8b1a7c6189f3a | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix (research/2457-second-lane/build.sh)"
+   },
+   "workers": [
+    8,
+    32
+   ],
+   "instances": [
+    "babybear/bilinear-4x12-s8014"
+   ],
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--task",
+    "gb",
+    "--engine",
+    "adaptive",
+    "--wall-s",
+    "240",
+    "--live-budget-mb",
+    "68720",
+    "--matrix-side",
+    "100000000",
+    "--conversion-mb",
+    "68720",
+    "--conversion-dimension",
+    "40000",
+    "--memory-ceiling",
+    "{rss_bytes}",
+    "--stages"
+   ]
+  }
+ ],
+ "instances": [
+  {
+   "name": "babybear/bilinear-4x12-s8014",
+   "params": {
+    "id": "bilinear-4x12-s8014@babybear"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/032c3ec83bc1c521c7a01798d4b29d03beec155fe20a509c09058fcb004be157/babybear__bilinear-4x12-s8014.record.json",
+     "sha256": "032c3ec83bc1c521c7a01798d4b29d03beec155fe20a509c09058fcb004be157"
+    }
+   }
+  }
+ ],
+ "run": {
+  "workers": [
+   8,
+   32
+  ],
+  "cpus": "8-39",
+  "placement": "whole-ccd",
+  "repetitions": 5,
+  "interleave": "rotate",
+  "seeds": [
+   0
+  ],
+  "retries": 0,
+  "mode_wait_seconds": 1800,
+  "limits": {
+   "wall_seconds": 270,
+   "kill_after_seconds": 30,
+   "rss_bytes": 68719476736,
+   "memory_max_bytes": 73014444032,
+   "live_bytes": null,
+   "output_bytes": 1073741824,
+   "aggregate_wall_seconds": 2400
+  }
+ }
+}

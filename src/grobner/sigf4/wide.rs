@@ -151,7 +151,11 @@ mod tests {
 
     /// Every counter that says what a run did and not which working row it did it in: all but
     /// `lane_batches`, `scan_batches`, the clocks and the byte peaks.
-    fn work(s: &SigF4Statistics) -> Vec<u64> {
+    ///
+    /// `scheduled` leaves out the products of the rows, which in a ranked pass of several
+    /// workers depend on the schedule (#2457): a row reduced by another's head does the part of
+    /// that row's tail reduction that had not happened yet.
+    fn work(s: &SigF4Statistics, scheduled: bool) -> Vec<u64> {
         let counts = [
             s.batches,
             s.pairs_created,
@@ -182,13 +186,15 @@ mod tests {
             s.interreduction_rows,
             s.syzygy_signatures,
         ];
-        let products = [
+        let rows = [
             s.coefficient_products,
             s.products_on_zero_rows,
             s.products_on_singular_rows,
-            s.interreduction_products,
-            s.matrix_entries,
         ];
+        let products = rows
+            .into_iter()
+            .filter(|_| !scheduled)
+            .chain([s.interreduction_products, s.matrix_entries]);
         counts
             .iter()
             .map(|&c| c as u64)
@@ -218,7 +224,14 @@ mod tests {
             lane_stats.batch_trace, field_stats.batch_trace,
             "{what}: the rows"
         );
-        assert_eq!(work(&lane_stats), work(&field_stats), "{what}: the work");
+        let mut probe = options(false, 1, false);
+        configure(&mut probe);
+        let scheduled = probe.ranked_cascade && probe.workers > 1;
+        assert_eq!(
+            work(&lane_stats, scheduled),
+            work(&field_stats, scheduled),
+            "{what}: the work"
+        );
         assert_eq!(field_stats.lane_batches, 0, "{what}");
         lane_stats
     }
@@ -414,7 +427,7 @@ mod tests {
             let (on, on_stats) = run(true);
             assert_eq!(on, off);
             assert_eq!(on_stats.batch_trace, off_stats.batch_trace);
-            assert_eq!(work(&on_stats), work(&off_stats));
+            assert_eq!(work(&on_stats, workers > 1), work(&off_stats, workers > 1));
             let route = |s: &SigF4Statistics| {
                 (
                     s.lane_batches,

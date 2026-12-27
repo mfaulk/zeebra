@@ -92,6 +92,7 @@ pub(super) struct Report<F> {
     pub(super) outcomes: Vec<Outcome<F>>,
     pub(super) announcement_waits: u64,
     pub(super) final_waits: u64,
+    pub(super) head_pivots: u64,
     pub(super) peak_live_bytes: usize,
     /// This schedule's own bytes, which the budget is not charged (#1271): the coordination
     /// slots, the workspaces past the first and every phase-A row.
@@ -118,10 +119,6 @@ pub(super) struct Claim<'a, const N: usize, F> {
     /// #1641: a claim is [`Self::band_rows`] adjacent targets, swept in one band in each pass
     /// ([`band`]). The block must reduce in a lane that bands.
     pub(super) band: bool,
-    /// #2242: under `band` and `promote`, the cascade pass takes one row to a claim and only
-    /// phase A bands. For a batch with two candidate reducer rows of one signature, where a band
-    /// would announce out of rank order.
-    pub(super) one_row_pass: bool,
     /// #2250: the targets in a band claim, 4 or 8 ([`super::SignatureTuning::band_width`]).
     pub(super) band_rows: usize,
     /// #2156: the serial pass's promotion test (#961). With it, an element's promoted row joins
@@ -148,6 +145,19 @@ struct Padded<T>(T);
 struct Shared<const N: usize, F> {
     pre: Vec<Mutex<Option<Reduced<F>>>>,
     finals: Vec<Padded<OnceLock<Outcome<F>>>>,
+    /// #2457: a ranked row as it stood when it announced its lead: reduced up to that column,
+    /// monic there, its tail not yet reduced. A later row reduces by it until the final row is
+    /// published. Nothing of it reaches the basis.
+    ///
+    /// The head and the final row differ by the pivots the row's own tail meets. A later row
+    /// gets the same remainder from either only if it would meet the same pivot at each of those
+    /// columns, and it does not where a reducer row is admissible to it and not to the head's
+    /// row. So a head carries the least reducer signature not below its row's, and serves rows
+    /// up to that signature only.
+    heads: Vec<OnceLock<(Outcome<F>, Option<Signature<N>>)>>,
+    /// The reducer rows' signatures, ascending; empty unless the pass is ranked.
+    reducer_sigs: Vec<Signature<N>>,
+    head_pivots: AtomicU64,
     owner: Vec<AtomicU32>,
     announced: Vec<AtomicBool>,
     /// Every target below this rank has announced.
@@ -176,6 +186,32 @@ impl<const N: usize, F> Shared<N, F> {
 
     fn halt(&self, reason: u8) {
         let _ = self.stop.compare_exchange(RUNNING, reason, SeqCst, SeqCst);
+    }
+
+    /// Row `j` as a pivot for a row of signature `t`: its final row once published, else its
+    /// head where that serves `t`, else nothing yet.
+    fn pivot_of(
+        &self,
+        j: usize,
+        t: &Signature<N>,
+        order: crate::MonomialOrder,
+    ) -> Option<&Outcome<F>> {
+        self.finals[j].0.get().or_else(|| {
+            let (head, until) = self.heads[j].get()?;
+            if until.is_some_and(|s| s.cmp_in(t, order) == Ordering::Less) {
+                return None;
+            }
+            self.head_pivots.fetch_add(1, Relaxed);
+            Some(head)
+        })
+    }
+
+    /// The least reducer signature not below `t`.
+    fn reducer_from(&self, t: &Signature<N>, order: crate::MonomialOrder) -> Option<Signature<N>> {
+        let at = self
+            .reducer_sigs
+            .partition_point(|s| s.cmp_in(t, order) == Ordering::Less);
+        self.reducer_sigs.get(at).copied()
     }
 
     fn charge(&self, bytes: usize, limit: Option<usize>) {
@@ -249,6 +285,16 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
         let shared = Shared {
             pre: (0..slots).map(|_| Mutex::new(None)).collect(),
             finals: (0..slots).map(|_| Padded(OnceLock::new())).collect(),
+            heads: (0..slots).map(|_| OnceLock::new()).collect(),
+            reducer_sigs: if ranked.is_some() {
+                let order = self.block.order;
+                let mut sigs = self.block.sigs.to_vec();
+                sigs.sort_unstable_by(|a, b| a.cmp_in(b, order));
+                sigs
+            } else {
+                Vec::new()
+            },
+            head_pivots: AtomicU64::new(0),
             owner: (0..ncols).map(|_| AtomicU32::new(NONE)).collect(),
             announced: (0..slots).map(|_| AtomicBool::new(false)).collect(),
             counter: AtomicUsize::new(0),
@@ -340,6 +386,7 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
             promoted: promoted.into_iter().map(|(_, r, o)| (r, o)).collect(),
             announcement_waits: shared.announcement_waits.into_inner(),
             final_waits: shared.final_waits.into_inner(),
+            head_pivots: shared.head_pivots.into_inner(),
             peak_live_bytes: shared.peak.into_inner(),
             scratch_bytes: shared.scratch.into_inner(),
             phase_a,
@@ -390,7 +437,7 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
             team_idle::enter(team_idle::Stage::Cascade);
         }
         if let Some(ranked) = &shared.ranked {
-            return self.ranked_pass(shared, ranked, Some(workspace), None);
+            return self.ranked_pass(shared, ranked, Some(workspace));
         }
         loop {
             let k = shared.next_c.fetch_add(1, Relaxed);

@@ -102,6 +102,9 @@ def batch_row(b):
                 prompt=sum(w.get('prompt_ns', 0) for w in b['per_worker']),
                 unwaited=sum(w.get('unwaited_claims', 0) for w in b['per_worker']),
                 first=[sum(w.get('first_waits', [0, 0])[k] for w in b['per_worker']) for k in range(2)],
+                post=[sum(w.get('post_wait_ns', [0, 0])[k] for w in b['per_worker']) for k in range(2)],
+                after_wall=b.get('after_wait_wall_ns', [0, 0, 0, 0]),
+                tail=sum(w.get('tail_ns', 0) for w in b['per_worker']), tail_wall=b.get('tail_only_wall_ns', 0),
                 per_worker_compute=[w['ns'][COMPUTE] for w in b['per_worker']])
 
 
@@ -160,6 +163,19 @@ def census_tables(label, reply, out):
                f'of all compute**; {claims:,} claims, {pct(sum(r["unwaited"] for r in rows), claims)} never '
                f'waited, and the first wait was for the frontier in {first[0]:,} and for an earlier row in '
                f'{first[1]:,}.')
+    post = [sum(r['post'][k] for r in rows) for k in range(2)]
+    after = [sum(r['after_wall'][k] for r in rows) for k in range(4)]
+    if sum(post):
+        out.append(f'- After a wait: {s(post[0])} thread-s of compute followed a frontier wait and '
+                   f'**{s(post[1])} thread-s a finished-row wait** ({pct(post[1], state[COMPUTE])} of all '
+                   f'compute). Wall by what the computing workers had waited for: nothing {s(after[0])} s, '
+                   f'the frontier only {s(after[1])} s, a finished row only **{s(after[2])} s**, both '
+                   f'{s(after[3])} s.')
+    tail, tail_wall = sum(r['tail'] for r in rows), sum(r['tail_wall'] for r in rows)
+    if tail:
+        out.append(f'- Tails: {s(tail)} thread-s of compute came after every row of its claim had announced '
+                   f'({pct(tail, state[COMPUTE])} of all compute), and for **{s(tail_wall)} s of wall** '
+                   f'({pct(tail_wall, wall)}) every computing worker was in such a tail.')
     out.append(f'- Waits: spinning {s(spin)} thread-s, yielding {s(yields)} thread-s '
                f'({pct(spin + yields, seat)} of the pass); {pct(open_wall, wall)} of the wall had a row no '
                f'worker held, and {pct(held[1], sum(held))} of the waits inside a claim and '

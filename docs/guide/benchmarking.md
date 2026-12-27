@@ -820,7 +820,7 @@ signature engine's four stage clocks (`bookkeeping_ns`, `symbolic_ns`, `eliminat
 |---|---|---|
 | `elimination_setup_ns` | the calling thread | a batch's rows, pivot map and lane block, before its passes |
 | `claim_phase_a_ns` | the team | wall of the parallel cascade's pass against the reducer block; zero at one worker |
-| `claim_cascade_ns` | the team | wall of its pass over earlier targets; `claim_announcement_waits` and `claim_final_waits` count its waits |
+| `claim_cascade_ns` | the team | wall of its pass over earlier targets; `claim_announcement_waits` and `claim_final_waits` count its waits, `claim_head_pivots` its reductions by a row's head (#2457) |
 | `elimination_prereduce_ns` | the team | wall of design 2's pass against the reducer block, on a batch redone after a promotion; zero at one worker |
 | `elimination_settle_ns` | the calling thread | outcomes settled in signature order |
 
@@ -902,6 +902,12 @@ Without the feature the stage and wait probes compile out.
 - `per_worker[].prompt_ns`: the compute of a claim before its first wait;
   `unwaited_claims`: the claims that never waited; `first_waits`: the first wait of each claim
   that did, as announcement, final.
+- `per_worker[].post_wait_ns`: the compute of a claim after a wait, by the kind of the wait it
+  followed (announcement, final); with `prompt_ns` it sums to the compute.
+  `after_wait_wall_ns`: the batch's wall by what the computing workers had waited for: nothing,
+  the frontier only, a finished row only, both.
+- `per_worker[].tail_ns`: the compute of a claim after every row of it has announced;
+  `tail_only_wall_ns`: the batch's wall in which every computing worker was in such a tail.
 - `events` and `tally_ns`: the log's size and what merging it cost the calling thread after the
   pass. The tally runs between batches, inside `call_ns`.
 
