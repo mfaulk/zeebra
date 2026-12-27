@@ -5,6 +5,7 @@
     tables.py ledger JOB_DIR...            # child wall spent, in seconds
     tables.py flagged records.jsonl.gz     # guard cells holding a flagged attempt, as ROW:WORKERS,...
     tables.py tables records.jsonl.gz > tables.md
+    tables.py comparands JOB_ID... --out comparands.jsonl.gz    # extract, then print the table
 
 Everything but `flagged` is #2277's `tables.py` with this read's arms: `final` pairs with `z0`,
 `cand` (main with #2517) with `base`, and `final` with each comparand, per repetition inside one
@@ -59,6 +60,32 @@ def pair(cells, num, den, label):
 T.pair = pair
 
 
+def comparands(jobs, out):
+    """`air-comparands`: the final tree beside grobx and msolve, with #2279's extraction and clocks
+    (Zeebra's `call_ns`, grobx's and msolve's `engine_solve_ns`), paired by repetition."""
+    spec = importlib.util.spec_from_file_location('tables_2279', HERE.parent / '2279-panel' / 'tables.py')
+    P = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(P)
+    P.engine = lambda arm: {'airc-final': P.Z}.get(arm, arm.removeprefix('airc-'))
+    P.extract(jobs, out)
+    cells = P.cells_of(P.load(out))
+    print('| Row | Workers | Final (s) | Comparand | Comparand (s) | Samples | Final ÷ comparand [95%] (pairs) | '
+          'Largest peak, final / comparand (GiB) | One digest |')
+    print('|---|--:|--:|---|--:|--:|--:|--:|---|')
+    for (inst, w), arms in sorted(cells.items()):
+        for name in (P.G, P.MS):
+            if name not in arms:
+                continue
+            ci = P.interval(P.pairs(arms[P.Z], arms[name]), f'{inst} {w} final {name}')
+            peak_z = max((r['solver_peak_rss_bytes'] or 0) for r in arms[P.Z]) / P.GIB
+            peak_c = max((r.get('peak_rss_bytes') or 0) for r in arms[name]) / P.GIB
+            digests = {r.get('basis_sha256') for r in arms[P.Z] + arms[name] if P.sample(r)}
+            n = sum(1 for r in arms[name] if P.sample(r))
+            print(f'| `{inst}` | {w} | {P.seconds(arms[P.Z])} | {name} | {P.seconds(arms[name])} | '
+                  f'{n} / {len(arms[name])} | {P.show(ci)} | {peak_z:.2f} / {peak_c:.2f} | '
+                  f"{'yes' if len(digests) == 1 else 'no: ' + str(len(digests))} |")
+
+
 def flagged(path):
     cells = sorted({f"{r['instance']}:{r['workers']}" for r in load(path)
                     if r['group'].startswith('guard') and r['flagged']})
@@ -67,6 +94,9 @@ def flagged(path):
 
 
 def main():
+    if len(sys.argv) >= 5 and sys.argv[1] == 'comparands' and sys.argv[-2] == '--out':
+        comparands(sys.argv[2:-2], sys.argv[-1])
+        return
     if len(sys.argv) == 3 and sys.argv[1] == 'flagged':
         sys.exit(flagged(sys.argv[2]))
     if len(sys.argv) >= 2 and sys.argv[1] == 'tables':
