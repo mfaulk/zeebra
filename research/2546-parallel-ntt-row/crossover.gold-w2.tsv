@@ -1,0 +1,13 @@
+# build profile=release; opt-level=3; lto=thin; codegen-units=16; debug-assertions=false; incremental=false; rustflags=none; ratio = blocked / reference; blocked arm: scalar row, 2 worker(s); reference arm: blocked with the scalar row (1 worker(s) if blocked)
+field	size	block	reference_us	blocked_us	median_round_ratio
+goldilocks	2^10	0	6.1	23.8	3.987
+goldilocks	2^11	0	12.0	26.0	2.266
+goldilocks	2^12	0	25.0	36.9	1.488
+goldilocks	2^13	0	55.1	57.0	1.019
+goldilocks	2^14	0	119.3	88.1	0.745
+goldilocks	2^15	0	242.7	161.1	0.636
+goldilocks	2^16	0	533.8	293.5	0.537
+goldilocks	2^17	0	1170.1	597.6	0.517
+goldilocks	2^18	0	2394.8	1250.9	0.534
+goldilocks	2^19	0	5139.6	2616.2	0.517
+goldilocks	2^20	0	10654.8	5461.1	0.512

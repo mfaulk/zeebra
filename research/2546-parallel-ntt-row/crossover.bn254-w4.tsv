@@ -1,0 +1,9 @@
+# build profile=release; opt-level=3; lto=thin; codegen-units=16; debug-assertions=false; incremental=false; rustflags=none; ratio = blocked / reference; blocked arm: scalar row, 4 worker(s); reference arm: blocked with the scalar row (1 worker(s) if blocked)
+field	size	block	reference_us	blocked_us	median_round_ratio
+bn254_fr	2^9	0	25.0	51.8	2.123
+bn254_fr	2^10	0	55.8	60.6	1.123
+bn254_fr	2^11	0	124.7	78.1	0.636
+bn254_fr	2^12	0	287.3	126.8	0.420
+bn254_fr	2^13	0	829.7	247.4	0.302
+bn254_fr	2^14	0	2008.0	578.3	0.290
+bn254_fr	2^15	0	4434.8	1254.8	0.285

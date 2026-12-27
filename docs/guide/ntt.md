@@ -90,9 +90,13 @@ possible at all: the odd part of BN254's `q - 1` is 226 bits, so `pow`'s `u128` 
 ## Many cores: `evaluate_parallel` and `interpolate_parallel`
 
 Both take a worker count and return exactly what `evaluate` and `interpolate` return. A power-of-two
-domain of at least 2^12 points over a `Send + Sync` field runs a cache-blocked radix-2 kernel on a
-team of scoped threads, the caller among them, joined before the call returns. Every other case,
-and `workers <= 1`, is the serial transform, so a small transform costs what it did.
+domain of at least 2^12 points over a `Send + Sync` field runs a cache-blocked radix-2 kernel, on
+the field's own butterfly row, on a team of scoped threads, the caller among them, joined before
+the call returns. The worker count is an upper bound: each member is given at least a grain of
+points, 2^14 over a 4-byte field or a packed one, 2^13 over an 8-byte one, 2^11 over 16 bytes and
+2^9 wider, so over BabyBear a team of two starts at 2^15 points and of eight at 2^17 (#2546). A
+case left with one member, and `workers <= 1`, is the serial transform, so a small transform costs
+what it did.
 
 ```rust
 use rand::{prelude::StdRng, SeedableRng};
