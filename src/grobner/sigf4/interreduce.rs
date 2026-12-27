@@ -628,8 +628,12 @@ mod tests {
         use crate::grobner::sigf4::SignatureTuning;
         type Goldilocks = PrimeFieldElement64<18446744069414584321>;
         assert_eq!(SignatureTuning::INTERREDUCTION_LANE_MIN_FILL_PERCENT, 50);
-        let off = SignatureTuning::default();
-        assert!(!off.interreduction_lane && !off.interreduction_lane_by_occupancy);
+        assert!(SignatureTuning::default().interreduction_lane_by_occupancy);
+        let off = SignatureTuning {
+            interreduction_lane_by_occupancy: false,
+            ..SignatureTuning::default()
+        };
+        assert!(!off.interreduction_lane);
         let rule = SignatureTuning {
             interreduction_lane_by_occupancy: true,
             ..off

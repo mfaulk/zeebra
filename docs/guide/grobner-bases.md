@@ -1279,15 +1279,18 @@ serial path's at every count. A member needs 50,000 of the operator's cells, so 
 `FglmOptions::dependence_workers` (1 in every preset) does the same for the classical walk's
 dependence stage when a caller asks: `with_dependence_workers(16)`. On the pinned read a team of
 16 took Katsura-13's forced walk to 0.36–0.41 of the serial walk's call
-([`m45-s-point.md`](../research/m45-s-point.md) §5). It is opt-in because it costs 7–9% of the
+([`m45-s-point.md`](../research/m45-s-point.md) §5). A fixed team costs 9–17% of the
 point call where the walk is short: the KoalaBear Poseidon2 R_P = 2 rows, a quarter-second walk
-([`m45-s-combined.md`](../research/m45-s-combined.md) §2.3). `with_sized_dependence_team(16)`
-sets `FglmOptions::dependence_team` to `DependenceTeam::Sized`, the size rule (#2374), which no
-preset takes yet: the team forms on a walk of quotient dimension 1,024 or more
+([`m46-r-rules.md`](../research/m46-r-rules.md)). So `recommended()` sizes the team by rule
+(#2374, the default since M46's read): `FglmOptions::dependence_team` is
+`DependenceTeam::Sized { workers: 16 }`, under which the team forms on a walk of quotient
+dimension 1,024 or more
 (`DEPENDENCE_TEAM_DIMENSION`), or 2,048 or more over a prime field whose modulus fits 32 bits,
 such as BabyBear, KoalaBear and 2^31 − 1 (`DEPENDENCE_TEAM_NARROW_DIMENSION`), and a smaller walk
-stays on the calling thread. `dependence_workers_at::<F>(D)` is the team the options ask for, and
-`with_dependence_workers` puts a fixed count back
+stays on the calling thread. The two classical presets keep `DependenceTeam::Fixed`.
+`dependence_workers_at::<F>(D)` is the team the options ask for,
+`with_sized_dependence_team(n)` asks for the rule at another count, and
+`with_dependence_workers` puts a fixed count back: `with_dependence_workers(1)` is one thread
 ([`2374-dependence-team-rule.md`](../research/2374-dependence-team-rule.md)). A candidate's operator application takes the certificate's split above
 (#1828), and the update of its residue and combination once the reduction's multiples are known
 is split into contiguous blocks of their entries; the multiples are a forward substitution cut
