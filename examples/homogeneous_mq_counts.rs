@@ -11,9 +11,10 @@
 //! publish; nothing here is added to `f4/` or `sigf4/`.
 //!
 //! **`--engine f4`**, conventional F4 (`F4Options::conventional`, `profile_degrees` on). `batches`
-//! holds one entry per matrix, from a `BatchObserver` that sees the matrix as built and before
-//! elimination: the pairs' lcm `degree`, the `pairs` that reached it, and its `rows`, `columns` and
-//! `nonzeros`. `degrees` is the engine's `DegreeProfile`, one entry per selection degree: pairs
+//! holds one entry per matrix, from the `BatchObserver` of `examples/support/batch_observer.rs`
+//! that sees the matrix as built and before elimination: the pairs' lcm `degree`, the `pairs` that
+//! reached it, its `rows`, `columns` and `nonzeros`, and the columns at and above the lcm degree
+//! (on a homogeneous input every column of a round has the round's degree). `degrees` is the engine's `DegreeProfile`, one entry per selection degree: pairs
 //! taken off the queue, those the product and chain criteria discarded at selection, pairs
 //! reduced, reducer rows, pair rows, the rank the pair rows added (new pivots), the pair rows that
 //! added none (zero reductions), the largest matrix and new basis elements. `criteria` are the
@@ -34,18 +35,21 @@
 
 #[path = "support/basis_digest.rs"]
 mod basis_digest;
+// The observer `solving_degree_bounds` (#2431) reads each matrix through, columns split against
+// the batch's lcm degree.
+#[path = "support/batch_observer.rs"]
+mod batch_observer;
+use batch_observer::{batches_json, Matrices};
 
 use std::time::{Duration, Instant};
 use zeebra::{
     fields::{PrimeFieldElement64, Zp2147483647, Zp31},
     grobner::{
         benchmark_systems::homogeneous_mq::{self, is_regular},
-        f4::{macaulay::MacaulayMatrix, BatchObserver, MonicBasis},
         f4_observed_reported,
         hilbert::HilbertSeries,
         sigf4::{sig_f4_reported, SigF4Options},
-        CriticalPair, F4Diagnostics, F4Limits, F4Options, F4Parallel, ParallelForward,
-        ParallelSymbolic,
+        F4Diagnostics, F4Limits, F4Options, F4Parallel, ParallelForward, ParallelSymbolic,
     },
     util::Json,
     FiniteField, MonomialOrder, MultivariatePolynomial,
@@ -93,40 +97,6 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
     Ok(args)
 }
 
-/// One conventional matrix, as built.
-struct Batch {
-    degree: u64,
-    pairs: usize,
-    rows: usize,
-    columns: usize,
-    nonzeros: usize,
-}
-
-#[derive(Default)]
-struct Matrices {
-    batches: Vec<Batch>,
-}
-
-impl<const N: usize, F: FiniteField> BatchObserver<N, F> for Matrices {
-    fn batch(&mut self, _basis: &MonicBasis<N, F>, pairs: &[CriticalPair<N>]) {
-        self.batches.push(Batch {
-            degree: pairs.iter().map(|p| p.degree).max().unwrap_or(0),
-            pairs: pairs.len(),
-            rows: 0,
-            columns: 0,
-            nonzeros: 0,
-        });
-    }
-
-    fn matrix(&mut self, matrix: &MacaulayMatrix<N, F>) {
-        if let Some(batch) = self.batches.last_mut() {
-            batch.rows = matrix.num_rows();
-            batch.columns = matrix.num_columns();
-            batch.nonzeros = matrix.nonzeros();
-        }
-    }
-}
-
 fn size(n: usize) -> Json {
     Json::size(n)
 }
@@ -157,19 +127,7 @@ fn conventional<const N: usize, F: FiniteField>(
     });
     let mut observer = Matrices::default();
     let (result, s) = f4_observed_reported(system, ORDER, &options, &mut observer);
-    let batches = observer
-        .batches
-        .iter()
-        .map(|b| {
-            Json::object([
-                ("degree", Json::int(b.degree)),
-                ("pairs", size(b.pairs)),
-                ("rows", size(b.rows)),
-                ("columns", size(b.columns)),
-                ("nonzeros", size(b.nonzeros)),
-            ])
-        })
-        .collect();
+    let batches = batches_json(&observer);
     let degrees = s
         .degrees
         .iter()
@@ -196,7 +154,7 @@ fn conventional<const N: usize, F: FiniteField>(
         })
         .collect();
     let statistics = Json::object([
-        ("batches", Json::Array(batches)),
+        ("batches", batches),
         ("degrees", Json::Array(degrees)),
         (
             "totals",

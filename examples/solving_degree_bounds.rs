@@ -49,86 +49,24 @@ use zeebra::{
     grobner::{
         benchmark_systems::{homogeneous_mq, katsura},
         external::corpus,
-        f4::{macaulay::MacaulayMatrix, BatchObserver, MonicBasis},
         f4_observed_reported,
         field_equations::with_field_equations,
         hilbert::{is_homogeneous, top_forms, HilbertSeries, SemiregularSeries},
         sigf4::{sig_f4_reported, SigF4Options},
-        CriticalPair, F4Diagnostics, F4Limits, F4Options, F4Parallel, F4Statistics,
-        ParallelForward, ParallelSymbolic,
+        F4Diagnostics, F4Limits, F4Options, F4Parallel, F4Statistics, ParallelForward,
+        ParallelSymbolic,
     },
     util::Json,
     FiniteField, KnownOrder, Monomial, MonomialOrder, MultivariatePolynomial,
 };
 
-/// One conventional matrix as built: how many of its columns sit at the batch's lcm degree and
-/// how many below it. The paper's `d_solv` counts the degree of a polynomial processed, and a
-/// batch selected at degree `d` can be a degree-`(d − 1)` reduction with a few degree-`d` pivot
-/// columns, which only this split can tell apart.
-struct Batch {
-    degree: u64,
-    pairs: usize,
-    rows: usize,
-    columns: usize,
-    columns_at_degree: usize,
-    columns_above_degree: usize,
-    nonzeros: usize,
-}
-
-#[derive(Default)]
-struct Matrices {
-    batches: Vec<Batch>,
-}
-
-impl<const N: usize, F: FiniteField> BatchObserver<N, F> for Matrices {
-    fn batch(&mut self, _basis: &MonicBasis<N, F>, pairs: &[CriticalPair<N>]) {
-        self.batches.push(Batch {
-            degree: pairs.iter().map(|p| p.degree).max().unwrap_or(0),
-            pairs: pairs.len(),
-            rows: 0,
-            columns: 0,
-            columns_at_degree: 0,
-            columns_above_degree: 0,
-            nonzeros: 0,
-        });
-    }
-
-    fn matrix(&mut self, matrix: &MacaulayMatrix<N, F>) {
-        if let Some(batch) = self.batches.last_mut() {
-            batch.rows = matrix.num_rows();
-            batch.columns = matrix.num_columns();
-            batch.nonzeros = matrix.nonzeros();
-            for column in matrix.columns() {
-                let degree = column.degree();
-                if degree == batch.degree {
-                    batch.columns_at_degree += 1;
-                } else if degree > batch.degree {
-                    batch.columns_above_degree += 1;
-                }
-            }
-        }
-    }
-}
-
-fn batches_json(matrices: &Matrices) -> Json {
-    Json::Array(
-        matrices
-            .batches
-            .iter()
-            .map(|b| {
-                Json::object([
-                    ("degree", Json::int(b.degree)),
-                    ("pairs", size(b.pairs)),
-                    ("rows", size(b.rows)),
-                    ("columns", size(b.columns)),
-                    ("columns_at_degree", size(b.columns_at_degree)),
-                    ("columns_above_degree", size(b.columns_above_degree)),
-                    ("nonzeros", size(b.nonzeros)),
-                ])
-            })
-            .collect(),
-    )
-}
+// One conventional matrix as built, with its columns split against the batch's lcm degree: the
+// paper's `d_solv` counts the degree of a polynomial processed, and a batch selected at degree `d`
+// can be a degree-`(d − 1)` reduction with a few degree-`d` pivot columns, which only the split
+// can tell apart.
+#[path = "support/batch_observer.rs"]
+mod batch_observer;
+use batch_observer::{batches_json, Matrices};
 
 /// Conventional F4 under `options`, observed.
 fn conventional_run<const N: usize, F: KnownOrder>(
