@@ -251,6 +251,11 @@ required-features = ["research-zdd"]
 name = "sig_f4_study"
 required-features = ["research-sigf4"]
 
+# #2425: both exact engines' per-degree matrices on the homogeneous MQ corpus.
+[[example]]
+name = "homogeneous_mq_counts"
+required-features = ["research-sigf4"]
+
 [[example]]
 name = "solving_degree_bounds"
 required-features = ["research-sigf4"]

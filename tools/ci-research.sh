@@ -197,6 +197,7 @@ case "$1" in
             grobner::external::coprime_tests grobner::external::corpus_contracts::test_mq10_crosses
         cargo test --features research-sigf4 --example sig_f4_study
         cargo test --features research-sigf4 --example solving_degree_bounds
+        cargo test --features research-sigf4 --example homogeneous_mq_counts
         ;;
     research-adjacent)
         cargo test --features research-adjacent --lib grobner::sigf4::adjacent
