@@ -32,6 +32,9 @@ PANEL = (
     + [('goldilocks', 'poseidon2-rf2-rp%d-s0@goldilocks' % rp, 0, 'auto') for rp in (0, 1, 2)]
     # What adjoining x_i^q - x_i costs an engine when q > D, on one small row.
     + [('gf31', 'mq-homogeneous-6', 0, 'on')]
+    # One rung further on each family, since every row above ran in seconds.
+    + [(f, 'mq-homogeneous-10', 0, 'auto') for f in ('gf31', 'm31', 'goldilocks')]
+    + [('gf7', 'mq-homogeneous-9', 0, 'auto'), ('m31', 'katsura-12', 0, 'auto')]
 )
 
 

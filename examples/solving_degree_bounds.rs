@@ -31,7 +31,10 @@
 //! `rejected_gebauer_moller` those it discarded at insertion or removed unselected (criteria M, F
 //! and B together; the split is not counted), `pairs_considered` those taken off the queue,
 //! `rejected_product` and `rejected_chain` the selection-time discards, and `pairs_reduced` the
-//! pairs that reached a matrix — the paper's processed pairs.
+//! pairs that reached a matrix — the paper's processed pairs. `batches` holds one entry per
+//! matrix from a `BatchObserver`: its lcm degree, pairs, rows, columns, and how many columns sit
+//! at or above that degree, since a batch selected at degree `d` can be a degree-`(d − 1)`
+//! reduction under a few degree-`d` pivot columns.
 //!
 //! **`sigf4`**: the signature engine (`SigF4Options::default()`, `measure_stages` on): pairs
 //! created, the rejections by criterion, targets reduced, zero reductions and the largest
@@ -46,16 +49,97 @@ use zeebra::{
     grobner::{
         benchmark_systems::{homogeneous_mq, katsura},
         external::corpus,
-        f4_with_options,
+        f4::{macaulay::MacaulayMatrix, BatchObserver, MonicBasis},
+        f4_observed_reported,
         field_equations::with_field_equations,
         hilbert::{is_homogeneous, top_forms, HilbertSeries, SemiregularSeries},
         sigf4::{sig_f4_reported, SigF4Options},
-        F4Diagnostics, F4Limits, F4Options, F4Parallel, F4Statistics, ParallelForward,
-        ParallelSymbolic,
+        CriticalPair, F4Diagnostics, F4Limits, F4Options, F4Parallel, F4Statistics,
+        ParallelForward, ParallelSymbolic,
     },
     util::Json,
-    KnownOrder, Monomial, MonomialOrder, MultivariatePolynomial,
+    FiniteField, KnownOrder, Monomial, MonomialOrder, MultivariatePolynomial,
 };
+
+/// One conventional matrix as built: how many of its columns sit at the batch's lcm degree and
+/// how many below it. The paper's `d_solv` counts the degree of a polynomial processed, and a
+/// batch selected at degree `d` can be a degree-`(d − 1)` reduction with a few degree-`d` pivot
+/// columns, which only this split can tell apart.
+struct Batch {
+    degree: u64,
+    pairs: usize,
+    rows: usize,
+    columns: usize,
+    columns_at_degree: usize,
+    columns_above_degree: usize,
+    nonzeros: usize,
+}
+
+#[derive(Default)]
+struct Matrices {
+    batches: Vec<Batch>,
+}
+
+impl<const N: usize, F: FiniteField> BatchObserver<N, F> for Matrices {
+    fn batch(&mut self, _basis: &MonicBasis<N, F>, pairs: &[CriticalPair<N>]) {
+        self.batches.push(Batch {
+            degree: pairs.iter().map(|p| p.degree).max().unwrap_or(0),
+            pairs: pairs.len(),
+            rows: 0,
+            columns: 0,
+            columns_at_degree: 0,
+            columns_above_degree: 0,
+            nonzeros: 0,
+        });
+    }
+
+    fn matrix(&mut self, matrix: &MacaulayMatrix<N, F>) {
+        if let Some(batch) = self.batches.last_mut() {
+            batch.rows = matrix.num_rows();
+            batch.columns = matrix.num_columns();
+            batch.nonzeros = matrix.nonzeros();
+            for column in matrix.columns() {
+                let degree = column.degree();
+                if degree == batch.degree {
+                    batch.columns_at_degree += 1;
+                } else if degree > batch.degree {
+                    batch.columns_above_degree += 1;
+                }
+            }
+        }
+    }
+}
+
+fn batches_json(matrices: &Matrices) -> Json {
+    Json::Array(
+        matrices
+            .batches
+            .iter()
+            .map(|b| {
+                Json::object([
+                    ("degree", Json::int(b.degree)),
+                    ("pairs", size(b.pairs)),
+                    ("rows", size(b.rows)),
+                    ("columns", size(b.columns)),
+                    ("columns_at_degree", size(b.columns_at_degree)),
+                    ("columns_above_degree", size(b.columns_above_degree)),
+                    ("nonzeros", size(b.nonzeros)),
+                ])
+            })
+            .collect(),
+    )
+}
+
+/// Conventional F4 under `options`, observed.
+fn conventional_run<const N: usize, F: KnownOrder>(
+    system: &[MultivariatePolynomial<N, F>],
+    args: &Args,
+) -> (Result<Vec<MultivariatePolynomial<N, F>>, String>, F4Statistics, Json) {
+    let mut matrices = Matrices::default();
+    let (result, s) =
+        f4_observed_reported(system, ORDER, &conventional_options(args), &mut matrices);
+    (result.map_err(|e| e.to_string()), s, batches_json(&matrices))
+}
 
 type Goldilocks = PrimeFieldElement64<18446744069414584321>;
 
@@ -347,9 +431,7 @@ fn top_form_record<const N: usize, F: KnownOrder>(
         .and_then(|s| s.degree_of_regularity());
 
     let started = Instant::now();
-    let (result, s) = f4_with_options(&top, ORDER, &conventional_options(args))
-        .map(|(b, s)| (Ok(b), s))
-        .unwrap_or_else(|e| (Err(e.to_string()), F4Statistics::default()));
+    let (result, s, batches) = conventional_run(&top, args);
     let call = started.elapsed();
     let mut fields = vec![
         ("generators", size(top.len())),
@@ -358,6 +440,7 @@ fn top_form_record<const N: usize, F: KnownOrder>(
         ("semiregular_dreg", predicted.map_or(Json::Null, Json::int)),
         ("call_ns", Json::nanos(call)),
         ("f4", conventional_counters(&s)),
+        ("batches", batches),
     ];
     let dreg = match result {
         Err(error) => {
@@ -392,11 +475,13 @@ fn conventional_record<const N: usize, F: KnownOrder>(
     args: &Args,
 ) -> Json {
     let started = Instant::now();
-    let (result, s) = f4_with_options(system, ORDER, &conventional_options(args))
-        .map(|(b, s)| (Ok(b), s))
-        .unwrap_or_else(|e| (Err(e.to_string()), F4Statistics::default()));
+    let (result, s, batches) = conventional_run(system, args);
     let call = started.elapsed();
-    let mut fields = vec![("call_ns", Json::nanos(call)), ("counters", conventional_counters(&s))];
+    let mut fields = vec![
+        ("call_ns", Json::nanos(call)),
+        ("counters", conventional_counters(&s)),
+        ("batches", batches),
+    ];
     fields.extend(basis_fields(result, modulus));
     Json::object(fields)
 }

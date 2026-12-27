@@ -123,6 +123,18 @@ def row_summary(record):
     }
     f4 = record.get('f4') or {}
     c = f4.get('counters') or {}
+    batches = f4.get('batches') or []
+    top_batch = max(batches, key=lambda b: b['degree']) if batches else {}
+    out['f4_top_batch'] = {
+        'degree': top_batch.get('degree'),
+        'pairs': top_batch.get('pairs'),
+        'rows': top_batch.get('rows'),
+        'columns': top_batch.get('columns'),
+        'columns_at_degree': top_batch.get('columns_at_degree'),
+        'columns_above_degree': top_batch.get('columns_above_degree'),
+        'new_basis_elements': next((d.get('new_basis_elements') for d in (c.get('degrees') or [])
+                                    if d.get('degree') == top_batch.get('degree')), None),
+    }
     out['f4'] = {
         'status': f4.get('status'),
         'max_pair_degree': c.get('max_pair_degree'),
@@ -230,6 +242,19 @@ def markdown(rows):
               f"{fmt(g['pairs_created'])} | {fmt(g['rejected_product'])} | "
               f"{fmt(g['rejected_koszul'])} | {fmt(g['rejected_zero_row'])} | "
               f"{fmt(g['rejected_rewrite'])} | {fmt(g['targets'])} | {', '.join(ex) or 'none'} |")
+    print('\n### The top F4 batch\n')
+    print('| row | q | D | batch degree | pairs | rows x columns | columns at that degree | above | '
+          'new elements | pairs reduced in all | largest matrix columns |')
+    print('|---|---:|---:|---:|---:|---|---:|---:|---:|---:|---:|')
+    for r in rows:
+        t = r.get('f4_top_batch') or {}
+        if t.get('degree') is None:
+            continue
+        f = r['f4']
+        label = r['row'] + (f"-s{r['seed']}" if str(r['row']).startswith('mq-') else '')
+        print(f"| {label} | {r['q']} | {fmt(r['dreg'])} | {t['degree']} | {t['pairs']} | "
+              f"{t['rows']} x {t['columns']} | {t['columns_at_degree']} | {t['columns_above_degree']} | "
+              f"{fmt(t['new_basis_elements'])} | {fmt(f['pairs_reduced'])} | {fmt(f['max_matrix_columns'])} |")
     print('\n### Regimes\n')
     print('| row | q | n | D | D/n | lambda = D/(n(q-1)) | theta_q | Theorem 2 window | rho | '
           'all pairs of N |')
