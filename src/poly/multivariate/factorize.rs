@@ -604,6 +604,10 @@ fn factor_decomposed<const N: usize, F: KnownOrder, R: RngCore + CryptoRng>(
 /// factors of the primitive part of `f` in `x`, and what is left is the content, in fewer
 /// variables. A polynomial with a repeated factor in every variable has no such image and is
 /// decomposed.
+///
+/// Where `GF(q)` has no such image the certificate is looked for over an extension, and the
+/// certified part is factored over one (#2501): the squarefree decomposition's GCD can cost more
+/// than everything else, and does not return on #2501's shape.
 fn factor_certified<const N: usize, F: KnownOrder, R: RngCore + CryptoRng>(
     f: &Poly<N, F>,
     budget: &FactorizeBudget,
@@ -611,20 +615,41 @@ fn factor_certified<const N: usize, F: KnownOrder, R: RngCore + CryptoRng>(
     out: &mut Vec<(Poly<N, F>, u32)>,
 ) -> Result<(), MultivariateFactorizeError> {
     let mut pending = f.clone();
-    while !pending.is_constant() {
-        let Some(x) = separable_variable(&pending, budget, rng) else {
-            break;
+    'certified: while !pending.is_constant() {
+        // The variable, and the degree of the extension the certificate's point is in.
+        let (x, mut degree) = match separable_variable(&pending, budget, rng) {
+            Some(x) => (x, 1),
+            None => match extension::separable_variable(&pending, budget, rng) {
+                Some(found) => found,
+                None => break,
+            },
         };
         let content = pending.content(x);
         let primitive = pending
             .exact_div(&content)
             .expect("the content divides the polynomial");
-        match factor_separable(&primitive, x, budget, rng) {
-            Ok(found) => out.extend(found.iter().map(|factor| (lex_monic(factor), 1))),
-            // The point that certified it was not drawn again: the general path.
-            Err(MultivariateFactorizeError::FieldTooSmall { .. }) => break,
-            Err(error) => return Err(error),
-        }
+        let found = loop {
+            let found = if degree == 1 {
+                factor_separable(&primitive, x, budget, rng)
+            } else {
+                extension::factor_separable(&primitive, x, degree, budget, rng)
+                    .map(|found| found.factors)
+            };
+            match found {
+                Ok(found) => break found,
+                // No point the lifting could use, though one certified the polynomial: the
+                // separable part is factored over a larger field, and failing that, the
+                // general path.
+                Err(MultivariateFactorizeError::FieldTooSmall { .. })
+                    if degree < budget.extension_degree as usize =>
+                {
+                    degree += 1;
+                }
+                Err(MultivariateFactorizeError::FieldTooSmall { .. }) => break 'certified,
+                Err(error) => return Err(error),
+            }
+        };
+        out.extend(found.iter().map(|factor| (lex_monic(factor), 1)));
         pending = content;
     }
     if pending.is_constant() {

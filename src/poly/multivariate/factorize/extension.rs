@@ -177,10 +177,11 @@ fn in_force<F: KnownOrder, T>(capacity: usize, read: impl FnOnce(&Context<F>) ->
     );
     // SAFETY: the slot is written by `install` alone, with a `Context` the guard borrows, so the
     // pointer is live until the guard restores the previous slot. Guards are locals of
-    // `factor_separable`, so they nest, and the slot is the innermost one. An `Extension<F, C>`
-    // exists only inside the `factor_separable::<_, F, _>` call that made it, whose own context
-    // is the innermost one whenever its code runs: anything nested inside that call, such as a
-    // caller's rng that factors over another field, has restored the slot before it returns.
+    // `factor_separable_at` and `separable_variable_at`, so they nest, and the slot is the
+    // innermost one. An `Extension<F, C>` exists only inside the call of one of the two, over
+    // `F`, that made it, whose own context is the innermost one whenever its code runs:
+    // anything nested inside that call, such as a caller's rng that factors over another field,
+    // has restored the slot before it returns.
     // So the pointee is a `Context<F>`.
     let context = unsafe { &*slot.context.cast::<Context<F>>() };
     assert!(
@@ -523,14 +524,8 @@ fn factor_separable_at<const N: usize, F: KnownOrder, R: RngCore + CryptoRng, co
     let context = Context::<F>::new(degree, rng);
     let _installed = install(&context);
 
-    let terms: Vec<(Monomial<N>, Extension<F, C>)> = g
-        .terms()
-        .iter()
-        .map(|(monomial, coefficient)| (*monomial, Extension::from_base(*coefficient)))
-        .collect();
-    let lifted = Poly::new(&terms);
     let mut pending: Vec<Poly<N, Extension<F, C>>> =
-        super::factor_separable(&lifted, x, budget, rng)?
+        super::factor_separable(&lift::<N, F, C>(g), x, budget, rng)?
             .iter()
             .map(lex_monic)
             .collect();
@@ -564,6 +559,68 @@ fn factor_separable_at<const N: usize, F: KnownOrder, R: RngCore + CryptoRng, co
         factors,
         over_extension,
     })
+}
+
+/// A main variable `x` of `f` and an extension degree `k` at which a point of `GF(q^k)` certifies
+/// `f` separable in `x`, as [`super::separable_variable`] does with points of `GF(q)` (#2501).
+///
+/// Separability is a property of `f` and not of the field the point is in: an image that keeps
+/// its degree and is squarefree shows that the factors of `f` in which `x` occurs are distinct
+/// and separable in `x`, whichever field the image is taken over. So the certificate lets the
+/// factorization skip the squarefree decomposition where `GF(q)` is too small to give one. That
+/// decomposition's GCD can be the whole cost: on #2501's degree-32 shape the subresultant PRS
+/// grows its operands from a thousand terms to hundreds of thousands and does not return.
+///
+/// The degrees are tried from two up to the budget's, and no further than the first extension
+/// of at least `2 d^2` elements, `d` the degree of `f`. The images a squarefree `f` has no
+/// certificate at are the zeros of a leading coefficient and a discriminant, of degree below
+/// `2 d^2`, so by then a failure says that `f` has a repeated factor, which the squarefree
+/// decomposition is for.
+pub(super) fn separable_variable<const N: usize, F: KnownOrder, R: RngCore + CryptoRng>(
+    f: &Poly<N, F>,
+    budget: &FactorizeBudget,
+    rng: &mut R,
+) -> Option<(usize, usize)> {
+    let enough = BigUInt::new_from_u64(2 * f.degree().saturating_mul(f.degree()));
+    let base = BigUInt::new(F::order_limbs());
+    let mut order = base.clone();
+    for degree in 2..=budget.extension_degree as usize {
+        order = &order * &base;
+        let x = if degree <= SMALL_DEGREE {
+            separable_variable_at::<N, F, R, SMALL_DEGREE>(f, degree, budget, rng)
+        } else {
+            separable_variable_at::<N, F, R, MAX_DEGREE>(f, degree, budget, rng)
+        };
+        if let Some(x) = x {
+            return Some((x, degree));
+        }
+        if order >= enough {
+            return None;
+        }
+    }
+    None
+}
+
+/// [`separable_variable`] at one degree, with elements of capacity `C`.
+fn separable_variable_at<const N: usize, F: KnownOrder, R: RngCore + CryptoRng, const C: usize>(
+    f: &Poly<N, F>,
+    degree: usize,
+    budget: &FactorizeBudget,
+    rng: &mut R,
+) -> Option<usize> {
+    let context = Context::<F>::new(degree, rng);
+    let _installed = install(&context);
+    super::separable_variable(&lift::<N, F, C>(f), budget, rng)
+}
+
+/// `g` with its coefficients in the extension.
+fn lift<const N: usize, F: KnownOrder, const C: usize>(g: &Poly<N, F>) -> Poly<N, Extension<F, C>> {
+    let terms: Vec<(Monomial<N>, Extension<F, C>)> = g
+        .terms()
+        .iter()
+        .map(|(monomial, coefficient)| (*monomial, Extension::from_base(*coefficient)))
+        .collect();
+    Poly::new(&terms)
 }
 
 /// A multiple of the number `r` of absolutely irreducible factors of `f`, which must be
