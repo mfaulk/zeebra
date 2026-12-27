@@ -73,9 +73,9 @@ def binary(which):
 # The guard estimates are #2456's `guards` (1,293 s for one arm at three counts) for two arms.
 JOBS = {
     # M40's 24 guard rows at 1, 8 and 32 workers, three pairs a cell. Gate 1.02 of Z0.
-    'guards': (3, 2700, 330, [('guard', C.GUARD, [1, 8, 32], Z0_FINAL, C.guard_rows)]),
+    'guards': (3, 3000, 330, [('guard', C.GUARD, [1, 8, 32], Z0_FINAL, C.guard_rows)]),
     # The second session of the 32-worker guard cells, on a day after the first.
-    'guards-s2': (3, 900, 330, [('guard', C.GUARD, [32], Z0_FINAL, C.guard_rows)]),
+    'guards-s2': (3, 1100, 330, [('guard', C.GUARD, [32], Z0_FINAL, C.guard_rows)]),
     # One more pass over cells with a flagged attempt, named at submission (`--rows`).
     'guards-reread': (1, 120, 330, [('guard', C.GUARD, [1, 8, 32], Z0_FINAL, lambda: [])]),
 }
