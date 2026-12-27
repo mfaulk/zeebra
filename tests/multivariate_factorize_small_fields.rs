@@ -1253,3 +1253,139 @@ fn division_timings() {
     time_division_field::<Goldilocks>("Goldilocks");
     time_division_field::<Bn254Fr>("BN254 Fr");
 }
+
+type Zp11 = PrimeFieldElement32<11>;
+type Zp13 = PrimeFieldElement32<13>;
+type Zp17 = PrimeFieldElement32<17>;
+type Zp31 = PrimeFieldElement32<31>;
+type Zp101 = PrimeFieldElement32<101>;
+
+/// The smallest recombination budget `f` is factored with, by bisection up to the default one,
+/// or `None` if it is refused there too.
+fn smallest_budget<const N: usize, F: KnownOrder>(
+    f: &MultivariatePolynomial<N, F>,
+    linear: bool,
+) -> Option<u64> {
+    let answers = |recombinations: u64| {
+        let budget = FactorizeBudget::default()
+            .with_recombinations(recombinations)
+            .with_linear_recombination(linear);
+        let mut rng = StdRng::seed_from_u64(0x2454);
+        match f.factorize_with_budget(&budget, &mut rng) {
+            Ok(_) => true,
+            Err(MultivariateFactorizeError::RecombinationBudgetExceeded { .. }) => false,
+            Err(error) => panic!("{error:?}"),
+        }
+    };
+    let (mut refused, mut answered) = (0, FactorizeBudget::DEFAULT_RECOMBINATIONS);
+    if answers(0) {
+        return Some(0);
+    }
+    if !answers(answered) {
+        return None;
+    }
+    while answered - refused > 1 {
+        let middle = refused + (answered - refused) / 2;
+        if answers(middle) {
+            answered = middle;
+        } else {
+            refused = middle;
+        }
+    }
+    Some(answered)
+}
+
+/// One row of the table of `docs/research/2454-small-characteristic.md`: the smallest
+/// recombination budget that factors `f`, by the subset search alone and by the default. The
+/// linear recombination takes none of the budget, so where it settles the bivariate stage the
+/// second is what the search over the groups needs and no more.
+fn probe<const N: usize, F: KnownOrder>(
+    field: &str,
+    shape: &str,
+    f: &MultivariatePolynomial<N, F>,
+) {
+    let show = |budget: Option<u64>| budget.map_or("refused".to_string(), |b| b.to_string());
+    let mut rng = StdRng::seed_from_u64(0x2454);
+    let factors = f
+        .factorize(&mut rng)
+        .map(|found| found.factors().len().to_string())
+        .unwrap_or_else(|_| "refused".to_string());
+    println!(
+        "| {shape} | {field} | {N} | {} | {} | {factors} | {} | {} |",
+        f.terms().len(),
+        f.degree(),
+        show(smallest_budget(f, false)),
+        show(smallest_budget(f, true)),
+    );
+}
+
+fn probe_field<F: KnownOrder>(field: &str) {
+    let two = &["y + 1", "y + z + 4"];
+    let three = &["y + 1", "y + z + 4", "z + 16"];
+    let four = &["y + 1", "y + z + 4", "z + 16", "y + 2*z + 64"];
+    probe::<3, F>(field, "roots-4", &shapes::sum_of_square_roots(two));
+    probe::<3, F>(field, "roots-8", &shapes::sum_of_square_roots(three));
+    probe::<3, F>(field, "roots-16", &shapes::sum_of_square_roots(four));
+    probe::<2, F>(
+        field,
+        "roots-4, two variables",
+        &shapes::sum_of_square_roots(&["y + 1", "2*y + 4"]),
+    );
+    probe::<2, F>(
+        field,
+        "roots-8, two variables",
+        &shapes::sum_of_square_roots(&["y + 1", "2*y + 4", "3*y + 16"]),
+    );
+    probe::<2, F>(
+        field,
+        "roots-16, two variables",
+        &shapes::sum_of_square_roots(BIVARIATE_RADICANDS),
+    );
+    probe::<2, F>(
+        field,
+        "roots-32, two variables",
+        &shapes::sum_of_square_roots(&["y + 1", "2*y + 4", "3*y + 16", "5*y + 64", "7*y + 256"]),
+    );
+    probe::<3, F>(
+        field,
+        "roots-4 x roots-4",
+        &(&shapes::sum_of_square_roots::<3, F>(two)
+            * &shapes::sum_of_square_roots(&["z + 9", "y + 3*z + 36"])),
+    );
+    probe::<3, F>(
+        field,
+        "roots-8 x roots-4",
+        &(&shapes::sum_of_square_roots::<3, F>(three)
+            * &shapes::sum_of_square_roots(&["z + 9", "y + 3*z + 36"])),
+    );
+}
+
+/// Whether the linear recombination settles the grouping in a small characteristic
+/// (`docs/research/2454-small-characteristic.md`).
+#[test]
+#[ignore = "a probe for the research note of #2454, not a check"]
+fn small_characteristic_recombination() {
+    println!("| shape | field | variables | terms | degree | factors | smallest budget, subset search | with the linear recombination |");
+    println!("|---|---|---|---|---|---|---|---|");
+    probe_field::<Zp3>("GF(3)");
+    probe_field::<Zp5>("GF(5)");
+    probe_field::<Zp7>("GF(7)");
+    probe_field::<Zp11>("GF(11)");
+    probe_field::<Zp13>("GF(13)");
+    probe_field::<Zp17>("GF(17)");
+    probe_field::<Zp31>("GF(31)");
+    probe_field::<Zp101>("GF(101)");
+    probe_field::<Zp32003>("GF(32003)");
+    // Last, and from the largest field down: over GF(5) and GF(3) this shape does not get past
+    // the squarefree decomposition's GCD (#2454's note, section 3).
+    let deep = radicands(32);
+    probe::<3, Zp32003>("GF(32003)", "roots-32", &shapes::sum_of_square_roots(deep));
+    probe::<3, Zp101>("GF(101)", "roots-32", &shapes::sum_of_square_roots(deep));
+    probe::<3, Zp31>("GF(31)", "roots-32", &shapes::sum_of_square_roots(deep));
+    probe::<3, Zp17>("GF(17)", "roots-32", &shapes::sum_of_square_roots(deep));
+    probe::<3, Zp13>("GF(13)", "roots-32", &shapes::sum_of_square_roots(deep));
+    probe::<3, Zp11>("GF(11)", "roots-32", &shapes::sum_of_square_roots(deep));
+    probe::<3, Zp7>("GF(7)", "roots-32", &shapes::sum_of_square_roots(deep));
+    probe::<3, Zp5>("GF(5)", "roots-32", &shapes::sum_of_square_roots(deep));
+    probe::<3, Zp3>("GF(3)", "roots-32", &shapes::sum_of_square_roots(deep));
+}
