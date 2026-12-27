@@ -66,14 +66,16 @@ jobs:
           esac
 
   harness-probe:
-    name: Harness probe (high ${{ matrix.high }}, decay ${{ matrix.decay }}, ${{ matrix.rep }})
+    name: Harness probe (-j${{ matrix.jobs }}, ${{ matrix.units }} units, ${{ matrix.rep }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        high: [infinity, 12G]
-        decay: [default, '0']
-        rep: [a, b, c, d]
+        jobs: [1, 2]
+        units: [64, 256]
+        rep: [a, b, c]
+    env:
+      CARGO_PROFILE_DEV_CODEGEN_UNITS: ${{ matrix.units }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -89,18 +91,17 @@ jobs:
           free -m
       - name: Build the library test harness in a memory scope
         run: |
-          if [ "${{ matrix.decay }}" = 0 ]; then
-            export MALLOC_CONF=dirty_decay_ms:0,muzzy_decay_ms:0 _RJEM_MALLOC_CONF=dirty_decay_ms:0,muzzy_decay_ms:0
-          fi
+          cargo fetch --quiet
           (while sleep 10; do
              echo "MEM $(date -u +%T) $(free -m | awk '/Mem:/{printf "used=%s avail=%s ",$3,$7} /Swap:/{printf "swap=%s",$3}') rustc_rss_kb=$(ps -C rustc -o rss= | sort -n | tail -1) $(grep -E '^(pswpin|pswpout) ' /proc/vmstat | tr '\n' ' ') psi_$(grep full /proc/pressure/memory | tr ' ' '_')"
            done) &
-          sudo --preserve-env systemd-run --quiet --scope --uid="$(id -u)" --gid="$(id -g)" \
-            -p MemoryHigh=${{ matrix.high }} env PATH="$PATH" HOME="$HOME" bash -c '
-              /usr/bin/time -v timeout 30m cargo test --lib --no-run -j2; rc=$?
-              cg=/sys/fs/cgroup$(cut -d: -f3 /proc/self/cgroup)
-              echo "CGROUP $cg peak=$(cat $cg/memory.peak) swap_peak=$(cat $cg/memory.swap.peak) high_events=$(grep ^high $cg/memory.events)"
-              exit $rc'
+          cg=/sys/fs/cgroup/harness
+          sudo mkdir $cg
+          echo $$ | sudo tee $cg/cgroup.procs
+          rc=0
+          /usr/bin/time -v timeout 30m cargo test --lib --no-run -j${{ matrix.jobs }} || rc=$?
+          echo "CGROUP peak=$(cat $cg/memory.peak) swap_peak=$(cat $cg/memory.swap.peak)"
+          exit $rc
 
   test:
     name: Build and test
