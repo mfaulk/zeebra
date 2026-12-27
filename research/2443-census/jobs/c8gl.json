@@ -1,0 +1,95 @@
+{
+ "schema": "bench-job-manifest-v1",
+ "mode": "publication",
+ "context": {
+  "issue": 2443,
+  "agent": "agent-a96c4ee26ae272201@research/2443-cascade-census",
+  "job": "m46-c-census-c8gl"
+ },
+ "arms": [
+  {
+   "name": "g8-census",
+   "library": "zeebra",
+   "contract": "T-GB",
+   "configuration": "dispatcher",
+   "commit": "f23bc5251bb62e56bf6a84730e9fc7a25196515f",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/eea49f22867526935e112bc562e31d76c50db70a2b01db6c8f6891e0323e5c2f/m34_matrix",
+   "sha256": "eea49f22867526935e112bc562e31d76c50db70a2b01db6c8f6891e0323e5c2f",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive f23bc5251bb62e56bf6a84730e9fc7a25196515f | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --features research-cascade-census --example m34_matrix (research/2443-census/build.sh)"
+   },
+   "workers": [
+    32
+   ],
+   "instances": [
+    "goldilocks/bilinear-8x8-s1"
+   ],
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--task",
+    "gb",
+    "--engine",
+    "adaptive",
+    "--wall-s",
+    "5400",
+    "--live-budget-mb",
+    "68720",
+    "--matrix-side",
+    "100000000",
+    "--conversion-mb",
+    "68720",
+    "--conversion-dimension",
+    "40000",
+    "--memory-ceiling",
+    "{rss_bytes}",
+    "--stages",
+    "--team-idle",
+    "--cascade-census"
+   ]
+  }
+ ],
+ "instances": [
+  {
+   "name": "goldilocks/bilinear-8x8-s1",
+   "params": {
+    "id": "bilinear-8x8-s1@goldilocks"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/9205878ed134e58f351aa121e03fdea36230bd2db046c92d46020f79254dca8e/goldilocks__bilinear-8x8-s1.record.json",
+     "sha256": "9205878ed134e58f351aa121e03fdea36230bd2db046c92d46020f79254dca8e"
+    }
+   }
+  }
+ ],
+ "run": {
+  "workers": [
+   32
+  ],
+  "cpus": "8-39",
+  "placement": "whole-ccd",
+  "repetitions": 1,
+  "interleave": "rotate",
+  "seeds": [
+   0
+  ],
+  "retries": 0,
+  "mode_wait_seconds": 1800,
+  "limits": {
+   "wall_seconds": 5430,
+   "kill_after_seconds": 30,
+   "rss_bytes": 68719476736,
+   "memory_max_bytes": 73014444032,
+   "live_bytes": null,
+   "output_bytes": 1073741824,
+   "aggregate_wall_seconds": 8460
+  }
+ }
+}
