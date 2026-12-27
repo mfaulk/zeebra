@@ -51,8 +51,18 @@ DEPENDENCE_RULE = ['--sized-dependence-team']
 # Z0 is v0.11.0 (`4d6333ae`), M46's frozen baseline, pinned by #2456.
 Z0_COMMIT = '4d6333ae1c5d'
 Z0_SHA = '13aef68bbaa3bf997c985d1891aa9bd98f4e4e011f7ea18ae872030d4c0c441b'
+# Other trees from the pinned store, to say which change a guard's ratio to Z0 comes from: `pre`
+# is this read's first binary (`main` after #2476), `wbase` and `clane` are #2457's two arms,
+# `main` before and after the ranked pivot lane, both before #2475 and #2513 to #2515.
+PINNED = {
+    'z0': (Z0_COMMIT, Z0_SHA),
+    'pre': ('228a1463a001', 'bf25c4a62b432d2bb226eb1b015a19730f599e9eb83df5a802e1a9ec92d9a6d6'),
+    'wbase': ('0c7f205a158c', 'fe472a7f0691b20303d70521b606ddf850c23824318db2c65c406a9a917ac6dc'),
+    'clane': ('17ea5556d969', '4f813a5badeaea670a2f0caa65b214ca4dbd0a0bf1af0fe29c4f78e0f26b56e3'),
+}
 OFF = ('off', [])
 Z0 = ('z0', [], 'z0')
+TREES = [Z0, ('pre', [], 'pre'), ('wbase', [], 'wbase'), ('clane', [], 'clane')] + [OFF, ('rules', ['--m46-rules'])]
 BOTH = [OFF, ('rules', RULES)]
 PANEL = json.loads((ROOT / 'research/2279-panel/inputs.json').read_text())
 MQ20 = ['gf31/mq-dense-20-s1020', 'gf31/mq-dense-20-s20', 'm31/mq-dense-20-s20']
@@ -112,8 +122,8 @@ def rows():
 
 
 def binary(which='cand'):
-    if which == 'z0':
-        return Z0_COMMIT, Z0_SHA
+    if which in PINNED:
+        return PINNED[which]
     built = json.loads((HERE / 'build.json').read_text())
     return built['commit'], built['sha256']
 
@@ -175,8 +185,18 @@ JOBS = {
         ('narrow', dep_argv('lex', DEP_WALK), [16], DEP_ARMS, dep(DEP_NARROW)),
         ('k13walk', dep_argv('lex', DEP_WALK), [16, 32], DEP_ARMS[:2], dep(DEP_K13)),
         ('k13', dep_argv('lex', []), [16], DEP_ARMS[:2], dep(DEP_K13))]),
+    # Declared after `guards` was read (README, *Changed after staging*). `over`: the three
+    # guard cells whose `off` or `rules` median was above 1.02 x Z0 on three pairs, at nine fresh
+    # pairs, with the three older trees beside them. `again`: the cells of the nine attempts the
+    # harness flagged and of the one attempt with #2326's executable-mapping peak, once more.
+    'reread': (9, 700, 330, [
+        ('guard', GUARD, [8, 32], TREES, lambda: ['babybear/eco-13', 'babybear/katsura-13', 'w59/eco-13'])]),
+    'again': (3, 400, 330, [
+        ('guard', GUARD, [1, 32], [Z0] + BOTH, lambda: [
+            'w59/eco-12', 'w59/gen-chandrasekhar-h-11', 'w59/gen-chandrasekhar-h-12', 'w59/katsura-12',
+            'babybear/eco-12', 'babybear/katsura-12', 'w59/mq-full-11-s0'])]),
 }
-ORDER = ['guards', 'claims9', 'sparse', 'conventional', 'h412', 'depkb', 'dep']
+ORDER = ['guards', 'claims9', 'sparse', 'conventional', 'h412', 'depkb', 'dep', 'reread', 'again']
 POINT_GROUPS = ('ctl',)
 
 
