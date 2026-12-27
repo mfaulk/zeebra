@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
-"""Paired call ratios and basis digests of #2457's development A/B.
+"""Paired call ratios and basis digests of #2457's A/B jobs.
 
-    ab.py JOB_DIR...        each a /buildcache/bench-jobs/<id> of a job made by plan.py
+    ab.py [--arms DENOMINATOR,NUMERATOR] JOB_DIR...
+                            each a /buildcache/bench-jobs/<id> of a job made by plan.py
+                            (arms base,lane, the default) or scored.py (--arms z0,final)
 
-Prints, a row and worker count: the clean pairs, the median `lane` / `base` call ratio and its
-range, the two medians, and whether every attempt of both arms returned one basis digest. Exits 1
-if any row's digests differ, 2 if a journal cannot be read.
+Prints, a row and worker count: the pairs (a pair is one repetition of one job), the median
+numerator / denominator call ratio and its range, the two medians, and whether every attempt of
+both arms returned one basis digest. Exits 1 if any row's digests differ, 2 if a journal cannot be
+read.
 """
 import collections
 import gzip
@@ -27,23 +30,28 @@ def attempts(job_dir):
         except ValueError:
             reply = {}
         verdict = ((line['metadata'].get('contamination') or {}).get('verdict') or {})
-        yield dict(line['cell'], reply=reply, flagged=bool(verdict.get('contaminated')))
+        yield dict(line['cell'], job=job_dir.name, reply=reply, flagged=bool(verdict.get('contaminated')))
 
 
 def main():
+    args = sys.argv[1:]
+    den, num = 'base', 'lane'
+    if args[:1] == ['--arms']:
+        den, num = args[1].split(',')
+        args = args[2:]
     try:
-        rows = [a for d in sys.argv[1:] for a in attempts(d)]
+        rows = [a for d in args for a in attempts(d)]
     except OSError as error:
         print(f'ab.py: {error}', file=sys.stderr)
         return 2
     cells = collections.defaultdict(lambda: collections.defaultdict(dict))
     for r in rows:
-        cells[(r['instance'], r['workers'])][r['arm'].rsplit('-', 1)[-1]][r['rep']] = r
+        cells[(r['instance'], r['workers'])][r['arm'].rsplit('-', 1)[-1]][(r['job'], r['rep'])] = r
     differ = False
-    print('| Row | Workers | Pairs (flagged) | lane / base, median | Range | base (s) | lane (s) | Digests | Status |')
+    print(f'| Row | Workers | Pairs (flagged) | {num} / {den}, median | Range | {den} (s) | {num} (s) | Digests | Status |')
     print('|---|--:|--:|--:|---|--:|--:|---|---|')
     for (instance, workers), arms in sorted(cells.items()):
-        base, lane = arms.get('base', {}), arms.get('lane', {})
+        base, lane = arms.get(den, {}), arms.get(num, {})
         call = lambda r: (r['reply'].get('call_ns') or 0) / 1e9  # noqa: E731
         pairs = [(call(lane[k]), call(base[k]), lane[k]['flagged'] or base[k]['flagged'])
                  for k in sorted(set(base) & set(lane)) if call(lane[k]) and call(base[k])]
