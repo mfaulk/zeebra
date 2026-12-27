@@ -228,6 +228,7 @@ fn test_ranked_cascade_survives_adverse_schedules() {
     let system = eco::<8, Mersenne31>();
     let serial = sig_f4_reported(&system, GREVLEX, &with(&forced(false, false), 1, false)).1;
     let (mut announcement_waits, mut final_waits, mut ranked) = (0, 0, 0);
+    let mut head_pivots = 0;
     for band_cascade in [false, true] {
         for workers in [1, 2, 3, 4, 5, 6, 7, 8, 16, 32] {
             let adversaries = [
@@ -268,6 +269,7 @@ fn test_ranked_cascade_survives_adverse_schedules() {
                 assert_eq!(run.claim_promotion_fallbacks, 0, "{label}");
                 announcement_waits += run.claim_announcement_waits;
                 final_waits += run.claim_final_waits;
+                head_pivots += run.claim_head_pivots;
                 ranked += run.claim_promotion_ranked;
             }
         }
@@ -275,6 +277,10 @@ fn test_ranked_cascade_survives_adverse_schedules() {
     assert!(ranked > 0, "no batch promoted");
     assert!(announcement_waits > 0, "no announcement wait was exercised");
     assert!(final_waits > 0, "no final-row wait was exercised");
+    assert!(
+        head_pivots > 0,
+        "no row was reduced by an announced row's head"
+    );
 }
 
 /// A synthetic batch whose reducer rows have distinct signatures, some between the targets', so

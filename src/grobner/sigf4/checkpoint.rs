@@ -125,6 +125,7 @@ carried!(
     peak_pending,
     claim_announcement_waits,
     claim_final_waits,
+    claim_head_pivots,
     claim_peak_live_bytes,
     claim_peak_scratch_bytes,
     pair_work.visited,
