@@ -1849,6 +1849,7 @@ def launch(directory, force_uncancel, resume=False):
     the benchlock for the whole job: CCD-scoped in dev mode, exclusive in publication mode (§11.2),
     so no other campaign runs anywhere on the machine beside a publication figure."""
     m = load_manifest(directory)
+    build_lock = hold_build_lock(m)  # kept referenced: collected, it would close before the exec below
     reserve = os.environ.get('ZEEBRA_BENCH_JOB_RESERVE', str(TOOLS / 'bench-reserve.sh'))
     inner = [sys.executable, str(Path(__file__).resolve()), '_run', directory.name]
     if force_uncancel:
@@ -2132,6 +2133,8 @@ def code_identity():
 # How long the files must stand unchanged before the drain execs them: a `git pull` writes them one by one.
 CODE_SETTLE_SECONDS = float(os.environ.get('ZEEBRA_BENCH_JOB_CODE_SETTLE', '2'))
 DRAIN_LOCK_FD = 'ZEEBRA_BENCH_JOB_DRAIN_LOCK_FD'
+# The descriptors of the build lock the drain holds for the job it starts, which the runner adopts (#2492).
+BUILD_LOCK_FDS = 'ZEEBRA_BENCH_JOB_BUILD_LOCK_FDS'
 
 
 def _reserve(*args, env=None):
@@ -2270,13 +2273,53 @@ class BuildLock:
         return False
 
 
+def _adopted_build_lock(root):
+    """The build lock the drain took for this job and passed down (`BUILD_LOCK_FDS`), or None. The
+    descriptors must be open on the jobs root's `build.gate` and `build.lock`, already held
+    exclusive: `flock` on a descriptor that shares the holder's open file succeeds at once."""
+    names = os.environ.pop(BUILD_LOCK_FDS, '').split(',')
+    try:
+        fds = [int(fd) for fd in names]
+        for fd, name in zip(fds, ('build.gate', 'build.lock'), strict=True):
+            if not os.path.samestat(os.fstat(fd), os.stat(root / name)):
+                return None
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except (ValueError, OSError):
+        return None
+    lock = BuildLock(root)
+    lock.held = [os.fdopen(fd, 'a') for fd in fds]
+    return lock
+
+
+def hold_build_lock(m):
+    """A publication job holds the build lock exclusive for its life, run attended or by the drain
+    (#2492): from the ask no new build starts, and the job starts once the builds in flight end. The
+    drain has taken it already and passes it down; an attended `run` or `resume` takes it here. The
+    descriptors are inheritable, so they stay held across the exec into `bench-reserve.sh run` and
+    the runner, and close when the job ends however it ends."""
+    if m['mode'] != 'publication':
+        os.environ.pop(BUILD_LOCK_FDS, None)
+        return None
+    root = jobs_root()
+    lock = _adopted_build_lock(root)
+    if lock is None:
+        lock = BuildLock(root)
+        if not lock.exclusive(lambda: True):
+            print('bench-job: waiting for the build lock (the builds in flight, or another publication job); '
+                  'no new build starts meanwhile (#2492)', file=sys.stderr, flush=True)
+            lock.exclusive()
+    for f in lock.held:
+        os.set_inheritable(f.fileno(), True)
+    return lock
+
+
 def build_locked(command):
     """`build-lock -- COMMAND...`: wait for the shared build lock, run the command, return its status."""
     if not command:
         raise JobError('build-lock: no command; write `build-lock -- COMMAND...`', EXIT_USAGE)
     lock = BuildLock(jobs_root())
     if lock.asked():
-        print('bench-job: build-lock: waiting for the drain to start and finish a publication job',
+        print('bench-job: build-lock: waiting for a publication job to start and finish',
               file=sys.stderr, flush=True)
     lock.shared()
     try:
@@ -2313,7 +2356,7 @@ def quiet_needed():
         elif draining and not locks and status.get('unattended') and status['state'] in DRAINABLE:
             out.append((d.name, f"{status['state']}, the drain starts it when the machine is quiet"))
     if BuildLock(root).asked() and not any(why == 'running' for _, why in out):
-        out.append(('build-lock', 'the drain is starting a publication job and has asked for the build lock'))
+        out.append(('build-lock', 'a publication job is starting and has asked for the build lock'))
     return out
 
 
@@ -2444,10 +2487,13 @@ def drain(once, poll, held_poll=30):
     def start(directory, verb):
         waiting.discard(directory.name)
         last_held.pop(directory.name, None)
+        # A publication runner adopts the build lock (`hold_build_lock`).
+        fds = [f.fileno() for f in build.held] if load_manifest(directory)['mode'] == 'publication' else []
+        env = dict(os.environ, **{BUILD_LOCK_FDS: ','.join(map(str, fds))}) if fds else None
         with open(root / f'{directory.name}.log', 'ab') as log:
             rc = subprocess.run([sys.executable, str(Path(__file__).resolve()), verb, directory.name],
                                 stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
-                                start_new_session=True).returncode
+                                start_new_session=True, env=env, pass_fds=fds).returncode
         state = job_status(directory)['state']
         say(directory.name, verb, f'rc={rc}', f'state={state}')
         if build.held and load_manifest(directory)['mode'] == 'publication':

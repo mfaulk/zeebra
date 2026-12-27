@@ -889,10 +889,57 @@ class BenchJobTest(unittest.TestCase):
                                   f'cat "{self.jobs / job / "started"}" > "{stamp}"'], env=self.env,
                                  stderr=subprocess.PIPE, text=True)
         self.assertEqual(build.wait(timeout=30), 0)
-        self.assertIn('waiting for the drain', build.stderr.read())
+        self.assertIn('waiting for a publication job', build.stderr.read())
         self.assertTrue(stamp.read_text().strip())  # the job had started before the build ran
         self.until(lambda: bj.job_status(self.jobs / job)['state'] == 'done', 'the held job never ran')
         self.until(lambda: not bj.BuildLock(self.jobs).asked(), 'the drain kept the build lock')
+
+    # An attended publication job holds the build lock for its life, as a drained one does (#2492):
+    # a build queued behind it starts only once the job has ended.
+    def test_a_build_queued_behind_an_attended_publication_job_waits_for_it(self):
+        self.fake_context()
+        marker = self.tmp / 'marker'
+        job = self.job(self.manifest(mode='publication', instances=(('i1', ['once', str(marker)]),), reps=1))
+        proc = self.background(job)
+        self.addCleanup(lambda: (proc.poll() is None and proc.kill(), proc.wait()))
+        self.wait_current(job)
+        self.assertTrue(bj.BuildLock(self.jobs).asked())
+        stamp = self.tmp / 'built'
+        build = subprocess.Popen([sys.executable, str(BENCH_JOB), 'build-lock', '--', 'touch', str(stamp)],
+                                 env=self.env, stderr=subprocess.PIPE, text=True)
+        self.addCleanup(lambda: (build.poll() is None and build.kill(), build.wait()))
+        time.sleep(1)
+        self.assertFalse(stamp.exists(), 'the build ran beside the job')
+        self.assertIsNone(build.poll())
+        self.cli('cancel', job, check=0)
+        proc.wait(timeout=30)
+        _, err = build.communicate(timeout=30)
+        self.assertEqual(build.returncode, 0, err)
+        self.assertIn('waiting for a publication job', err)
+        self.assertTrue(stamp.exists())
+        self.assertFalse(bj.BuildLock(self.jobs).asked())
+
+    # An attended publication job waits out the builds already running, and lets no new one in meanwhile;
+    # a dev job takes no build lock (#2492).
+    def test_an_attended_publication_job_waits_for_the_builds_in_flight(self):
+        self.fake_context()
+        build = bj.BuildLock(self.jobs, poll=0.01)
+        self.assertTrue(build.shared())
+        dev = self.job(self.manifest(reps=1))
+        self.cli('run', dev, check=0)
+        job = self.job(self.manifest(mode='publication', reps=1))
+        proc = self.background(job)
+        self.addCleanup(lambda: (proc.poll() is None and proc.kill(), proc.wait()))
+        self.until(bj.BuildLock(self.jobs).asked, 'the job never asked for the build lock')
+        self.assertEqual(bj.job_status(self.jobs / job)['state'], 'waiting-for-lock')
+        self.assertIn(job, self.needing_quiet())
+        self.assertFalse(bj.BuildLock(self.jobs, poll=0.01).shared(lambda: True), 'a new build got past the ask')
+        time.sleep(0.5)
+        self.assertFalse((self.jobs / job / 'current.json').exists(), 'the job started beside a build')
+        build.release()
+        self.assertEqual(proc.wait(timeout=30), 0)
+        self.assertEqual(bj.job_status(self.jobs / job)['state'], 'done')
+        self.assertFalse(bj.BuildLock(self.jobs).asked())
 
     # `quiet-needed` names a publication job that is running, with or without a drain (#1623).
     def test_quiet_needed_names_a_running_publication_job(self):
