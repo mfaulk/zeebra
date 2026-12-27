@@ -1,0 +1,16 @@
+# coprime
+gf31/planted-16x29-s1 w=8 [--coprime-stop-on-overdetermined] A=0.426s B=0.333s B/A median 0.784 [0.754, 0.795] n=5 peak B/A 0.999 max 1.005 routes Signature|Signature
+gf32003/planted-15x30-s1 w=8 [--coprime-stop-on-overdetermined] A=0.145s B=0.137s B/A median 0.942 [0.936, 0.947] n=5 peak B/A 0.997 max 1.012 routes Signature|Signature
+gf31/planted-16x29-s1 w=1 [--coprime-stop-on-overdetermined] A=2.291s B=1.832s B/A median 0.799 [0.795, 0.806] n=3 peak B/A 1.026 max 1.029 routes Signature|Signature
+gamba/gamba-minrank_d_3_p_2_q_7_r_2-15 w=8 [--coprime-stop-on-overdetermined] A=0.772s B=0.774s B/A median 1.002 [0.997, 1.013] n=5 peak B/A 0.983 max 1.003 routes Signature|Signature
+gamba/gamba-minrank_d_3_p_2_q_8_r_2-15 w=8 [--coprime-stop-on-overdetermined] A=19.045s B=20.275s B/A median 1.065 [0.992, 1.099] n=3 peak B/A 0.999 max 0.999 routes Signature|Signature
+gf31/mq-dense-18-s18 w=8 [--coprime-stop-on-overdetermined] A=1.385s B=1.166s B/A median 0.849 [0.842, 0.852] n=3 peak B/A 1.011 max 1.026 routes Signature|Signature
+m31/mq-dense-14-s14 w=8 [--coprime-stop-on-overdetermined] A=0.091s B=0.086s B/A median 0.949 [0.942, 0.950] n=3 peak B/A 1.002 max 1.004 routes Signature|Signature
+babybear/bilinear-7x7-s3-m17-d50 w=1 [--coprime-stop-on-overdetermined] A=3.479s B=0.953s B/A median 0.273 [0.273, 0.278] n=3 peak B/A 0.380 max 0.381 routes Signature|Signature
+babybear/bilinear-7x7-s4-m21-d100 w=4 [--coprime-stop-on-overdetermined] A=6.403s B=0.192s B/A median 0.030 [0.027, 0.033] n=3 peak B/A 0.087 max 0.089 routes Signature|Signature
+# lane
+gamba/gamba-minrank_d_3_p_2_q_7_r_2-15 w=1 [--interreduction-lane-by-occupancy] A=4.271s B=3.148s B/A median 0.737 [0.562, 0.779] n=3 peak B/A 1.002 max 1.003 routes Signature|Signature
+gamba/gamba-minrank_d_3_p_2_q_7_r_2-15 w=8 [--interreduction-lane-by-occupancy] A=0.951s B=0.727s B/A median 0.880 [0.694, 0.902] n=5 peak B/A 0.976 max 0.984 routes Signature|Signature
+gamba/gamba-minrank_d_3_p_2_q_8_r_2-15 w=8 [--interreduction-lane-by-occupancy] A=19.239s B=15.589s B/A median 0.810 [0.798, 0.834] n=3 peak B/A 0.987 max 0.988 routes Signature|Signature
+CONTAMINATED (a job went live) babybear/mq-full-12-s0 w=1 [--interreduction-lane-by-occupancy] A=6.952s B=5.995s B/A median 0.862 [0.859, 0.921] n=3 peak B/A 1.004 max 1.005 routes Signature|Signature
+# stopped here: a publication job went live at 00:55Z (package C's census, about 4 h) and the 38 cells below this point were not run

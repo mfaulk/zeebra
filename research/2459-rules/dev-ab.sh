@@ -4,7 +4,7 @@
 B=${1:?usage: dev-ab.sh /path/to/m34_matrix}
 here="$(cd "$(dirname "$0")" && pwd)"
 quiet() { while "$here/../../tools/bench-job" quiet-needed >/dev/null; do sleep 60; done; }
-ab() { quiet; python3 "$here/ab.py" "$B" "$@" 2>&1 | tail -1; }
+ab() { quiet; local line; line=$(python3 "$here/ab.py" "$B" "$@" 2>&1 | tail -1); if "$here/../../tools/bench-job" quiet-needed >/dev/null; then echo "CONTAMINATED (a job went live) $line"; else echo "$line"; fi; }
 C8=40-47; C1=48; C32=0-7,40-63
 F4="--task gb --engine f4 --wall-s 900 --live-budget-mb 68720 --matrix-side 100000000"
 echo "# coprime"; R=--coprime-stop-on-overdetermined
