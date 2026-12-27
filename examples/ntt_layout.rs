@@ -17,7 +17,9 @@
 //! over BabyBear and KoalaBear on aarch64 (#1208), and `against=blocked` makes the other arm the
 //! blocked transform with the scalar row, so the ratio isolates the kernel (`against=packed`: with
 //! the field's own row). `workers=N` runs the
-//! blocked arms on a team.
+//! blocked arms on a team, and `against-workers=N` gives a blocked other arm its own team (default:
+//! `workers`), so `workers=4 against=packed against-workers=1` reads a team against one thread
+//! (#2546).
 //!
 //! `reversal=Q` gives the blocked arm a bit reversal by tiles of side `2^Q` (`0`: the pairwise
 //! loop; absent: the default plan's), and `against-reversal=Q` does the same for a blocked other
@@ -45,6 +47,8 @@ struct Arms {
     /// The blocked other arm uses the field's own butterfly row too (`against=packed`).
     against_packed: bool,
     workers: usize,
+    /// The blocked other arm's team.
+    against_workers: usize,
     /// The blocked arm's bit reversal, `None` for the default plan's.
     reversal: Option<u32>,
     /// The other arm's, when it is blocked.
@@ -83,10 +87,10 @@ fn run<F: KnownOrder>(
     let other_kernel = |values: &mut [F], domain: &[F], block: usize| {
         if arms.against_blocked && arms.against_packed {
             let reversal = arms.against_reversal;
-            transform_packed_unstable(values, domain, block, 0, arms.workers, reversal);
+            transform_packed_unstable(values, domain, block, 0, arms.against_workers, reversal);
         } else if arms.against_blocked {
             let reversal = arms.against_reversal;
-            transform_blocked_unstable(values, domain, block, 0, arms.workers, reversal);
+            transform_blocked_unstable(values, domain, block, 0, arms.against_workers, reversal);
         } else {
             transform_reference_unstable(values, domain);
         }
@@ -177,6 +181,7 @@ fn main() {
         },
         against_packed: value("against").as_deref() == Some("packed"),
         workers: number("workers", 1) as usize,
+        against_workers: number("against-workers", number("workers", 1)) as usize,
         reversal: value("reversal").map(|v| v.parse().unwrap()),
         against_reversal: value("against-reversal").map(|v| v.parse().unwrap()),
     };
@@ -196,7 +201,7 @@ fn main() {
         named
     };
     eprintln!(
-        "# build {}; ratio = blocked / reference; blocked arm: {} row, {} worker(s); reference arm: {}",
+        "# build {}; ratio = blocked / reference; blocked arm: {} row, {} worker(s); reference arm: {} ({} worker(s) if blocked)",
         zeebra::util::build_profile(),
         if arms.packed { "the field's own" } else { "scalar" },
         arms.workers,
@@ -207,6 +212,7 @@ fn main() {
         } else {
             "the reference kernel"
         },
+        arms.against_workers,
     );
     println!("field\tsize\tblock\treference_us\tblocked_us\tmedian_round_ratio");
     for field in fields {
@@ -233,6 +239,7 @@ mod tests {
             against_blocked: false,
             against_packed: false,
             workers: 1,
+            against_workers: 1,
             reversal: None,
             against_reversal: None,
         };
@@ -250,6 +257,7 @@ mod tests {
                 against_blocked: true,
                 against_packed: true,
                 workers,
+                against_workers: 1,
                 reversal: Some(reversal),
                 against_reversal: Some(against_reversal),
             };
@@ -267,6 +275,7 @@ mod tests {
                 against_blocked,
                 against_packed: false,
                 workers,
+                against_workers: workers,
                 reversal: None,
                 against_reversal: None,
             };
