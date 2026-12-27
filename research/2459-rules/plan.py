@@ -208,8 +208,12 @@ JOBS = {
     # Six more pairs of the dependence rule's claimed cell, Katsura-13's forced walk at 16 workers
     # (the row is not one the rule's two dimensions were set on), for nine with `dep`'s three.
     'depclaim': (6, 1400, 1800, [('k13walk', dep_argv('lex', DEP_WALK), [16], DEP_ARMS[:2], dep(DEP_K13))]),
+    # `sparse` once more at six pairs, for nine on every cell: the bilinear rule's claim, and the
+    # seven attempts of `sparse` the harness flagged. Declared after `sparse` was read.
+    'sparseagain': (6, 600, 270, [
+        ('sp', RULE, [8, 32], BOTH + [('bilinear', BILINEAR), ('coprime', COPRIME)], lambda: SPARSE6)]),
 }
-ORDER = ['guards', 'claims9', 'sparse', 'conventional', 'h412', 'depkb', 'dep', 'reread', 'again', 'dephold', 'claimsagain', 'depclaim']
+ORDER = ['guards', 'claims9', 'sparse', 'conventional', 'h412', 'depkb', 'dep', 'reread', 'again', 'dephold', 'claimsagain', 'depclaim', 'sparseagain']
 POINT_GROUPS = ('ctl',)
 
 
