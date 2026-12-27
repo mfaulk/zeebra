@@ -118,6 +118,33 @@ The gate: 817.15 s ÷ 1.25 = 653.7 s, so a build must save **163.4 s**, 31.2% of
 - Invariants. The basis is identical by digest on every row and worker count (`ranked_tests`, and the census arm before and after). The argument: a row's remainder against the pivots of smaller signature is unique, and a head-reduced pivot differs from its final form by pivots of still smaller signature, so the span is the same. Only `finals` feed the basis. A lead is still claimed only once `known`, so the frontier rule and promotions (#2156) are unchanged. A band row that is frozen or abandoned withdraws nothing, since its announcement already stands today.
 - Off by default behind a `SignatureTuning` switch until the after-read; the census reads the same fields before and after.
 
+## 4a. The second lane's gate (#2457)
+
+Two counts were added to the census after the reading above, each read once on 8×8 BabyBear and on 4×12 BabyBear at 32 workers (jobs `gate` at `5ac5df89` and `tail` at `4411b04b`, tags `measured/2457-gate` and `measured/2457-tail`; census binaries `e6761e1d…de68` and `TAILSHA`; 0.24 h and TAILH h of child wall).
+
+**Count 1: compute after a wait, by the wait it followed.** This is the count §4 named.
+
+| Row | Cascade wall (s) | Compute | Before a first wait | After a frontier wait | After a finished-row wait | Wall with computing workers behind a finished-row wait only |
+|---|--:|--:|--:|--:|--:|--:|
+| 8×8 BabyBear | 527.59 | 1,648.9 | 1,026.95 | 64.25 | 557.68 | 438.64 s (83.1%) |
+| 4×12 BabyBear | 4.77 | 13.66 | 6.85 | 0.30 | 6.51 | 4.38 s (91.8%) |
+
+§4's condition (at least 193 of the thread-seconds after a first wait sit behind finished-row waits) holds with 557.68. §4's apportioning by waiting thread-seconds understated it: batch 7 waits mostly on the frontier but computes mostly after finished-row waits (178.4 of 239.9 thread-s). The bound moves from 1.64× to 820.77 ÷ (820.77 − 438.64) = **2.15×**.
+
+**The condition was necessary and is not sufficient.** Compute after a finished-row wait is the waiting row's own work: applying the pivot it waited for and going on. The lane does not remove that work. It removes the wait for the earlier row's *tail*, so what leaves the chain is the tail compute of each row, and only where the pass is advancing by tails alone.
+
+**Count 2: tails.** A claim's compute after every row of it has announced is tail compute (for a band of four, after the fourth announces, which undercounts). `tail_only_wall_ns` is the wall in which some worker computes and every computing worker is in a tail. In that wall every other worker waits on a row whose lead is already claimed, which is the wall the lane can return. The projection was fixed before this count was read: call ÷ (call − tail-only wall), an upper figure that assumes a later row loses nothing by inheriting an unreduced tail.
+
+TAILTABLE
+
+**What the prototype found** (branch `feat/2457-second-lane`, `be4bb144`; not timed):
+
+- *An unguarded head is unsound.* With heads served to every later row, `test_synthetic_ranked_claims_match_the_serial_pass_with_promotions` fails at its first promoting batch (seed 1, 5 targets, 2 workers, field rows, no adverse schedule). The cause is the one case the uniqueness argument of §4 misses: a reducer row *b* at a column that an earlier batch row *k* leads, with the head's row *j* below *b*'s signature and the later row *t* above it. Row *j* reduced that column by *k*; row *t* reduces it by *b*. The two remainders differ by a multiple of *b* − *k*, which is in the span of *t*'s pivots only if *b*'s own remainder is an element. Where it is singular, or where a target holds *b*'s signature and *b* is not promoted, it is not.
+- *A guarded head passes.* A head carries the least reducer signature not below its row's, and serves a later row only up to that signature. With the guard all 24 ranked and cascade identity tests pass, among them the synthetic batches with promotions, eco under adverse schedules at 1–32 workers, and the 31-bit lane, small-field and wide-field families; reductions by a head occur in them (`claim_head_pivots > 0`).
+- *The prototype covers one-row claims only.* It snapshots a row by ending the reduction at the announcement and starting it again from the head, which needs no kernel change. On 8×8 BabyBear batches 7 and 8 are claimed four rows at a time (4,019 claims for 16,076 rows; 6,077 for 20,538), and a band publishes nothing until its sweep ends. A build that moves the gate rows needs the band sweep (`linalg::lane`, `LaneBand::sweep`) to publish each row at its lead.
+
+GATEVERDICT
+
 ## 5. #2444: the stage split on bilinear 4×12 at 8 and 32
 
 BabyBear held-out seed, `census` arm, wall seconds a stage; "threads" is busy thread-seconds over wall, and "one thread" the part of the stage's wall a single thread holds while the team has nothing to do.
