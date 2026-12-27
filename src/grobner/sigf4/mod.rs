@@ -804,6 +804,8 @@ pub struct SigF4Statistics {
     /// for an earlier target's final row.
     pub claim_announcement_waits: u64,
     pub claim_final_waits: u64,
+    /// #2457: reductions by a row's head, published at its announcement, before its final row.
+    pub claim_head_pivots: u64,
     /// The most bytes any batch charged to [`SigF4Options::max_live_bytes`], on either cascade
     /// (the serial one since #962). The same at every worker count (#1271).
     pub claim_peak_live_bytes: usize,

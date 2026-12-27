@@ -3110,6 +3110,7 @@ fn sig_counters(s: &zeebra::grobner::sigf4::SigF4Statistics) -> Json {
             Json::int(s.claim_announcement_waits),
         ),
         ("claim_final_waits", Json::int(s.claim_final_waits)),
+        ("claim_head_pivots", Json::int(s.claim_head_pivots)),
         (
             "claim_promotion_fallbacks",
             Json::size(s.claim_promotion_fallbacks),

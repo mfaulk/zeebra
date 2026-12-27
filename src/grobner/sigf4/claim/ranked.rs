@@ -364,9 +364,9 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
                 && self.sig_of(ranked, j as usize).cmp_in(&t, order) == Ordering::Less
         };
         let mut known = false;
-        let mut lead = led;
+        let lead = Cell::new(led);
         let mut polls = 0;
-        let (mut row, later) = workspace.reduce_pivots(&entries, |c| {
+        let mut resolve = |c: usize| {
             if self.safe_point(shared, &mut polls, slot) {
                 return None;
             }
@@ -413,24 +413,26 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
                 let j = j as usize;
                 let mut round = 0;
                 let mut waiting = None;
-                if shared.finals[j].0.get().is_none() {
+                let mut pivot = shared.pivot_of(j, &t, order);
+                if pivot.is_none() {
                     shared.final_waits.fetch_add(1, Relaxed);
                     waiting = Some(census::wait(Why::Final));
                 }
                 let pivot = loop {
-                    if let Some(done) = shared.finals[j].0.get() {
+                    if let Some(done) = pivot {
                         break done;
                     }
                     if !backoff(shared, &mut round, self.deadline) {
                         return None;
                     }
+                    pivot = shared.pivot_of(j, &t, order);
                 };
                 drop(waiting);
                 assert_eq!(pivot.kind, Kind::Element, "only an element is a pivot (E2)");
                 return Some(pivot.pivot());
             }
-            if !lead {
-                lead = true;
+            if !lead.get() {
+                lead.set(true);
                 shared.owner[c].store(slot as u32, Release);
                 #[cfg(test)]
                 if let Some(adversary) = &self.adversary {
@@ -446,8 +448,43 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
                 }
             }
             None
+        };
+        // The pass stops reducing where the row announces its lead, so that what it returns is
+        // the row's head: later rows reduce by it while this one reduces its own tail.
+        let mut announced = false;
+        let (mut row, mut later) = workspace.reduce_pivots(&entries, |c| {
+            if announced {
+                return None;
+            }
+            let pivot = resolve(c);
+            announced = lead.get() && !led;
+            pivot
         });
-        if !lead {
+        if announced && !shared.stopped() {
+            if let Some(&(at, value)) = row.first() {
+                if self.block.classify(&t, &[(at, F::one())]) == Kind::Element {
+                    let inverse = value.inverse();
+                    let head: Vec<_> = row.iter().map(|&(c, v)| (c, v * inverse)).collect();
+                    let lane = self.block.lane_row(&head);
+                    shared.charge(Self::entry_bytes(&head), self.live_limit);
+                    let outcome = Outcome {
+                        kind: Kind::Element,
+                        row: if lane.is_some() && !self.block.field_copies {
+                            Vec::new()
+                        } else {
+                            head
+                        },
+                        products: 0,
+                        lane,
+                    };
+                    let _ = shared.heads[slot].set((outcome, shared.reducer_from(&t, order)));
+                }
+                let (tail, more) = workspace.reduce_pivots(&row, &mut resolve);
+                row = tail;
+                later += more;
+            }
+        }
+        if !lead.get() {
             self.ranked_announce(shared, ranked, slot, None);
         }
         if shared.stopped() {
@@ -565,17 +602,19 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
                 let j = j as usize;
                 let mut round = 0;
                 let mut waiting = None;
-                if shared.finals[j].0.get().is_none() {
+                let mut pivot = shared.pivot_of(j, &t, order);
+                if pivot.is_none() {
                     shared.final_waits.fetch_add(1, Relaxed);
                     waiting = Some(census::wait(Why::Final));
                 }
                 let pivot = loop {
-                    if let Some(done) = shared.finals[j].0.get() {
+                    if let Some(done) = pivot {
                         break done;
                     }
                     if !backoff(shared, &mut round, self.deadline) {
                         return None;
                     }
+                    pivot = shared.pivot_of(j, &t, order);
                 };
                 drop(waiting);
                 assert_eq!(pivot.kind, Kind::Element, "only an element is a pivot (E2)");
