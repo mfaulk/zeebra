@@ -1558,12 +1558,9 @@ pub fn random_bivariate<F: FiniteField, R: rand::RngCore + rand::CryptoRng>(
 /// degree by `d²`, and a generic pair attains it: the observed degree is exactly half the bound,
 /// which is what `resultant-elimination.md` §3 saw on the one corpus row that finished. The
 /// coefficients of `x^d` and `y^d` are forced nonzero so both degrees are what the shape claims.
-/// Test-only, shared by the module's tests and the point route's (#2481, #2482).
-#[cfg(test)]
-pub(crate) fn random_bivariate_of_total_degree<
-    F: FiniteField,
-    R: rand::RngCore + rand::CryptoRng,
->(
+/// Shared by the module's tests, the point route's (#2481, #2482) and the re-costing instrument
+/// `examples/resultant_recost.rs` (#2480), which is why it is public.
+pub fn random_bivariate_of_total_degree<F: FiniteField, R: rand::RngCore + rand::CryptoRng>(
     degree: u32,
     rng: &mut R,
 ) -> MultivariatePolynomial<2, F> {

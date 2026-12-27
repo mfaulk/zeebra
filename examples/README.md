@@ -85,6 +85,7 @@ opening doc comment gives its arguments. `support/` holds modules that examples 
 | `heap_division` | Monagan–Pearce heap division against the merge route. |
 | `gcd_routes` | Multivariate GCD routes, with size profiles kept apart from timing. |
 | `determinant_sweep` | The cost of one Sylvester determinant across five matrix orders. |
+| `resultant_recost` | The bivariate resultant route's field operations per stage and kernel on corpus-shaped pairs, beside the default route's work counters (#2480). |
 | `determinant_width` | Field-width attribution and kernel comparison for the determinant stage. |
 | `specialization_batch` | Per-sample specialization against a forward-difference batch. |
 | `monomial_packing` | Packing small monomials into one `u64` comparison key. |

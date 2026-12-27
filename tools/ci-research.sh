@@ -184,6 +184,9 @@ case "$1" in
             grobner::tests::core::matrices::captured_corpus_row_space
         cargo test --features research-work --lib linalg::selective
         cargo test --features research-work --example mq10_profile
+        cargo test --features research-work --example resultant_recost
+        python3 research/2480-resultant-recost/tables.py --self-test
+        python3 research/2480-resultant-recost/tables.py research/2480-resultant-recost/records.jsonl | diff - research/2480-resultant-recost/tables.md
         ;;
     research-blocked)
         cargo test --features research-blocked --lib linalg::blocked
