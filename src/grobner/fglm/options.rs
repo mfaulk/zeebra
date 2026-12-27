@@ -132,7 +132,8 @@ pub const DEPENDENCE_TEAM_NARROW_DIMENSION: usize = 2_048;
 /// How the classical walk's dependence stage is given its threads.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum DependenceTeam {
-    /// [`FglmOptions::dependence_workers`] threads on every walk. Every preset.
+    /// [`FglmOptions::dependence_workers`] threads on every walk. The two classical presets,
+    /// [`FglmOptions::unbounded`] and [`FglmOptions::baseline`].
     #[default]
     Fixed,
     /// The size rule (#2374): up to `workers` threads on a walk whose quotient dimension is at
@@ -325,9 +326,11 @@ pub struct FglmOptions {
     pub dependence_workers: usize,
 
     /// Whether [`Self::dependence_workers`] stands on every walk or a size rule decides.
-    /// [`DependenceTeam::Fixed`] in every preset; [`Self::with_sized_dependence_team`] asks for
-    /// the rule, which keeps a walk under [`DEPENDENCE_TEAM_DIMENSION`] on the calling thread
-    /// ([`DEPENDENCE_TEAM_NARROW_DIMENSION`] over a prime field of 32 bits or fewer).
+    /// The rule at up to sixteen threads in [`Self::recommended`] since M46's pinned read
+    /// (`docs/research/m46-r-rules.md`), [`DependenceTeam::Fixed`] in the two classical presets.
+    /// The rule keeps a walk under [`DEPENDENCE_TEAM_DIMENSION`] on the calling thread
+    /// ([`DEPENDENCE_TEAM_NARROW_DIMENSION`] over a prime field of 32 bits or fewer);
+    /// [`Self::with_dependence_workers`] puts a fixed count back.
     pub dependence_team: DependenceTeam,
 
     /// How [`ConversionStrategy::Adaptive`] decides that the last operator is too dense for the
@@ -470,7 +473,7 @@ impl FglmOptions {
             border_batch: BorderBatch::recommended(),
             wiedemann_workers: 16,
             dependence_workers: 1,
-            dependence_team: DependenceTeam::Fixed,
+            dependence_team: DependenceTeam::Sized { workers: 16 },
             dense_operator_rule: DenseOperatorRule::OperationCount,
             memory_ceiling: None,
         }
@@ -749,15 +752,29 @@ mod tests {
         assert_eq!(team.dependence_workers, 16);
     }
 
-    /// No preset takes the size rule, and under none does the dimension or the field change the team asked for.
+    /// The recommended options take the size rule at sixteen threads, and a fixed count replaces it.
     #[test]
-    fn test_no_preset_sizes_the_dependence_team_by_rule() {
-        for preset in [
-            FglmOptions::recommended(),
-            FglmOptions::default(),
-            FglmOptions::unbounded(),
-            FglmOptions::baseline(),
-        ] {
+    fn test_the_recommended_options_size_the_dependence_team_by_rule() {
+        for preset in [FglmOptions::recommended(), FglmOptions::default()] {
+            assert_eq!(
+                preset.dependence_team,
+                DependenceTeam::Sized { workers: 16 }
+            );
+            assert_eq!(preset, preset.with_sized_dependence_team(16));
+            assert_eq!(preset.dependence_workers_at::<Wide>(1_023), 1);
+            assert_eq!(preset.dependence_workers_at::<Wide>(1_024), 16);
+            assert_eq!(preset.dependence_workers_at::<BabyBear>(2_047), 1);
+            assert_eq!(preset.dependence_workers_at::<BabyBear>(2_048), 16);
+            let fixed = preset.with_dependence_workers(1);
+            assert_eq!(fixed.dependence_team, DependenceTeam::Fixed);
+            assert_eq!(fixed.dependence_workers_at::<Wide>(1 << 20), 1);
+        }
+    }
+
+    /// Neither classical preset takes the size rule, and under neither does the dimension or the field change the team asked for.
+    #[test]
+    fn test_no_classical_preset_sizes_the_dependence_team_by_rule() {
+        for preset in [FglmOptions::unbounded(), FglmOptions::baseline()] {
             assert_eq!(preset.dependence_team, DependenceTeam::Fixed);
             for dimension in [1, DEPENDENCE_TEAM_DIMENSION, 1 << 20] {
                 assert_eq!(preset.dependence_workers_at::<Wide>(dimension), 1);

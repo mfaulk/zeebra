@@ -2,7 +2,7 @@
 
 The note is [`docs/research/m46-r-rules.md`](../../docs/research/m46-r-rules.md). The plan is
 `docs/MILESTONE-WORKING-CORES.md` §3 R and §4. This directory holds the development evidence
-behind each rule and the **staged, unsubmitted** combined read.
+behind each rule and the pinned combined read.
 
 - **Rule tree:** the branch commit `1d0366b1` (tag `measured/2459-rules-dev`), `main` at
   `10140682` plus the four rule options and `--m46-rules`. Development binaries were built with
@@ -29,50 +29,47 @@ behind each rule and the **staged, unsubmitted** combined read.
 | `fewest-fl/` | `dense_quadratic_fewest_fl` on 30 `mq-random` seeds (#997): the rule's admission and the product count with and without it (`seeds.py`, `seeds.jsonl`). |
 | `peak-2326/` | #2326. `katsura-11-arms.jsonl.gz`: 900 runs of Katsura-11, three arms. `katsura-11-lanes-peaks.txt.gz`: 2,238 more of the lanes arm under an allocation shim and an `smaps` sampler. `smaps-excursion.txt`, `smaps-normal.txt`: one excursion's mappings beside a normal run's. `base-aslr.jsonl.gz`: 28,800 runs of Katsura-7 with the load base; `base-noaslr.jsonl.gz`: 7,200 under `setarch -R`. `arms.py`, `base.py`, `smaps.sh` ran them. |
 
-## The staged read
+## The pinned read
 
-`plan.py --list` prints the jobs. One binary, two main arms: `off` (no flag) and `rules`
-(`--m46-rules`); a per-rule arm where the census says a rule fires on a guard or two rules meet.
-Publication mode, CCDs 1–4 (CPUs 8–39), arms rotated, rows and limits M45's.
+`plan.py --list` prints the jobs; `jobs/` has the manifest of each as submitted. One binary, two
+main arms: `off` (no flag) and `rules` (`--m46-rules`); a per-rule arm where two rules meet on a
+row; Z0 beside them on the guards. Publication mode, attended `tools/bench-job run`, CCDs 1–4
+reserved (CPUs 8–39), arms rotated, rows and limits M45's. Run on 2026-12-27.
 
-| Job | Groups | Workers | Pairs | Estimate (s) |
-|---|---|---|--:|--:|
-| `guards` | M40's 24 guards, `off`/`rules`; the two dense MQ guards at BabyBear, `off`/`lane` | 1, 8, 32 | 3 | 3,900 |
-| `claims9` | `over` planted MQ and MinRank (`off`, `rules`, `coprime`, `lane`); `mq20` the panel's dense MQ-20 rows, held out (`off`, `rules`, `coprime`); `ks` Kipnis–Shamir; `mqr` `mq-random-10` (`+promote`); `named` forced conventional guards; `ctl` point controls | 8, 32 (`named` 1, 8) | 9 | 4,800 |
-| `sparse` | ten seeded sparse bilinear rows (`off`, `rules`, `bilinear`, `coprime`) | 8, 32 | 3 | 2,500 |
-| `conventional` | Poseidon2 R_P = 3, #2325's row (`off`, `rules`, and `promote`, the unconditioned `--promote-first`); the AIR chain; the F4 read's nine serial rows under the forced engine (`off`, `rules`, `forward`) | 8; 8, 32; 1 | 3 | 4,400 |
-| `h412` | bilinear 4×12 at BabyBear, M45's held-out row, a control | 8, 32 | 3 | 400 |
-| `dep` | #2374's dependence team rule (`off`, `team` = `--sized-dependence-team`) on the point controls, D = 2,401 and Katsura-13 lex. **No manifest yet:** the flag exists from `014f6211` (#2471), after `build.json`'s commit, and `plan.py dep` refuses an older binary | 8, 16, 32 | 9 | 600 |
+- **The read's binary:** `main` at `4110063b4b67` (after #2518 and #2515), built by `build.sh` in
+  an empty directory; `build.json` has its SHA-256, `2ae1ea3d…4f74`, in the pinned store.
+- **Z0:** `v0.11.0` at `4d6333aef628`, SHA-256 `13aef68b…441b`, pinned by #2456.
+- **Other trees** on the guard re-read, all from the pinned store: `228a1463a001`
+  (`bf25c4a6…a6d6`), `0c7f205a158c` (`fe472a7f…c6dc`), `17ea5556d969` (`4f813a5b…56e3`).
 
-16,600 s (4.6 h) of the 9 h budget, `dep` included. #2374's last comment lists forced-walk reads
-its own script takes (`research/2374-dependence-team-rule/read.py`); they are not in this plan. Estimates are the committed M45 records'
-solver clocks for the no-flag arm, charged to every arm, times 1.3. If the budget tightens, cut
-in this order: `h412`; `rp3-promote` (it reads #2325, not a rule); `claims9`'s `named` and `ctl` groups to
-three pairs; `guards` at one worker.
+| Job | Id | Groups | Workers | Pairs | Child wall (s) |
+|---|---|---|---|--:|--:|
+| `guards` | `1d28975eef20` | M40's 24 guards, `z0`/`off`/`rules`; the two dense MQ guards at BabyBear, `off`/`lane` | 1, 8, 32 | 3 | 3,941 |
+| `claims9` | `3132d172ee4e` | `pl` two planted rows; `mr` MinRank q = 7, 8; `mq20` the panel's three dense MQ-20 rows; `ks` seven held-out Kipnis–Shamir rows; `mqr` `mq-random-10` | 8, 32 (`ks` 8) | 9 | 2,806 |
+| `depkb` | `e4fe475d9d0e` | #2374: the two KoalaBear point rows, `off`/`rule`/`team16` | 8, 32 | 9 | 70 |
+| `dep` | `a7bc43a19c7f` | #2374: five forced walks, Katsura-13's forced walk and default route | 16 (walk also 32) | 3 | 1,629 |
+| `sparse` | `97fcb713c37f` | six seeded sparse bilinear rows, `off`/`rules`/`bilinear`/`coprime` | 8, 32 | 3 | 149 |
+| `conventional` | `ceae37fac1b5` | `rp3` Poseidon2 R_P = 3 (`promote` is the unconditioned `--promote-first`); `air`; `serial` nine forced serial rows (`forward`); `named`; `ctl` six point controls | 8; 8, 32; 1; 1, 8; 8, 32 | 3 | 4,397 |
+| `h412` | `b70362c4bc2f` | bilinear 4×12 at BabyBear | 8, 32 | 3 | 169 |
+| `reread` | `0a030ae24aaa` | three guard rows, `z0`, three older trees, `off`, `rules` | 8, 32 | 8 (stopped at 295 of 324 attempts on its aggregate-wall limit) | 701 |
+| `again`, `claimsagain`, `sparseagain`, `convagain` | `6fe35e460955`, `2d3da79783cb`, `eb8bd4285f37`, `2384f83306d5` | cells of flagged attempts and of cells over 1.02 on three pairs, once more | as first read | 3, 4, 6, 6 | 196, 388, 298, 247 |
+| `dephold`, `depclaim` | `f67a1bf17e5a`, `cf0c40006e09` | #2374's held row; six more pairs of Katsura-13's forced walk | 8; 16 | 3, 6 | 222, 1,056 |
 
-- **The read's binary:** `main` at `228a1463a001` (#2476 merged), built by `build.sh` in an empty
-  directory and put in the pinned store; `build.json` has its SHA-256, `bf25c4a6…a6d6`. The
-  census repeated on it gives the same 684 lines as `routes.tsv`. The manifests in `jobs/` name it.
-  If the read is to carry another change (package C's), rebuild and regenerate: the first block.
+2,769 attempts, 16,268 s (4.52 h) of child wall against a ceiling of 25,200 s. The last seven
+jobs were declared after an earlier one was read, each in a commit before its first attempt.
 
-To run it (the orchestrator's step; **nothing here was submitted**). As staged:
+| File | What |
+|---|---|
+| `records.jsonl.gz` | one line an attempt, from the jobs' journals (`tables.py extract`) |
+| `tables.md` | ledger, every paired ratio with its interval and peak, digests, completion, the attempts not timed (`tables.py tables`) |
+| `ratios.jsonl` | the ratios of `tables.md`, one JSON line each |
+| `excluded.json` | six attempts left out by hand, each with its reason: #2326's executable-mapping peak |
+| `routes-final.tsv` | the route census repeated on the read's binary: `routes.tsv` line for line, then #2374's rows |
+| `dependence-census.tsv` | #2374's census on the read's binary: the dependence rule's own reply at 1, 8 and 32 workers |
 
-```bash
-tools/bench-reserve.sh reserve 1,2,3,4
-for job in guards claims9 sparse conventional h412; do tools/bench-job submit "research/2459-rules/jobs/$job.json"; done
-# each submit prints a job id; then, attended, in this order:
-tools/bench-job run <id>
-tools/bench-reserve.sh release
-```
-
-On another tree:
-
-```bash
-research/2459-rules/build.sh <commit> /buildcache/cargo-target/zeebra-2459-read > research/2459-rules/build.json
-python3 tools/pinned_store.py put --name m34_matrix /buildcache/cargo-target/zeebra-2459-read/m34_matrix
-python3 research/2459-rules/routes.py "$(python3 tools/pinned_store.py get <sha256>)" > /tmp/routes.tsv
-python3 research/2459-rules/routes.py --check /tmp/routes.tsv
-for job in guards claims9 sparse conventional h412 dep; do
-  python3 research/2459-rules/plan.py "$job" --agent "$(scripts/agent/zb-claim.sh id)" > "research/2459-rules/jobs/$job.json"
-done
-```
+To reproduce: `tools/bench-reserve.sh reserve 1,2,3,4`, `tools/bench-job submit jobs/<job>.json`,
+`tools/bench-job run <id>`, `tools/bench-reserve.sh release`; then
+`tables.py extract /buildcache/bench-jobs/<id>... --out records.jsonl.gz` and
+`tables.py tables records.jsonl.gz --cells ratios.jsonl > tables.md`. On another tree,
+`build.sh <commit> <dir under /buildcache/cargo-target/zeebra-2459*> > build.json`, put the binary
+in the pinned store, and regenerate each manifest with `plan.py <job> --agent <id>`.

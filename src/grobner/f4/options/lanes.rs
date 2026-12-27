@@ -12,9 +12,10 @@ pub struct F4Lanes {
     /// Faugère–Lachartre order are unchanged. The signature engine's lane is
     /// [`prime31_lane`](crate::grobner::sigf4::SignatureTuning::prime31_lane).
     ///
-    /// Off at every preset: forced on, it costs Noon-6 and Noon-8 7–9% at one worker
-    /// (`research/1273-lane31-default/`). [`forward_lane_min_reuse`](Self::forward_lane_min_reuse)
-    /// is its per-batch rule (#1308), whose bench-host read is open.
+    /// Forced on every batch it costs Noon-6 and Noon-8 7–9% at one worker
+    /// (`research/1273-lane31-default/`); [`forward_lane_min_reuse`](Self::forward_lane_min_reuse)
+    /// is its per-batch rule (#1308). On at [`recommended`](Self::recommended) since M46's pinned
+    /// read (`docs/research/m46-r-rules.md`), off at [`baseline`](Self::baseline).
     ///
     /// [`Backend::Adaptive`]: crate::linalg::echelon::Backend::Adaptive
     pub prime31_lane: bool,
@@ -22,7 +23,8 @@ pub struct F4Lanes {
     /// #1409: run a structured batch's serial forward pass in the 64-bit lane (`u128` cells, one
     /// reduction per column; see [`crate::linalg::lane`]) when the field offers it, a prime from
     /// 2^32 up such as Goldilocks, and the backend is [`Backend::Adaptive`]. The echelon form is
-    /// the same entry for entry. Off at every preset.
+    /// the same entry for entry. On at [`recommended`](Self::recommended) since M46's pinned read
+    /// (`docs/research/m46-r-rules.md`), off at [`baseline`](Self::baseline).
     ///
     /// [`Backend::Adaptive`]: crate::linalg::echelon::Backend::Adaptive
     pub prime64_lane: bool,
@@ -104,7 +106,11 @@ impl F4Lanes {
     ///
     /// [`F4Options::recommended`]: crate::grobner::F4Options::recommended
     pub fn recommended() -> Self {
-        Self::baseline()
+        Self {
+            prime31_lane: true,
+            prime64_lane: true,
+            ..Self::baseline()
+        }
     }
 }
 
