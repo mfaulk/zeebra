@@ -44,8 +44,6 @@ pub mod team_idle;
 pub(crate) mod team_idle;
 pub mod transform;
 pub mod weight_detector;
-#[cfg(feature = "research-wide-ring")]
-pub mod wide_census;
 // Singular's weighted bases, committed as literals. Test data only: nothing on a shipping path
 // reads it, and `weighted_reference_bases::tests` is the differential check #624 asked for.
 #[cfg(test)]

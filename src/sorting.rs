@@ -29,15 +29,7 @@ pub(crate) fn sort_handles_descending<const N: usize>(
     monomials: &mut [(Monomial<N>, u32)],
     order: MonomialOrder,
 ) {
-    monomials.sort_unstable_by(|a, b| {
-        #[cfg(feature = "research-wide-ring")]
-        crate::grobner::wide_census::dense(
-            crate::grobner::wide_census::Site::ConstructionCompare,
-            1,
-            [&a.0, &b.0],
-        );
-        order.cmp(&b.0, &a.0)
-    });
+    monomials.sort_unstable_by(|a, b| order.cmp(&b.0, &a.0));
 }
 
 /// #1916: distinct `monomials` in descending order, each with the position it was given at. A
@@ -50,21 +42,11 @@ pub(crate) fn columns_descending<const N: usize>(
     if N >= SUPPORT_MIN_VARIABLES {
         let references: Vec<&Monomial<N>> = monomials.iter().collect();
         if let Some(positions) = positions_descending_by_support(&references, order) {
-            #[cfg(feature = "research-wide-ring")]
-            {
-                use crate::grobner::wide_census::{dense, Site};
-                dense(Site::ConstructionCopy, 2, monomials);
-            }
             return positions
                 .into_iter()
                 .map(|position| (monomials[position as usize], position))
                 .collect();
         }
-    }
-    #[cfg(feature = "research-wide-ring")]
-    {
-        use crate::grobner::wide_census::{dense, Site};
-        dense(Site::ConstructionCopy, 2, monomials);
     }
     let mut sorted: Vec<(Monomial<N>, u32)> = monomials.iter().copied().zip(0u32..).collect();
     sort_handles_descending(&mut sorted, order);
@@ -300,8 +282,6 @@ fn positions_by_support_keys<const N: usize>(
     );
     let list = |start: u32, len: u32| &words[start as usize..(start + len) as usize];
     keys.sort_unstable_by(|&(da, sa, la, _), &(db, sb, lb, _)| {
-        #[cfg(feature = "research-wide-ring")]
-        crate::grobner::wide_census::count(crate::grobner::wide_census::Event::SortKeyCompares, 1);
         db.cmp(&da).then_with(|| {
             if reverse {
                 list(sa, la).cmp(list(sb, lb))

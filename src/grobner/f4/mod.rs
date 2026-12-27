@@ -514,12 +514,6 @@ fn monic_generator<const N: usize, F: FiniteField>(
         Some(p.leading_coefficient(order))
     };
     let lead = lead.expect("a nonzero generator has a leading term");
-    #[cfg(feature = "research-wide-ring")]
-    {
-        use crate::grobner::wide_census::{dense, Site};
-        dense(Site::SetupLead, 1, p.terms().keys());
-        dense(Site::SetupClone, 1, p.terms().keys());
-    }
     p.scale(&lead.inverse())
 }
 
@@ -1578,16 +1572,6 @@ fn minimal_materialized<const N: usize, F: FiniteField>(
             if !kept {
                 return None;
             }
-            #[cfg(feature = "research-wide-ring")]
-            {
-                use crate::grobner::wide_census::{dense, Site};
-                let terms = monic.element(index).terms.iter();
-                dense(
-                    Site::MaterializeTerms,
-                    1,
-                    terms.map(|(monomial, _)| monomial),
-                );
-            }
             Some(monic.polynomial(index))
         })
         .collect()
@@ -1607,11 +1591,6 @@ fn undivided_leads<const N: usize>(leads: &[Monomial<N>]) -> Vec<bool> {
             !keys.iter().enumerate().any(|(j, &(d, s))| {
                 if j == i || d > degree || s & !support != 0 {
                     return false;
-                }
-                #[cfg(feature = "research-wide-ring")]
-                {
-                    use crate::grobner::wide_census::{dense, Site};
-                    dense(Site::MaterializeDivides, 1, [&leads[j], &leads[i]]);
                 }
                 // A divisor of equal degree is the same lead, and the later copy stays.
                 (d < degree || j > i) && crate::grobner::pairs::divides(&leads[j], &leads[i])
