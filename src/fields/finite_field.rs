@@ -380,6 +380,15 @@ where
     fn packed_butterflies() -> bool {
         false
     }
+
+    /// The size from which the serial transform of a field without packed butterflies runs the
+    /// blocked driver with the scalar row on one worker, where its layout beats the reference
+    /// kernel (#2545); `None`, the default, keeps the reference kernel at every size.
+    #[doc(hidden)]
+    #[inline]
+    fn scalar_blocked_from() -> Option<usize> {
+        None
+    }
 }
 
 /// A field element prepared as a repeated multiplier, with up to two words of precomputation.
