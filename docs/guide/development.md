@@ -294,12 +294,21 @@ minutes in, so 64 or 256 codegen units (16.8 GiB) and `lto = off` (16.5 GiB) do 
 Without debuginfo the debug harness still peaks near the runner's limit (#2065; bench host,
 December 2026): 12.2 GiB on one job, 13.8 on two and 15.7 on four. CI therefore sets
 `CARGO_PROFILE_DEV_CODEGEN_UNITS=64`, which takes it to 13.0 GiB on two jobs and 14.1 on four at no
-compile-time cost (128 and 256 units are no better; fewer units are worse). The nightly debug job
-builds the harness alone with `cargo test --lib --no-run -j2` before `cargo build --all-targets`:
-together with the library and the `m34_matrix` example (8 GiB) it summed to 21 GiB on four jobs.
-The research-artifact jobs set `CARGO_BUILD_JOBS=2`, since most of their sets compile the harness
-with a research feature. The PR test build is left on four jobs (15.4 GiB summed, the harness
-overlapping the library) to keep PR CI fast.
+compile-time cost (128 and 256 units are no better; fewer units are worse). `Build and test`
+builds the harness alone with `cargo test --lib --no-run -j1` before anything else, on pull
+requests and nightly alike: together with the library and the `m34_matrix` example (8 GiB) it
+summed to 21 GiB on four jobs. The research-artifact jobs set `CARGO_BUILD_JOBS=2`, since most of
+their sets compile the harness with a research feature.
+
+The harness has since outgrown the runner's memory (#2167; hosted runner, `f3f15702`, 2026-12-27,
+the build's cgroup peak plus its swap peak): 16.8 GiB on two jobs and 16.1 on one, with 14.7
+available. `Build and test` adds 8 GiB of swap, and the build puts 2 to 3 GiB in it. The swap file
+is on the runner's only disk, and a build that pages against it can stop answering: 6 of 18 builds
+on two jobs sat in the step for 48 minutes until the runner was declared lost, with no log, and
+none of 9 on one job did. So the job also turns on zswap, which keeps swapped pages compressed in
+memory (2 GiB in 0.6): on one job no page reaches the disk, and all 18 builds with it finished (12
+on two jobs, 6 on one). One job costs about two minutes of the build. This is margin, not a fix:
+the next gigabyte of tests spends it.
 
 A job that ends with exit code 143, loses its runner, or sits in its build step past an hour is
 the harness having grown, not a flaky runner. Measure the compile before retrying it:
@@ -404,7 +413,7 @@ cargo test --profile ci-release --lib --no-run --timings -j1
 cargo test --profile ci-release --tests --no-run --timings -j2
 CARGO_PROFILE_CI_RELEASE_OPT_LEVEL=3 CARGO_PROFILE_CI_RELEASE_LTO=thin \
   cargo test --profile ci-release --doc -- --test-threads=4
-cargo test --lib --no-run --timings -j2
+cargo test --lib --no-run --timings -j1
 cargo build --all-targets --timings
 bash scripts/agent-checks.sh
 ```
