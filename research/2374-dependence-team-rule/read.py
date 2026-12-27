@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """#2374: the dependence team's size rule, its census and its development A/B.
 
-    read.py census --cand BIN > census.tsv              # where the rule fires; nothing is timed
+    read.py census --cand BIN > census.tsv              # the rule's own reply at 1, 8, 32; owed to #2459
     read.py ab GROUP --base BIN --cand BIN >> ab.jsonl  # interleaved attempts, arms rotated
-    read.py tables census.tsv ab.jsonl.gz [--first ab-first.jsonl.gz] > tables.md
+    read.py tables routes-main.tsv ab.jsonl.gz [--first ab-first.jsonl.gz] > tables.md
 
 `--base` is `m34_matrix` built from `main`, `--cand` the same example built from this branch.
 Rows are the committed inputs of #2277's guards, #2279's panel and #2276's point read, from the
-pinned store. Development mode: `taskset` on the first w of CPUs 8-39, no reservation. Every attempt
-first asks `tools/bench-job quiet-needed`, and the read exits 75 if a publication job is live.
+pinned store. Development mode: `taskset` on the first w of CPUs 8-39, no reservation. The read
+asks `tools/bench-job quiet-needed` every 30 s, between attempts, and exits 75 if a publication job is live.
 """
 import argparse
 import collections
@@ -22,6 +22,7 @@ import pathlib
 import statistics
 import subprocess
 import sys
+import time
 
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
@@ -72,10 +73,18 @@ def rows():
     return out
 
 
+CHECKED = [0.0]
+
+
 def quiet():
-    """Exit 75 if a publication job or a whole-box window is live: this read must not run beside one."""
+    """Exit 75 if a publication job or a whole-box window is live: this read must not run beside one.
+
+    The check takes about 13 s of one core, so it is made at most once every 30 s, off the clock."""
+    if time.monotonic() - CHECKED[0] < 30:
+        return
     if subprocess.run([str(ROOT / 'tools' / 'bench-job'), 'quiet-needed'], capture_output=True).returncode != 1:
         sys.exit(75)
+    CHECKED[0] = time.monotonic()
 
 
 def attempt(binary, path, rid, workers, task, argv, wall, first=8):
@@ -147,21 +156,21 @@ def ratio(cells, arm, against, field):
 
 
 def tables(args):
-    print('# #2374: tables\n\nWritten by `read.py tables`. Development figures.\n\n## 1. Census\n')
+    print('# #2374: tables\n\nWritten by `read.py tables`. Development figures.\n\n## 1. Routes on `main`, and the '
+          'rule\'s decision derived from them\n\n`routes-main.tsv`: `--task lex --stages` on the `base` binary at 8 '
+          'workers, 150 s wall, untimed. `fires` is derived: the conversion reached the classical walk at a '
+          'dimension of the rule. `unknown`: stopped before a route was known.\n')
     cells = list(csv.DictReader(open(args.census), delimiter='\t'))
-    by_row = collections.OrderedDict()
+    print('| Set | Row | Status | Route (fallback) | D | Modulus | Fires |')
+    print('|---|---|---|---|--:|---|---|')
     for c in cells:
-        by_row.setdefault((c['set'], c['row']), []).append(c)
-    print('| Set | Row | Status | Route (fallback) | D | Modulus | Team at 1, 8, 32 | Fires |')
-    print('|---|---|---|---|--:|--:|---|---|')
-    for (kind, rid), cs in by_row.items():
-        routes = sorted({f"{c['route']} ({c['fallback']})" if c['fallback'] != 'None' else c['route'] for c in cs})
-        status = sorted({c['status'] if c['stopped_at'] == 'None' else f"{c['status']} in {c['stopped_at']}" for c in cs})
-        print(f"| {kind} | `{rid}` | {', '.join(status)} | {', '.join(routes)} | "
-              f"{', '.join(sorted({c['dimension'] for c in cs}))} | {cs[0]['modulus']} | "
-              f"{', '.join(c['team'] for c in cs)} | {'**yes**' if any(c['fires'] == 'True' for c in cs) else 'no'} |")
-    fired = sorted({c['row'] for c in cells if c['fires'] == 'True'})
-    print(f"\n{len(by_row)} rows, {len(cells)} cells; the rule fires on {len(fired)} rows: {', '.join(fired) or 'none'}.\n")
+        status = c['status'] if c['stop'] == 'None' else f"{c['status']}: {c['stop']}"
+        route = c['route'] if c['fallback'] == 'None' else f"{c['route']} ({c['fallback']})"
+        print(f"| {c['set']} | `{c['row']}` | {status} | {route} | {c['dimension']} | {c['modulus']} | "
+              f"{'**yes**' if c['fires'] == 'yes' else c['fires']} |")
+    count = collections.Counter(c['fires'] for c in cells)
+    print(f"\n{len(cells)} rows: {count['no']} no, {count['yes']} yes "
+          f"({', '.join(c['row'] for c in cells if c['fires'] == 'yes')}), {count['unknown']} unknown.\n")
 
     print('## 2. A/B\n\nMedian seconds of the call (and of the dependence stage), then median paired ratios of the '
           'call with [least, greatest] and (pairs). `team` is the lex reply\'s `fglm.dependence_team` by arm.\n')
