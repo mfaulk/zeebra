@@ -79,9 +79,15 @@
 mod checkpoint;
 #[cfg(test)]
 mod early_termination_tests;
+mod points;
 
 pub use checkpoint::{
     bivariate_resultant_checkpointed, ResultantCheckpoint, ResultantResumableError,
+};
+pub use points::{
+    forecast_bytes, resultant_points, resultant_points_on_slice, ResultantBudget,
+    ResultantPointCounts, ResultantPointOptions, ResultantPointReport, ResultantPoints,
+    ResultantStop,
 };
 
 use std::{
@@ -121,6 +127,28 @@ pub enum ResultantError {
         /// Points needed.
         needed: usize,
     },
+
+    /// The point route was given something other than two polynomials (#2482).
+    NotAPair {
+        /// How many it was given, or how many involve the eliminated variable.
+        generators: usize,
+    },
+
+    /// After the affine elimination the slice has more or fewer than two variables, so there is no
+    /// bivariate pair to take a resultant of (#2482).
+    NotBivariate {
+        /// Variables that survived.
+        surviving: usize,
+    },
+
+    /// The resultant vanishes identically: the pair shares a factor of positive degree in the
+    /// eliminated variable, and has a common root at *every* value of the surviving variable. No
+    /// finite point set describes that, so the point route refuses rather than returns one.
+    IdenticallyZero,
+
+    /// Both polynomials vanish identically on a line `x = a`: the fibre over a root of the
+    /// eliminant is the whole line, so the slice is positive-dimensional.
+    PositiveDimensionalFibre,
 }
 
 impl Display for ResultantError {
@@ -134,6 +162,22 @@ impl Display for ResultantError {
             Self::FieldTooSmall { needed } => {
                 write!(f, "interpolation needs {} distinct points", needed)
             }
+            Self::NotAPair { generators } => {
+                write!(f, "the point route takes two polynomials, not {generators}")
+            }
+            Self::NotBivariate { surviving } => write!(
+                f,
+                "{surviving} variables survive the affine elimination, not two"
+            ),
+            Self::IdenticallyZero => write!(
+                f,
+                "the resultant vanishes identically: the pair shares a factor in the eliminated \
+                 variable"
+            ),
+            Self::PositiveDimensionalFibre => write!(
+                f,
+                "both polynomials vanish on a whole line: the slice is positive-dimensional"
+            ),
         }
     }
 }
@@ -727,9 +771,40 @@ fn bivariate_resultant_early_terminating<F: FiniteField + Send + Sync>(
     rule: EarlyTermination,
 ) -> Result<(UnivariatePolynomial<F>, ResultantStages), ResultantError> {
     let (fc, gc, degree_bound) = sylvester_setup(f, g, eliminate)?;
+    let sampled = consecutive_route(
+        &fc,
+        &gc,
+        degree_bound,
+        options,
+        Some(rule),
+        rule.batch,
+        &mut |_, _| true,
+    )?;
+    Ok(sampled.expect("an unlimited sampling reaches the resultant"))
+}
+
+/// The consecutive-abscissae sampling loop, in batches, under an optional early stop and a gate.
+///
+/// The one loop behind [`bivariate_resultant_early_terminating`] and the point route
+/// (`points.rs`). `allow(taken, next)` is asked before every batch of `next` determinants with
+/// `taken` already evaluated; `false` ends the run with `Ok(None)`, and the caller, who wrote the
+/// gate, knows which budget it was. With `rule` set the loop may stop early as the rule says; with
+/// `None` it samples to the proven bound and the gate is the only thing that can end it sooner.
+///
+/// # Errors
+/// [`ResultantError`].
+pub(crate) fn consecutive_route<F: FiniteField + Send + Sync>(
+    fc: &[UnivariatePolynomial<F>],
+    gc: &[UnivariatePolynomial<F>],
+    degree_bound: usize,
+    options: ResultantOptions,
+    rule: Option<EarlyTermination>,
+    batch: usize,
+    allow: &mut dyn FnMut(usize, usize) -> bool,
+) -> Result<Option<(UnivariatePolynomial<F>, ResultantStages)>, ResultantError> {
     let proven_points = degree_bound + 1;
     let abscissae = consecutive_abscissae::<F>(proven_points)?;
-    let batch = rule.batch.max(1);
+    let batch = batch.max(1);
 
     let mut values: Vec<F> = Vec::with_capacity(proven_points);
     let mut tail = NewtonTail::new();
@@ -770,10 +845,13 @@ fn bivariate_resultant_early_terminating<F: FiniteField + Send + Sync>(
 
     while values.len() < proven_points {
         let end = (values.len() + batch).min(proven_points);
+        if !allow(values.len(), end - values.len()) {
+            return Ok(None);
+        }
         let at = Instant::now();
         let fresh = sample_determinants(
-            &fc,
-            &gc,
+            fc,
+            gc,
             &abscissae[values.len()..end],
             options.concurrency,
             options.kernel,
@@ -785,9 +863,14 @@ fn bivariate_resultant_early_terminating<F: FiniteField + Send + Sync>(
         }
         debug_assert_eq!(tail.len(), values.len());
 
-        let may_stop = matches!(attempt, Attempt::NotYet)
-            && values.len() < proven_points
-            && tail.stable_samples() >= rule.stable_samples;
+        let may_stop = match rule {
+            Some(rule) => {
+                matches!(attempt, Attempt::NotYet)
+                    && values.len() < proven_points
+                    && tail.stable_samples() >= rule.stable_samples
+            }
+            None => false,
+        };
         if !may_stop {
             continue;
         }
@@ -806,8 +889,8 @@ fn bivariate_resultant_early_terminating<F: FiniteField + Send + Sync>(
 
         let at = Instant::now();
         let held = match agrees_off_domain(
-            &fc,
-            &gc,
+            fc,
+            gc,
             &candidate,
             points,
             options.off_domain_checks,
@@ -823,7 +906,7 @@ fn bivariate_resultant_early_terminating<F: FiniteField + Send + Sync>(
 
         match held {
             Some(true) => {
-                return Ok((
+                return Ok(Some((
                     candidate,
                     stages(
                         points,
@@ -834,7 +917,7 @@ fn bivariate_resultant_early_terminating<F: FiniteField + Send + Sync>(
                         attempt_validation,
                         options.off_domain_checks,
                     ),
-                ));
+                )));
             }
             Some(false) => {
                 attempt = Attempt::Falsified(observed);
@@ -859,7 +942,7 @@ fn bivariate_resultant_early_terminating<F: FiniteField + Send + Sync>(
         Attempt::Falsified(degree) => DegreeSource::EarlyStopFalsified { degree },
         Attempt::NotYet | Attempt::Unvalidatable => DegreeSource::Proven,
     };
-    Ok((
+    Ok(Some((
         resultant,
         stages(
             proven_points,
@@ -870,7 +953,7 @@ fn bivariate_resultant_early_terminating<F: FiniteField + Send + Sync>(
             validation,
             off_domain_checks,
         ),
-    ))
+    )))
 }
 
 /// `Res_{x_eliminate}(f, g)` from `predicted_degree + 1` samples, **validated**.
