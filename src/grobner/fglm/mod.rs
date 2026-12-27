@@ -53,8 +53,9 @@ pub use isolated::{fglm_to_lex_with_isolated_factors, IsolatedFactorStatistics};
 pub use module_census::{module_census, ModuleCensus};
 pub use multiplication::MultiplicationOperator;
 pub use options::{
-    largest_quotient_dimension_within, ConversionStrategy, DenseOperatorRule, FglmOptions,
-    OperatorConstruction, OperatorStorage, RECOMMENDED_MAX_QUOTIENT_DIMENSION,
+    largest_quotient_dimension_within, ConversionStrategy, DenseOperatorRule, DependenceTeam,
+    FglmOptions, OperatorConstruction, OperatorStorage, DEPENDENCE_TEAM_DIMENSION,
+    DEPENDENCE_TEAM_NARROW_DIMENSION, RECOMMENDED_MAX_QUOTIENT_DIMENSION,
     RECOMMENDED_MAX_SPAN_ENTRIES,
 };
 pub use quotient_algebra::{QuotientAlgebra, QuotientStatistics};
