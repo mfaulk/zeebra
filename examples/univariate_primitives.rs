@@ -291,7 +291,7 @@ fn schoolbook<F: KnownOrder>(a: &[F], b: &[F]) -> Vec<F> {
             continue;
         }
         for (j, y) in b.iter().enumerate() {
-            c[i + j] = c[i + j] + *x * *y;
+            c[i + j] += *x * *y;
         }
     }
     c
@@ -325,7 +325,7 @@ fn planted_pair<F: KnownOrder>(structure: &str, n: usize, rng: &mut StdRng) -> V
             let mut a = schoolbook(&g, &u);
             if structure == "gcdnear" {
                 for (c, e) in a.iter_mut().zip(random_vec::<F>(3, rng)) {
-                    *c = *c + e;
+                    *c += e;
                 }
             }
             vec![a, schoolbook(&g, &v)]
