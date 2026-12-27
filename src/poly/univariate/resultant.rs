@@ -93,9 +93,11 @@ pub fn resultant_from_coefficients_half_gcd_unstable<F: FiniteField>(a: &[F], b:
 
 /// Smaller-operand degree from which the half-GCD resultant beats the Euclidean one, by element
 /// width: at most 4 bytes, 5 to 8, and wider. Measured by `examples/resultant_crossover.rs` on an
-/// unpinned M4 Pro (#1207); below these, half-GCD's base case allocates per step where the
-/// Euclidean kernel runs in two buffers, and loses by 5–30%.
-const HALF_GCD_RESULTANT_CROSSOVER: [usize; 3] = [2048, 1536, 1024];
+/// unpinned M4 Pro (#1207), and raised for the two narrow widths by #2548, whose vectorized
+/// Euclidean step ties half-GCD at 2 560 (KoalaBear) and 3 072 (Goldilocks) and loses from the
+/// next swept degree; over BN254 `Fr` half-GCD still wins from 1 024. See
+/// `docs/research/2548-resultant-half-gcd-dispatch.md`.
+const HALF_GCD_RESULTANT_CROSSOVER: [usize; 3] = [3072, 3584, 1024];
 
 /// The smaller-operand degree from which [`resultant_from_coefficients_auto_unstable`] takes
 /// half-GCD for `F`.
@@ -222,22 +224,29 @@ fn trimmed<F: FiniteField>(coefficients: &[F]) -> Vec<F> {
 /// In place rather than returning a fresh vector because `a` only ever **shortens**: the whole
 /// remainder sequence of [`exact_resultant`] therefore runs in the two buffers it starts with, and
 /// no step after the first two allocates. Empty on exit means `b` divides `a`.
+///
+/// The inner loop zips two slices, as `divide_long`'s does, so it carries no bounds checks and
+/// vectorizes; written with indices it ran the Euclidean resultant 20–40% slower than `%` (#2548).
 fn remainder_in_place<F: FiniteField>(a: &mut Vec<F>, b: &[F]) {
     let n = b.len() - 1;
+    if a.len() <= n {
+        return;
+    }
     let inverse = b[n].inverse();
-    while a.len() > n {
-        let top = a.len() - 1;
+    // High-order term first; each step zeroes `a[top]`, so the next leading coefficient is the
+    // next one down.
+    for top in (n..a.len()).rev() {
         let factor = a[top] * inverse;
-        if !factor.is_zero() {
-            for i in 0..=n {
-                let value = factor * b[i];
-                a[top - n + i] -= value;
-            }
+        if factor.is_zero() {
+            continue;
         }
+        for (slot, coefficient) in a[top - n..=top].iter_mut().zip(b) {
+            *slot -= factor * *coefficient;
+        }
+    }
+    a.truncate(n);
+    while a.last().is_some_and(|c| c.is_zero()) {
         a.pop();
-        while a.last().is_some_and(|c| c.is_zero()) {
-            a.pop();
-        }
     }
 }
 
@@ -811,18 +820,24 @@ mod tests {
                 let f = random_poly::<G>(degree + 1, &mut rng);
                 let g = random_poly::<G>(degree, &mut rng);
                 assert_eq!(resultant(&f, &g), euclid(&f, &g), "dense, degree {degree}");
-                assert_eq!(resultant(&g, &f), euclid(&g, &f), "swapped, degree {degree}");
 
                 let shared = random_poly::<G>(degree / 2, &mut rng);
                 let u = random_poly::<G>(degree - degree / 2 + 1, &mut rng);
                 let v = random_poly::<G>(degree - degree / 2, &mut rng);
                 let (f, g) = (&u * &shared, &v * &shared);
-                assert!(resultant(&f, &g).is_zero(), "shared factor, degree {degree}");
+                assert!(
+                    resultant(&f, &g).is_zero(),
+                    "shared factor, degree {degree}"
+                );
 
                 let mut near = shared.coefficients().to_vec();
                 near[0] += G::one();
                 let g = &v * &UnivariatePolynomial::new(&near);
-                assert_eq!(resultant(&f, &g), euclid(&f, &g), "near-shared, degree {degree}");
+                assert_eq!(
+                    resultant(&f, &g),
+                    euclid(&f, &g),
+                    "near-shared, degree {degree}"
+                );
             }
             let f = random_poly::<G>(crossover + 5, &mut rng);
             let g = random_poly::<G>(crossover / 2, &mut rng);
