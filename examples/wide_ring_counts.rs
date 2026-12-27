@@ -1,8 +1,10 @@
 //! Conventional F4 on the Plonky3 Poseidon2 AIR chain, one basis per repetition (#1916).
 //!
 //! ```text
-//! wide_ring_counts DIRECTORY HEIGHT|GUARD [--workers W] [--reps K] [--stages]
+//! wide_ring_counts DIRECTORY HEIGHT|GUARD [--workers W] [--reps K] [--stages] [--point]
 //! ```
+//!
+//! `--point` times the default one-point solve of a chain height instead of its basis (#2339).
 //!
 //! `GUARD` is `katsura7`, `katsura10`, `cyclic5`, `cyclic7` or `mq20`: narrow rings a wide-ring
 //! change must not slow. `DIRECTORY` is not read for one.
@@ -18,7 +20,9 @@ use std::{env, path::Path, time::Instant};
 use zeebra::{
     fields::BabyBear,
     grobner::f4::{f4_reported, F4Options, F4Statistics, ParallelForward, ParallelSymbolic},
-    grobner::{F4Diagnostics, F4Parallel, F4Reduction, GradedEngine},
+    grobner::{
+        solve_one_with_options, F4Diagnostics, F4Parallel, F4Reduction, GradedEngine, SolveOptions,
+    },
     FiniteField, MonomialOrder, MultivariatePolynomial,
 };
 
@@ -129,6 +133,24 @@ fn census_json() -> String {
     String::new()
 }
 
+/// The caller's cap of `workers` on the forward pass and the closure.
+fn parallel(workers: usize) -> F4Parallel {
+    if workers == 1 {
+        return F4Parallel {
+            forward: ParallelForward::Serial,
+            symbolic: ParallelSymbolic::Serial,
+        };
+    }
+    F4Parallel {
+        forward: ParallelForward::Auto {
+            max_workers: workers,
+        },
+        symbolic: ParallelSymbolic::Auto {
+            max_workers: workers,
+        },
+    }
+}
+
 /// One basis of `system` under grevlex on `engine`'s route, with its statistics.
 fn solve<const N: usize>(
     system: &[MultivariatePolynomial<N, BabyBear>],
@@ -145,22 +167,7 @@ fn solve<const N: usize>(
             measure_stages: stages,
             ..F4Diagnostics::default()
         };
-        options.parallel = F4Parallel {
-            forward: if workers == 1 {
-                ParallelForward::Serial
-            } else {
-                ParallelForward::Auto {
-                    max_workers: workers,
-                }
-            },
-            symbolic: if workers == 1 {
-                ParallelSymbolic::Serial
-            } else {
-                ParallelSymbolic::Auto {
-                    max_workers: workers,
-                }
-            },
-        };
+        options.parallel = parallel(workers);
     });
     #[cfg(feature = "research-wide-ring")]
     zeebra::grobner::wide_census::reset();
@@ -174,11 +181,44 @@ struct Run {
     workers: usize,
     reps: usize,
     stages: bool,
+    point: bool,
 }
 
 fn chain<const N: usize>(directory: &Path, height: usize, run: Run) {
     let (system, _) = bound_chain::<N>(directory, height);
+    if run.point {
+        return point(height, &system, run);
+    }
     report(&height.to_string(), &system, run);
+}
+
+/// The default one-point solve of `system` (#2339), one line a repetition: the call's wall, a
+/// fingerprint of the point and the probe's work.
+fn point<const N: usize>(height: usize, system: &[MultivariatePolynomial<N, BabyBear>], run: Run) {
+    use rand::SeedableRng;
+    let mut options = SolveOptions::default();
+    options.f4.parallel = parallel(run.workers);
+    for rep in 0..run.reps {
+        let mut rng = rand::rngs::StdRng::seed_from_u64(1);
+        let started = Instant::now();
+        let (found, statistics) =
+            solve_one_with_options(system, &mut rng, &options).expect("within the default limits");
+        let call = started.elapsed();
+        let found = found.expect("the chain has a point");
+        let print = found
+            .iter()
+            .flat_map(|value| value.to_string().into_bytes())
+            .fold(0xcbf2_9ce4_8422_2325u64, |hash, byte| {
+                (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
+            });
+        let work = statistics.probe.map_or(0, |probe| probe.work);
+        println!(
+            "{{\"task\":\"point\",\"height\":\"{height}\",\"variables\":{N},\"workers\":{},\
+             \"rep\":{rep},\"call_ms\":{:.2},\"point\":\"{print:016x}\",\"probe_work\":{work}}}",
+            run.workers,
+            call.as_secs_f64() * 1e3,
+        );
+    }
 }
 
 /// A narrow guard: the planted quadratic system's point is fixed, so every build solves the same
@@ -205,6 +245,7 @@ fn report<const N: usize>(height: &str, system: &[MultivariatePolynomial<N, Baby
         workers,
         reps,
         stages,
+        ..
     } = run;
     for rep in 0..reps {
         let started = Instant::now();
@@ -243,9 +284,14 @@ fn main() {
         .position(|a| a == "--stages")
         .map(|at| args.remove(at))
         .is_some();
+    let point = args
+        .iter()
+        .position(|a| a == "--point")
+        .map(|at| args.remove(at))
+        .is_some();
     let [directory, height] = args.as_slice() else {
         panic!(
-            "usage: wide_ring_counts DIRECTORY HEIGHT|GUARD [--workers W] [--reps K] [--stages]"
+            "usage: wide_ring_counts DIRECTORY HEIGHT|GUARD [--workers W] [--reps K] [--stages] [--point]"
         );
     };
     let directory = Path::new(directory);
@@ -253,6 +299,7 @@ fn main() {
         workers,
         reps,
         stages,
+        point,
     };
     match height.as_str() {
         "1" => chain::<{ PUBLIC + WIDTH }>(directory, 1, run),
