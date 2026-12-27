@@ -899,6 +899,9 @@ Without the feature the stage and wait probes compile out.
   was held and while a row no worker held existed. Each histogram sums to `wall_ns`.
 - `held_wait_ns_*` and `idle_wait_ns_*`: the waits' thread-nanoseconds under the same split;
   `unclaimed_row_ns`: the time integral of the count of unheld rows.
+- `per_worker[].prompt_ns`: the compute of a claim before its first wait;
+  `unwaited_claims`: the claims that never waited; `first_waits`: the first wait of each claim
+  that did, as announcement, final.
 - `events` and `tally_ns`: the log's size and what merging it cost the calling thread after the
   pass. The tally runs between batches, inside `call_ns`.
 
@@ -908,6 +911,10 @@ cargo build --release --locked --features research-cascade-census --example m34_
     --engine adaptive --workers 32 --stages --team-idle --cascade-census > reply.json
 python3 research/2443-census/tables.py reply row=reply.json
 ```
+
+`--cascade-sleep-us N` (the same feature, with or without the census) makes a cascade wait sleep
+`N` microseconds where it would yield: a stand-in for parking a waiting worker, which frees its
+core and wakes late. The basis does not depend on it.
 
 An armed call reads a clock at every claim and wait and is not a timing read. The instrument
 belongs to #2443 and leaves with its note ([`research/2443-census/`](../../research/2443-census/README.md)).
