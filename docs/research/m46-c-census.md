@@ -120,7 +120,7 @@ The gate: 817.15 s ÷ 1.25 = 653.7 s, so a build must save **163.4 s**, 31.2% of
 
 ## 4a. The second lane's gate (#2457)
 
-Two counts were added to the census after the reading above, each read once on 8×8 BabyBear and on 4×12 BabyBear at 32 workers (jobs `gate` at `5ac5df89` and `tail` at `4411b04b`, tags `measured/2457-gate` and `measured/2457-tail`; census binaries `e6761e1d…de68` and `TAILSHA`; 0.24 h and TAILH h of child wall).
+Two counts were added to the census after the reading above, each read once on 8×8 BabyBear and on 4×12 BabyBear at 32 workers (jobs `gate` at `5ac5df89` and `tail` at `4411b04b`, tags `measured/2457-gate` and `measured/2457-tail`; census binaries `e6761e1d…de68` and `39c68581…f619`; 0.24 h and 0.24 h of child wall).
 
 **Count 1: compute after a wait, by the wait it followed.** This is the count §4 named.
 
@@ -135,7 +135,12 @@ Two counts were added to the census after the reading above, each read once on 8
 
 **Count 2: tails.** A claim's compute after every row of it has announced is tail compute (for a band of four, after the fourth announces, which undercounts). `tail_only_wall_ns` is the wall in which some worker computes and every computing worker is in a tail. In that wall every other worker waits on a row whose lead is already claimed, which is the wall the lane can return. The projection was fixed before this count was read: call ÷ (call − tail-only wall), an upper figure that assumes a later row loses nothing by inheriting an unreduced tail.
 
-TAILTABLE
+| Row | Call (s) | Cascade wall (s) | Compute | Tail compute | Tail-only wall | Projected call (s) | Projected × | Saving the gate needs |
+|---|--:|--:|--:|--:|--:|--:|--:|--:|
+| 8×8 BabyBear | 817.72 | 526.32 | 1,637.3 | 440.7 (26.9%) | **325.85 s** (61.9%) | 491.87 | **1.66** | 163.5 s, 50.2% of the tail-only wall |
+| 4×12 BabyBear | 11.83 | 4.74 | 13.52 | 4.29 (31.7%) | **2.69 s** (56.8%) | 9.14 | **1.29** | 2.37 s, 88% |
+
+By batch on 8×8: batch 7, 101.9 s of 198.0 s tail-only; batch 8, 188.7 s of 262.5 s; batch 9, 25.2 s of 48.2 s. For 325.85 s of the 817.72 s call the 32 workers advance by reducing tails that no lead depends on, 1.35 at a time (440.7 ÷ 325.85).
 
 **What the prototype found** (branch `feat/2457-second-lane`, `be4bb144`; not timed):
 
@@ -143,7 +148,11 @@ TAILTABLE
 - *A guarded head passes.* A head carries the least reducer signature not below its row's, and serves a later row only up to that signature. With the guard all 24 ranked and cascade identity tests pass, among them the synthetic batches with promotions, eco under adverse schedules at 1–32 workers, and the 31-bit lane, small-field and wide-field families; reductions by a head occur in them (`claim_head_pivots > 0`).
 - *The prototype covers one-row claims only.* It snapshots a row by ending the reduction at the announcement and starting it again from the head, which needs no kernel change. On 8×8 BabyBear batches 7 and 8 are claimed four rows at a time (4,019 claims for 16,076 rows; 6,077 for 20,538), and a band publishes nothing until its sweep ends. A build that moves the gate rows needs the band sweep (`linalg::lane`, `LaneBand::sweep`) to publish each row at its lead.
 
-GATEVERDICT
+**Gate.** The projection is 817.72 ÷ (817.72 − 325.85) = **1.66×** on the 8×8 BabyBear call, written here before any timing of the prototype; the gate of 1.25× is met as an upper figure and needs half of the tail-only wall in practice. Against the milestone's targets: 0.80 of Z0 on 8×8 (653.9 s) needs 50% of that wall, 0.67 of Z0 (547.7 s) needs 83%, and 0.80 of Z0 on 4×12 (9.19 s) needs 98%. Three things stand between the upper figure and the build's own:
+
+1. the guard, which sends a later row back to waiting where a reducer signature lies between the head's row and it; how often is not counted yet;
+2. the band sweep, which the prototype does not cover (above);
+3. the inherited tail: a row reduced by a head does the head's unfinished reductions itself.
 
 ## 5. #2444: the stage split on bilinear 4×12 at 8 and 32
 
