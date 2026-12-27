@@ -195,8 +195,11 @@ JOBS = {
         ('guard', GUARD, [1, 32], [Z0] + BOTH, lambda: [
             'w59/eco-12', 'w59/gen-chandrasekhar-h-11', 'w59/gen-chandrasekhar-h-12', 'w59/katsura-12',
             'babybear/eco-12', 'babybear/katsura-12', 'w59/mq-full-11-s0'])]),
+    # #2374's held row, left out of `dep` when it was staged: the one completed census row besides
+    # the blocking two whose default route is the walk (D = 1,820, under the narrow dimension).
+    'dephold': (3, 400, 1800, [('held', dep_argv('lex', []), [8], DEP_ARMS, dep(['bilinear-4x12-s1@babybear']))]),
 }
-ORDER = ['guards', 'claims9', 'sparse', 'conventional', 'h412', 'depkb', 'dep', 'reread', 'again']
+ORDER = ['guards', 'claims9', 'sparse', 'conventional', 'h412', 'depkb', 'dep', 'reread', 'again', 'dephold']
 POINT_GROUPS = ('ctl',)
 
 
