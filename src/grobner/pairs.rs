@@ -1372,6 +1372,17 @@ impl<const N: usize> PairQueue<N> {
         let (h_vars, h_exps) = sparse.support(added);
         let (degree_h, mask_h) = (sparse.degrees[added], sparse.masks[added]);
         for existing in 0..added {
+            let (degree_g, mask_g) = (sparse.degrees[existing], sparse.masks[existing]);
+            lcms.masks.push(mask_h | mask_g);
+            // Disjoint masks are disjoint supports. The lcm of a coprime pair is never merged:
+            // such a pair is kept without a test, and as a blocker it is read through
+            // `LM g` alone (below). On a wide ring that is nearly every pair (#1916).
+            if mask_h & mask_g == 0 {
+                lcms.offsets.push(lcms.vars.len());
+                lcms.degrees.push(degree_h + degree_g);
+                coprime.push(true);
+                continue;
+            }
             let (g_vars, g_exps) = sparse.support(existing);
             let shared = lcms.push_lcm(h_vars, h_exps, g_vars, g_exps);
             #[cfg(feature = "research-wide-ring")]
@@ -1380,9 +1391,7 @@ impl<const N: usize> PairQueue<N> {
                 count(Event::PairLcms, 1);
                 count(Event::PairLcmSlots, h_vars.len() + g_vars.len());
             }
-            lcms.degrees
-                .push(degree_h + sparse.degrees[existing] - shared.overlap);
-            lcms.masks.push(mask_h | sparse.masks[existing]);
+            lcms.degrees.push(degree_h + degree_g - shared.overlap);
             coprime.push(!shared.common);
         }
 
@@ -1447,7 +1456,13 @@ impl<const N: usize> PairQueue<N> {
                     return false;
                 }
                 tests += 1;
-                let (o_vars, o_exps) = lcms.support(other);
+                // `l` is a multiple of `LM h`, so a coprime `LM o` has `LM h * LM o` divide it
+                // exactly when `LM o` does.
+                let (o_vars, o_exps) = if coprime[other] {
+                    sparse.support(other)
+                } else {
+                    lcms.support(other)
+                };
                 support_divides(o_vars, o_exps, l_vars, l_exps)
             };
             let mut blocked = false;
