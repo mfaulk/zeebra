@@ -10,12 +10,11 @@ decision is a prototype issue for the Bézout–Hankel eliminant with a go rule 
 measurement; the multivariate half feeds #2483, which this note unblocks.
 
 **Measured at:** instrument commits `a8ba71cd` and `767ff5b3` (this PR carries them and retires the
-instrument; the note
-records it as the last commit that did), 2026-12-27, on the macOS 15.7.3 arm64 laptop (Apple M4
-Pro, 14 cores, 48 GB) shared with other agents' builds; `--release --features research-work`,
-`RUSTC_WRAPPER=""`. **Every wall below is a development figure**; the bench host owes the pinned
-read. The paper's own figures were taken by its authors on their hardware and are quoted as such,
-with table and page.
+instrument; `767ff5b3` is the last commit that did), 2026-12-27, on the macOS 15.7.3 arm64
+laptop (Apple M4 Pro, 14 cores, 48 GB) shared with other agents' builds; `--release --features
+research-work`, `RUSTC_WRAPPER=""`. **Every wall below is a development figure**; the bench host
+owes the pinned read. The paper's own figures were taken by its authors on their hardware and are
+quoted as such, with table and page.
 
 M47 package R, first step (`docs/MILESTONE-RESULTANT-ROUTES.md` §3). The paper is Haohai Suo,
 Shiyao Chen, Guowei Liu and Meiqin Wang, *Improved Dixon Resultants: Applications to Poseidon*,
@@ -36,7 +35,7 @@ text beyond what a citation needs; the tables quote figures and name their paper
 
 The paper makes three kinds of claim: theorems about the Dixon construction (§1.1), arithmetic
 estimates that follow from them (§1.2), and measured solving times on reduced-round Poseidon
-systems (§1.3). All the Poseidon work is **reduced-round**: the instances have 4–27 rounds against
+systems (§1.3). All the Poseidon work is **reduced-round**: the instances have 3–22 rounds against
 the published full-round schedules, and the paper claims no full-round consequence anywhere; its
 security setting is the CICO-2/CICO-k challenge instances of [ABM24, BTA26, BH26, BBB+26].
 
@@ -46,7 +45,7 @@ Dixon's construction [Dix09] keeps one variable `t` and eliminates `x₁…x_m` 
 polynomial `∆` is the determinant of the cancellation matrix `C_{j,i} = f_i(y₁,…,y_j,x_{j+1},…,x_m,t)`
 divided by `∏(x_j − y_j)`, the Dixon matrix `B(t)` is its coefficient matrix in the row and column
 monomial labels, and the eliminant is the determinant of a **maximal-rank minor** `B_{I,J}(t)`.
-The papers of [KSY94] give the validity criterion; [SC26] bounded the matrix *size* by
+Kapur–Saxena–Yang [KSY94] give the validity criterion; [SC26] bounded the matrix *size* by
 lattice-path counting. This paper's contributions are all on top of that scaffold:
 
 | # | Claim | Where |
@@ -80,7 +79,7 @@ estimates `log₂` bit-operations per slice at `ω = 2.37`, against the referenc
 | CICO-6 | (1, 12, 1) | 3 | 106.39 | 33.96 | 39.86 | **31.77** |
 | CICO-7 | (1, 10, 1) | 3 | 207.83 | 39.97 | 46.14 | **36.14** |
 
-The Dixon column attains the full-matrix estimate of [SC26, Eq. (20)]; the last column is
+The Dixon column is the full-matrix estimate of [SC26, Eq. (20)]; the last column is
 attained by grid construction, a maximal-rank minor of order ≤ ρ, and a direct determinant
 (App. D.1). Root extraction dominates CICO-3's estimate, the minor determinant CICO-4's, grid
 construction CICO-5–7's. The dense GB model is the regular-sequence Macaulay count plus classical
@@ -100,9 +99,9 @@ nothing in this table was measured.
 | Poseidon1 bounty CICO-2 | (6,6) | bounty params | 2×Xeon Gold 6240, 32 thr | **22.39 h, 235.6 GB** | 41 h, 128 cores [BH26] | 6 |
 | Poseidon2-31k CICO-2 | (6,4), w16, d=3 | 2³¹−2²⁴+1 | same | **0.46 h, 31.5 GB** | 2.60 h, 120 thr, 10 TB [BBB+26] | 6 |
 | Poseidon2-31m CICO-2 | (6,1), w16, d=5 | 2³¹−1 | same | **7.40 h, 386.1 GB** | 40 h, 1000 cores, 5.4 GB [BBB+26] | 6 |
-| CICO-3 prime, Poseidon w6 | (27,21,21) | 1073741831 | Ryzen 9 7945HX, 1 | **29.833 s** | Magma 241.7 s | 13 |
-| CICO-3 prime, aux. vars | (3,9,9,9) | 1073741831 | same | **13.645 s** | Magma 339.6 s | 13 |
-| CICO-3 binary toy Poseidon2b w16 | (7,7,7,7), F–P–F | 2⁸…2¹²⁸ | Ryzen 9 7945HX, 16 | **5.869 / 7.921 / 12.736 / 16.785 / 36.967 s** | Magma 15.85 / 44.04 / 135.07 / 465.85 / 629.18 s | 13 |
+| CICO-3 prime, Poseidon w6 | degrees (27,21,21) | 1073741831 | Ryzen 9 7945HX, 1 | **29.833 s** | Magma 241.7 s | 13 |
+| CICO-3 prime, aux. vars | degrees (3,9,9,9) | 1073741831 | same | **13.645 s** | Magma 339.6 s | 13 |
+| CICO-3 binary toy Poseidon2b w16 | F–P–F, degrees (7,7,7,7) | 2⁸…2¹²⁸ | Ryzen 9 7945HX, 16 | **5.869 / 7.921 / 12.736 / 16.785 / 36.967 s** | Magma 15.85 / 44.04 / 135.07 / 465.85 / 629.18 s | 13 |
 | Dense bivariate pairs | d = 64/128/192 | 1e9+7 | Ryzen 9 7945HX, 1 | **0.183 / 1.129 / 3.563 s** | 0.773 / 5.088 / 15.919 s, Villard [BBHN26] | 1 |
 | Dense bivariate pairs, unequal | 64/32…192/128 | 1e9+7 | same | block 0.082–2.608 s | 0.216–7.997 s | 16 |
 | MQ ablation n=5…8 | quadratics | 65537 | Ryzen 9 7945HX, 1 | projection and Schur gains, §1.1 #2–3 | full construction | 10–11 |
@@ -196,11 +195,13 @@ for this laptop from the snapshot source (`solver/`, `9ab09ac1`, no LTO) against
 | 1 | 0.487 s | 0.016 s | **0.505 s** | the paper's two |
 | 16 | 0.129 s | 0.016 s | **0.147 s** | the paper's two |
 
-1464 sampling points in one attempt, eliminant degree 6 561, 33 MiB peak — the paper's own
-machinery reproducing its Table 5 row on this laptop, a little faster than the paper's 1.58 s
-because the M4 Pro's single core beats the 7945HX's. (The snapshot's static Linux x86-64 binary
-also runs here under QEMU but ~10³× slower, so it was not used.) Both solution sets are the
-paper's two points, which is the agreement the reproduction checks for.
+1464 sampling points in one attempt, eliminant degree 6 561, 33 MiB peak at one thread (63 MiB
+at sixteen) — the paper's own machinery reproducing its Table 5 row on this laptop. The paper's
+1.58 s bundles the circuit-file generation its protocol counts, and its build is the November
+DRSolve with an older FLINT, so the two single-thread figures are the same run to within
+measurement protocol, not a hardware verdict. (The snapshot's static Linux x86-64 binary also
+runs here under QEMU but ~10³× slower, so it was not used.) Both solution sets are the paper's
+two points, which is the agreement the reproduction checks for.
 
 The ratio to take away is **Zeebra's route is 47.5× the paper's at one worker and 23.3× at
 sixteen, same machine, same pair**. The gap decomposes into the structural one — their route
@@ -215,8 +216,10 @@ that gap.
 **A prototype issue for the bivariate Bézout–Hankel eliminant, with the go rule fixed before
 measurement** — filed as #2528 and linked from here. The rule, as written there: on the S/4 pair
 of this note (the instrument row, 266 815 terms, eliminant degree 6 561), the projected count is
-`T = 2⌈ab/ν⌉+1` sampling points of `Õ(b)` moment work (the paper's ν = 6 gives ≈ 13 124 points)
-plus a `ν^ω·T` reconstruction — roughly three orders of magnitude under the shipped route's
+`T = 2⌈D_res/ν⌉ + 1 ≈ 1 459` sampling points — the eliminant degree `D_res` is known up front
+from the pair's structure, and the paper's measured `ν = max{min(6,d), ⌊d^{1/3}⌋} = 9` for
+`d = 729` — of `Õ(b)` moment work per point, plus a `ν^ω·T ≈ 7e5` reconstruction: about three and
+a half orders of magnitude under the shipped route's
 measured 3.6e9 sampling products and 8.2e9 validation products on the same row; a build is
 justified only if the prototype's measured eliminant on this row, same worker count, is at most
 **one quarter** of the shipped route's one-worker eliminant wall — the sampling, interpolation
