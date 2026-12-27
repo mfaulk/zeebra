@@ -78,19 +78,6 @@ pub(crate) fn unwrap_cyclic<Q: FiniteField>(values: &mut Vec<Q>, size: usize, to
     values.extend_from_slice(top);
 }
 
-/// `c` reduced modulo `x^size - 1`: coefficients at and past `size` folded onto the bottom.
-/// Borrowed when it already fits.
-pub(crate) fn fold_cyclic<Q: FiniteField>(c: &[Q], size: usize) -> std::borrow::Cow<'_, [Q]> {
-    if c.len() <= size {
-        return std::borrow::Cow::Borrowed(c);
-    }
-    let mut folded = c[..size].to_vec();
-    for (i, x) in c[size..].iter().enumerate() {
-        folded[i % size] += *x;
-    }
-    std::borrow::Cow::Owned(folded)
-}
-
 #[cfg(test)]
 mod tests {
     use super::{wrap_allowance, wrapped_size};

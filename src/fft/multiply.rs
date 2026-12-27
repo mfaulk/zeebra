@@ -22,16 +22,14 @@
 //! `test_support::schoolbook_product` rather than against `a * b`, because the operator is now one
 //! of the routes under test.
 
-use std::borrow::Cow;
-
 use rand::{CryptoRng, RngCore};
 
 use crate::{
-    evaluate,
     fft::{
         domain::FFTDomain,
         multimodular::try_multiply_multimodular,
-        wrap::{fold_cyclic, top_coefficients, unwrap_cyclic, wrap_allowance, wrapped_size},
+        prime_factor::transform_any,
+        wrap::{top_coefficients, unwrap_cyclic, wrap_allowance, wrapped_size},
     },
     fields::RootOfUnityError,
     interpolate,
@@ -189,16 +187,13 @@ pub fn multiply_over_domain<F: FiniteField>(
         points - 1,
     );
 
-    // An operand longer than the domain is reduced modulo `x^n - 1` first; one that fits is
-    // transformed as it is.
-    let evaluate_folded = |p: &UnivariatePolynomial<F>| match fold_cyclic(p.coefficients(), size) {
-        Cow::Borrowed(_) => evaluate(p, domain),
-        Cow::Owned(folded) => evaluate(&UnivariatePolynomial::from_coefficients(folded), domain),
-    };
-    let mut products = evaluate_folded(a);
-    for (x, y) in products.iter_mut().zip(evaluate_folded(b)) {
-        *x *= y;
-    }
+    let a_values = evaluate_cyclic(a.coefficients(), domain);
+    let b_values = evaluate_cyclic(b.coefficients(), domain);
+    let products: Vec<F> = a_values
+        .iter()
+        .zip(b_values.iter())
+        .map(|(x, y)| *x * *y)
+        .collect();
 
     let product = interpolate(&products, domain);
     if points <= size {
@@ -208,6 +203,21 @@ pub fn multiply_over_domain<F: FiniteField>(
     let mut coefficients = product.coefficients;
     unwrap_cyclic(&mut coefficients, size, &top);
     UnivariatePolynomial::from_coefficients(coefficients)
+}
+
+/// [`evaluate`](crate::evaluate) of `c` reduced modulo `x^n - 1`, for a domain of `n` points: coefficients past
+/// the domain fold onto the bottom as they are copied into the transform buffer, so an operand
+/// that fits costs exactly what `evaluate` does.
+fn evaluate_cyclic<F: FiniteField>(c: &[F], domain: &FFTDomain<F>) -> Vec<F> {
+    let n = domain.size();
+    let mut values = vec![F::zero(); n];
+    let (head, tail) = c.split_at(c.len().min(n));
+    values[..head.len()].copy_from_slice(head);
+    for (i, x) in tail.iter().enumerate() {
+        values[i % n] += *x;
+    }
+    transform_any(&mut values, domain.powers(), domain.bluestein_domain());
+    values
 }
 
 /// The product of `a` and `b` through a domain built for the occasion.
