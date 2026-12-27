@@ -65,6 +65,32 @@ struct Decision {
     moved: bool,
 }
 
+/// Both dispatch rules are the default: with no option set a planted shape carries the stop at
+/// every count, and a sparse bilinear row keeps the signature route with the stop below the
+/// worker floor and ships from it.
+#[test]
+fn test_the_default_options_carry_both_dispatch_rules() {
+    let shipping = |count| F4Options {
+        parallel: workers(count).parallel,
+        ..F4Options::default()
+    };
+    let planted = dense::<12, Zp32003>(24, 2, 7);
+    let sparse = sparse_seeded::<14, BabyBear>(7, 17, 150, 3);
+    for count in [1, 8, 32] {
+        let decision = signature_route(&planted, GREVLEX, &shipping(count)).expect("graded");
+        assert!(decision.coprime_stop_on_overdetermined, "{count}");
+        let decision = signature_route(&sparse, GREVLEX, &shipping(count)).expect("graded");
+        if count >= DispatchFeatures::SPARSE_BILINEAR_MIN_WORKERS {
+            let shipped = SignatureRoute::Shipping(ShippingReason::SparseBilinear);
+            assert_eq!(decision.route, shipped, "{count}");
+            assert!(!decision.coprime_stop_on_overdetermined);
+        } else {
+            assert_eq!(decision.route, SignatureRoute::Signature, "{count}");
+            assert!(decision.coprime_stop_on_overdetermined);
+        }
+    }
+}
+
 /// The coprime-stop rule fires on overdetermined input the dispatcher keeps on the signature
 /// route, at every count, and moves no route or team: planted MQ's shape (24 dense quadratics in
 /// 12 variables), MinRank's minors (28 dense sextics in 7) and a sparse bilinear row of 17

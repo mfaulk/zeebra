@@ -282,6 +282,47 @@ pub fn satisfies<const N: usize, F: FiniteField>(
     system.iter().all(|p| p.eval(point).is_zero())
 }
 
+/// [`satisfies`] on a team of `workers`, each generator substituted by one member (#2339). One
+/// worker, or a field that cannot cross threads, is [`satisfies`] itself.
+pub(crate) fn satisfies_on<const N: usize, F: FiniteField>(
+    system: &[MultivariatePolynomial<N, F>],
+    point: &[F; N],
+    workers: usize,
+) -> bool {
+    if workers > 1 && system.len() > 1 {
+        let job = Substitution {
+            system,
+            point,
+            workers,
+        };
+        if let Ok(satisfied) = F::run_concurrent(job) {
+            return satisfied;
+        }
+    }
+    satisfies(system, point)
+}
+
+struct Substitution<'a, const N: usize, F: FiniteField> {
+    system: &'a [MultivariatePolynomial<N, F>],
+    point: &'a [F; N],
+    workers: usize,
+}
+
+impl<const N: usize, F: FiniteField> crate::fields::ConcurrentJob<F> for Substitution<'_, N, F> {
+    type Output = bool;
+
+    fn run(self) -> bool
+    where
+        F: Send + Sync,
+    {
+        crate::util::team::map(self.workers, self.system.len(), |index| {
+            self.system[index].eval(self.point).is_zero()
+        })
+        .into_iter()
+        .all(|zero| zero)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{satisfies, specialize, Specialization, SpecializationError};

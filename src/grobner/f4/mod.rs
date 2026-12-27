@@ -486,7 +486,7 @@ const TEAM_SETUP_MIN_BYTES: usize = 8 << 20;
 
 /// The workers the setup of `generators` runs on (#1916): the caller's cap where the input's
 /// monomials amount to [`TEAM_SETUP_MIN_BYTES`], and otherwise one.
-fn setup_workers<const N: usize, F: FiniteField>(
+pub(crate) fn setup_workers<const N: usize, F: FiniteField>(
     generators: &[MultivariatePolynomial<N, F>],
     options: &F4Options,
 ) -> usize {

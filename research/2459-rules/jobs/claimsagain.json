@@ -1,0 +1,590 @@
+{
+ "schema": "bench-job-manifest-v1",
+ "mode": "publication",
+ "context": {
+  "issue": 2459,
+  "agent": "agent-a1d5e0aab571c0fa1@research/2459-rules-read",
+  "job": "m46-r-rules-claimsagain"
+ },
+ "arms": [
+  {
+   "name": "pl-off",
+   "library": "zeebra",
+   "contract": "T-GB",
+   "configuration": "dispatcher",
+   "commit": "4110063b4b67f47ec54ebbfd27690141dda524e1",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/2ae1ea3d2ffce604664bb6dc108ba1f5d39ab010dafbeeea4aadba5288c74f74/m34_matrix",
+   "sha256": "2ae1ea3d2ffce604664bb6dc108ba1f5d39ab010dafbeeea4aadba5288c74f74",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 4110063b4b67f47ec54ebbfd27690141dda524e1 | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix (research/2459-rules/build.sh, the recipe of research/2161-integration/build.sh)"
+   },
+   "workers": [
+    32
+   ],
+   "instances": [
+    "gf32003/planted-15x30-s1",
+    "gf31/planted-16x29-s1"
+   ],
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--task",
+    "gb",
+    "--wall-s",
+    "120",
+    "--engine",
+    "adaptive"
+   ]
+  },
+  {
+   "name": "pl-rules",
+   "library": "zeebra",
+   "contract": "T-GB",
+   "configuration": "dispatcher",
+   "commit": "4110063b4b67f47ec54ebbfd27690141dda524e1",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/2ae1ea3d2ffce604664bb6dc108ba1f5d39ab010dafbeeea4aadba5288c74f74/m34_matrix",
+   "sha256": "2ae1ea3d2ffce604664bb6dc108ba1f5d39ab010dafbeeea4aadba5288c74f74",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 4110063b4b67f47ec54ebbfd27690141dda524e1 | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix (research/2459-rules/build.sh, the recipe of research/2161-integration/build.sh)"
+   },
+   "workers": [
+    32
+   ],
+   "instances": [
+    "gf32003/planted-15x30-s1",
+    "gf31/planted-16x29-s1"
+   ],
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--task",
+    "gb",
+    "--wall-s",
+    "120",
+    "--engine",
+    "adaptive",
+    "--m46-rules"
+   ]
+  },
+  {
+   "name": "pl-coprime",
+   "library": "zeebra",
+   "contract": "T-GB",
+   "configuration": "dispatcher",
+   "commit": "4110063b4b67f47ec54ebbfd27690141dda524e1",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/2ae1ea3d2ffce604664bb6dc108ba1f5d39ab010dafbeeea4aadba5288c74f74/m34_matrix",
+   "sha256": "2ae1ea3d2ffce604664bb6dc108ba1f5d39ab010dafbeeea4aadba5288c74f74",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 4110063b4b67f47ec54ebbfd27690141dda524e1 | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix (research/2459-rules/build.sh, the recipe of research/2161-integration/build.sh)"
+   },
+   "workers": [
+    32
+   ],
+   "instances": [
+    "gf32003/planted-15x30-s1",
+    "gf31/planted-16x29-s1"
+   ],
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--task",
+    "gb",
+    "--wall-s",
+    "120",
+    "--engine",
+    "adaptive",
+    "--coprime-stop-on-overdetermined"
+   ]
+  },
+  {
+   "name": "mr-off",
+   "library": "zeebra",
+   "contract": "T-GB",
+   "configuration": "dispatcher",
+   "commit": "4110063b4b67f47ec54ebbfd27690141dda524e1",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/2ae1ea3d2ffce604664bb6dc108ba1f5d39ab010dafbeeea4aadba5288c74f74/m34_matrix",
+   "sha256": "2ae1ea3d2ffce604664bb6dc108ba1f5d39ab010dafbeeea4aadba5288c74f74",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 4110063b4b67f47ec54ebbfd27690141dda524e1 | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix (research/2459-rules/build.sh, the recipe of research/2161-integration/build.sh)"
+   },
+   "workers": [
+    32
+   ],
+   "instances": [
+    "gamba/gamba-minrank_d_3_p_2_q_8_r_2-15"
+   ],
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--task",
+    "gb",
+    "--wall-s",
+    "120",
+    "--engine",
+    "adaptive"
+   ]
+  },
+  {
+   "name": "mr-rules",
+   "library": "zeebra",
+   "contract": "T-GB",
+   "configuration": "dispatcher",
+   "commit": "4110063b4b67f47ec54ebbfd27690141dda524e1",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/2ae1ea3d2ffce604664bb6dc108ba1f5d39ab010dafbeeea4aadba5288c74f74/m34_matrix",
+   "sha256": "2ae1ea3d2ffce604664bb6dc108ba1f5d39ab010dafbeeea4aadba5288c74f74",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 4110063b4b67f47ec54ebbfd27690141dda524e1 | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix (research/2459-rules/build.sh, the recipe of research/2161-integration/build.sh)"
+   },
+   "workers": [
+    32
+   ],
+   "instances": [
+    "gamba/gamba-minrank_d_3_p_2_q_8_r_2-15"
+   ],
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--task",
+    "gb",
+    "--wall-s",
+    "120",
+    "--engine",
+    "adaptive",
+    "--m46-rules"
+   ]
+  },
+  {
+   "name": "mr-coprime",
+   "library": "zeebra",
+   "contract": "T-GB",
+   "configuration": "dispatcher",
+   "commit": "4110063b4b67f47ec54ebbfd27690141dda524e1",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/2ae1ea3d2ffce604664bb6dc108ba1f5d39ab010dafbeeea4aadba5288c74f74/m34_matrix",
+   "sha256": "2ae1ea3d2ffce604664bb6dc108ba1f5d39ab010dafbeeea4aadba5288c74f74",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 4110063b4b67f47ec54ebbfd27690141dda524e1 | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix (research/2459-rules/build.sh, the recipe of research/2161-integration/build.sh)"
+   },
+   "workers": [
+    32
+   ],
+   "instances": [
+    "gamba/gamba-minrank_d_3_p_2_q_8_r_2-15"
+   ],
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--task",
+    "gb",
+    "--wall-s",
+    "120",
+    "--engine",
+    "adaptive",
+    "--coprime-stop-on-overdetermined"
+   ]
+  },
+  {
+   "name": "mr-lane",
+   "library": "zeebra",
+   "contract": "T-GB",
+   "configuration": "dispatcher",
+   "commit": "4110063b4b67f47ec54ebbfd27690141dda524e1",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/2ae1ea3d2ffce604664bb6dc108ba1f5d39ab010dafbeeea4aadba5288c74f74/m34_matrix",
+   "sha256": "2ae1ea3d2ffce604664bb6dc108ba1f5d39ab010dafbeeea4aadba5288c74f74",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 4110063b4b67f47ec54ebbfd27690141dda524e1 | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix (research/2459-rules/build.sh, the recipe of research/2161-integration/build.sh)"
+   },
+   "workers": [
+    32
+   ],
+   "instances": [
+    "gamba/gamba-minrank_d_3_p_2_q_8_r_2-15"
+   ],
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--task",
+    "gb",
+    "--wall-s",
+    "120",
+    "--engine",
+    "adaptive",
+    "--interreduction-lane-by-occupancy"
+   ]
+  },
+  {
+   "name": "mq20-off",
+   "library": "zeebra",
+   "contract": "T-GB",
+   "configuration": "dispatcher",
+   "commit": "4110063b4b67f47ec54ebbfd27690141dda524e1",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/2ae1ea3d2ffce604664bb6dc108ba1f5d39ab010dafbeeea4aadba5288c74f74/m34_matrix",
+   "sha256": "2ae1ea3d2ffce604664bb6dc108ba1f5d39ab010dafbeeea4aadba5288c74f74",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 4110063b4b67f47ec54ebbfd27690141dda524e1 | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix (research/2459-rules/build.sh, the recipe of research/2161-integration/build.sh)"
+   },
+   "workers": [
+    32
+   ],
+   "instances": [
+    "gf31/mq-dense-20-s1020",
+    "gf31/mq-dense-20-s20",
+    "m31/mq-dense-20-s20"
+   ],
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--task",
+    "gb",
+    "--engine",
+    "adaptive",
+    "--wall-s",
+    "240",
+    "--live-budget-mb",
+    "68720",
+    "--matrix-side",
+    "100000000",
+    "--conversion-mb",
+    "68720",
+    "--conversion-dimension",
+    "40000",
+    "--memory-ceiling",
+    "{rss_bytes}"
+   ]
+  },
+  {
+   "name": "mq20-rules",
+   "library": "zeebra",
+   "contract": "T-GB",
+   "configuration": "dispatcher",
+   "commit": "4110063b4b67f47ec54ebbfd27690141dda524e1",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/2ae1ea3d2ffce604664bb6dc108ba1f5d39ab010dafbeeea4aadba5288c74f74/m34_matrix",
+   "sha256": "2ae1ea3d2ffce604664bb6dc108ba1f5d39ab010dafbeeea4aadba5288c74f74",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 4110063b4b67f47ec54ebbfd27690141dda524e1 | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix (research/2459-rules/build.sh, the recipe of research/2161-integration/build.sh)"
+   },
+   "workers": [
+    32
+   ],
+   "instances": [
+    "gf31/mq-dense-20-s1020",
+    "gf31/mq-dense-20-s20",
+    "m31/mq-dense-20-s20"
+   ],
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--task",
+    "gb",
+    "--engine",
+    "adaptive",
+    "--wall-s",
+    "240",
+    "--live-budget-mb",
+    "68720",
+    "--matrix-side",
+    "100000000",
+    "--conversion-mb",
+    "68720",
+    "--conversion-dimension",
+    "40000",
+    "--memory-ceiling",
+    "{rss_bytes}",
+    "--m46-rules"
+   ]
+  },
+  {
+   "name": "mq20-coprime",
+   "library": "zeebra",
+   "contract": "T-GB",
+   "configuration": "dispatcher",
+   "commit": "4110063b4b67f47ec54ebbfd27690141dda524e1",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/2ae1ea3d2ffce604664bb6dc108ba1f5d39ab010dafbeeea4aadba5288c74f74/m34_matrix",
+   "sha256": "2ae1ea3d2ffce604664bb6dc108ba1f5d39ab010dafbeeea4aadba5288c74f74",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 4110063b4b67f47ec54ebbfd27690141dda524e1 | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix (research/2459-rules/build.sh, the recipe of research/2161-integration/build.sh)"
+   },
+   "workers": [
+    32
+   ],
+   "instances": [
+    "gf31/mq-dense-20-s1020",
+    "gf31/mq-dense-20-s20",
+    "m31/mq-dense-20-s20"
+   ],
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--task",
+    "gb",
+    "--engine",
+    "adaptive",
+    "--wall-s",
+    "240",
+    "--live-budget-mb",
+    "68720",
+    "--matrix-side",
+    "100000000",
+    "--conversion-mb",
+    "68720",
+    "--conversion-dimension",
+    "40000",
+    "--memory-ceiling",
+    "{rss_bytes}",
+    "--coprime-stop-on-overdetermined"
+   ]
+  },
+  {
+   "name": "ks-off",
+   "library": "zeebra",
+   "contract": "T-GB",
+   "configuration": "dispatcher",
+   "commit": "4110063b4b67f47ec54ebbfd27690141dda524e1",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/2ae1ea3d2ffce604664bb6dc108ba1f5d39ab010dafbeeea4aadba5288c74f74/m34_matrix",
+   "sha256": "2ae1ea3d2ffce604664bb6dc108ba1f5d39ab010dafbeeea4aadba5288c74f74",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 4110063b4b67f47ec54ebbfd27690141dda524e1 | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix (research/2459-rules/build.sh, the recipe of research/2161-integration/build.sh)"
+   },
+   "workers": [
+    8
+   ],
+   "instances": [
+    "gf31/minrank-ks-m8-n8-k4-r4-s1",
+    "gf31/minrank-ks-m9-n9-k4-r5-s1"
+   ],
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--task",
+    "gb",
+    "--wall-s",
+    "120",
+    "--engine",
+    "adaptive"
+   ]
+  },
+  {
+   "name": "ks-rules",
+   "library": "zeebra",
+   "contract": "T-GB",
+   "configuration": "dispatcher",
+   "commit": "4110063b4b67f47ec54ebbfd27690141dda524e1",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/2ae1ea3d2ffce604664bb6dc108ba1f5d39ab010dafbeeea4aadba5288c74f74/m34_matrix",
+   "sha256": "2ae1ea3d2ffce604664bb6dc108ba1f5d39ab010dafbeeea4aadba5288c74f74",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 4110063b4b67f47ec54ebbfd27690141dda524e1 | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix (research/2459-rules/build.sh, the recipe of research/2161-integration/build.sh)"
+   },
+   "workers": [
+    8
+   ],
+   "instances": [
+    "gf31/minrank-ks-m8-n8-k4-r4-s1",
+    "gf31/minrank-ks-m9-n9-k4-r5-s1"
+   ],
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--task",
+    "gb",
+    "--wall-s",
+    "120",
+    "--engine",
+    "adaptive",
+    "--m46-rules"
+   ]
+  }
+ ],
+ "instances": [
+  {
+   "name": "gf32003/planted-15x30-s1",
+   "params": {
+    "id": "mq-dense-15-s1@gf32003"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/b8206e917e147a313d1fa4532fa1f48e0cfe72a8242f993d092e4e0e8e9c0f1e/gf32003__planted-15x30-s1.record.json",
+     "sha256": "b8206e917e147a313d1fa4532fa1f48e0cfe72a8242f993d092e4e0e8e9c0f1e"
+    }
+   }
+  },
+  {
+   "name": "gf31/planted-16x29-s1",
+   "params": {
+    "id": "mq-dense-16-s1@gf31"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/e4592d12d1988fa760b3bf303c1eb1c123598710288f567dcfd3085868cd388a/gf31__planted-16x29-s1.record.json",
+     "sha256": "e4592d12d1988fa760b3bf303c1eb1c123598710288f567dcfd3085868cd388a"
+    }
+   }
+  },
+  {
+   "name": "gamba/gamba-minrank_d_3_p_2_q_8_r_2-15",
+   "params": {
+    "id": "gamba-minrank_d_3_p_2_q_8_r_2-15"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/6d86a9bba132cebf1211aee3bd0df1fc00fed399a4cbd3efdda2b39bc76a5383/gamba__gamba-minrank_d_3_p_2_q_8_r_2-15.record.json",
+     "sha256": "6d86a9bba132cebf1211aee3bd0df1fc00fed399a4cbd3efdda2b39bc76a5383"
+    }
+   }
+  },
+  {
+   "name": "gf31/mq-dense-20-s1020",
+   "params": {
+    "id": "mq-dense-20-s1020@gf31"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/f03dd9a463d5feb6f4a28cccceaab6fe1f15924aa3f611e25a2111c00504e526/gf31__mq-dense-20-s1020.record.json",
+     "sha256": "f03dd9a463d5feb6f4a28cccceaab6fe1f15924aa3f611e25a2111c00504e526"
+    }
+   }
+  },
+  {
+   "name": "gf31/mq-dense-20-s20",
+   "params": {
+    "id": "mq-dense-20-s20@gf31"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/b030e0572381adf53441b50922407dd10558374b60d63f71ba476796e9080e9c/gf31__mq-dense-20-s20.record.json",
+     "sha256": "b030e0572381adf53441b50922407dd10558374b60d63f71ba476796e9080e9c"
+    }
+   }
+  },
+  {
+   "name": "m31/mq-dense-20-s20",
+   "params": {
+    "id": "mq-dense-20-s20@m31"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/058e144f15d17dec133718a11c51888c6cea7faa088371bc4e3be530425a04fb/m31__mq-dense-20-s20.record.json",
+     "sha256": "058e144f15d17dec133718a11c51888c6cea7faa088371bc4e3be530425a04fb"
+    }
+   }
+  },
+  {
+   "name": "gf31/minrank-ks-m8-n8-k4-r4-s1",
+   "params": {
+    "id": "minrank-ks-m8-n8-k4-r4-s1@gf31"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/beac987a457ffc22db5c59486c21124d34532e02f6650956e400da33d31a5030/gf31__minrank-ks-m8-n8-k4-r4-s1.record.json",
+     "sha256": "beac987a457ffc22db5c59486c21124d34532e02f6650956e400da33d31a5030"
+    }
+   }
+  },
+  {
+   "name": "gf31/minrank-ks-m9-n9-k4-r5-s1",
+   "params": {
+    "id": "minrank-ks-m9-n9-k4-r5-s1@gf31"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/eb4c27e7cd418ecf0e926a69efebba92eedf2e6c5718642447a17becd1e402f1/gf31__minrank-ks-m9-n9-k4-r5-s1.record.json",
+     "sha256": "eb4c27e7cd418ecf0e926a69efebba92eedf2e6c5718642447a17becd1e402f1"
+    }
+   }
+  }
+ ],
+ "run": {
+  "workers": [
+   8,
+   32
+  ],
+  "cpus": "8-39",
+  "placement": "whole-ccd",
+  "repetitions": 4,
+  "interleave": "rotate",
+  "seeds": [
+   0
+  ],
+  "retries": 0,
+  "mode_wait_seconds": 1800,
+  "limits": {
+   "wall_seconds": 1800,
+   "kill_after_seconds": 30,
+   "rss_bytes": 68719476736,
+   "memory_max_bytes": 73014444032,
+   "live_bytes": null,
+   "output_bytes": 1073741824,
+   "aggregate_wall_seconds": 2330
+  }
+ }
+}

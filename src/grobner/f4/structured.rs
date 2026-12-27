@@ -1118,7 +1118,7 @@ mod tests {
         let lanes = |wide_lane, forward_lane_min_reuse| F4Lanes {
             wide_lane,
             forward_lane_min_reuse,
-            ..F4Lanes::default()
+            ..F4Lanes::baseline()
         };
         let on = lanes(true, 40);
         assert!(!on.forward_wide(None));
@@ -1364,17 +1364,17 @@ mod tests {
         }
     }
 
-    /// #1273: conventional F4's lane pass is opt-in at every preset, and the signature engine's
-    /// lane is on at the default and `recommended` and off at `baseline`.
+    /// #1273, #2459: conventional F4's two word lanes and the signature engine's 31-bit lane are
+    /// on at `recommended` and `conventional` and off at `baseline`.
     #[test]
     fn test_31_bit_lane_presets() {
-        assert!(!F4Options::conventional().lanes.prime31_lane);
-        assert!(!F4Options::baseline().lanes.prime31_lane);
-        assert!(!F4Options::conventional().lanes.prime31_lane);
-        assert!(!F4Options::conventional().lanes.prime64_lane);
-        assert!(F4Options::conventional().signature.prime31_lane);
-        assert!(F4Options::conventional().signature.prime31_lane);
-        assert!(!F4Options::baseline().signature.prime31_lane);
+        for on in [F4Options::recommended(), F4Options::conventional()] {
+            assert!(on.lanes.prime31_lane && on.lanes.prime64_lane);
+            assert!(on.signature.prime31_lane);
+        }
+        let baseline = F4Options::baseline();
+        assert!(!baseline.lanes.prime31_lane && !baseline.lanes.prime64_lane);
+        assert!(!baseline.signature.prime31_lane);
     }
 
     /// #1610: the signature engine's four-row band is on at the default and `recommended` and
