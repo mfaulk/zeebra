@@ -1,0 +1,14 @@
+[
+ {"row": "feistel-mimc-slice-r3@w59",
+  "point": ["1193016076841983358", "17772803192855824721"],
+  "from": "permutation-points.json feistel-mimc-w59-r3; the second coordinate is the left output"},
+ {"row": "feistel-mimc-slice-r6-s1@w59",
+  "point": ["4186563834236418028", "3177429037020610651"],
+  "from": "permutation-points.json feistel-mimc-w59-r6-s1; the second coordinate is the left output"},
+ {"row": "poseidon2-slice-rf2-rp0-s3@koalabear",
+  "point": ["907482572", "36605816"],
+  "from": "permutation-points.json poseidon2-koalabear-rf2-rp0"},
+ {"row": "poseidon2-slice-rf2-rp1-s0@goldilocks",
+  "point": ["54606532194379390", "12606813208736335997"],
+  "from": "permutation-points.json poseidon2-goldilocks-rf2-rp1; the second coordinate is the first output"}
+]

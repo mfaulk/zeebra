@@ -4,7 +4,8 @@
 Feistel-MiMC at 2^64 − 59 are admitted, each below a published attack. Anemoi, and every
 permutation model at BabyBear and BN254, are not admitted. MQ, bilinear and MinRank gain rows at
 the M41 fields. No timing is reported here. Added 2026-12-24 (#1854): seeded Feistel-MiMC rows,
-and which of them have a base-field point at 6 to 9 rounds (§7).
+and which of them have a base-field point at 6 to 9 rounds (§7). Added 2026-12-26 (#2478):
+two-variable slices of every admitted model as resultant-route rows (§8).
 **Verdict:** reference
 
 M41 package K. The rows are in `research/1442-campaign/manifest.json`; the generators are
@@ -215,3 +216,71 @@ the verifier.
 `pt-feistel-mimc-r<k>-s<seed>@w59` rows, with their tier and split, is the next plan's step. The
 bounty row at 4 to 9 rounds keeps its meaning as a time to decide that no point exists. Nothing
 is timed.
+
+## 8. Two-variable slices of the admitted models (#2478)
+
+M47 package C. The bivariate resultant route takes two polynomials in two variables, and the CICO
+systems above have more. A **slice row** (a `-slice` id) reduces a model row's statement to that
+form by substitution; the generator is `tools/permutation_slice_corpus.py`, and the frontier rule
+of §1 applies to the slice ids unchanged — `permutation_corpus.refusal` refuses a slice id at or
+past its model's published attack, and `tools/campaign_manifest.py check` refuses a manifest that
+names one. The rows are in the campaign manifest with lineage, task T-GB, on the model grid's
+tiers, seeds and splits, at the rungs the build budget below admits.
+
+**The slice, per statement.**
+
+- **CICO-2** (Poseidon2 at KoalaBear and 2^31 − 1): the surviving unknowns are the two kept
+  inputs `x1`, `x2`; the other inputs are fixed to the model's `seed · j`; the pair is the two
+  constrained output words, evaluated symbolically.
+- **CICO-1** (Poseidon2 at Goldilocks, Feistel-MiMC): one constrained output leaves a two-input
+  slice as one equation in two unknowns, a curve, so the surviving unknowns are the free input
+  `x1` and the first free output `y1`, and the pair is the constrained output word `f(x1)` and
+  the reconstruction equation `y1 − out1(x1)`. The reference attacks of §1 are exactly this pair
+  with `y1` eliminated; Feistel-MiMC's free output has degree 3^(r−1) after r rounds, the
+  exponent of the §1 note.
+
+**The contract** (in the terms of #1929): **point-preserving with reconstruction.** Every
+auxiliary S-box variable of the model system is defined by an equation linear in itself, and
+every fixed input by `x_i − c_i = 0`, so substituting them away is an exact ring isomorphism: the
+slice ideal **is** the elimination ideal of the CICO system in the surviving variables, and every
+slice point lifts to exactly one statement point. It is not ideal-preserving — the ring changes —
+and a CICO-1 slice's `y1` coordinate is a reconstructed output, not an input: moving it is
+rejected by the slice while the lifted statement is unchanged, which the tests assert.
+
+**The verifier.** `tools/permutation_slice_corpus.py verify --row R --point X,Y` checks that the
+pair vanishes and that the lifted input coordinates solve the statement, checked by the
+independent permutation code of §4. The committed slice points in
+`tools/test/fixtures/permutation-slice-points.json` are accepted, and each one with any single
+coordinate moved is rejected, as M41 package K did for the statement points.
+
+**The trade, and the build budget.** Substituting the auxiliary variables away buys two
+variables at the price of degree: each slice polynomial is dense of degree `alpha^rounds`, about
+`(d+1)(d+2)/2` terms for CICO-2 and `d+1` for CICO-1. The generator refuses a row whose
+polynomials would pass its 65 536-term budget as *not built here*, so the manifest admits the
+rungs below and not the rest; [#2512](https://github.com/mfaulk/zeebra/issues/2512) asks how the
+higher rungs should be carried. The build itself is a one-time cost: the `rp3` and `r10` rows
+take minutes of dense Python arithmetic, and `check` does not rebuild slice rows for that reason.
+
+**The degrees.** Each admitted rung's pair, per variable, as `degrees --row` prints them; the
+seeded twins (s1) share the degrees of their s0 row. `d = alpha^rounds`; every CICO-2
+polynomial attains `d` in each variable, every CICO-1 `f` attains `d` in `x1` only, and its `g`
+has `y1` to the first power.
+
+| Slice rung | f: degrees in x1, x2 | g: degrees in x1, x2 |
+|---|---|---|
+| `poseidon2-slice-rf2-rp0-s0@koalabear` | 9, 9 | 9, 9 |
+| `poseidon2-slice-rf2-rp1-s0@koalabear` | 27, 27 | 27, 27 |
+| `poseidon2-slice-rf2-rp2-s0@koalabear` | 81, 81 | 81, 81 |
+| `poseidon2-slice-rf2-rp3-s0@koalabear` | 243, 243 | 243, 243 |
+| `poseidon2-slice-rf2-rp0-s0@m31` | 25, 25 | 25, 25 |
+| `poseidon2-slice-rf2-rp1-s0@m31` | 125, 125 | 125, 125 |
+| `poseidon2-slice-rf2-rp0-s0@goldilocks` | 49, 0 | 49, 1 |
+| `poseidon2-slice-rf2-rp1-s0@goldilocks` | 343, 0 | 343, 1 |
+| `poseidon2-slice-rf2-rp2-s0@goldilocks` | 2 401, 0 | 2 401, 1 |
+| `poseidon2-slice-rf2-rp3-s0@goldilocks` | 16 807, 0 | 16 807, 1 |
+| `feistel-mimc-slice-r2..10@w59` | 3^r, 0 | 3^(r−1), 1 |
+
+**Not built here** (the degrees follow the same formula): `poseidon2-slice-rf2-rp4..5@koalabear`
+(degree 729, 2 187; 266 815 and 2.4M terms a polynomial), `rf2-rp2..5@m31` (625 … 78 125; 196 251
+terms and up), `rf2-rp4..5@goldilocks` (117 649, 823 543), and Feistel-MiMC past 10 rounds. The
+frontier rule still refuses anything at or past the §1 reference, slice ids included.
