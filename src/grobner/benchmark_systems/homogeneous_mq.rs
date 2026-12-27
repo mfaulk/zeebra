@@ -24,12 +24,13 @@
 
 use rand::{rngs::StdRng, SeedableRng};
 
+#[cfg(feature = "external-runners")]
+use crate::grobner::{
+    differential::polynomial_to_string,
+    external::{FieldSpec, Instance},
+};
 use crate::{
-    grobner::{
-        differential::polynomial_to_string,
-        external::{FieldSpec, Instance},
-        hilbert::{HilbertError, HilbertSeries},
-    },
+    grobner::hilbert::{HilbertError, HilbertSeries},
     FiniteField, Monomial, MonomialOrder, MultivariatePolynomial,
 };
 
@@ -67,7 +68,9 @@ pub fn homogeneous_mq<const N: usize, F: FiniteField>(
 
 /// The corpus row `mq-homogeneous-<N>-s<seed>`: [`homogeneous_mq`] in the external contract's
 /// canonical form, variables `x1 … xN`, with the seed and shape in the transformation line its
-/// digest covers. `characteristic` must be `F`'s, a prime.
+/// digest covers. `characteristic` must be `F`'s, a prime. Needs the `external-runners` feature,
+/// which carries the contract type.
+#[cfg(feature = "external-runners")]
 pub fn instance<const N: usize, F: FiniteField>(
     seed: u64,
     characteristic: u64,
@@ -108,7 +111,9 @@ pub fn is_regular<const N: usize, F: FiniteField>(
 
 #[cfg(test)]
 mod tests {
-    use super::{homogeneous_mq, instance, is_regular};
+    #[cfg(feature = "external-runners")]
+    use super::instance;
+    use super::{homogeneous_mq, is_regular};
     use crate::{
         fields::{PrimeFieldElement64, Zp2147483647, Zp31},
         grobner::{f4, hilbert::HilbertSeries},
@@ -145,6 +150,7 @@ mod tests {
     }
 
     /// The row's text is the generator's, and its digest covers the seed.
+    #[cfg(feature = "external-runners")]
     #[test]
     fn test_the_instance_renders_the_generator_and_names_its_seed() {
         let row = instance::<6, Zp31>(3, 31, ORDER);
