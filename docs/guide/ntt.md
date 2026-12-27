@@ -854,6 +854,14 @@ the short operand's square reaches the crossover. A word prime without the two-a
 such as Mersenne-31 or `2^64 - 59`, takes #1226's `try_multiply_multimodular` above its own
 crossover in the same way. Binary and extension fields keep Karatsuba. `docs/research/fast-univariate.md` §4.1.3 has the laptop figures.
 
+**A product a few coefficients past a power of two wraps onto it (#2547).** Every transform
+product, in-field or multi-modular, computes `N + r` coefficients with `r <= min(64, sqrt N)`
+(`N >= 16`) as one cyclic product of length `N`, then subtracts the `r` top coefficients it
+wrapped, a short schoolbook product of the operands' top coefficients. Two degree-`2^k` operands
+therefore cost a `2^(k+1)`-point transform, not `2^(k+2)`, and `multiply_over_domain` accepts a
+domain that much shorter than the product. [`2547-wrap-and-correct.md`](../research/2547-wrap-and-correct.md)
+has the figures.
+
 | stage | KoalaBear | BN254 `Fr` |
 |---|---:|---:|
 | `roots`, the binding univariate stage | **1.32x–1.67x** | **1.44x–1.66x** |
