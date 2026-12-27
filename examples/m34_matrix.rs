@@ -657,6 +657,7 @@ fn cascade_census_json(batches: &[zeebra::grobner::sigf4::census::BatchCensus]) 
                 ("prompt_ns", Json::int(w.prompt_ns)),
                 ("unwaited_claims", Json::int(w.unwaited_claims)),
                 ("first_waits", list(&w.first_waits)),
+                ("post_wait_ns", list(&w.post_wait_ns)),
             ])
         });
         Json::object([
@@ -677,6 +678,7 @@ fn cascade_census_json(batches: &[zeebra::grobner::sigf4::census::BatchCensus]) 
             ("idle_wait_ns_drained", Json::int(b.idle_wait_ns[0])),
             ("idle_wait_ns_unclaimed", Json::int(b.idle_wait_ns[1])),
             ("unclaimed_row_ns", Json::int(b.unclaimed_row_ns)),
+            ("after_wait_wall_ns", list(&b.after_wait_wall_ns)),
             ("per_worker", Json::Array(workers.collect())),
         ])
     };

@@ -51,6 +51,9 @@ pub struct WorkerCensus {
     pub unwaited_claims: u64,
     /// The first wait of each claim that waited, as announcement, final.
     pub first_waits: [u64; 2],
+    /// Nanoseconds computing in a claim after a wait, by the wait they followed: announcement,
+    /// final. With `prompt_ns` they sum to the compute.
+    pub post_wait_ns: [u64; 2],
 }
 
 /// One ranked batch's cascade pass.
@@ -79,6 +82,9 @@ pub struct BatchCensus {
     pub idle_wait_ns: [u64; 2],
     /// The time integral of the count of rows no worker holds.
     pub unclaimed_row_ns: u64,
+    /// The wall by which waits the computing workers have behind them in their claims: none of
+    /// them any, some an announcement wait only, some a final wait only, some of each.
+    pub after_wait_wall_ns: [u64; 4],
     pub per_worker: Vec<WorkerCensus>,
 }
 
@@ -109,6 +115,8 @@ struct Cursor {
     yielding: bool,
     /// The claim in hand has waited.
     waited: bool,
+    /// The kind of the claim's latest wait: 0 announcement, 1 final.
+    latest: Option<usize>,
     since: u64,
 }
 
@@ -122,6 +130,11 @@ impl Cursor {
             (_, None, true) => COMPUTE,
             (_, None, false) => TAKING,
         }
+    }
+
+    /// The kind of wait this worker's compute follows, when it computes after one.
+    fn follows(&self) -> Option<usize> {
+        (self.state() == COMPUTE).then_some(self.latest).flatten()
     }
 }
 
@@ -171,20 +184,32 @@ fn tally(logs: &[Vec<Event>], workers: usize, unclaimed: usize) -> BatchCensus {
     let (mut holding, mut computing, mut held, mut idle) = (0usize, 0usize, 0u64, 0u64);
     let mut unclaimed = unclaimed as u64;
     let mut last = start;
-    let mut advance =
-        |census: &mut BatchCensus, to: u64, team: (usize, usize, u64, u64), rows: u64| {
-            let dt = to - last;
-            last = to;
-            let open = usize::from(rows > 0);
-            census.holders_ns[team.0] += dt;
-            census.computing_ns[open][team.1] += dt;
-            census.held_wait_ns[open] += team.2 * dt;
-            census.idle_wait_ns[open] += team.3 * dt;
-            census.unclaimed_row_ns += rows * dt;
-        };
+    // Workers computing after an announcement wait and after a final wait.
+    let mut after = [0usize; 2];
+    let mut advance = |census: &mut BatchCensus,
+                       to: u64,
+                       team: (usize, usize, u64, u64),
+                       rows: u64,
+                       after: [usize; 2]| {
+        let dt = to - last;
+        census.after_wait_wall_ns[usize::from(after[0] > 0) + 2 * usize::from(after[1] > 0)] += dt;
+        last = to;
+        let open = usize::from(rows > 0);
+        census.holders_ns[team.0] += dt;
+        census.computing_ns[open][team.1] += dt;
+        census.held_wait_ns[open] += team.2 * dt;
+        census.idle_wait_ns[open] += team.3 * dt;
+        census.unclaimed_row_ns += rows * dt;
+    };
     for &(event, w) in &events {
         let at = event.at.clamp(start, end);
-        advance(&mut census, at, (holding, computing, held, idle), unclaimed);
+        advance(
+            &mut census,
+            at,
+            (holding, computing, held, idle),
+            unclaimed,
+            after,
+        );
         if event.kind == UNCLAIMED {
             unclaimed = u64::from(event.value);
             continue;
@@ -195,6 +220,11 @@ fn tally(logs: &[Vec<Event>], workers: usize, unclaimed: usize) -> BatchCensus {
         worker.ns[before] += at - cursor.since;
         if before == COMPUTE && !cursor.waited {
             worker.prompt_ns += at - cursor.since;
+        }
+        let followed = cursor.follows();
+        if let Some(kind) = followed {
+            worker.post_wait_ns[kind] += at - cursor.since;
+            after[kind] -= 1;
         }
         cursor.since = at;
         match event.kind {
@@ -208,6 +238,7 @@ fn tally(logs: &[Vec<Event>], workers: usize, unclaimed: usize) -> BatchCensus {
             CLAIM => {
                 cursor.holding = true;
                 cursor.waited = false;
+                cursor.latest = None;
                 worker.claims += 1;
                 worker.rows += u64::from(event.value);
             }
@@ -220,6 +251,9 @@ fn tally(logs: &[Vec<Event>], workers: usize, unclaimed: usize) -> BatchCensus {
                 cursor.wait = Some(why);
                 cursor.yielding = false;
                 worker.waits[why as usize] += 1;
+                if cursor.holding && why != Why::Idle {
+                    cursor.latest = Some(why as usize - 1);
+                }
                 if cursor.holding && !cursor.waited && why != Why::Idle {
                     cursor.waited = true;
                     worker.first_waits[why as usize - 1] += 1;
@@ -232,6 +266,9 @@ fn tally(logs: &[Vec<Event>], workers: usize, unclaimed: usize) -> BatchCensus {
                 }
                 cursor.yielding = false;
             }
+        }
+        if let Some(kind) = cursor.follows() {
+            after[kind] += 1;
         }
         let after = cursor.state();
         let inside = |state: usize| state >= COMPUTE;
@@ -247,6 +284,7 @@ fn tally(logs: &[Vec<Event>], workers: usize, unclaimed: usize) -> BatchCensus {
         end,
         (holding, computing, held, idle),
         unclaimed,
+        after,
     );
     for (cursor, worker) in cursors.iter().zip(&mut census.per_worker) {
         worker.ns[cursor.state()] += end - cursor.since;
@@ -599,6 +637,29 @@ mod tests {
         let worker = &census.per_worker[0];
         assert_eq!((worker.prompt_ns, worker.unwaited_claims), (9, 1));
         assert_eq!((worker.ns[COMPUTE], worker.first_waits), (17, [1, 0]));
+        assert_eq!(worker.post_wait_ns, [8, 0]);
+    }
+
+    /// Compute after a wait is charged to the kind of the wait it followed, not the claim's first.
+    #[test]
+    fn compute_after_a_wait_is_split_by_the_wait_it_followed() {
+        let log = vec![
+            event(0, SEAT, 0),
+            event(0, CLAIM, 1),
+            event(4, WAIT, Why::Announcement as u32),
+            event(6, RESUME, 1),
+            event(11, WAIT, Why::Final as u32),
+            event(15, RESUME, 1),
+            event(22, RELEASE, 0),
+            event(22, LEAVE, 0),
+        ];
+        let census = tally(&[log], 1, 1);
+        accounted(&census);
+        let worker = &census.per_worker[0];
+        assert_eq!((worker.prompt_ns, worker.post_wait_ns), (4, [5, 7]));
+        // 0-4 prompt, 4-6 and 11-15 waiting, 6-11 after the announcement, 15-22 after the final.
+        assert_eq!(census.after_wait_wall_ns, [10, 5, 7, 0]);
+        assert_eq!(worker.ns[COMPUTE], 16);
     }
 
     /// With sleeping waits on, a call returns the basis of a call that yields.
