@@ -77,6 +77,8 @@
 //! split is the right shape here where the differential sweep's dynamic handout was not.
 
 mod checkpoint;
+#[cfg(test)]
+mod early_termination_tests;
 
 pub use checkpoint::{
     bivariate_resultant_checkpointed, ResultantCheckpoint, ResultantResumableError,
@@ -163,6 +165,15 @@ pub struct ResultantOptions {
     /// specialization points, and differential tests assert it. It changes only what the evaluation
     /// costs, from `O(n³)` to `O(n²)` in the Sylvester order.
     pub kernel: DeterminantKernel,
+
+    /// Stop sampling before the proven bound once the interpolant has stopped changing, then
+    /// validate the stop off the domain. **`None` by default**, and the default route is then
+    /// unchanged (#2481).
+    ///
+    /// Honoured by the consecutive-abscissae route, [`bivariate_resultant_reference_with`], and by
+    /// everything that falls back to it. The subgroup route samples its whole domain by
+    /// construction and the checkpointed route keeps a proven prefix, so both ignore it.
+    pub early_termination: Option<EarlyTermination>,
 }
 
 impl Default for ResultantOptions {
@@ -171,7 +182,83 @@ impl Default for ResultantOptions {
             concurrency: 1,
             off_domain_checks: Self::DEFAULT_OFF_DOMAIN_CHECKS,
             kernel: DeterminantKernel::Dense,
+            early_termination: None,
         }
+    }
+}
+
+/// When an interpolation may stop before the proven degree bound (#2481).
+///
+/// The resultant's proven bound `n·deg_x(f) + m·deg_x(g)` is of Bézout size, and on the one
+/// corpus row that finished the observed degree was exactly half of it: half the determinants
+/// were spent confirming zero coefficients. This stops instead. The samples are consecutive field
+/// elements, so each new one adds one Newton coefficient to the interpolant, and the coefficient
+/// added by sample `j` is zero exactly when the polynomial through the first `j + 1` samples is
+/// the one through the first `j`. Once `stable_samples` consecutive additions have changed
+/// nothing, the candidate is checked against a direct **dense** Sylvester determinant at
+/// [`ResultantOptions::off_domain_checks`] points outside the sample set, as
+/// [`bivariate_resultant_predicted`] checks a caller's prediction. A candidate that holds is
+/// returned with [`DegreeSource::EarlyStopHeld`]; one that does not is counted as
+/// [`DegreeSource::EarlyStopFalsified`] and the proven bound produces the answer, the samples
+/// already taken being the first of its own.
+///
+/// **A held stop is evidence, not a certificate.** A polynomial of degree below the sample count
+/// agreeing with the determinant at `c` further points is wrong with probability at most
+/// `(bound/p)^c` over the draws, the same argument the predicted route rests on
+/// (`docs/research/resultant-elimination.md` §6.9). Over a field too small to supply the check
+/// points no stop is taken and the proven route answers.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct EarlyTermination {
+    /// Consecutive samples that must leave the interpolant unchanged before a stop is tried.
+    /// At least 1. The false-stop rate falls as `p^-stable_samples`.
+    pub stable_samples: usize,
+
+    /// Determinants evaluated between two looks at the interpolant. At least 1.
+    ///
+    /// A batch is one call of the parallel sample loop, so it should be at least the concurrency;
+    /// a stop overshoots the point it could have been taken at by less than one batch.
+    pub batch: usize,
+}
+
+impl EarlyTermination {
+    /// Stable samples required unless the caller says otherwise: the two consecutive agreeing
+    /// reconstructions the M47 plan names. The corpus rows that would tune it (#2478) were not
+    /// available when this was written, so it is the plan's figure and not a measured one.
+    pub const DEFAULT_STABLE_SAMPLES: usize = 2;
+
+    /// Samples per batch unless the caller says otherwise.
+    pub const DEFAULT_BATCH: usize = 16;
+
+    /// A stop after `stable_samples` unchanged additions, in batches of [`Self::DEFAULT_BATCH`].
+    ///
+    /// # Panics
+    /// If `stable_samples` is zero: a stop that needs no agreement at all would return the
+    /// interpolant of the first batch unexamined.
+    pub fn after(stable_samples: usize) -> Self {
+        assert!(
+            stable_samples >= 1,
+            "an early stop needs at least one agreeing sample"
+        );
+        Self {
+            stable_samples,
+            batch: Self::DEFAULT_BATCH,
+        }
+    }
+
+    /// The same rule, looking at the interpolant every `batch` samples.
+    ///
+    /// # Panics
+    /// If `batch` is zero.
+    pub fn with_batch(mut self, batch: usize) -> Self {
+        assert!(batch >= 1, "a batch holds at least one sample");
+        self.batch = batch;
+        self
+    }
+}
+
+impl Default for EarlyTermination {
+    fn default() -> Self {
+        Self::after(Self::DEFAULT_STABLE_SAMPLES)
     }
 }
 
@@ -211,6 +298,12 @@ impl ResultantOptions {
     /// The same options evaluating each scalar resultant by `kernel`.
     pub fn with_kernel(mut self, kernel: DeterminantKernel) -> Self {
         self.kernel = kernel;
+        self
+    }
+
+    /// The same options stopping the consecutive-abscissae route early under `rule`.
+    pub fn with_early_termination(mut self, rule: EarlyTermination) -> Self {
+        self.early_termination = Some(rule);
         self
     }
 }
@@ -412,6 +505,23 @@ pub enum DegreeSource {
         /// The predicted degree that did not hold.
         degree: usize,
     },
+
+    /// The interpolant stopped changing below the bound, and the stop held off the domain
+    /// ([`EarlyTermination`]).
+    EarlyStopHeld {
+        /// The observed degree: that of the polynomial the stop returned.
+        degree: usize,
+    },
+
+    /// An early stop was refused off the domain, so the proven bound produced the answer.
+    ///
+    /// A **false early stop**: `stable_samples` consecutive Newton coefficients vanished on a
+    /// polynomial whose later ones did not. Counted, never hidden, because the stable-sample count
+    /// is chosen against exactly this rate.
+    EarlyStopFalsified {
+        /// The degree the refused candidate had.
+        degree: usize,
+    },
 }
 
 /// The interpolation route for a resultant of degree at most `degree_bound` over `F`.
@@ -492,6 +602,9 @@ pub fn bivariate_resultant_reference<F: FiniteField + Send + Sync>(
 /// The recovered polynomial does not depend on the concurrency — the samples are indexed, not
 /// collected — and `tests` pins that at 1, 8 and 32.
 ///
+/// With [`ResultantOptions::early_termination`] set the sampling may stop below the proven bound;
+/// see [`EarlyTermination`] for what that returns and what it establishes.
+///
 /// # Errors
 /// [`ResultantError`].
 pub fn bivariate_resultant_reference_with<F: FiniteField + Send + Sync>(
@@ -500,6 +613,9 @@ pub fn bivariate_resultant_reference_with<F: FiniteField + Send + Sync>(
     eliminate: usize,
     options: ResultantOptions,
 ) -> Result<(UnivariatePolynomial<F>, ResultantStages), ResultantError> {
+    if let Some(rule) = options.early_termination {
+        return bivariate_resultant_early_terminating(f, g, eliminate, options, rule);
+    }
     let (fc, gc, degree_bound) = sylvester_setup(f, g, eliminate)?;
     let points = degree_bound + 1;
     let abscissae = consecutive_abscissae::<F>(points)?;
@@ -526,6 +642,234 @@ pub fn bivariate_resultant_reference_with<F: FiniteField + Send + Sync>(
             sampling,
             interpolation,
         },
+    ))
+}
+
+/// The degree of the interpolant through a growing prefix of consecutive samples, kept as the
+/// samples arrive (#2481).
+///
+/// Newton's forward form through `y_0, …, y_{s−1}` at `0, 1, …, s − 1` is
+/// `Σ_j Δ^j y_0 · C(x, j)`, where `C(x, j) = x(x−1)⋯(x−j+1)/j!` has degree exactly `j` — `j!` is
+/// invertible because `j < s ≤ p`. So the interpolant's degree is the largest `j` with
+/// `Δ^j y_0 ≠ 0`, and the `j`-th sample leaves the interpolant unchanged exactly when
+/// `Δ^j y_0 = 0`. The struct keeps the right edge of the difference triangle,
+/// `edge[j] = Δ^j y_{s−1−j}`, so pushing a sample costs `s` subtractions and no division: the
+/// same quadratic total as the Lagrange solve that follows, and nothing an inversion could make
+/// slower.
+struct NewtonTail<F: FiniteField> {
+    edge: Vec<F>,
+    /// The largest `j` with `Δ^j y_0 ≠ 0`, or `None` while every sample has been zero.
+    last_nonzero: Option<usize>,
+}
+
+impl<F: FiniteField> NewtonTail<F> {
+    fn new() -> Self {
+        Self {
+            edge: Vec::new(),
+            last_nonzero: None,
+        }
+    }
+
+    /// Samples pushed so far.
+    fn len(&self) -> usize {
+        self.edge.len()
+    }
+
+    /// One more sample, at the next consecutive abscissa.
+    fn push(&mut self, y: F) {
+        let s = self.edge.len();
+        let mut next = Vec::with_capacity(s + 1);
+        next.push(y);
+        for j in 1..=s {
+            let d = next[j - 1] - self.edge[j - 1];
+            next.push(d);
+        }
+        if !next[s].is_zero() {
+            self.last_nonzero = Some(s);
+        }
+        self.edge = next;
+    }
+
+    /// Degree of the interpolant through the samples so far; zero for the zero polynomial.
+    fn observed_degree(&self) -> usize {
+        self.last_nonzero.unwrap_or(0)
+    }
+
+    /// How many of the latest samples left the interpolant unchanged.
+    fn stable_samples(&self) -> usize {
+        match self.last_nonzero {
+            Some(j) => self.edge.len() - 1 - j,
+            None => self.edge.len(),
+        }
+    }
+}
+
+/// `Res_{x_eliminate}(f, g)` at consecutive abscissae, stopping under `rule` when it can.
+///
+/// The route [`bivariate_resultant_reference_with`] takes when
+/// [`ResultantOptions::early_termination`] is set. Samples in batches of `rule.batch` through the
+/// same indexed parallel loop as every other route, so the sequence of determinants is a function
+/// of the input alone; after each batch it asks [`NewtonTail`] whether the last
+/// `rule.stable_samples` samples changed the interpolant. The first time they did not, and the
+/// proven count is not already reached, the candidate is interpolated and checked off the domain
+/// by [`agrees_off_domain`] — dense, whatever the route's kernel. **One attempt per run.** A
+/// refused stop runs on to the proven bound, keeping its samples, and is reported as
+/// [`DegreeSource::EarlyStopFalsified`]; a field with no room for the check points takes the
+/// proven route silently, as [`DegreeSource::Proven`].
+///
+/// # Errors
+/// [`ResultantError`].
+fn bivariate_resultant_early_terminating<F: FiniteField + Send + Sync>(
+    f: &MultivariatePolynomial<2, F>,
+    g: &MultivariatePolynomial<2, F>,
+    eliminate: usize,
+    options: ResultantOptions,
+    rule: EarlyTermination,
+) -> Result<(UnivariatePolynomial<F>, ResultantStages), ResultantError> {
+    let (fc, gc, degree_bound) = sylvester_setup(f, g, eliminate)?;
+    let proven_points = degree_bound + 1;
+    let abscissae = consecutive_abscissae::<F>(proven_points)?;
+    let batch = rule.batch.max(1);
+
+    let mut values: Vec<F> = Vec::with_capacity(proven_points);
+    let mut tail = NewtonTail::new();
+    let mut sampling = Duration::ZERO;
+    let mut interpolation = Duration::ZERO;
+    let mut validation = Duration::ZERO;
+    let mut off_domain_checks = 0usize;
+    /// What became of the one stop this run may try.
+    enum Attempt {
+        NotYet,
+        /// Refused off the domain; the candidate had this degree.
+        Falsified(usize),
+        /// The field had no room for the check points, so no stop can be validated.
+        Unvalidatable,
+    }
+    let mut attempt = Attempt::NotYet;
+
+    let stages = |route_points: usize,
+                  samples: usize,
+                  degree_source: DegreeSource,
+                  sampling: Duration,
+                  interpolation: Duration,
+                  validation: Duration,
+                  off_domain_checks: usize| ResultantStages {
+        route: ResultantRoute::Lagrange {
+            points: route_points,
+        },
+        degree_bound,
+        matrix_order: fc.len() + gc.len() - 2,
+        samples,
+        concurrency: options.concurrency,
+        sampling,
+        interpolation,
+        degree_source,
+        off_domain_checks,
+        validation,
+    };
+
+    while values.len() < proven_points {
+        let end = (values.len() + batch).min(proven_points);
+        let at = Instant::now();
+        let fresh = sample_determinants(
+            &fc,
+            &gc,
+            &abscissae[values.len()..end],
+            options.concurrency,
+            options.kernel,
+        );
+        sampling += at.elapsed();
+        for value in fresh {
+            tail.push(value);
+            values.push(value);
+        }
+        debug_assert_eq!(tail.len(), values.len());
+
+        let may_stop = matches!(attempt, Attempt::NotYet)
+            && values.len() < proven_points
+            && tail.stable_samples() >= rule.stable_samples;
+        if !may_stop {
+            continue;
+        }
+
+        let points = values.len();
+        let observed = tail.observed_degree();
+        let at = Instant::now();
+        let candidate = lagrange_interpolate(
+            abscissae[..points]
+                .iter()
+                .copied()
+                .zip(values.iter().copied())
+                .collect::<Vec<_>>(),
+        );
+        let attempt_interpolation = at.elapsed();
+
+        let at = Instant::now();
+        let held = match agrees_off_domain(
+            &fc,
+            &gc,
+            &candidate,
+            points,
+            options.off_domain_checks,
+            options.concurrency,
+        ) {
+            Ok(held) => Some(held),
+            // No room outside the sample set: the stop cannot be validated, so it is not taken,
+            // and the proven route — which this input admits — answers instead.
+            Err(ResultantError::FieldTooSmall { .. }) => None,
+            Err(other) => return Err(other),
+        };
+        let attempt_validation = at.elapsed();
+
+        match held {
+            Some(true) => {
+                return Ok((
+                    candidate,
+                    stages(
+                        points,
+                        points,
+                        DegreeSource::EarlyStopHeld { degree: observed },
+                        sampling,
+                        attempt_interpolation,
+                        attempt_validation,
+                        options.off_domain_checks,
+                    ),
+                ));
+            }
+            Some(false) => {
+                attempt = Attempt::Falsified(observed);
+                off_domain_checks = options.off_domain_checks;
+                // The refused attempt is charged to validation, as the predicted route charges
+                // its own: wall clock the row spent on an answer it did not return.
+                validation += attempt_validation + attempt_interpolation;
+            }
+            None => {
+                // Do not try again: every later stop would meet the same field.
+                attempt = Attempt::Unvalidatable;
+                validation += attempt_validation + attempt_interpolation;
+            }
+        }
+    }
+
+    let at = Instant::now();
+    let resultant = lagrange_interpolate(abscissae.into_iter().zip(values).collect::<Vec<_>>());
+    interpolation += at.elapsed();
+
+    let degree_source = match attempt {
+        Attempt::Falsified(degree) => DegreeSource::EarlyStopFalsified { degree },
+        Attempt::NotYet | Attempt::Unvalidatable => DegreeSource::Proven,
+    };
+    Ok((
+        resultant,
+        stages(
+            proven_points,
+            proven_points,
+            degree_source,
+            sampling,
+            interpolation,
+            validation,
+            off_domain_checks,
+        ),
     ))
 }
 
@@ -1114,6 +1458,37 @@ pub fn random_bivariate<F: FiniteField, R: rand::RngCore + rand::CryptoRng>(
         for j in 0..=degree_y {
             let mut c = F::random(rng);
             if i == degree_x && j == degree_y && c.is_zero() {
+                c = F::one();
+            }
+            if !c.is_zero() {
+                terms.push((Monomial::new(&[i, j]), c));
+            }
+        }
+    }
+    MultivariatePolynomial::new(&terms)
+}
+
+/// A random bivariate polynomial of **total** degree `degree`, dense in that degree.
+///
+/// The shape on which the proven bound is loose. Both polynomials of total degree `d` have
+/// `deg_x = deg_y = d`, so the bound is `d·d + d·d = 2d²`, while Bézout bounds the resultant's
+/// degree by `d²`, and a generic pair attains it: the observed degree is exactly half the bound,
+/// which is what `resultant-elimination.md` §3 saw on the one corpus row that finished. The
+/// coefficients of `x^d` and `y^d` are forced nonzero so both degrees are what the shape claims.
+/// Test-only, shared by the module's tests and the point route's (#2481, #2482).
+#[cfg(test)]
+pub(crate) fn random_bivariate_of_total_degree<
+    F: FiniteField,
+    R: rand::RngCore + rand::CryptoRng,
+>(
+    degree: u32,
+    rng: &mut R,
+) -> MultivariatePolynomial<2, F> {
+    let mut terms: Vec<(Monomial<2>, F)> = Vec::new();
+    for i in 0..=degree {
+        for j in 0..=(degree - i) {
+            let mut c = F::random(rng);
+            if (i == degree || j == degree) && c.is_zero() {
                 c = F::one();
             }
             if !c.is_zero() {
