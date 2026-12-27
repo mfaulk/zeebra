@@ -8,9 +8,9 @@ multi-modular rows (Mersenne-31, `2^64 − 59`) gain the same. Lengths the chang
 read 0.96–1.03×, inside the 0.99–1.03× an A/A pair of identical binaries reads on this laptop.
 Development figures.
 
-**Measured at:** Zeebra `4c557ee3` (branch `perf/2547-wrap-correct`) against its base `74b19e95`,
-Apple M4 Pro (aarch64, 14 cores, 48 GB), macOS 15.6, `--release` (the crate's profile: thin LTO,
-16 codegen units), one worker, 2026-12-27. **Unpinned and unreserved**, with other agents'
+**Measured at:** Zeebra `4c557ee3` (tag `measured/2547-wrap-and-correct`) against its base
+`74b19e95`, Apple M4 Pro (aarch64, 14 cores, 48 GB), macOS 15.6, `--release` (the crate's
+profile: thin LTO, 16 codegen units), one worker, 2026-12-27. **Unpinned and unreserved**, with other agents'
 builds running (load average 2.5–4.6): **development figures**. The two commits are two binaries
 of a throwaway bench (`zeebra::multiply` or `&a * &b` on random operands, minimum of 5–21 calls
 per process), run alternately with the arm order swapped each round; each figure is the median
