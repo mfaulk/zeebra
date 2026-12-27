@@ -364,8 +364,8 @@ exit status is 2 even with `--allow-skips`; the checks that need no compiler sti
 polls instead, every `ZB_PREFLIGHT_QUIET_POLL` seconds (default 30), and compiles once the host is
 quiet. A `quiet-needed` that exits with anything but 0 or 1 could not be read, which is not a quiet
 host: the cargo steps are `NOT RUN`, with or without `--wait`. The gate is `quiet-needed` and not
-`bench-job build-lock` because only the drain takes the build lock, and an attended
-`bench-job run` appears in `quiet-needed` alone.
+`bench-job build-lock` because `quiet-needed` also lists an open whole-box window, which takes no
+build lock. Every publication job, attended or drained, does take it (#2492).
 
 `bash scripts/test/preflight-test.sh` tests the plan, the target-directory rule and the quiet
 gate, the last over a stubbed `quiet-needed`.

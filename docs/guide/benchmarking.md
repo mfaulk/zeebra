@@ -1665,19 +1665,24 @@ tools/bench-job quiet-needed    # rc 0: lists what a build would hold, do not st
 ```
 
 `build-lock` waits for the shared build lock, runs the command and exits with its status. Any
-number of builds hold the lock together. Before the drain starts a publication job it takes the
-lock exclusive: it waits for the builds already running, and from the moment it asks no new
-build enters. It keeps the lock while the job waits on its start conditions and until the job
-ends, then stands aside for two seconds so the builds that waited go before the next job asks.
-So a build waits for one job, not for the queue, and a job waits for the builds in flight, not
-for every compiler that keeps arriving (#1623; M39's one-worker session lost about 2.7 hours to
-those). The lock is two files in the jobs root, `build.gate` and `build.lock`; killing a holder
-frees it.
+number of builds hold the lock together. Every publication job takes it exclusive before it
+starts and keeps it until it ends, however it is run: it waits for the builds already running,
+and from the moment it asks no new build enters. Before the drain starts a publication job it
+takes the lock itself, keeps it while the job waits on its start conditions, and passes it to
+the runner; when the job ends it stands aside for two seconds so the builds that waited go
+before the next job asks. An attended `run` or `resume` of a publication job takes the lock the
+same way (#2492; before that, five builds started beside an attended job), and while it waits
+`status` shows the job `waiting-for-lock`. A dev job takes no build lock. So a session can rely
+on `build-lock` beside any publication job, drained or attended: a build waits for one job, not
+for the queue, and a job waits for the builds in flight, not for every compiler that keeps
+arriving (#1623; M39's one-worker session lost about 2.7 hours to those). A build started
+without `build-lock` is not held by it; see `quiet-needed` below. The lock is two files in the
+jobs root, `build.gate` and `build.lock`; killing a holder frees it.
 
 `quiet-needed` lists every publication job that is running or waiting for the benchlock, and one
-`build-lock` line once the drain has asked for the lock. A job that is only queued is not listed:
-with several submitters the queue is rarely empty, and listing it held builds for eight hours on
-2026-12-06. A build started without `build-lock` is still seen by the drain's load gate, which
+`build-lock` line once a publication job has asked for the lock. A job that is only queued is not
+listed: with several submitters the queue is rarely empty, and listing it held builds for eight
+hours on 2026-12-06. A build started without `build-lock` is still seen by the drain's load gate, which
 holds the job until that compiler is gone; `quiet-needed` is the check for such a build. Any other
 exit status is an error, not an answer. `scripts/preflight` asks `quiet-needed` before each of its
 cargo steps and compiles nothing while it lists anything (`--wait` waits instead; #2442). A process
