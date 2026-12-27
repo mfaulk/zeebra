@@ -66,6 +66,18 @@ certificate (App. B.9), and substitution into the original equations discards sp
 The bivariate half replaces `det`-per-sample Sylvester evaluation entirely with moment sampling
 and matrix-fraction reconstruction.
 
+The **modelling** of the Poseidon instances is the [ABM24, BTA26, SC26] lineage, worth naming
+because it is what sets the degrees: a first-round coordinate change `u_i = (x_i + c_i)^α` skips
+one power-map composition wherever the first nonlinear layer acts on the input; auxiliary
+variables `s_i − L_i(u, s_1..s_{i−1})^α = 0` trade one variable for a degree cut (the
+`(27, 21, 21)` → `(3, 9, 9, 9)` row of Table 13 is this trade); the shared-branch model cancels
+the common highest branch `g^{α²}` between the `k` output equations, cutting their degree from
+`α²δ` to `δ(α² − α + 1)`; the GSR slices of [BTA26] fix partial-round S-box inputs to leave `k`
+free parameters with `d = 3^{R_P + R_f1 − 24 + 2k}` at width 24 and exponent 3; and the binary
+field model exploits that an affine form in `v` variables has at most `(v+1)·wt₂(α)` terms after
+exponentiation. All of it is slicing and substitution — the Dixon engine itself sees nothing but
+square systems and degree bounds.
+
 ### 1.2 The arithmetic estimates (Table 3 and the cost models)
 
 For the five GSR CICO-k slices of [BTA26] over `p = 2130706433` (width 24, exponent 3), the paper
