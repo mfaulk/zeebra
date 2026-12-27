@@ -1,6 +1,6 @@
 # #2431: Di Muzio–Semaev's solving-degree and pair bounds against the engine counters
 
-**Measured at:** `44de566e` (the instrument as run; `solving_degree_bounds` release binary SHA-256
+**Measured at:** `e39c94c8` (tag `measured/2431-solving-degree-bounds`; the instrument as run, its tree unchanged by the rebase onto `main` that renumbered it from `44de566e`; `solving_degree_bounds` release binary SHA-256
 `e6446126b8539d1816c1f66fe9627073e6bd9b93d91fb0e989174153fcaf615d`), 2026-12-26, on a macOS
 15.7.3 arm64 laptop (Apple M4 Pro, 14 cores, 48 GB) shared with other builds, rustc 1.95.0,
 `--release --features research-sigf4` with `CARGO_PROFILE_RELEASE_LTO=thin

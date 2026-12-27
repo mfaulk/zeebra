@@ -2,7 +2,7 @@
 
 **Verdict:** reference. The paper's `d_solv ≤ d_reg` holds for an algorithm that first pays a full Macaulay elimination of the leading forms at `d_reg`, and on a 49-row panel conventional F4 never processed a polynomial above `d_reg` either, one lcm degree of bookkeeping aside; the pair bound is 11 to 1.6 million times the pairs F4 reduced, with the slack in the bound; the exact `d_reg` of the leading forms costs a Gröbner basis of the top forms and is not a planning feature, while the semiregular prediction the planner already has equalled it on all 44 rows where it exists. One engine excess filed (#2497, an `n`-column batch, worth nothing at these sizes), two engine findings (#2499, #2500) and the deferred counters (#2498).
 
-**Measured at:** `44de566e`, 2026-12-26, on a macOS arm64 laptop (Apple M4 Pro, 14 cores,
+**Measured at:** `e39c94c8` (tag `measured/2431-solving-degree-bounds`), 2026-12-26, on a macOS arm64 laptop (Apple M4 Pro, 14 cores,
 48 GB) shared with other builds; `--release` with `CARGO_PROFILE_RELEASE_LTO=thin
 CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16`, feature `research-sigf4`, one worker. **Counts are the
 result.** The `call_ns` fields in the records are development figures and no timing is published
