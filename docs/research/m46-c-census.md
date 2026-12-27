@@ -1,6 +1,6 @@
 # M46 C: who computes in the ranked cascade, and what #2457 should build (#2443, #2444)
 
-**Verdict:** adopt the reading, build neither candidate as posed. In the signature engine's ranked cascade pass **one worker of 32 computes for 72.5% of the pass's wall** on bilinear 8×8 at BabyBear and 3.09 compute on average; the pass is 524 s of the 817 s call. The other workers are not short of rows: 31.7 of 32 hold one and wait in `claim::backoff` for an earlier row. Parking them (a) is worth **1.00×** on the call, measured with sleeping waits, and saves 61% of the CPU. Wider claims (b) are worth **1.00×**: 24 more held rows on bilinear 4×12 add 0.38 computing workers and no wall. Neither meets #2457's 1.25× build gate. What bounds the pass is a chain: a row waits for the *finished* (tail-reduced) row of each earlier pivot, and the compute a claim does after its first wait runs 1.18 wide. The one build with headroom is a second lane that lets a row be used as a pivot from its announcement; its bound on the 8×8 call is 1.64× and its gate needs a count this census does not take (§4).
+**Verdict:** reference: build neither candidate as posed. In the signature engine's ranked cascade pass **one worker of 32 computes for 72.5% of the pass's wall** on bilinear 8×8 at BabyBear and 3.09 compute on average; the pass is 524 s of the 817 s call. The other workers are not short of rows: 31.7 of 32 hold one and wait in `claim::backoff` for an earlier row. Parking them (a) is worth **1.00×** on the call, measured with sleeping waits, and saves 61% of the CPU. Wider claims (b) are worth **1.00×**: 24 more held rows on bilinear 4×12 add 0.38 computing workers and no wall. Neither meets #2457's 1.25× build gate. What bounds the pass is a chain: a row waits for the *finished* (tail-reduced) row of each earlier pivot, and the compute a claim does after its first wait runs 1.18 wide. The one build with headroom is a second lane that lets a row be used as a pivot from its announcement; its bound on the 8×8 call is 1.64× and its gate needs a count this census does not take (§4).
 
 **Measured at:** Zeebra `f23bc525` (tag `measured/2443-census`): `main` at `228a1463` plus the instrument, feature `research-cascade-census`. Two binaries of that commit, `m34_matrix --release`: `census` (SHA-256 `eea49f22…5c2f`, the feature on) and `base` (`7886c1bc…a80f`, as the tree ships). Bench host, Threadripper PRO 5995WX, CCDs 1–4 reserved (CPUs 8–39), `tools/bench-job` publication mode, 2026-12-27. Records: [`research/2443-census/`](../../research/2443-census/).
 
@@ -13,11 +13,11 @@
 | How many workers compute in the cascade pass? | 3.09 of 32 on 8×8 BabyBear (median 1); 2.89 of 32 and 2.51 of 8 on 4×12 BabyBear |
 | Where are the others? | Holding a row and yielding in `claim::backoff`: 90.3% of the pass's thread-seconds on 8×8. Idle with nothing to take: 0.8% |
 | Is a row no worker holds reducible by a waiting worker? | No. The held rows are that experiment: 31.7 are held and 3.1 compute. A row of later rank waits on the same pivots |
-| (a) Park and wake | 1.00× on the 8×8 call (sleeping waits, measured); 0.97× on 4×12. CPU 23,563 → 9,108 s |
+| (a) Park and wake | 1.00× on the 8×8 call (sleeping waits, measured); 0.97× on 4×12. CPU 23,563 → 9,108 s on 8×8 |
 | (b) Wider claims | 1.00×: 8 → 32 held rows on 4×12 moves the cascade from 4.59 s to 4.68 s |
 | (b′) Second lane, pivots usable from announcement | Bound 1.64× on the 8×8 call; meets 1.25× only if it recovers 51% of the wall now spent behind finished-row waits. Not measured |
 | #2444: 4×12 from 8 to 32 workers | Phase A scales 3.0× (6.67 → 2.22 s); the cascade does not (4.59 → 4.68 s) and is the largest stage at 32 |
-| Price of the marks in the default build | `plain` ÷ `base` 1.004 at 32 and 1.007 at 8 on 4×12 |
+| Price of the marks in the default build | `plain` ÷ `base` 1.005 at 32 and 1.006 at 8 on 4×12 |
 
 ## Method
 
@@ -29,7 +29,7 @@ The census (`sigf4::census`, read by `m34_matrix --cascade-census`) logs, per wo
 
 Jobs, in order: `c412` (bilinear 4×12, BabyBear held-out seed and Goldilocks, 8 and 32 workers, 3 repetitions), `c8bb` (8×8 BabyBear at 32, one attempt an arm), `c8gl` (8×8 Goldilocks at 32, the census arm once). Every arm of a row returned one basis digest, the same as M45's records.
 
-**Excluded attempts.** Other sessions ran on the bench CPUs during `c412`: a 16-thread process on CPUs 8–23 (00:50:54Z–00:51:15Z), an 8-thread A/B on CPUs 8–15 (about 00:54Z–00:58Z) and a burst of compiler processes (reported around 01:10Z; the harness saw 27 at 00:59:36Z–01:00:28Z). Every attempt that ran in 00:50:23Z–00:58:30Z or 01:09:00Z–01:11:30Z, and every attempt the harness flagged, is excluded: `c412` attempts 0–9, 11 and 26–31. Each cell was re-read once (`c412r`, `c412g`). The excluded attempts stay in the records, flagged with the reason.
+**Excluded attempts.** Other sessions ran on the bench CPUs during `c412`: a 16-thread process on CPUs 8–23 (00:50:54Z–00:51:15Z), an 8-thread A/B on CPUs 8–15 (about 00:54Z–00:58Z) and a burst of compiler processes (reported around 01:10Z; the harness saw 27 at 00:59:36Z–01:00:28Z). Every attempt that ran in 00:50:23Z–00:58:30Z or 01:09:00Z–01:11:30Z, and every attempt the harness flagged, is excluded: `c412` attempts 0–9, 11 and 26–31. Each cell was re-read once (`c412r`, `c412g`), and no re-read was flagged. The excluded attempts stay in the records, flagged with the reason. Child wall over the five jobs: 6,464 s (1.80 h) of the 7,200 s budget.
 
 ## 1. Sweeps against `claim::backoff`
 
@@ -40,7 +40,7 @@ Thread-seconds of the cascade pass by state, clean `census` attempts. "Compute" 
 | 8×8 BabyBear | 32 | 524.38 | 64.2% | 1,622.8 | 5,831.3 | 9,184.4 | 137.7 | 9.7% |
 | 4×12 BabyBear | 32 | 4.68 | 39.7% | 13.5 | 53.7 | 78.9 | 3.1 | 9.0% |
 | 4×12 BabyBear | 8 | 4.59 | 26.3% | 11.5 | 7.9 | 17.2 | 0.1 | 31.3% |
-| 8×8 Goldilocks | 32 | C8GL_WALL | C8GL_SHARE | C8GL_COMPUTE | C8GL_ANN | C8GL_FIN | C8GL_IDLE | C8GL_CS |
+| 8×8 Goldilocks | 32 | 1,846.37 | 69.1% | 5,861.5 | 13,948.6 | 39,175.7 | 91.9 | 9.9% |
 
 Nearly all of a wait is past its spins: 1.45 thread-s spinning against 15,151.9 yielding on 8×8. Per worker the compute is even, 48.3 to 53.2 s a seat on 8×8, so no worker is the computing one; the turn passes with the rank.
 
@@ -54,6 +54,8 @@ Two batches of 16 hold 459 s of the 524 s on 8×8:
 
 Batch 7 is bound by announcements: a row may not lead a column until every row of smaller signature has announced. Batch 8 is bound by finished rows. Batch 9, larger than either, computes 11.7 wide because nine tenths of its compute needs nothing pending.
 
+Goldilocks 8×8 has the same three batches in the same shape: batch 7 568.2 s at 1.91 computing, batch 8 1,071.8 s at 2.37, batch 9 170.3 s at 11.81. Its cascade is 1,846 s of a 2,672 s call.
+
 ## 2. Workers computing, time-weighted
 
 Share of the cascade wall with exactly *k* workers computing:
@@ -61,6 +63,7 @@ Share of the cascade wall with exactly *k* workers computing:
 | Row | Workers | 1 | 2 | 3–8 | 9–31 | All | Mean | Inside a claim |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|
 | 8×8 BabyBear | 32 | 72.5% | 19.1% | 1.6% | 1.9% | 4.9% | 3.09 | 31.73 |
+| 8×8 Goldilocks | 32 | 66.2% | 25.0% | 2.5% | 1.0% | 5.2% | 3.17 | 31.95 |
 | 4×12 BabyBear | 32 | 62.3% | 14.0% | 16.6% | 6.2% | 0.9% | 2.89 | 31.24 |
 | 4×12 BabyBear | 8 | 56.7% | 14.7% | 17.8% (3–7) | – | 10.8% | 2.51 | 7.96 |
 
@@ -77,8 +80,8 @@ If the same compute seconds ran on every worker the 8×8 cascade would take 50.7
 | Row | Workers | `sleep` ÷ `plain`, call | Cascade wall, `census` → `sleep` (s) | CPU, `plain` → `sleep` (s) |
 |---|--:|--:|--:|--:|
 | 8×8 BabyBear | 32 | 1.000 (1 pair) | 524.38 → 524.77 | 23,563 → 9,108 |
-| 4×12 BabyBear | 32 | S32_RATIO | 4.68 → 5.11 | 237 → 116 |
-| 4×12 BabyBear | 8 | S8_RATIO | 4.59 → 5.07 | 113 → 89 |
+| 4×12 BabyBear | 32 | 1.028 (3 pairs, 1.026–1.039) | 4.68 → 5.11 | 237 → 116 |
+| 4×12 BabyBear | 8 | 1.026 (2 pairs) | 4.59 → 5.07 | 113 → 89 |
 
 On 8×8, where a claim computes 54 ms, freeing 29 cores changes the call by nothing. On 4×12, where a claim computes 0.7 ms, the 50 µs wake costs 9% of the pass. A condition variable wakes sooner than 50 µs and later than a yield, so parking lands between 0.97× and 1.00× on 4×12 and at **1.00×** on 8×8. It is a CPU saving (61% on 8×8) and not a wall saving.
 
@@ -96,7 +99,7 @@ The gate: 817.15 s ÷ 1.25 = 653.7 s, so a build must save **163.4 s**, 31.2% of
 | (b′) at the gate | needs 163.4 of those 320.8 s | 653.7 | 1.25 | needs 51% |
 | every worker computing | 1,622.8 ÷ 32 = 50.7 s of cascade | 343.5 | 2.38 | ceiling |
 
-**Why the chain is the wall.** Of the 1,622.8 thread-s of compute, 1,003.9 precede a claim's first wait. The other 618.9 thread-s run in 524.4 s of wall: **1.18 wide**. The compute a row does after it has waited is, to a good approximation, the pass's wall, laid end to end.
+**Why the chain is the wall.** Of the 1,622.8 thread-s of compute, 1,003.9 precede a claim's first wait. The other 618.9 thread-s run in 524.4 s of wall: **1.18 wide** (Goldilocks 8×8: 2,010.9 thread-s in 1,846.4 s, 1.09 wide). The compute a row does after it has waited is, to a good approximation, the pass's wall, laid end to end.
 
 **What a row waits for.** At its lead column a row claims the column and announces, then goes on reducing its tail, and publishes itself (`finals[slot]`) only when the tail is done. A later row that meets that column waits for the published row. So the chain carries every row's tail reduction, though a later row only needs a row with that lead and the smaller signature.
 
@@ -141,17 +144,17 @@ The marks are zero-sized with the feature off, and the default binary still diff
 
 | Row | Workers | `plain` ÷ `base` | `idle` ÷ `plain` | `census` ÷ `plain` |
 |---|--:|--:|--:|--:|
-| 4×12 BabyBear | 8 | PB8 | IP8 | CP8 |
-| 4×12 BabyBear | 32 | PB32 | IP32 | CP32 |
-| 4×12 Goldilocks | 8 | – | – | CG8 |
-| 4×12 Goldilocks | 32 | – | – | CG32 |
+| 4×12 BabyBear | 8 | 1.006 (2 pairs) | 1.004 | 0.997 |
+| 4×12 BabyBear | 32 | 1.005 (3 pairs, 1.004–1.005) | 1.004 | 1.004 |
+| 4×12 Goldilocks | 8 | – | – | 1.000 |
+| 4×12 Goldilocks | 32 | – | – | 1.000 |
 | 8×8 BabyBear | 32 | – | – | 1.000 |
 
-`plain` ÷ `base` compares the census binary, nothing armed, with the binary the tree ships, so it is the price of compiling the feature in and an upper bound on what the off-build marks cost. Against Z0 (16.95 s at 8, 11.49 s at 32, 817.4 s on 8×8) `base` reads BASE8 s and BASE32 s, and `plain` 817.31 s. Armed, the census costs under 1% of the call at every cell; its tally (0.07 s on 8×8) runs after the batch's clocks stop.
+`plain` ÷ `base` compares the census binary, nothing armed, with the binary the tree ships, so it is the price of compiling the feature in and an upper bound on what the off-build marks cost. Against Z0 (16.95 s at 8, 11.49 s at 32, 817.4 s on 8×8) `base` reads 17.40 s and 11.67 s on 4×12, and `plain` 817.31 s on 8×8. Armed, the census costs under 1% of the call at every cell; its tally (0.07 s on 8×8) runs after the batch's clocks stop.
 
 ## Limits
 
-- One attempt an arm on the two 8×8 rows. The 8×8 ratios are single pairs; the three arms agree to 0.03%.
+- One attempt an arm on the two 8×8 rows, and on Goldilocks 8×8 the census arm alone (2,671.54 s; Z0 read 2,674 s). The 8×8 ratios are single pairs; the three arms agree to 0.03%.
 - Sleeping waits are a stand-in for parking, not parking. The stand-in overstates wake latency, so the 4×12 figure is a floor for (a) and the 8×8 figure, where latency is 0.1% of a claim, is the estimate.
 - §4's bound for the second lane apportions wall by waiting thread-seconds. The count named there replaces the assumption.
 - The digest argument in the sketch is an argument. The build's test is the digest on the ranked tests and on these rows.

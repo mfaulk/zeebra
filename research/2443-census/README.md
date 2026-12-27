@@ -11,7 +11,7 @@ Plan: `docs/MILESTONE-WORKING-CORES.md` §3 C.
 | Binaries | `census` `eea49f22867526935e112bc562e31d76c50db70a2b01db6c8f6891e0323e5c2f`, `base` `7886c1bcb0deb54faf721b24a9f8d6fd2e84b7bdf460c9f2e53db71a1acda80f` (`build-*.json`), in the pinned store |
 | Jobs | `c412` `5c2f6013bab0`, `c8bb` `2adb9149ce50`, `c8gl` `e8c1f93445e8`, re-reads `c412r` `9c5a707075bf` and `c412g` `decd64ee1e68`; manifests in `jobs/` |
 | Records | `records.jsonl.gz`, one line an attempt (`tables.py extract`); `tables.md` from it |
-| Child wall | LEDGER |
+| Child wall | 6,464 s (1.80 h) over 60 attempts, of the 7,200 s budget (`tables.py ledger`) |
 
 **Excluded attempts.** Other sessions ran on the bench CPUs during `c412`. Every attempt that ran
 in 00:50:23Z–00:58:30Z or 01:09:00Z–01:11:30Z and every attempt the harness flagged is excluded:
