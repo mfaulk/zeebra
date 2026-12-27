@@ -2303,6 +2303,14 @@ class OffReservationTest(unittest.TestCase):
         self.assertIsNone(bj.off_reservation({8, 9}, {8, 9, 10}))
         self.assertIsNone(bj.off_reservation({1, 2}, {8}))
 
+    # Where the OS has no CPU affinity (macOS), there is no reservation to keep off: no traceback (#2540).
+    def test_no_affinity_api_is_nothing_to_keep_off(self):
+        saved = {name: getattr(os, name) for name in ('sched_getaffinity', 'sched_setaffinity') if hasattr(os, name)}
+        for name in saved:
+            delattr(os, name)
+        self.addCleanup(lambda: [setattr(os, name, f) for name, f in saved.items()])
+        self.assertIsNone(bj.keep_off_reservation())
+
 
 class DrainPassTest(unittest.TestCase):
     def drain(self, queue, arrivals=None, held=None, ends=None):
