@@ -45,9 +45,10 @@ LANE = ['--interreduction-lane-by-occupancy']
 BILINEAR = ['--sparse-bilinear-parallel']
 PROMOTE = ['--promote-first-on-quadratic']
 FORWARD = ['--uncounted-forward', '--lane31', '--f4-lane64']
-# #2374's size rule for the dependence team is another package's. Its flags go here when its pull
-# request names them; until then the `dep` job is not generated.
-DEPENDENCE_RULE = None
+# #2374's size rule for the dependence team (#2471). The flag exists from `014f6211` on, so the
+# `dep` job needs a binary built at or after it: `build.json`'s is older, and `main` refuses it.
+DEPENDENCE_RULE = ['--sized-dependence-team']
+DEPENDENCE_SINCE = '014f6211'
 
 OFF = ('off', [])
 BOTH = [OFF, ('rules', RULES)]
@@ -187,6 +188,11 @@ def main():
         total = sum(JOBS[n][1] for n in ORDER)
         print(f"the read ({', '.join(ORDER)}): {total} s ({total / 3600:.2f} h) of {BUDGET} s")
         return
+    if a.job == 'dep':
+        import subprocess
+        commit = binary()[0]
+        if subprocess.run(['git', '-C', str(ROOT), 'merge-base', '--is-ancestor', DEPENDENCE_SINCE, commit]).returncode:
+            sys.exit(f'plan.py: dep needs a binary at or after {DEPENDENCE_SINCE}; build.json has {commit[:12]}')
     print(json.dumps(manifest(a.job, a.agent, a.mode, a.only.split(',') if a.only else None, a.repetitions),
                      indent=1))
 

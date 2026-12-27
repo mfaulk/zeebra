@@ -20,7 +20,7 @@ M45 left 19 switches opt-in, each with the row that blocked it. This stage takes
 | `dense_quadratic_fewest_fl` (F2) | `mq-random-10-s3`, 1.05–1.10 | none found (§3.5) | — | products: 8 of 12 fresh seeds above 1.0, median 1.05 | kept opt-in, out of the read |
 | `uncounted_forward` (F4) | one attempt's peak, #2326 | none needed (§2) | conventional F4's forward pass | 0.83–0.90 at 1 worker on six serial rows | default, if the read holds |
 | forward lanes (F5) | one attempt's peak, #2326 | none needed (§2) | conventional F4 at one worker | Katsura-11 0.578, Katsura-12 0.598, `mq-random-10` 0.73 | default, if the read holds |
-| dependence team (P5) | #2374, another package | its own | — | — | an arm slot in the staged read |
+| dependence team (P5) | #2374, another package | its own (#2471, `--sized-dependence-team`) | — | [`2374-dependence-team-rule.md`](2374-dependence-team-rule.md) | the `dep` job of the staged read |
 
 **The ratios in this table are M45's pinned reads of the unconditioned switch** (`research/2273-…`, `2274-…`, `2275-…`, S tree `dc6cdf88`, publication mode), on rows where the rule fires. On such a row the rule sets exactly that switch, and on every other row the options are the no-flag options, which the unit tests and the census assert. Twelve development cells on the rule binary itself agree with them and add two findings (§4).
 
@@ -119,7 +119,7 @@ What still rests on M45's reads of the unconditioned switch, not on the rule bin
 
 ## 6. The staged read
 
-`research/2459-rules/plan.py`, modelled on `research/2277-combined`: publication mode on CCDs 1–4, rows and limits M45's, arms `off` and `rules` from one binary, and a per-rule arm where the census puts a rule on a guard (`lane` on the two dense MQ guards) or two rules on one row (`coprime` and `lane` on MinRank, `bilinear` and `coprime` beside `rules` on the sparse rows, `forward` beside `rules` on the serial rows). 16,000 s (4.4 h) of child wall against a 9 h budget, before #2374's dependence-team arm, whose flag its pull request has yet to name (`plan.DEPENDENCE_RULE`). The manifests are in `jobs/`, generated against that binary; the README has the table, the cut order and the submit commands. The panel's three dense MQ-20 rows were not run in development and are the coprime rule's held-out rows, nine pairs.
+`research/2459-rules/plan.py`, modelled on `research/2277-combined`: publication mode on CCDs 1–4, rows and limits M45's, arms `off` and `rules` from one binary, and a per-rule arm where the census puts a rule on a guard (`lane` on the two dense MQ guards) or two rules on one row (`coprime` and `lane` on MinRank, `bilinear` and `coprime` beside `rules` on the sparse rows, `forward` beside `rules` on the serial rows). 16,600 s (4.6 h) of child wall against a 9 h budget, with #2374's dependence-team arm (`dep`: `--sized-dependence-team` against no flag on the point controls, the D = 2,401 point and Katsura-13's lex task). That flag landed in #2471 after the staged binary was built, so `dep` has no manifest until the read's binary is rebuilt at or after `014f6211`. The manifests are in `jobs/`, generated against that binary; the README has the table, the cut order and the submit commands. The panel's three dense MQ-20 rows were not run in development and are the coprime rule's held-out rows, nine pairs.
 
 **The flips**, one line each, for a rule the read adopts:
 
@@ -138,5 +138,5 @@ What still rests on M45's reads of the unconditioned switch, not on the rule bin
 - **Five to seven workers** on the sparse bilinear shape: conventional F4 is already ahead on the one row with a curve, and the rule leaves them on the signature route.
 - **#2325 is not explained.** The counts say `promote_first` does less on Poseidon2 R_P = 3; M45 read it 2–4% slower. The rule sidesteps the row and does not account for it.
 - **F4 and F5 at 8 and 32 workers.** Their claims are one-worker claims. The staged read takes `rules` on the shipped conventional rows at 8 and 32 (`conventional`, `claims9`) to see that they cost nothing there.
-- **#2374's flag** is not known yet; the `dep` job is generated when `plan.DEPENDENCE_RULE` is set.
+- **The `dep` job has no manifest**: its flag is newer than the staged binary (§6). `--m46-rules` does not set it; it is an FGLM option and is read as its own arm.
 - **Estimates** are from M45's solver clocks times 1.3, and `claims9` has 1,818 short cells whose per-process overhead is a guess.

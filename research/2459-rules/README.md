@@ -42,9 +42,10 @@ Publication mode, CCDs 1–4 (CPUs 8–39), arms rotated, rows and limits M45's.
 | `sparse` | ten seeded sparse bilinear rows (`off`, `rules`, `bilinear`, `coprime`) | 8, 32 | 3 | 2,500 |
 | `conventional` | Poseidon2 R_P = 3, #2325's row (`off`, `rules`, and `promote`, the unconditioned `--promote-first`); the AIR chain; the F4 read's nine serial rows under the forced engine (`off`, `rules`, `forward`) | 8; 8, 32; 1 | 3 | 4,400 |
 | `h412` | bilinear 4×12 at BabyBear, M45's held-out row, a control | 8, 32 | 3 | 400 |
-| `dep` | #2374's dependence team rule on the point controls, D = 2,401 and Katsura-13 lex; generated once `plan.DEPENDENCE_RULE` names its flag | 8, 16, 32 | 9 | 600 |
+| `dep` | #2374's dependence team rule (`off`, `team` = `--sized-dependence-team`) on the point controls, D = 2,401 and Katsura-13 lex. **No manifest yet:** the flag exists from `014f6211` (#2471), after `build.json`'s commit, and `plan.py dep` refuses an older binary | 8, 16, 32 | 9 | 600 |
 
-16,000 s (4.4 h) of the 9 h budget without `dep`. Estimates are the committed M45 records'
+16,600 s (4.6 h) of the 9 h budget, `dep` included. #2374's last comment lists forced-walk reads
+its own script takes (`research/2374-dependence-team-rule/read.py`); they are not in this plan. Estimates are the committed M45 records'
 solver clocks for the no-flag arm, charged to every arm, times 1.3. If the budget tightens, cut
 in this order: `h412`; `rp3-promote` (it reads #2325, not a rule); `claims9`'s `named` and `ctl` groups to
 three pairs; `guards` at one worker.
@@ -71,7 +72,7 @@ research/2459-rules/build.sh <commit> /buildcache/cargo-target/zeebra-2459-read 
 python3 tools/pinned_store.py put --name m34_matrix /buildcache/cargo-target/zeebra-2459-read/m34_matrix
 python3 research/2459-rules/routes.py "$(python3 tools/pinned_store.py get <sha256>)" > /tmp/routes.tsv
 python3 research/2459-rules/routes.py --check /tmp/routes.tsv
-for job in guards claims9 sparse conventional h412; do
+for job in guards claims9 sparse conventional h412 dep; do
   python3 research/2459-rules/plan.py "$job" --agent "$(scripts/agent/zb-claim.sh id)" > "research/2459-rules/jobs/$job.json"
 done
 ```
