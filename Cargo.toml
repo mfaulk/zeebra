@@ -485,6 +485,12 @@ required-features = ["external-runners"]
 name = "small_prime_work"
 required-features = ["external-runners", "research-work"]
 
+# #2480's re-costing of the bivariate resultant route beside the default route's work counters.
+[[example]]
+name = "resultant_recost"
+required-features = ["research-work"]
+test = true
+
 [[example]]
 name = "wide_corpus"
 test = true
