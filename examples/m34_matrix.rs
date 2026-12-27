@@ -209,6 +209,7 @@
 //! `--cascade-census` (#2443, feature `research-cascade-census`) reports, for each ranked batch
 //! of a grevlex solve on the sig or adaptive arm, every cascade worker's time by state and the
 //! time-weighted count of workers inside a claim and computing (`cascade_census`).
+//! `--cascade-sleep-us N` makes a cascade wait sleep N microseconds where it would yield.
 //!
 //! `--pairs-team` (#1806) sets `SignatureTuning::pairs_team` on the `sig` arm and on `adaptive`'s
 //! signature engine: each new element's pair loop reads the syzygy store on the call's workers.
@@ -428,6 +429,8 @@ struct Args {
     pairs_team: Option<bool>,
     team_idle: bool,
     cascade_census: bool,
+    /// `--cascade-sleep-us N` (#2443): cascade waits sleep N microseconds where they would yield.
+    cascade_sleep_us: u64,
     /// `--band` or `--no-band`: `SigF4Options::band` and `crate::grobner::sigf4::SignatureTuning::band`; `None` keeps
     /// the library defaults.
     band: Option<bool>,
@@ -645,6 +648,9 @@ fn cascade_census_json(batches: &[zeebra::grobner::sigf4::census::BatchCensus]) 
                 ("rows", Json::int(w.rows)),
                 ("waits", list(&w.waits)),
                 ("rounds", list(&w.rounds)),
+                ("prompt_ns", Json::int(w.prompt_ns)),
+                ("unwaited_claims", Json::int(w.unwaited_claims)),
+                ("first_waits", list(&w.first_waits)),
             ])
         });
         Json::object([
@@ -719,6 +725,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         pairs_team: None,
         team_idle: false,
         cascade_census: false,
+        cascade_sleep_us: 0,
         band: None,
         band_cascade: None,
         keep_cascade: None,
@@ -842,6 +849,9 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             "--no-interreduction-team" => a.interreduction_team = Some(false),
             "--team-idle" => a.team_idle = true,
             "--cascade-census" => a.cascade_census = true,
+            "--cascade-sleep-us" => {
+                a.cascade_sleep_us = value()?.parse().map_err(|_| "--cascade-sleep-us")?
+            }
             "--pairs-team" => a.pairs_team = Some(true),
             "--no-pairs-team" => a.pairs_team = Some(false),
             "--band" => a.band = Some(true),
@@ -1032,6 +1042,9 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             || !cfg!(feature = "research-team-idle"))
     {
         return Err("--team-idle requires the research-team-idle feature and the gb task on f4, cap16, sig or adaptive".into());
+    }
+    if a.cascade_sleep_us > 0 && !cfg!(feature = "research-cascade-census") {
+        return Err("--cascade-sleep-us requires the research-cascade-census feature".into());
     }
     if a.cascade_census
         && (a.route_only
@@ -1899,8 +1912,11 @@ fn run<const N: usize, F: KnownOrder + Sync>(
         zeebra::grobner::team_idle::start(args.workers);
     }
     #[cfg(feature = "research-cascade-census")]
-    if args.cascade_census {
-        zeebra::grobner::sigf4::census::start();
+    {
+        zeebra::grobner::sigf4::census::sleep_in_waits(args.cascade_sleep_us);
+        if args.cascade_census {
+            zeebra::grobner::sigf4::census::start();
+        }
     }
     let engine = if args.frozen_basis {
         FROZEN_BASIS
@@ -5497,6 +5513,7 @@ mod tests {
                     pairs_team: None,
                     team_idle: false,
                     cascade_census: false,
+                    cascade_sleep_us: 0,
                     band: None,
                     band_cascade: None,
                     keep_cascade: None,

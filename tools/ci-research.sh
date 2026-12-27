@@ -220,6 +220,11 @@ case "$1" in
         cargo test --features research-symbolic-rounds --lib grobner::sigf4::symbolic_team
         cargo test --features research-symbolic-rounds --example signature_symbolic_rounds
         ;;
+    research-cascade-census)
+        cargo test --features research-cascade-census,m34-narrow-shapes --lib -- grobner::sigf4::census \
+            grobner::sigf4::ranked_tests team_idle
+        cargo test --features research-cascade-census,m34-narrow-shapes --example m34_matrix cascade_census
+        ;;
     research-wide-ring)
         cargo test --features research-wide-ring --lib grobner::wide_census
         cargo test --features research-wide-ring --example wide_ring_counts

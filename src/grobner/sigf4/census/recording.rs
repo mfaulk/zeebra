@@ -4,7 +4,10 @@ use super::Why;
 use crate::grobner::team_idle;
 use std::{
     cell::RefCell,
-    sync::{Arc, Mutex},
+    sync::{
+        atomic::{AtomicU64, Ordering::Relaxed},
+        Arc, Mutex,
+    },
     time::{Duration, Instant},
 };
 
@@ -41,6 +44,13 @@ pub struct WorkerCensus {
     pub waits: [u64; 3],
     /// `claim::backoff` rounds in those waits.
     pub rounds: [u64; 3],
+    /// Nanoseconds computing in a claim before the claim's first wait: what a row taken out of
+    /// rank order can do before it depends on a row that is not finished.
+    pub prompt_ns: u64,
+    /// Claims that never waited.
+    pub unwaited_claims: u64,
+    /// The first wait of each claim that waited, as announcement, final.
+    pub first_waits: [u64; 2],
 }
 
 /// One ranked batch's cascade pass.
@@ -97,6 +107,8 @@ struct Cursor {
     holding: bool,
     wait: Option<Why>,
     yielding: bool,
+    /// The claim in hand has waited.
+    waited: bool,
     since: u64,
 }
 
@@ -181,6 +193,9 @@ fn tally(logs: &[Vec<Event>], workers: usize, unclaimed: usize) -> BatchCensus {
         let worker = &mut census.per_worker[w];
         let before = cursor.state();
         worker.ns[before] += at - cursor.since;
+        if before == COMPUTE && !cursor.waited {
+            worker.prompt_ns += at - cursor.since;
+        }
         cursor.since = at;
         match event.kind {
             SEAT => cursor.seated = true,
@@ -192,15 +207,23 @@ fn tally(logs: &[Vec<Event>], workers: usize, unclaimed: usize) -> BatchCensus {
             }
             CLAIM => {
                 cursor.holding = true;
+                cursor.waited = false;
                 worker.claims += 1;
                 worker.rows += u64::from(event.value);
             }
-            RELEASE => cursor.holding = false,
+            RELEASE => {
+                cursor.holding = false;
+                worker.unwaited_claims += u64::from(!cursor.waited);
+            }
             WAIT => {
                 let why = why(event.value);
                 cursor.wait = Some(why);
                 cursor.yielding = false;
                 worker.waits[why as usize] += 1;
+                if cursor.holding && !cursor.waited && why != Why::Idle {
+                    cursor.waited = true;
+                    worker.first_waits[why as usize - 1] += 1;
+                }
             }
             YIELD => cursor.yielding = true,
             _ => {
@@ -405,6 +428,26 @@ pub(crate) fn round() {
     });
 }
 
+/// Microseconds a wait sleeps in place of each yield; zero yields.
+static SLEEP_US: AtomicU64 = AtomicU64::new(0);
+
+/// Makes every cascade wait of this process sleep `micros` microseconds where it would yield,
+/// from now on; zero restores the yield. The basis does not depend on it.
+pub fn sleep_in_waits(micros: u64) {
+    SLEEP_US.store(micros, Relaxed);
+}
+
+/// Sleeps in place of a yield when [`sleep_in_waits`] asked for it. True when it slept.
+pub(crate) fn slept() -> bool {
+    match SLEEP_US.load(Relaxed) {
+        0 => false,
+        micros => {
+            std::thread::sleep(Duration::from_micros(micros));
+            true
+        }
+    }
+}
+
 /// `rows` rows are held by no worker. Called under the rank order's lock, so the counts of
 /// different workers are stamped in the order they were made.
 pub(crate) fn unclaimed(rows: usize) {
@@ -420,8 +463,31 @@ mod tests {
             benchmark_systems::{bilinear, BilinearSpec},
             sigf4::{sig_f4_reported, SigF4Options, SignatureTuning},
         },
-        MonomialOrder,
+        MonomialOrder, MultivariatePolynomial,
     };
+
+    fn ranked_bilinear() -> (Vec<MultivariatePolynomial<6, BabyBear>>, SigF4Options) {
+        let system = bilinear::<6, BabyBear>(&BilinearSpec {
+            x_variables: 3,
+            equations: 6,
+            affine: true,
+            support_per_mille: 1000,
+            perturbation: 0,
+            planted: true,
+            seed: 2443,
+        })
+        .generators;
+        let options = SigF4Options {
+            tuning: SignatureTuning {
+                ranked_cascade: true,
+                ..SignatureTuning::default()
+            },
+            workers: 3,
+            parallel_cascade: true,
+            ..SigF4Options::default()
+        };
+        (system, options)
+    }
 
     fn event(at: u64, kind: u8, value: u32) -> Event {
         Event { at, kind, value }
@@ -496,6 +562,16 @@ mod tests {
             (census.per_worker[0].claims, census.per_worker[0].rows),
             (1, 4)
         );
+        assert_eq!(
+            (
+                census.per_worker[0].prompt_ns,
+                census.per_worker[1].prompt_ns
+            ),
+            (30, 10)
+        );
+        assert_eq!(census.per_worker[0].first_waits, [0, 1]);
+        assert_eq!(census.per_worker[1].first_waits, [1, 0]);
+        assert_eq!(census.per_worker[0].unwaited_claims, 0);
         assert_eq!(census.holders_ns, [20, 20, 60, 0]);
         // Rows are unclaimed to 20 and from 80 to 90.
         assert_eq!(census.computing_ns[1], [10, 20, 0, 0]);
@@ -503,6 +579,38 @@ mod tests {
         assert_eq!(census.held_wait_ns, [60, 0]);
         assert_eq!(census.idle_wait_ns, [10, 0]);
         assert_eq!(census.unclaimed_row_ns, 8 * 10 + 4 * 10 + 10);
+    }
+
+    /// A claim that never waits is all prompt compute and is counted as unwaited.
+    #[test]
+    fn a_claim_without_a_wait_is_prompt_throughout() {
+        let log = vec![
+            event(0, SEAT, 0),
+            event(0, CLAIM, 1),
+            event(7, RELEASE, 0),
+            event(7, CLAIM, 1),
+            event(9, WAIT, Why::Announcement as u32),
+            event(12, RESUME, 1),
+            event(20, RELEASE, 0),
+            event(20, LEAVE, 0),
+        ];
+        let census = tally(&[log], 1, 2);
+        accounted(&census);
+        let worker = &census.per_worker[0];
+        assert_eq!((worker.prompt_ns, worker.unwaited_claims), (9, 1));
+        assert_eq!((worker.ns[COMPUTE], worker.first_waits), (17, [1, 0]));
+    }
+
+    /// With sleeping waits on, a call returns the basis of a call that yields.
+    #[test]
+    fn sleeping_waits_keep_the_basis() {
+        let (system, options) = ranked_bilinear();
+        let order = MonomialOrder::GradedReverseLexicographic;
+        let (plain, _) = sig_f4_reported(&system, order, &options);
+        sleep_in_waits(20);
+        let (slept, _) = sig_f4_reported(&system, order, &options);
+        sleep_in_waits(0);
+        assert_eq!(plain.unwrap(), slept.unwrap());
     }
 
     /// A log with no seat tallies to an empty census and not to a panic.
@@ -517,26 +625,8 @@ mod tests {
     /// for wall times workers, and returns the basis of an unarmed call.
     #[test]
     fn an_armed_call_accounts_for_every_ranked_batch_and_keeps_the_basis() {
-        let system = bilinear::<6, BabyBear>(&BilinearSpec {
-            x_variables: 3,
-            equations: 6,
-            affine: true,
-            support_per_mille: 1000,
-            perturbation: 0,
-            planted: true,
-            seed: 2443,
-        })
-        .generators;
+        let (system, options) = ranked_bilinear();
         let order = MonomialOrder::GradedReverseLexicographic;
-        let options = SigF4Options {
-            tuning: SignatureTuning {
-                ranked_cascade: true,
-                ..SignatureTuning::default()
-            },
-            workers: 3,
-            parallel_cascade: true,
-            ..SigF4Options::default()
-        };
         assert!(finish().is_none());
         let (plain, _) = sig_f4_reported(&system, order, &options);
         start();
