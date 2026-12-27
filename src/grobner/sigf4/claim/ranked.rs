@@ -29,7 +29,6 @@ use std::{
 use super::{backoff, Claim, Kind, Outcome, Shared, WALL};
 use crate::{
     grobner::sigf4::{
-        census::{self, Why},
         engine::{Workspace, NONE},
         signature::Signature,
     },
@@ -142,7 +141,6 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
         slot: usize,
         promotion: Option<(Signature<N>, u32)>,
     ) {
-        census::announced();
         let order = ranked.order;
         let m = ranked.targets;
         let entries = promotion.map(|(_, r)| self.block.reducer_entries(r as usize));
@@ -173,7 +171,6 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
                         slot: promoted,
                     },
                 );
-                census::unclaimed(m - state.next_c + state.pool.len());
             }
         }
         shared.announced[slot].store(true, Relaxed);
@@ -214,7 +211,6 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
             .pool
             .pop_if(|item| next.is_none_or(|t| item.sig.cmp_in(&t, order) == Ordering::Less))
         {
-            census::unclaimed(m - state.next_c + state.pool.len());
             return Work::One(item.slot as usize);
         }
         if next.is_none() {
@@ -226,7 +222,6 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
         }
         let first = state.next_c;
         state.next_c += 1;
-        census::unclaimed(m - state.next_c + state.pool.len());
         Work::One(first)
     }
 
@@ -238,28 +233,22 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
         ranked: &Ranked<N>,
         mut workspace: Option<Workspace<F>>,
     ) {
-        let _seat = shared.census.seat();
         let mut round = 0;
-        let mut idle = None;
         while !shared.stopped() {
             match self.take(ranked) {
                 Work::Exit => break,
                 Work::Wait => {
-                    idle.get_or_insert_with(|| census::wait(Why::Idle));
                     if !backoff(shared, &mut round, self.deadline) {
                         break;
                     }
                 }
                 Work::One(slot) => {
                     round = 0;
-                    idle = None;
-                    let _claim = census::claim(1);
                     let workspace = workspace.get_or_insert_with(|| self.block.workspace());
                     self.ranked_finish(shared, ranked, workspace, slot);
                 }
             }
         }
-        drop(idle);
     }
 
     /// [`Self::finish`] for any row by signature rank.
@@ -313,7 +302,6 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
                 // signature joins before the frontier can pass it.
                 let mut round = 0;
                 let mut waited = false;
-                let mut waiting = None;
                 loop {
                     if self.known(ranked, &t) {
                         known = true;
@@ -327,22 +315,18 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
                     if !waited {
                         waited = true;
                         shared.announcement_waits.fetch_add(1, Relaxed);
-                        waiting = Some(census::wait(Why::Announcement));
                     }
                     if !backoff(shared, &mut round, self.deadline) {
                         return None;
                     }
                 }
-                drop(waiting);
             }
             if earlier(j) {
                 let j = j as usize;
                 let mut round = 0;
-                let mut waiting = None;
                 let mut pivot = shared.pivot_of(j, &t, order);
                 if pivot.is_none() {
                     shared.final_waits.fetch_add(1, Relaxed);
-                    waiting = Some(census::wait(Why::Final));
                 }
                 let pivot = loop {
                     if let Some(done) = pivot {
@@ -353,7 +337,6 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
                     }
                     pivot = shared.pivot_of(j, &t, order);
                 };
-                drop(waiting);
                 assert_eq!(pivot.kind, Kind::Element, "only an element is a pivot (E2)");
                 return Some(pivot.pivot());
             }

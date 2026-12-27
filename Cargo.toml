@@ -155,12 +155,6 @@ research-promotion-reach = ["research-sigf4"]
 # Owner: #1960
 research-symbolic-rounds = ["research-sigf4"]
 
-# #2443's census (`sigf4::census`): in each ranked batch's cascade pass, every worker's time in
-# claims against its waits in `claim::backoff` (spinning and yielding apart), the time-weighted
-# count of workers inside a claim and of workers computing, and whether a row no worker held
-# existed meanwhile. Reads a clock at every claim and wait; off in every timed binary but its own.
-# Owner: #2443, #2444
-research-cascade-census = ["research-team-idle"]
 
 # #1168's bounded ZDD normal-form prototype (`boolean`): Boolean polynomials in GF(2)[x]/<x_i^2+x_i>
 # under verified triangular rules. Research only; nothing else in the crate reads it.

@@ -28,9 +28,11 @@ waiting worker, or give it more rows to take.
 ## The instrument
 
 `research-cascade-census` (`src/grobner/sigf4/census.rs`), read through
-`m34_matrix --cascade-census`; the fields are in `docs/guide/benchmarking.md`, *Who computes in
-the ranked cascade*. `--team-idle` (the kept `research-team-idle`) gives the stage split from the
-same run. The feature stays until #2457's study ends: its after-read is the same census.
+`m34_matrix --cascade-census`. `--team-idle` (the kept `research-team-idle`) gives the stage split
+from the same run. The feature left the tree with the study: `54ab064d` is the last commit that
+carried it, and its `docs/guide/benchmarking.md`, *Who computes in the ranked cascade*, lists the
+reply's fields. `build.sh` and `plan.py` here need that tree; `tables.py` reads the committed
+records on any.
 
 ## Declared before any attempt
 
