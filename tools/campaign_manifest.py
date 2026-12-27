@@ -64,10 +64,9 @@ RETRY_TIERS = {'selected-384': 'selected'}
 TASKS = ('T-GB', 'T-GB-conv', 'T-PT1', 'T-PTALL')
 # `quoted` rows are M36/M37 panel rows: the campaign cites their records and never runs them (#1441).
 ROLES = ('smoke', 'control', 'quoted', 'initial', 'next', 'stretch', 'separate')
-# 1731 is M41's permutation-model family; its MQ, MinRank and bilinear rows stay under their
-# issues. 2478 (M47's permutation-slice rows) joins when its rows land, since every family issue
-# must have an initial rung.
-FAMILY_ISSUES = (1443, 1444, 1445, 1446, 1447, 1448, 1449, 1450, 1451, 1452, 1731, 1746, 1789)
+# 1731 is M41's permutation-model family; 2478 is M47's two-variable slices of the same models.
+# Their MQ, MinRank and bilinear rows stay under their issues.
+FAMILY_ISSUES = (1443, 1444, 1445, 1446, 1447, 1448, 1449, 1450, 1451, 1452, 1731, 1746, 1789, 2478)
 GENERATORS = ('sig_f4_study', 'm33_qualify')
 # Rows that need no binary: `check` rebuilds them.
 SELF_BUILT = ('chandrasekhar-h', 'permutation', 'minrank-pencil')
