@@ -130,6 +130,25 @@ class CampaignManifest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, message):
                 cm.validate(m)
 
+    # #2478: a permutation-slice row rebuilds to its frozen identity from the Python generator, a
+    # slice id at or past its model's best published attack is refused, and so is a split outside
+    # the two declared sides.
+    def test_slice_rows_rebuild_and_respect_the_frontier(self):
+        row = next(r for r in self.m['rows'] if r['source']['kind'] == 'permutation-slice')
+        cm.check_identity(row, cm.build(row))
+        self.assertEqual(row['task'], 'T-GB')
+        self.assertIn(row['split'], cm.SPLITS)
+        for change, message in [
+                (dict(id='past@koalabear', source=dict(kind='permutation-slice', field='koalabear',
+                                                       name='poseidon2-slice-rf6-rp4-s0')), 'not attempted here'),
+                (dict(id='none@babybear', source=dict(kind='permutation-slice', field='babybear',
+                                                      name='poseidon2-slice-rf2-rp0-s0')), 'not admitted'),
+                (dict(id='side@goldilocks', split='holdout'), 'split')]:
+            m = copy.deepcopy(self.m)
+            m['rows'].append(dict(copy.deepcopy(row), **change))
+            with self.assertRaisesRegex(ValueError, message):
+                cm.validate(m)
+
     # #1449: bilinear 9x9 at BabyBear is a frozen T-GB row of the family's shape, declared as its Goldilocks sibling is.
     def test_bilinear_9x9_at_babybear_has_the_family_shape(self):
         rows = {r['id']: r for r in self.m['rows']}
