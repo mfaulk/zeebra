@@ -205,8 +205,11 @@ JOBS = {
         ('mr', RULE, [32], BOTH + [('coprime', COPRIME), ('lane', LANE)], lambda: MINRANK[1:]),
         ('mq20', WIDE, [32], BOTH + [('coprime', COPRIME)], lambda: MQ20),
         ('ks', RULE, [8], BOTH, lambda: ['gf31/minrank-ks-m8-n8-k4-r4-s1', 'gf31/minrank-ks-m9-n9-k4-r5-s1'])]),
+    # Six more pairs of the dependence rule's claimed cell, Katsura-13's forced walk at 16 workers
+    # (the row is not one the rule's two dimensions were set on), for nine with `dep`'s three.
+    'depclaim': (6, 1400, 1800, [('k13walk', dep_argv('lex', DEP_WALK), [16], DEP_ARMS[:2], dep(DEP_K13))]),
 }
-ORDER = ['guards', 'claims9', 'sparse', 'conventional', 'h412', 'depkb', 'dep', 'reread', 'again', 'dephold', 'claimsagain']
+ORDER = ['guards', 'claims9', 'sparse', 'conventional', 'h412', 'depkb', 'dep', 'reread', 'again', 'dephold', 'claimsagain', 'depclaim']
 POINT_GROUPS = ('ctl',)
 
 
