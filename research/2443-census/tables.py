@@ -51,6 +51,7 @@ def attempts(job_dir):
         except ValueError:
             reply = {}
         yield dict(line['cell'], attempt=attempt, job=job_dir.name, exit=meta.get('exit'),
+                   started=(meta.get('before') or {}).get('at'), ended=(meta.get('after') or {}).get('at'),
                    process_wall_ns=meta.get('process_wall_ns'), cpu_seconds=meta.get('cpu_seconds'),
                    rusage=meta.get('rusage'), median_khz=((meta.get('contamination') or {}).get('metrics')
                                                           or {}).get('median_khz'),
@@ -60,6 +61,13 @@ def attempts(job_dir):
 
 def extract(a):
     records = [r for d in a.job_dirs for r in attempts(d)]
+    for r in records:
+        # An attempt another session ran beside is excluded whatever the harness saw of it.
+        for window in a.exclude or []:
+            start, end = window.split(',')
+            if (r['started'] or '') <= end and (r['ended'] or '') >= start:
+                r['flagged'] = True
+                r['reasons'].append(f'{a.exclude_reason} ({start} to {end})')
     with gzip.open(a.out, 'wt') as f:
         for r in records:
             f.write(json.dumps(r, sort_keys=True) + '\n')
@@ -289,6 +297,9 @@ def main():
     e = sub.add_parser('extract')
     e.add_argument('job_dirs', nargs='+', type=pathlib.Path)
     e.add_argument('--out', required=True)
+    e.add_argument('--exclude', action='append', metavar='FROM,TO',
+                   help='flag every attempt that ran inside this UTC window; repeatable')
+    e.add_argument('--exclude-reason', default='excluded: another session ran on the bench CPUs')
     e.set_defaults(run=extract)
     g = sub.add_parser('ledger')
     g.add_argument('job_dirs', nargs='*', type=pathlib.Path)

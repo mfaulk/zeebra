@@ -55,8 +55,14 @@ JOBS = {
     'c8bb': (1, 2600, 3600, [('b8', [32], ['plain', 'census', 'sleep'], [B8])]),
     # Bilinear 8x8 at Goldilocks, 2,691-2,695 s a call: the census alone.
     'c8gl': (1, 3000, 5400, [('g8', [32], ['census'], [G8])]),
+    # The one re-read of the c412 attempts that ran beside another session's processes on
+    # 2026-12-27: attempts 0-9 (00:53:28Z-00:58:31Z, two runs on CPUs 8-23 at 00:50:54Z-00:51:15Z
+    # and about 00:54Z-00:58Z), attempt 11 (00:59:36Z-01:00:28Z, 27 compiler processes) and
+    # attempts 26-31 (01:08:50Z-01:11:38Z, five cargo builds reported around 01:10Z).
+    'c412r': (1, 250, 240, [('bb', [8, 32], ['base', 'plain', 'idle', 'census', 'sleep'], [BB])]),
+    'c412g': (1, 200, 240, [('gl', [8, 32], ['plain', 'census'], [GL])]),
 }
-ORDER = ['c412', 'c8bb', 'c8gl']
+ORDER = ['c412', 'c8bb', 'c8gl', 'c412r', 'c412g']
 
 
 def store_path(digest):
