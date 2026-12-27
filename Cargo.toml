@@ -498,11 +498,6 @@ name = "resultant_recost"
 required-features = ["research-work"]
 test = true
 
-# #2429: the bivariate point route on the ePrint 2026/3174 family S/4 pair.
-[[example]]
-name = "dixon_poseidon_row"
-required-features = ["research-work"]
-
 [[example]]
 name = "wide_corpus"
 test = true
