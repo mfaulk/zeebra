@@ -23,7 +23,7 @@ import sys
 
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-BUDGET = 32400  # 9.0 h of child wall, rereads included
+BUDGET = 25200  # 7.0 h of child wall, rereads included
 
 
 def load(issue_dir):
@@ -45,18 +45,59 @@ LANE = ['--interreduction-lane-by-occupancy']
 BILINEAR = ['--sparse-bilinear-parallel']
 PROMOTE = ['--promote-first-on-quadratic']
 FORWARD = ['--uncounted-forward', '--lane31', '--f4-lane64']
-# #2374's size rule for the dependence team (#2471). The flag exists from `014f6211` on, so the
-# `dep` job needs a binary built at or after it: `build.json`'s is older, and `main` refuses it.
+# #2374's size rule for the dependence team (#2471).
 DEPENDENCE_RULE = ['--sized-dependence-team']
-DEPENDENCE_SINCE = '014f6211'
 
+# Z0 is v0.11.0 (`4d6333ae`), M46's frozen baseline, pinned by #2456.
+Z0_COMMIT = '4d6333ae1c5d'
+Z0_SHA = '13aef68bbaa3bf997c985d1891aa9bd98f4e4e011f7ea18ae872030d4c0c441b'
 OFF = ('off', [])
+Z0 = ('z0', [], 'z0')
 BOTH = [OFF, ('rules', RULES)]
 PANEL = json.loads((ROOT / 'research/2279-panel/inputs.json').read_text())
 MQ20 = ['gf31/mq-dense-20-s1020', 'gf31/mq-dense-20-s20', 'm31/mq-dense-20-s20']
 MINRANK = ['gamba/gamba-minrank_d_3_p_2_q_7_r_2-15', 'gamba/gamba-minrank_d_3_p_2_q_8_r_2-15']
+PLANTED = ['gf32003/planted-15x30-s1', 'gf31/planted-16x29-s1']
 DENSE_GUARDS = ['babybear/mq-full-11-s0', 'babybear/mq-full-12-s0']
 MQ_RANDOM = ['m31/mq-random-10-s1', 'm31/mq-random-10-s3']
+# Six of M45's ten sparse rows: four the bilinear shape admits and two it does not.
+SPARSE6 = ['babybear/bilinear-6x8-s6-m21-d150', 'babybear/bilinear-7x7-s3-m17-d50',
+           'babybear/bilinear-7x7-s3-m28-d150', 'babybear/bilinear-7x7-s4-m21-d100',
+           'babybear/bilinear-6x8-s6-m17-d150', 'babybear/bilinear-7x7-s6-m18-d150']
+# #2374's rows, by `m34_matrix` id, from its `read.py`.
+DEP_LIMITS = ['--engine', 'adaptive', '--live-budget-mb', '68720', '--matrix-side', '100000000',
+              '--conversion-mb', '68720', '--conversion-dimension', '40000']
+DEP_WALK = ['--conversion', 'classical', '--border-ceiling', '64G']
+TEAM16 = ['--dependence-workers', '16']
+DEP_KB = ['pt-poseidon2-rf2-rp2-s0@koalabear', 'pt-poseidon2-rf2-rp2-s1@koalabear']
+DEP_WIDE = ['eco-12@w59', 'katsura-12@w59']
+DEP_NARROW = ['eco-12@babybear', 'katsura-12@babybear', 'katsura-13@babybear']
+DEP_K13 = ['conv-katsura-13@wide64']
+
+
+def dep_argv(task, extra):
+    return (['--catalog', '{inputs[record]}', '--id', '{id}', '--workers', '{workers}', '--task', task,
+             '--wall-s', '1740', '--stages'] + DEP_LIMITS + extra)
+
+
+def dep_rows():
+    """`dep/<id>` -> instance, for the rows #2374's read names (its `read.py`, `rows`)."""
+    spec = importlib.util.spec_from_file_location('read_2374', ROOT / 'research/2374-dependence-team-rule/read.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    out = {}
+    for rid, (_, path) in module.rows().items():
+        digest = pathlib.Path(path).parent.name
+        out[dep_name(rid)] = M45.inst(dep_name(rid), rid, digest)
+    return out
+
+
+def dep_name(rid):
+    return 'dep/' + rid.replace('@', '.')
+
+
+def dep(ids):
+    return lambda: [dep_name(i) for i in ids]
 
 
 def rows():
@@ -66,89 +107,89 @@ def rows():
         out.setdefault(name, M45.inst(name, F4.row_id(name), digest))
     for name, v in PANEL.items():
         out.setdefault(name, M45.inst(name, v['id'], v['sha256']))
+    out.update(dep_rows())
     return out
 
 
-def binary():
+def binary(which='cand'):
+    if which == 'z0':
+        return Z0_COMMIT, Z0_SHA
     built = json.loads((HERE / 'build.json').read_text())
     return built['commit'], built['sha256']
 
 
-def planted():
-    return [n for n in rows() if '/planted-' in n]
-
-
-def kipnis_shamir():
-    return [n for n, v in rows().items() if v.get('set', '').startswith('ks-')]
+def kipnis_shamir(which):
+    return lambda: [n for n, v in rows().items() if v.get('set') == which]
 
 
 GUARD, WIDE, RULE = M45.GUARD, M45.WIDE, M45.RULE
 FORCED = M45.walled(F4.F4_ARGV, 300)
 POINT_ARGV = M45.point_argv('point', None, False)
+DEP_ARMS = [OFF, ('rule', DEPENDENCE_RULE), ('team16', TEAM16)]
 # job: repetitions, estimate s, attempt cap s, groups. group: (prefix, argv, workers, arms, rows);
-# arm: (name, extra argv).
+# arm: (name, extra argv) on the read's binary, or (name, extra argv, 'z0').
 JOBS = {
-    # M40's 24 guard rows. No dispatch rule fires on one (`routes.tsv`); the lane rule takes the
-    # sweep's lane on the two dense MQ guards at BabyBear, 59% and 60% full, so it is read alone
-    # there (`interreduction-fill.tsv`).
-    'guards': (3, 3900, 330, [
-        ('guard', GUARD, [1, 8, 32], BOTH, M45.guard_rows),
+    # M40's 24 guard rows against Z0: the adoption rule is no guard slower than 1.02x Z0 for `off`
+    # (the tree as it is, with package C's lane and #1916's changes) and for `rules`. No dispatch
+    # rule fires on a guard (`routes.tsv`); the lane rule takes the sweep's lane on the two dense
+    # MQ guards at BabyBear, so it is read alone there.
+    'guards': (3, 5800, 330, [
+        ('guard', GUARD, [1, 8, 32], [Z0] + BOTH, M45.guard_rows),
         ('gmq', GUARD, [1, 8, 32], [OFF, ('lane', LANE)], lambda: DENSE_GUARDS)]),
-    # Nine pairs where a rule claims speed. `over`: planted MQ and MinRank, overdetermined on the
-    # signature route, where the coprime stop fires and, on MinRank, the lane too. `mq20`: the
-    # panel's three dense MQ-20 rows, which no development run of this package touched: the
-    # coprime rule's held-out rows. `ks`: the Kipnis-Shamir rows, quadratic and shipped
-    # conventional, where the promotion rule fires. `mqr`: the two `mq-random-10` rows the worker
-    # crossover ships. `named`: #2018's conventional guards under the forced engine. `ctl`:
-    # #2276's six point controls.
-    'claims9': (9, 4800, 1800, [
-        ('over', RULE, [8, 32], BOTH + [('coprime', COPRIME), ('lane', LANE)], lambda: planted() + MINRANK),
+    # Nine pairs where a rule claims speed. `pl`: the two largest planted rows, coprime alone and
+    # in `rules`. `mr`: MinRank, where the coprime stop and the lane both fire, each alone as well.
+    # `mq20`: the panel's three dense MQ-20 rows, the coprime rule's held-out rows; the row at
+    # 2^31 - 1 at 8 workers is package F's go-rule row. `ks`: the seven held-out Kipnis-Shamir
+    # rows, quadratic and shipped conventional, where the promotion rule fires. `mqr`: the two
+    # `mq-random-10` rows the worker crossover ships.
+    'claims9': (9, 3500, 1800, [
+        ('pl', RULE, [8, 32], BOTH + [('coprime', COPRIME)], lambda: PLANTED),
+        ('mr', RULE, [8, 32], BOTH + [('coprime', COPRIME), ('lane', LANE)], lambda: MINRANK),
         ('mq20', WIDE, [8, 32], BOTH + [('coprime', COPRIME)], lambda: MQ20),
-        ('ks', RULE, [8, 32], BOTH, kipnis_shamir),
-        ('mqr', RULE, [8, 32], BOTH + [('promote', PROMOTE)], lambda: MQ_RANDOM),
-        ('named', FORCED, [1, 8], BOTH, lambda: list(F4.NAMED)),
-        ('ctl', POINT_ARGV, [8, 32], BOTH, lambda: M45.CONTROLS)]),
-    # #1858's seeded sparse bilinear rows, where the bilinear rule ships conventional F4 from 8
-    # workers. `bilinear` is that rule alone: under `rules` the shipped route also promotes first.
-    # `coprime` keeps the signature route with the stop, which in development took 0.27 and 0.03 of
-    # the call on two of these rows at 1 and 4 workers: the arm that says which rule should hold them.
-    'sparse': (3, 2500, 270, [
-        ('sp', RULE, [8, 32], BOTH + [('bilinear', BILINEAR), ('coprime', COPRIME)], lambda: M45.SPARSE),
-        ('sp8', RULE, [8], BOTH + [('bilinear', BILINEAR), ('coprime', COPRIME)], lambda: M45.SPARSE_8)]),
+        ('ks', RULE, [8], BOTH, kipnis_shamir('ks-held-out')),
+        ('mqr', RULE, [8, 32], BOTH, lambda: MQ_RANDOM)]),
+    # #1858's seeded sparse bilinear rows. `bilinear` ships conventional F4 from 8 workers on the
+    # rows the shape admits; `coprime` keeps the signature route with the stop; `rules` is both
+    # (and the promotion on the shipped route): the arms that say which rule should hold them.
+    'sparse': (3, 2000, 270, [
+        ('sp', RULE, [8, 32], BOTH + [('bilinear', BILINEAR), ('coprime', COPRIME)], lambda: SPARSE6)]),
     # Rows conventional F4 ships or is forced on, where `uncounted_forward` and the forward lanes
-    # act and the promotion rule must not: Poseidon2 R_P = 3 at 8 workers (#2325's row), the AIR
-    # chain, and the F4 read's serial rows at one worker, the cells #2326's excursions were seen
-    # in. `forward` is F4 and F5 without the promotion rule. `rp3-promote` is the unconditioned
-    # `promote_first` on #2325's row, which the rule keeps off it: the arm that settles #2325.
-    'conventional': (3, 4400, 1800, [
+    # act and the promotion rule must not. `rp3-promote` is the unconditioned `promote_first` on
+    # #2325's row. `forward` is F4 and F5 without the promotion rule. `named` and `ctl` are #2018's
+    # conventional guards under the forced engine and #2276's six point controls.
+    'conventional': (3, 5200, 1800, [
         ('rp3', M45.walled(F4.WIDE_ARGV, 1740), [8], BOTH + [('promote', ['--promote-first'])],
          lambda: list(F4.POSEIDON)),
         ('air', M45.walled(F4.WIDE_ARGV, 600), [8, 32], BOTH, lambda: list(F4.AIR)),
-        ('serial', FORCED, [1], BOTH + [('forward', FORWARD)], lambda: list(F4.SERIAL))]),
-    # M45's held-out bilinear 4x12 row, on which no rule fires: the read's control at the widest team.
+        ('serial', FORCED, [1], BOTH + [('forward', FORWARD)], lambda: list(F4.SERIAL)),
+        ('named', FORCED, [1, 8], BOTH, lambda: list(F4.NAMED)),
+        ('ctl', POINT_ARGV, [8, 32], BOTH, lambda: M45.CONTROLS)]),
+    # M45's held-out bilinear 4x12 row, on which no rule fires: a control at the widest team.
     'h412': (3, 400, 270, [('wide', WIDE, [8, 32], BOTH, lambda: [M45.BB])]),
+    # #2374's size rule for the dependence team. `depkb`: the two rows that blocked P5, nine
+    # pairs. `dep`: forced classical walks either side of the rule's two dimensions at 16 workers
+    # (D = 1,024 to 4,096), Katsura-13's forced walk at 16 and 32 and its default route at 16.
+    'depkb': (9, 300, 1800, [('kb', dep_argv('point', []), [8, 32], DEP_ARMS, dep(DEP_KB))]),
+    'dep': (3, 2600, 1800, [
+        ('wide', dep_argv('lex', DEP_WALK), [16], DEP_ARMS, dep(DEP_WIDE)),
+        ('narrow', dep_argv('lex', DEP_WALK), [16], DEP_ARMS, dep(DEP_NARROW)),
+        ('k13walk', dep_argv('lex', DEP_WALK), [16, 32], DEP_ARMS[:2], dep(DEP_K13)),
+        ('k13', dep_argv('lex', []), [16], DEP_ARMS[:2], dep(DEP_K13))]),
 }
-if DEPENDENCE_RULE:
-    JOBS['dep'] = (9, 600, 1800, [
-        ('ctl', POINT_ARGV, [8, 32], [OFF, ('team', DEPENDENCE_RULE)], lambda: M45.CONTROLS),
-        ('d2401', M45.point_argv('point', None, True), [16, 32], [OFF, ('team', DEPENDENCE_RULE)],
-         lambda: [M45.point_name(POINT.D2401)]),
-        ('k13', M45.point_argv('lex', None, True), [16, 32], [OFF, ('team', DEPENDENCE_RULE)],
-         lambda: [M45.point_name(POINT.K13)])])
-ORDER = [n for n in ('guards', 'claims9', 'sparse', 'conventional', 'h412', 'dep') if n in JOBS]
-POINT_GROUPS = ('ctl', 'd2401', 'k13')
+ORDER = ['guards', 'claims9', 'sparse', 'conventional', 'h412', 'depkb', 'dep']
+POINT_GROUPS = ('ctl',)
 
 
 def manifest(name, agent, mode, only=None, reps=None):
     declared, estimate, cap, groups = JOBS[name]
-    commit, digest = binary()
     table, arms, used, workers = rows(), [], [], []
     for prefix, argv, group_workers, group_arms, group_rows in groups:
         names = group_rows()
-        for arm, extra in group_arms:
+        for arm, extra, *which in group_arms:
             full = f'{prefix}-{arm}'
             if only and full not in only:
                 continue
+            commit, digest = binary(*which)
             used += [n for n in names if n not in used]
             workers += [w for w in group_workers if w not in workers]
             arms.append(dict(name=full, library='zeebra', contract='T-GB', configuration='dispatcher',
@@ -188,11 +229,6 @@ def main():
         total = sum(JOBS[n][1] for n in ORDER)
         print(f"the read ({', '.join(ORDER)}): {total} s ({total / 3600:.2f} h) of {BUDGET} s")
         return
-    if a.job == 'dep':
-        import subprocess
-        commit = binary()[0]
-        if subprocess.run(['git', '-C', str(ROOT), 'merge-base', '--is-ancestor', DEPENDENCE_SINCE, commit]).returncode:
-            sys.exit(f'plan.py: dep needs a binary at or after {DEPENDENCE_SINCE}; build.json has {commit[:12]}')
     print(json.dumps(manifest(a.job, a.agent, a.mode, a.only.split(',') if a.only else None, a.repetitions),
                      indent=1))
 
