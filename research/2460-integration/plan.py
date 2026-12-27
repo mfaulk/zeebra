@@ -76,8 +76,13 @@ JOBS = {
     'guards': (3, 3000, 330, [('guard', C.GUARD, [1, 8, 32], Z0_FINAL, C.guard_rows)]),
     # The second session of the 32-worker guard cells, on a day after the first.
     'guards-s2': (3, 1100, 330, [('guard', C.GUARD, [32], Z0_FINAL, C.guard_rows)]),
-    # One more pass over cells with a flagged attempt, named at submission (`--rows`).
-    'guards-reread': (1, 120, 330, [('guard', C.GUARD, [1, 8, 32], Z0_FINAL, lambda: [])]),
+    # Added after `guards` was scored. One re-read of the five cells that had an attempt flagged
+    # (four on the bench clock, one on a busy SMT sibling), three more pairs each: `--rows`.
+    'guards-reread': (3, 200, 330, [('guard', C.GUARD, [1, 8, 32], Z0_FINAL, lambda: [])]),
+    # Added after `guards` was scored: the four cells above 1.015 of Z0 on three pairs
+    # (`katsura-12@babybear` at 8 workers reads 1.021 [1.016, 1.026]), six more pairs each, as
+    # #2281's `guards-near` did: `--rows`.
+    'guards-near': (6, 600, 330, [('guard', C.GUARD, [1, 8, 32], Z0_FINAL, lambda: [])]),
 }
 EXTRA = {
     'probe': (9, 300, 330), 'air-comparands': (3, 900, 2070),
@@ -85,7 +90,7 @@ EXTRA = {
     # 0.987 [0.910, 1.052], an interval that reaches past 1.02. The same row alone, 45 more pairs.
     'probe-k7': (45, 60, 330),
 }
-ORDER = ['probe', 'probe-k7', 'guards', 'air-comparands', 'guards-reread', 'guards-s2']
+ORDER = ['probe', 'probe-k7', 'guards', 'air-comparands', 'guards-reread', 'guards-near', 'guards-s2']
 
 
 def zeebra_arm(name, which, argv):
@@ -160,7 +165,7 @@ def main():
     p.add_argument('--agent')
     p.add_argument('--mode', choices=('dev', 'publication'), default='publication')
     p.add_argument('--repetitions', type=int, help='in place of the declared count: a cut, recorded in the README')
-    p.add_argument('--rows', help='guards-reread: comma-separated ROW:WORKERS cells')
+    p.add_argument('--rows', help='guards-reread and guards-near: comma-separated ROW:WORKERS cells')
     a = p.parse_args()
     if a.list or not a.job:
         for name in ORDER:
