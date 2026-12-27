@@ -661,6 +661,49 @@ the proven `2d²` path produces the answer, with `DegreeSource::PredictionFalsif
 the prediction did not hold. It remains a **probabilistic consistency check and not a proof of a
 polynomial identity** — `k` agreements bound the failure probability by `(bound/p)^k`.
 
+**Early termination (opt-in, #2481)** needs no prediction. `ResultantOptions::early_termination`
+makes the consecutive-abscissae route (`bivariate_resultant_reference_with`, and whatever falls
+back to it) watch the interpolant as the samples arrive: the samples are at `0, 1, 2, …`, so each
+new one adds one Newton coefficient, and that coefficient is zero exactly when the sample changed
+nothing. Once `EarlyTermination::stable_samples` consecutive samples have changed nothing, the
+candidate is checked off the domain exactly as a prediction is — against a *dense* determinant,
+whatever the route's kernel — and returned as `DegreeSource::EarlyStopHeld` with the observed
+degree, or refused as `EarlyStopFalsified` and the proven bound answers, keeping the samples
+already taken. The default is `None`, so every figure on record reproduces; the subgroup route and
+the checkpointed route ignore the option. It pays on an input whose resultant has degree below the
+bound: two polynomials of total degree `d` have bound `2d²` and a resultant of degree `d²`, so the
+stop halves the determinants less the checks; a dense bidegree pair attains the bound and the
+proven count is reached before any stop is tried, at no extra cost.
+
+```rust
+use zeebra::{fields::Zp2147483647, grobner::resultant::{bivariate_resultant_reference_with,
+             DegreeSource, EarlyTermination, ResultantOptions}, FiniteField,
+             MultivariatePolynomial, Polynomial};
+
+type F = Zp2147483647;
+// Total degree 2 in both: the bound is 2·2·2 = 8, the resultant has degree 4.
+let f = MultivariatePolynomial::<2, F>::parse("x^2 + x*y + y^2 - 1", ["x", "y"]).unwrap();
+let g = MultivariatePolynomial::<2, F>::parse("x^2 - 2*x*y + y^2 + x - 3", ["x", "y"]).unwrap();
+
+let options = ResultantOptions::default()
+    .with_early_termination(EarlyTermination::after(2).with_batch(1));
+let (resultant, stages) = bivariate_resultant_reference_with(&f, &g, 1, options).unwrap();
+assert_eq!(stages.degree_bound, 8);
+assert_eq!(resultant.degree(), 4);
+assert_eq!(stages.degree_source, DegreeSource::EarlyStopHeld { degree: 4 });
+// Degree 4 needs 5 samples; two more confirm it; the bound would have taken 9.
+assert_eq!(stages.samples, 7);
+assert_eq!(stages.off_domain_checks, ResultantOptions::DEFAULT_OFF_DOMAIN_CHECKS);
+```
+
+The sample count is the observed degree plus one plus the stable samples, rounded up to the batch
+(`EarlyTermination::batch`, 16 unless set, one call of the parallel sample loop). A held stop is
+evidence with the same `(bound/p)^k` bound as a held prediction, and a false stop — `k` Newton
+coefficients vanishing by chance on a polynomial whose later ones do not — is caught by the same
+check at a rate near `p^-k`: at `k = 1` over GF(101) they are seen and corrected, at `k = 2` over a
+31-bit field none were. The stable count was set from the M47 plan's "two consecutive agreeing
+reconstructions", not from corpus rows, which were not available when the option was written.
+
 The cost of the determinant kernel is **measured rather than assumed**.
 `cargo run --release --example determinant_sweep` times it at orders 18, 162, 486, 1 458 and 4 374
 on random bivariate pairs and fits a power law with per-point residuals, and the answer is
