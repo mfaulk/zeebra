@@ -249,7 +249,6 @@ impl Snapshot {
                 fixed_bytes: 0,
                 band: self.band && !single_row,
                 band_rows: crate::linalg::lane::BAND_ROWS,
-                one_row_pass: false,
                 promote: None,
                 promote_capacity: 0,
                 #[cfg(test)]

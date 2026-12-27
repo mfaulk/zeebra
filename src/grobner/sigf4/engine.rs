@@ -2168,29 +2168,19 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         )
     }
 
-    /// #2156: whether the ranked cascade may take this batch: how many rows it can promote, and
-    /// whether no two candidate reducer rows share a signature. A band announces its rows out of
-    /// rank order, which gives the serial pass's promotions only then; otherwise the cascade pass
-    /// takes one row to a claim, and phase A, which no promotion reaches, still bands (#2242).
+    /// #2156: whether the ranked cascade may take this batch, and how many rows it can promote.
     fn ranked(
         &self,
         block: &ReducerBlock<'_, N, F>,
         targets: &[(Signature<N>, Vec<(u32, F)>)],
-    ) -> Option<(usize, bool)> {
+    ) -> Option<usize> {
         if !self.options.ranked_cascade || !self.keeps() {
             return None;
         }
         let degree = targets.first()?.0.degree();
         let taken: HashSet<Signature<N>> = targets.iter().map(|(t, _)| *t).collect();
-        let mut candidates = HashSet::new();
-        let mut count = 0;
-        for s in block.sigs.iter().filter(|s| s.degree() == degree) {
-            if !taken.contains(s) {
-                count += 1;
-                candidates.insert(*s);
-            }
-        }
-        Some((count, candidates.len() == count))
+        let candidates = block.sigs.iter().filter(|s| s.degree() == degree);
+        Some(candidates.filter(|s| !taken.contains(s)).count())
     }
 
     /// The parallel cascade (M31-S2): #902's prereduce + claim schedule, then design 1's
@@ -2226,12 +2216,8 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             fixed_bytes: rows_bytes,
             band_rows: self.options.band_width,
             band: self.options.band_cascade && self.sweeps(block),
-            // #2457: a ranked pass takes one row to a claim. A row then serves later rows from its
-            // announcement, which a band, publishing nothing until its sweep ends, cannot; phase
-            // A is banded all the same. Where candidate signatures repeat it must (#2242).
-            one_row_pass: ranked.is_some(),
             promote: ranked.map(|_| &promote as &super::claim::Promote<'_, N>),
-            promote_capacity: ranked.map_or(0, |(count, _)| count),
+            promote_capacity: ranked.unwrap_or(0),
             #[cfg(test)]
             adversary: self.options.research.adversary,
         };

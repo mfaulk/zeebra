@@ -432,13 +432,12 @@ impl<F: FiniteField> Synthetic<F> {
     }
 
     /// The ranked claim over this batch: in field rows, or in the 31-bit lane one row to a claim
-    /// or, with `band`, four; with `one_row_pass` (#2242) only phase A takes four.
+    /// with, under `lane == Some(true)`, phase A banded.
     fn ranked(
         &self,
         workers: usize,
         adversary: Option<Adversary>,
         lane: Option<bool>,
-        one_row_pass: bool,
     ) -> (Rows<F>, Rows<F>)
     where
         F: Send + Sync,
@@ -468,7 +467,6 @@ impl<F: FiniteField> Synthetic<F> {
             fixed_bytes: 0,
             band: lane == Some(true),
             band_rows: crate::linalg::lane::BAND_ROWS,
-            one_row_pass,
             promote: Some(&promote as &Promote<'_, 1>),
             promote_capacity: self.reducer_rows.len(),
             adversary,
@@ -497,7 +495,7 @@ impl<F: FiniteField> Synthetic<F> {
 
 /// On synthetic batches with promotions, chains of promoted rows, singular and zero rows, the
 /// ranked claim returns the serial pass's outcome and exact row for every target and promoted
-/// row, in field rows and in the 31-bit lane one row or four to a claim, or four in phase A only,
+/// row, in field rows and in the 31-bit lane with phase A one row or four to a claim,
 /// at 1–16 and 32 workers,
 /// with and without seeded adverse schedules.
 #[test]
@@ -527,13 +525,12 @@ fn test_synthetic_ranked_claims_match_the_serial_pass_with_promotions() {
                         slow_publication: 4 * (seed % 4),
                         cancel_after: None,
                     };
-                    let modes = [None, Some(false), Some(true)].map(|lane| (lane, false));
-                    for (lane, one_row) in modes.into_iter().chain([(Some(true), true)]) {
+                    for lane in [None, Some(false), Some(true)] {
                         for adversary in [None, Some(adversary)] {
-                            let got = batch.ranked(workers, adversary, lane, one_row);
+                            let got = batch.ranked(workers, adversary, lane);
                             assert!(
                                 got == expected,
-                                "seed {seed}, {m} targets, w={workers} lane={lane:?} one_row={one_row} {adversary:?}"
+                                "seed {seed}, {m} targets, w={workers} lane={lane:?} {adversary:?}"
                             );
                         }
                     }
