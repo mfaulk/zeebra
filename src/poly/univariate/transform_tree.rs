@@ -27,7 +27,7 @@ use crate::{
     fft::transform::transform_in_place,
     fields::{batch_invert, RootOfUnityError},
     poly::univariate::{
-        div_with_remainder::{divide_long, newton_is_cheaper},
+        div_with_remainder::{divide_long, newton_is_cheaper, reduce_monic_in_place},
         karatsuba::{multiply_karatsuba, multiply_karatsuba_into},
         subproduct_tree::derivative,
         Polynomial, UnivariatePolynomial,
@@ -383,17 +383,8 @@ impl<F: FiniteField> TransformKernel<F> {
         let work = &mut scratch.work;
         work.clear();
         work.extend_from_slice(f);
-        let divisor_degree = g.len() - 1;
-        for exponent in (0..k).rev() {
-            let c = work[exponent + divisor_degree];
-            if c.is_zero() {
-                continue;
-            }
-            for (slot, value) in work[exponent..].iter_mut().zip(g) {
-                *slot -= c * *value;
-            }
-        }
-        out.copy_from_slice(&work[..divisor_degree]);
+        reduce_monic_in_place(work, g);
+        out.copy_from_slice(&work[..g.len() - 1]);
     }
 }
 
@@ -401,14 +392,14 @@ impl<F: FiniteField> TransformKernel<F> {
 /// `coefficients[starts[j]..starts[j + 1]]`.
 ///
 /// Two allocations per level where a `Vec` per node made one per node (#2549).
-struct Level<F> {
+pub(super) struct Level<F> {
     coefficients: Vec<F>,
     starts: Vec<usize>,
 }
 
 impl<F: FiniteField> Level<F> {
     /// A level of nodes of the given lengths, zero-filled.
-    fn zeroed(lengths: impl Iterator<Item = usize>) -> Self {
+    pub(super) fn zeroed(lengths: impl Iterator<Item = usize>) -> Self {
         let mut starts = vec![0];
         let mut total = 0;
         for length in lengths {
@@ -421,19 +412,32 @@ impl<F: FiniteField> Level<F> {
         }
     }
 
-    fn nodes(&self) -> usize {
+    /// A level of one-coefficient nodes, `values[j]` at node `j`.
+    pub(super) fn of_constants(values: Vec<F>) -> Self {
+        Self {
+            starts: (0..=values.len()).collect(),
+            coefficients: values,
+        }
+    }
+
+    /// The nodes' coefficients end to end.
+    pub(super) fn into_coefficients(self) -> Vec<F> {
+        self.coefficients
+    }
+
+    pub(super) fn nodes(&self) -> usize {
         self.starts.len() - 1
     }
 
-    fn node(&self, j: usize) -> &[F] {
+    pub(super) fn node(&self, j: usize) -> &[F] {
         &self.coefficients[self.starts[j]..self.starts[j + 1]]
     }
 
-    fn node_len(&self, j: usize) -> usize {
+    pub(super) fn node_len(&self, j: usize) -> usize {
         self.starts[j + 1] - self.starts[j]
     }
 
-    fn node_mut(&mut self, j: usize) -> &mut [F] {
+    pub(super) fn node_mut(&mut self, j: usize) -> &mut [F] {
         &mut self.coefficients[self.starts[j]..self.starts[j + 1]]
     }
 }

@@ -55,8 +55,10 @@
 use crate::{
     fields::batch_invert,
     poly::univariate::{
-        div_with_remainder::div_with_remainder, Polynomial, TransformKernel, TransformTree,
-        UnivariatePolynomial,
+        div_with_remainder::rem_monic_into,
+        product::{multiply_into_in, ProductCache},
+        transform_tree::Level,
+        Polynomial, TransformKernel, TransformTree, UnivariatePolynomial,
     },
     FiniteField,
 };
@@ -93,17 +95,30 @@ pub(crate) fn tree_crossover<F: FiniteField>() -> usize {
 
 /// The balanced binary tree of the products of `x - x_i`.
 ///
-/// Levels are stored leaves-first in one `Vec` per level rather than as nodes with child pointers:
-/// both algorithms sweep a whole level at a time, and a node's children are at `2j` and `2j + 1` of
-/// the level below, so the structure is the indexing and costs nothing to represent.
+/// Levels are stored leaves-first, each one flat (a [`Level`]: its nodes' coefficients end to end)
+/// rather than as nodes with child pointers: both algorithms sweep a whole level at a time, and a
+/// node's children are at `2j` and `2j + 1` of the level below, so the structure is the indexing
+/// and costs nothing to represent. A level is two allocations; a polynomial per node made the tree
+/// allocate about a million times at 2^16 points (#2561).
 ///
 /// An odd node at some level is **carried up unchanged** rather than paired with a padding
 /// polynomial. That keeps every node a product of exactly the leaves beneath it, which is the
 /// invariant both algorithms rest on; the cost is that such a node's division is a no-op, which is
 /// cheaper than multiplying by a padding factor would have been.
+///
+/// Every node is monic, so each is exactly as long as its degree plus one.
 pub(crate) struct SubproductTree<F: FiniteField> {
-    /// `levels[0][i]` is `x - x_i`; the last level holds the single node `M`.
-    levels: Vec<Vec<UnivariatePolynomial<F>>>,
+    /// `levels[0]` holds `x - x_i` at node `i`; the last level holds the single node `M`.
+    levels: Vec<Level<F>>,
+}
+
+/// What one sweep's nodes reuse: the product dispatcher's cache and Karatsuba arena, a buffer for
+/// `combine`'s second product, and long division's working array.
+#[derive(Default)]
+struct Scratch<F: FiniteField> {
+    cache: ProductCache<F>,
+    product: Vec<F>,
+    work: Vec<F>,
 }
 
 impl<F: FiniteField> SubproductTree<F> {
@@ -119,22 +134,37 @@ impl<F: FiniteField> SubproductTree<F> {
             "a subproduct tree needs at least one point"
         );
 
-        let leaves: Vec<UnivariatePolynomial<F>> = points
-            .iter()
-            .map(|x| UnivariatePolynomial::new(&[x.neg(), F::one()]))
-            .collect();
+        let mut leaves = Level::zeroed(std::iter::repeat_n(2, points.len()));
+        for (i, x) in points.iter().enumerate() {
+            leaves.node_mut(i).copy_from_slice(&[x.neg(), F::one()]);
+        }
         let mut levels = vec![leaves];
+        let mut scratch = Scratch::default();
 
-        while levels.last().expect("the leaf level was just pushed").len() > 1 {
+        while levels
+            .last()
+            .expect("the leaf level was just pushed")
+            .nodes()
+            > 1
+        {
             let below = levels.last().expect("the loop condition read it");
-            let mut above = Vec::with_capacity(below.len().div_ceil(2));
-            let mut index = 0;
-            while index < below.len() {
-                match below.get(index + 1) {
-                    Some(right) => above.push(&below[index] * right),
-                    None => above.push(below[index].clone()),
+            let pairs = below.nodes().div_ceil(2);
+            let mut above = Level::zeroed((0..pairs).map(|j| match 2 * j + 1 < below.nodes() {
+                true => below.node_len(2 * j) + below.node_len(2 * j + 1) - 1,
+                false => below.node_len(2 * j),
+            }));
+            for j in 0..pairs {
+                let out = above.node_mut(j);
+                if 2 * j + 1 < below.nodes() {
+                    multiply_into_in(
+                        below.node(2 * j),
+                        below.node(2 * j + 1),
+                        out,
+                        &mut scratch.cache,
+                    );
+                } else {
+                    out.copy_from_slice(below.node(2 * j));
                 }
-                index += 2;
             }
             levels.push(above);
         }
@@ -142,9 +172,12 @@ impl<F: FiniteField> SubproductTree<F> {
         Self { levels }
     }
 
-    /// `M = prod (x - x_i)`, the root.
-    pub(crate) fn root(&self) -> &UnivariatePolynomial<F> {
-        &self.levels.last().expect("a tree always has a leaf level")[0]
+    /// `M = prod (x - x_i)`, the root, as its coefficients.
+    pub(crate) fn root(&self) -> &[F] {
+        self.levels
+            .last()
+            .expect("a tree always has a leaf level")
+            .node(0)
     }
 
     /// `f` evaluated at every abscissa, in the order they were supplied.
@@ -154,66 +187,91 @@ impl<F: FiniteField> SubproductTree<F> {
     /// is what bounds every later division's dividend, and is a no-op when `deg f < n`.
     pub(crate) fn evaluate(&self, f: &UnivariatePolynomial<F>) -> Vec<F> {
         let top = self.levels.len() - 1;
-        let mut current = vec![div_with_remainder(f, self.root()).1];
+        let mut scratch = Scratch::default();
+        // A remainder modulo a node has one coefficient fewer than the node, and every remainder
+        // is stored at that length, high-order zeros included.
+        let mut current = Level::zeroed(std::iter::once(self.root().len() - 1));
+        rem_monic_into(
+            f.coefficients(),
+            self.root(),
+            current.node_mut(0),
+            &mut scratch.work,
+        );
 
         for level in (0..top).rev() {
             let below = &self.levels[level];
-            let mut next = Vec::with_capacity(below.len());
-            for (node, remainder) in current.iter().enumerate() {
-                let left = 2 * node;
-                next.push(div_with_remainder(remainder, &below[left]).1);
-                if let Some(right) = below.get(left + 1) {
-                    next.push(div_with_remainder(remainder, right).1);
+            let mut next = Level::zeroed((0..below.nodes()).map(|j| below.node_len(j) - 1));
+            for node in 0..current.nodes() {
+                let remainder = current.node(node);
+                for child in (2 * node..2 * node + 2).take_while(|&c| c < below.nodes()) {
+                    rem_monic_into(
+                        remainder,
+                        below.node(child),
+                        next.node_mut(child),
+                        &mut scratch.work,
+                    );
                 }
             }
             current = next;
         }
 
-        // Every leaf modulus is linear, so each remainder is a constant — and the zero polynomial
-        // is stored as `[0]`, so `coefficients()[0]` is the value in every case.
-        current
-            .iter()
-            .map(|remainder| remainder.coefficients()[0])
-            .collect()
+        // Every leaf modulus is linear, so each remainder is the single coefficient `f(x_i)`, and
+        // the level is the values.
+        current.into_coefficients()
     }
 
     /// `sum_i c_i * M/(x - x_i)`, accumulated upward.
     ///
     /// `T_parent = T_left * M_right + T_right * M_left`, which at a pair of leaves is
-    /// `c_j (x - x_{j+1}) + c_{j+1} (x - x_j)` and at the root is the whole sum.
+    /// `c_j (x - x_{j+1}) + c_{j+1} (x - x_j)` and at the root is the whole sum. Each `T_v` is
+    /// stored at `deg M_v` coefficients, high-order zeros included.
     ///
     /// # Panics
     /// If `scaled` does not have one entry per leaf.
     pub(crate) fn combine(&self, scaled: &[F]) -> UnivariatePolynomial<F> {
         assert_eq!(
             scaled.len(),
-            self.levels[0].len(),
+            self.levels[0].nodes(),
             "the coefficient vector must have one entry per abscissa"
         );
 
-        let mut current: Vec<UnivariatePolynomial<F>> = scaled
-            .iter()
-            .map(|c| UnivariatePolynomial::lift(c))
-            .collect();
+        let mut current = Level::of_constants(scaled.to_vec());
+        let mut scratch = Scratch::default();
 
-        for level in 0..(self.levels.len() - 1) {
-            let below = &self.levels[level];
-            let mut above = Vec::with_capacity(current.len().div_ceil(2));
-            let mut index = 0;
-            while index < current.len() {
-                match current.get(index + 1) {
-                    Some(right) => above
-                        .push(&(&current[index] * &below[index + 1]) + &(right * &below[index])),
-                    None => above.push(current[index].clone()),
+        for below in &self.levels[..self.levels.len() - 1] {
+            let pairs = current.nodes().div_ceil(2);
+            let mut above = Level::zeroed((0..pairs).map(|j| match 2 * j + 1 < current.nodes() {
+                true => below.node_len(2 * j) + below.node_len(2 * j + 1) - 2,
+                false => current.node_len(2 * j),
+            }));
+            for j in 0..pairs {
+                let (left, right) = (2 * j, 2 * j + 1);
+                let out = above.node_mut(j);
+                if right < current.nodes() {
+                    multiply_into_in(
+                        current.node(left),
+                        below.node(right),
+                        out,
+                        &mut scratch.cache,
+                    );
+                    scratch.product.resize(out.len(), F::zero());
+                    multiply_into_in(
+                        current.node(right),
+                        below.node(left),
+                        &mut scratch.product,
+                        &mut scratch.cache,
+                    );
+                    for (slot, value) in out.iter_mut().zip(&scratch.product) {
+                        *slot += *value;
+                    }
+                } else {
+                    out.copy_from_slice(current.node(left));
                 }
-                index += 2;
             }
             current = above;
         }
 
-        current
-            .pop()
-            .expect("the accumulation ends with the root's single node")
+        UnivariatePolynomial::from_coefficients(current.into_coefficients())
     }
 }
 
@@ -283,7 +341,7 @@ pub(crate) fn interpolate<F: FiniteField>(points: &[(F, F)]) -> UnivariatePolyno
 
     // One evaluation of M' supplies all n denominators, and `batch_invert` turns n inversions into
     // one — the same reason stage 1 forms the product rather than the quotient.
-    let mut denominators = tree.evaluate(&derivative(tree.root()));
+    let mut denominators = tree.evaluate(&derivative(&UnivariatePolynomial::new(tree.root())));
     // No entry is zero: `assert_distinct_abscissae` ruled that out, which is why `batch_invert`'s
     // leave-zeros-alone behaviour cannot silently produce a wrong answer here.
     batch_invert(&mut denominators);
@@ -335,7 +393,7 @@ pub(crate) fn from_zeros_crossover<F: FiniteField>() -> usize {
 /// # Panics
 /// If `zeros` is empty; `DensePolynomial::from_zeros` answers that case before reaching here.
 pub(crate) fn product_of_factors<F: FiniteField>(zeros: &[F]) -> UnivariatePolynomial<F> {
-    SubproductTree::build(zeros).root().clone()
+    UnivariatePolynomial::new(SubproductTree::build(zeros).root())
 }
 
 /// [`product_of_factors`], reachable from an example binary so the crossover can be swept.
@@ -419,7 +477,7 @@ mod tests {
         for n in 1..=40usize {
             let xs: Vec<F> = (0..n).map(|_| F::random(&mut rng)).collect();
             assert_eq!(
-                *SubproductTree::build(&xs).root(),
+                UnivariatePolynomial::new(SubproductTree::build(&xs).root()),
                 crate::test_support::product_of_linear_factors(&xs),
                 "n = {}",
                 n
@@ -478,15 +536,12 @@ mod tests {
             // A node at level k index j covers leaves [j * 2^k, min(n, (j+1) * 2^k)).
             for (level, nodes) in tree.levels.iter().enumerate() {
                 let span = 1usize << level;
-                for (index, node) in nodes.iter().enumerate() {
+                for index in 0..nodes.nodes() {
+                    let node = UnivariatePolynomial::new(nodes.node(index));
                     let start = index * span;
                     let end = (start + span).min(n);
                     let expected = crate::test_support::product_of_linear_factors(&xs[start..end]);
-                    assert_eq!(
-                        *node, expected,
-                        "n = {}, level {}, node {}",
-                        n, level, index
-                    );
+                    assert_eq!(node, expected, "n = {}, level {}, node {}", n, level, index);
                 }
             }
         }
@@ -560,7 +615,7 @@ mod tests {
         // All seven elements of GF(7), so deg M = 7 and M' loses its leading term.
         let xs: Vec<F> = (0..7).map(F::new).collect();
         let tree = SubproductTree::build(&xs);
-        let values = tree.evaluate(&derivative(tree.root()));
+        let values = tree.evaluate(&derivative(&UnivariatePolynomial::new(tree.root())));
         for (i, x_i) in xs.iter().enumerate() {
             let expected = xs
                 .iter()

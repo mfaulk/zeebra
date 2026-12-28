@@ -401,6 +401,51 @@ pub(crate) fn multiply_polynomials_in<F: FiniteField>(
     UnivariatePolynomial::from_coefficients(product)
 }
 
+/// `a * b` written into `out`, which is at least as long as the product of the trimmed operands
+/// and is zero-filled past it: [`multiply_polynomials_in`]'s route on the operands with their
+/// high-order zeros stripped, so a tree level stored flat takes the route its trimmed polynomials
+/// took. Below the crossovers nothing is allocated (#2561).
+pub(crate) fn multiply_into_in<F: FiniteField>(
+    a: &[F],
+    b: &[F],
+    out: &mut [F],
+    cache: &mut ProductCache<F>,
+) {
+    let trimmed =
+        |v: &'_ [F]| -> usize { v.iter().rposition(|c| !c.is_zero()).map_or(0, |i| i + 1) };
+    let (a, b) = (&a[..trimmed(a)], &b[..trimmed(b)]);
+    let (short, long) = by_length(a, b);
+    if short.is_empty() {
+        out.fill(F::zero());
+        return;
+    }
+    let len = short.len() + long.len() - 1;
+    let (product, rest) = out.split_at_mut(len);
+    rest.fill(F::zero());
+    match plan::<F>(short.len(), long.len(), cache) {
+        Some(plan) if long.len() <= plan.block => {
+            let options = ProductOptions::default();
+            let piece = multiply_routed(
+                &UnivariatePolynomial::new(short),
+                &UnivariatePolynomial::new(long),
+                &plan.route,
+                options,
+            );
+            // The operands are trimmed and nonzero, so the product has its full length.
+            product.copy_from_slice(piece.coefficients());
+        }
+        Some(plan) => {
+            product.copy_from_slice(&multiply_blocked(
+                short,
+                long,
+                &plan,
+                ProductOptions::default(),
+            ));
+        }
+        None => multiply_karatsuba_into(short, long, product, &mut cache.arena),
+    }
+}
+
 /// For each entry of `sums`, `left[i] * right[j] + left[k] * right[l]` where the entry is
 /// `[(i, j), (k, l)]`: a 2x2 matrix product, or a matrix applied to a pair.
 ///
@@ -851,5 +896,41 @@ mod tests {
         check::<F>(1500, 1);
         check::<F>(40, 2);
         check::<KoalaBear>(3000, 3);
+    }
+
+    /// The slice form writes the operator's product into a longer buffer, zero-filled past it, for
+    /// operands carrying high-order zeros and for a zero operand, and takes the route the trimmed
+    /// operands take: Karatsuba, the multi-modular product in one block, and blocked (#2561).
+    #[test]
+    fn test_multiply_into_matches_the_operator_on_padded_operands() {
+        fn check<F: FiniteField>(da: usize, db: usize, multimodular: bool, seed: u64) {
+            let mut rng = StdRng::seed_from_u64(seed);
+            let (a, b) = (exact::<F>(da, &mut rng), exact::<F>(db, &mut rng));
+            let expected = &a * &b;
+            let mut padded_a = a.coefficients().to_vec();
+            padded_a.extend([F::zero(); 3]);
+            let mut padded_b = b.coefficients().to_vec();
+            padded_b.push(F::zero());
+            let mut out = vec![F::one(); padded_a.len() + padded_b.len() - 1];
+            let mut cache = ProductCache::default();
+            let before = multimodular_products();
+            super::multiply_into_in(&padded_a, &padded_b, &mut out, &mut cache);
+            assert_eq!(
+                multimodular_products() > before,
+                multimodular,
+                "{da} x {db}"
+            );
+            assert_eq!(&out[..da + db + 1], expected.coefficients(), "{da} x {db}");
+            assert!(out[da + db + 1..].iter().all(Zero::is_zero), "{da} x {db}");
+
+            let zero = [F::zero(); 4];
+            super::multiply_into_in(&zero, &padded_b, &mut out, &mut cache);
+            assert!(out.iter().all(Zero::is_zero), "zero x {db}");
+        }
+        let crossover = multimodular_multiplication_crossover::<P64m59>() as usize;
+        check::<P64m59>(20, 7, false, 1);
+        check::<P64m59>(crossover - 1, crossover - 1, true, 2);
+        check::<P64m59>(20_000, 2999, true, 3);
+        check::<Mersenne31>(40, 40, false, 4);
     }
 }

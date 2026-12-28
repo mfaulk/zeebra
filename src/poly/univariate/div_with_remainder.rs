@@ -384,6 +384,54 @@ pub(crate) fn divide_long<F: FiniteField>(dividend: &[F], divisor: &[F]) -> (Vec
     (quotient, remainder)
 }
 
+/// Long division by a monic `divisor` in place: on return `work[..divisor.len() - 1]` is the
+/// remainder, and the entries above it are spent. No inverse and no allocation.
+pub(crate) fn reduce_monic_in_place<F: FiniteField>(work: &mut [F], divisor: &[F]) {
+    debug_assert!(divisor.last().is_some_and(|lead| lead.is_one()));
+    let divisor_degree = divisor.len() - 1;
+    for exponent in (0..(work.len() + 1).saturating_sub(divisor.len())).rev() {
+        let c = work[exponent + divisor_degree];
+        if c.is_zero() {
+            continue;
+        }
+        for (slot, value) in work[exponent..].iter_mut().zip(divisor) {
+            *slot -= c * *value;
+        }
+    }
+}
+
+/// `dividend mod divisor` for a monic `divisor`, written into `out`, which is `deg divisor` long
+/// and zero-filled past the remainder's degree.
+///
+/// [`div_with_remainder`]'s route on the trimmed dividend, so the same remainder, but long division
+/// runs in `work`, reused across calls, rather than in a fresh quotient and remainder (#2561).
+pub(crate) fn rem_monic_into<F: FiniteField>(
+    dividend: &[F],
+    divisor: &[F],
+    out: &mut [F],
+    work: &mut Vec<F>,
+) {
+    let len = dividend
+        .iter()
+        .rposition(|c| !c.is_zero())
+        .map_or(0, |i| i + 1);
+    let dividend = &dividend[..len];
+    if dividend.len() < divisor.len() {
+        out[..dividend.len()].copy_from_slice(dividend);
+        out[dividend.len()..].fill(F::zero());
+        return;
+    }
+    if newton_is_cheaper::<F>(dividend.len() - divisor.len() + 1, divisor.len()) {
+        let (_, remainder) = divide_newton(dividend, divisor, ProductOptions::default());
+        out.copy_from_slice(&remainder);
+        return;
+    }
+    work.clear();
+    work.extend_from_slice(dividend);
+    reduce_monic_in_place(work, divisor);
+    out.copy_from_slice(&work[..out.len()]);
+}
+
 /// Division by Newton inversion of the reversed divisor, then one product to recover the
 /// remainder.
 fn divide_newton<F: FiniteField>(
@@ -705,6 +753,51 @@ mod tests {
         poly::univariate::{dense_polynomial::DensePolynomial, Polynomial, UnivariatePolynomial},
         FiniteField,
     };
+
+    /// The in-place remainder by a monic divisor is `div_with_remainder`'s, written at `deg g`
+    /// coefficients, for dividends carrying high-order zeros and on both sides of the Newton
+    /// crossover; and the transform tree's in-place long division agrees with it (#2561).
+    #[test]
+    fn test_rem_monic_into_agrees_with_div_with_remainder() {
+        fn check<F: FiniteField>(dividend_len: usize, divisor_len: usize, seed: u64) {
+            let mut rng = rand::prelude::StdRng::seed_from_u64(seed);
+            let mut g: Vec<F> = (1..divisor_len).map(|_| F::random(&mut rng)).collect();
+            g.push(F::one());
+            let mut f: Vec<F> = (0..dividend_len).map(|_| F::random(&mut rng)).collect();
+            let expected = div_with_remainder(
+                &UnivariatePolynomial::new(&f),
+                &UnivariatePolynomial::new(&g),
+            )
+            .1;
+            f.extend([F::zero(); 2]);
+            let mut out = vec![F::one(); divisor_len - 1];
+            let mut work = Vec::new();
+            super::rem_monic_into(&f, &g, &mut out, &mut work);
+            assert_eq!(
+                UnivariatePolynomial::new(&out),
+                expected,
+                "{dividend_len} by {divisor_len}"
+            );
+            if dividend_len >= divisor_len {
+                let mut spent = f[..dividend_len].to_vec();
+                super::reduce_monic_in_place(&mut spent, &g);
+                assert_eq!(
+                    spent[..divisor_len - 1],
+                    out[..],
+                    "{dividend_len} by {divisor_len}"
+                );
+            }
+        }
+        type P64m59 = PrimeFieldElement64<18_446_744_073_709_551_557>;
+        let c = newton_crossover::<P64m59>();
+        for (i, (f, g)) in [(5, 9), (9, 9), (40, 21), (2 * c, c), (4 * c + 2, 2 * c + 1)]
+            .into_iter()
+            .enumerate()
+        {
+            check::<P64m59>(f, g, 2561 + i as u64);
+        }
+        check::<Zp7>(30, 4, 2570);
+    }
 
     /// Division on 1, 2, 4 and 8 workers gives the serial quotient and remainder (#2550): on the
     /// Newton route, whose products reach the in-field transform over Goldilocks and BabyBear and
