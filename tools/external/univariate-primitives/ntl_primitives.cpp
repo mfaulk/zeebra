@@ -10,6 +10,7 @@
 // NTL_SP_BOUND goes to zz_pX, a wider one to ZZ_pX. NTL has no root-finding entry point for an
 // arbitrary polynomial, so `roots` is gcd(x^q - x, f) followed by FindRoots on that gcd, which is
 // the composition its documentation gives for that purpose.
+#include <NTL/BasicThreadPool.h>
 #include <NTL/ZZ.h>
 #include <NTL/ZZ_pX.h>
 #include <NTL/ZZ_pXFactoring.h>
@@ -26,6 +27,8 @@
 #include <string>
 #include <vector>
 
+#include <sys/resource.h>
+
 #ifndef DRIVER_CFLAGS
 #define DRIVER_CFLAGS "unknown"
 #endif
@@ -36,6 +39,19 @@ using namespace NTL;
 {
     std::cerr << "ntl-primitives-driver: " << message << "\n";
     std::exit(2);
+}
+
+// The process's peak resident set size in bytes: Darwin reports bytes, Linux kilobytes.
+static long long max_rss_bytes()
+{
+    struct rusage usage;
+    if (getrusage(RUSAGE_SELF, &usage) != 0)
+        return 0;
+#ifdef __APPLE__
+    return (long long) usage.ru_maxrss;
+#else
+    return (long long) usage.ru_maxrss * 1024LL;
+#endif
 }
 
 struct Job
@@ -125,6 +141,7 @@ static int run(const Job &job, int reps, std::ostream *out)
     }
 
     std::vector<long long> times;
+    long long rss_before = max_rss_bytes();
     for (int rep = 0; rep < reps; rep++)
     {
         auto start = std::chrono::steady_clock::now();
@@ -162,8 +179,12 @@ static int run(const Job &job, int reps, std::ostream *out)
         times.push_back(
             std::chrono::duration_cast<std::chrono::nanoseconds>(stop - start).count());
     }
+    long long first = times[0], rss_after = max_rss_bytes();
     std::sort(times.begin(), times.end());
     std::cout << "time_ns " << times[times.size() / 2] << "\nmin_ns " << times[0] << "\n";
+    std::cout << "first_ns " << first << "\nrss_growth_bytes "
+              << (rss_after > rss_before ? rss_after - rss_before : 0) << "\nthreads "
+              << AvailableThreads() << "\n";
 
     if (out != nullptr)
     {
@@ -197,7 +218,7 @@ int main(int argc, char **argv)
 {
     if (argc == 2 && std::string(argv[1]) == "--version")
     {
-        std::cout << "ntl-primitives-driver contract 1\n";
+        std::cout << "ntl-primitives-driver contract 2\n";
         std::cout << "ntl " << NTL_VERSION << "\n";
         std::cout << "driver cflags: " << DRIVER_CFLAGS << "\n";
         return 0;
@@ -207,6 +228,10 @@ int main(int argc, char **argv)
     int reps = std::atoi(argv[2]);
     if (reps < 1)
         die("reps must be at least 1");
+    // PRIMITIVE_THREADS sets NTL's thread pool for the worker-scaling axis (#2428).
+    if (const char *threads = std::getenv("PRIMITIVE_THREADS"))
+        if (std::atoi(threads) > 1)
+            SetNumThreads(std::atoi(threads));
     Job job = read_job(argv[1]);
     std::ofstream file;
     std::ostream *out = nullptr;

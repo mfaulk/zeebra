@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Same-machine per-primitive univariate comparison: Zeebra against FLINT and NTL (#1206).
+# Same-machine per-primitive univariate comparison: Zeebra against FLINT and NTL (#1206), with
+# the input-structure, worker and allocation axes of #2428.
 #
 #   tools/external/univariate-primitives-compare.sh <zeebra-example-binary> <work-dir>
 #
@@ -13,8 +14,13 @@
 # because they reach hundreds of megabytes at 2^20 over BN254.
 #
 # Environment: FIELDS, PRIMITIVES, MIN_LOG (8), MAX_LOG (20), ROUNDS (3), CAP_S (2),
-# FLINT_DRIVER and NTL_DRIVER (default: on PATH). NTL_DRIVER=none skips NTL. Pin and serialize
-# the caller, not this script:
+# FLINT_DRIVER and NTL_DRIVER (default: on PATH). NTL_DRIVER=none skips NTL. #2428 adds:
+# STRUCTURES (default `dense`; a pair the example does not define is skipped), SIZES (an explicit
+# list of n that replaces MIN_LOG..MAX_LOG), THREADS (default 1, passed to every arm as
+# PRIMITIVE_THREADS), ZEEBRA_ONLY (primitives no driver has, default `ntt`) and RECORDS (a JSONL
+# file that gets one line per row and arm with every `key value` the arm printed). Rows of a
+# planted structure also check its invariant on Zeebra's output (gcd degree, zero resultant).
+# Pin and serialize the caller, not this script:
 #
 #   tools/benchlock.sh <tag> taskset -c 8 tools/external/univariate-primitives-compare.sh ...
 #
@@ -34,6 +40,12 @@ MIN_LOG="${MIN_LOG:-8}"
 MAX_LOG="${MAX_LOG:-20}"
 ROUNDS="${ROUNDS:-3}"
 CAP_S="${CAP_S:-2}"
+STRUCTURES="${STRUCTURES:-dense}"
+SIZES="${SIZES:-}"
+THREADS="${THREADS:-1}"
+ZEEBRA_ONLY="${ZEEBRA_ONLY:-ntt}"
+RECORDS="${RECORDS:-}"
+export PRIMITIVE_THREADS="$THREADS"
 FLINT_BIN="${FLINT_DRIVER:-$(command -v flint-primitives-driver || true)}"
 NTL_BIN="${NTL_DRIVER:-$(command -v ntl-primitives-driver || echo none)}"
 [ -x "$FLINT_BIN" ] || { echo "no FLINT driver; set FLINT_DRIVER or see README.md" >&2; exit 1; }
@@ -63,6 +75,33 @@ normalized() {
   if [ "$2" = roots ]; then LC_ALL=C sort "$1"; else cat "$1"; fi
 }
 
+# planted_ok <structure> <primitive> <n> <zeebra-out>: the invariant a planted structure fixes
+planted_ok() {
+  local expect=""
+  case "$1:$2" in
+    gcdhalf:gcd|gcdhalf:xgcd) expect="deg $(( $3 / 2 ))" ;;
+    gcdone:gcd|gcdone:xgcd) expect="deg 1" ;;
+    gcdnear:gcd|gcdnear:xgcd) expect="deg 0" ;;
+    sqfree:gcd|sqfree:xgcd) expect="deg $(( $3 - 4 ))" ;;
+    gcdhalf:resultant|gcdone:resultant|sqfree:resultant) expect="zero" ;;
+    gcdnear:resultant) expect="nonzero" ;;
+    *) return 0 ;;
+  esac
+  head -n 1 "$4" | awk -v e="$expect" '
+    { got = (e ~ /^deg/) ? "deg " (NF - 1) : ($1 == "0" ? "zero" : "nonzero") }
+    END { if (got != e) { print "planted invariant: expected " e ", got " got > "/dev/stderr"; exit 1 } }'
+}
+
+# record <arm> <stdout>: one JSONL line of every `key value` the arm printed
+record() {
+  [ -n "$RECORDS" ] || return 0
+  printf '%s\n' "$2" | awk -v field="$field" -v st="$structure" -v prim="$primitive" -v n="$n" \
+      -v threads="$THREADS" -v arm="$1" '
+    BEGIN { printf "{\"field\":\"%s\",\"structure\":\"%s\",\"primitive\":\"%s\",\"n\":%d,\"threads\":%d,\"arm\":\"%s\"", field, st, prim, n, threads, arm }
+    NF == 2 && $2 ~ /^[0-9]+$/ { printf ",\"%s\":%s", ($1 == "threads" ? "arm_threads" : $1), $2 }
+    END { print "}" }' >> "$RECORDS"
+}
+
 median() { sort -n | awk '{ v[NR] = $1 } END { if (NR) print v[int((NR + 1) / 2)] }'; }
 
 ms() { awk -v t="$1" 'BEGIN { if (t == "") print "—"; else printf "%.3f", t / 1e6 }'; }
@@ -74,20 +113,29 @@ echo "zeebra binary: $ZEEBRA_BIN"
 "$FLINT_BIN" --version | sed 's/^/flint driver: /'
 if [ "$NTL_BIN" != none ]; then "$NTL_BIN" --version | sed 's/^/ntl driver: /'; fi
 echo "affinity: $(taskset -pc $$ 2>/dev/null | sed 's/.*: //' || echo unpinned)"
-echo "rounds: $ROUNDS, cap: ${CAP_S}s a call"
+echo "rounds: $ROUNDS, cap: ${CAP_S}s a call, threads: $THREADS"
 echo
-echo "| field | primitive | n | Zeebra (ms) | FLINT (ms) | NTL (ms) | Zeebra / FLINT | Zeebra / NTL |"
-echo "|---|---|--:|--:|--:|--:|--:|--:|"
+echo "| field | structure | primitive | n | threads | Zeebra (ms) | FLINT (ms) | NTL (ms) | Zeebra / FLINT | Zeebra / NTL |"
+echo "|---|---|---|--:|--:|--:|--:|--:|--:|--:|"
+
+if [ -z "$SIZES" ]; then
+  for (( log = MIN_LOG; log <= MAX_LOG; log++ )); do SIZES="$SIZES $(( 1 << log ))"; done
+fi
 
 for field in $FIELDS; do
+ for structure in $STRUCTURES; do
   for primitive in $PRIMITIVES; do
     ntl_live=1
     [ "$NTL_BIN" = none ] && ntl_live=0
-    for (( log = MIN_LOG; log <= MAX_LOG; log++ )); do
-      n=$(( 1 << log ))
-      job="$("$ZEEBRA_BIN" export "dir=$WORK" "field=$field" "primitive=$primitive" "n=$n")"
+    for n in $SIZES; do
+      status=0
+      job="$("$ZEEBRA_BIN" export "dir=$WORK" "field=$field" "primitive=$primitive" \
+        "structure=$structure" "n=$n")" || status=$?
+      [ "$status" = 3 ] && break   # the example does not define this (primitive, structure)
+      [ "$status" = 0 ] || { echo "export failed: $field $structure $primitive n=$n" >&2; exit 1; }
       arms="zeebra flint"
       [ "$ntl_live" = 1 ] && arms="$arms ntl"
+      [[ " $ZEEBRA_ONLY " == *" $primitive "* ]] && arms="zeebra"
 
       # Correctness, and a first time per arm that sets how many calls a process makes.
       live=""
@@ -102,6 +150,10 @@ for field in $FIELDS; do
           echo "DISAGREEMENT on $field $primitive n=$n: $arm differs from zeebra" >&2
           diff <(normalized "$WORK/out.zeebra" "$primitive") \
             <(normalized "$WORK/out.$arm" "$primitive") | head -c 2000 >&2
+          exit 1
+        fi
+        if [ "$arm" = zeebra ] && ! planted_ok "$structure" "$primitive" "$n" "$WORK/out.zeebra"; then
+          echo "on $field $structure $primitive n=$n" >&2
           exit 1
         fi
         live="$live $arm"
@@ -121,7 +173,9 @@ for field in $FIELDS; do
         for (( k = 0; k < count; k++ )); do
           index=$(( (round + k) % count + 1 ))
           arm="${!index}"
-          time_of "$(arm_cmd "$arm" "$job" "$reps")" >> "$WORK/times.$arm"
+          line="$(arm_cmd "$arm" "$job" "$reps")"
+          time_of "$line" >> "$WORK/times.$arm"
+          [ "$round" = $(( ROUNDS - 1 )) ] && record "$arm" "$line"
         done
       done
       z="$(median < "$WORK/times.zeebra")"
@@ -129,11 +183,12 @@ for field in $FIELDS; do
       if [[ " $live " == *" flint "* ]]; then f="$(median < "$WORK/times.flint")"; fi
       t_ntl=""
       if [[ " $live " == *" ntl "* ]]; then t_ntl="$(median < "$WORK/times.ntl")"; fi
-      echo "| $field | $primitive | $n | $(ms "$z") | $(ms "$f") | $(ms "$t_ntl") | $(ratio "$z" "$f") | $(ratio "$z" "$t_ntl") |"
+      echo "| $field | $structure | $primitive | $n | $THREADS | $(ms "$z") | $(ms "$f") | $(ms "$t_ntl") | $(ratio "$z" "$f") | $(ratio "$z" "$t_ntl") |"
       rm -f "$job" "$WORK"/out.* "$WORK"/times.*
 
       if [ -n "$t_ntl" ] && [ "$t_ntl" -gt "$CAP_NS" ]; then ntl_live=0; fi
       if [ "$z" -gt "$CAP_NS" ] || { [ -n "$f" ] && [ "$f" -gt "$CAP_NS" ]; }; then break; fi
     done
   done
+ done
 done
