@@ -97,6 +97,31 @@ pub(crate) fn map<T: Send>(workers: usize, len: usize, work: impl Fn(usize) -> T
         .collect()
 }
 
+/// [`map`], with `seeds[index]` moved into the call that claims `index`. A buffer the caller
+/// allocated stays in the caller's allocator arena whichever member fills it: one a member
+/// allocates is freed, once its thread is gone, into an arena the caller cannot allocate from, and
+/// that raised the AIR chain's peak by a tenth (#2555).
+pub(crate) fn map_seeded<S: Send, T: Send>(
+    workers: usize,
+    seeds: Vec<S>,
+    work: impl Fn(usize, S) -> T + Sync,
+) -> Vec<T> {
+    use std::sync::{Mutex, PoisonError};
+
+    let seeds: Vec<Mutex<Option<S>>> = seeds
+        .into_iter()
+        .map(|seed| Mutex::new(Some(seed)))
+        .collect();
+    map(workers, seeds.len(), |index| {
+        let seed = seeds[index]
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take()
+            .expect("every index is claimed once");
+        work(index, seed)
+    })
+}
+
 /// [`join`] on every handle, in order.
 pub(crate) fn join_all<'scope, T>(
     handles: impl IntoIterator<Item = ScopedJoinHandle<'scope, T>>,
@@ -264,6 +289,21 @@ mod tests {
         assert!(outcomes[0].is_err());
         assert_eq!(*outcomes[1].as_ref().unwrap(), 1);
         assert!(outcomes[2].is_err());
+    }
+
+    /// Each index's call is handed the buffer the caller made for it, and returns it unmoved.
+    #[test]
+    fn map_seeded_hands_each_index_its_own_seed() {
+        let seeds: Vec<Vec<usize>> = (0..40).map(|index| Vec::with_capacity(index + 1)).collect();
+        let made: Vec<*const usize> = seeds.iter().map(Vec::as_ptr).collect();
+        let filled = map_seeded(4, seeds, |index, mut seed| {
+            seed.extend(0..=index);
+            seed
+        });
+        for (index, seed) in filled.iter().enumerate() {
+            assert_eq!(*seed, (0..=index).collect::<Vec<_>>());
+            assert_eq!(seed.as_ptr(), made[index], "index {index} kept its buffer");
+        }
     }
 
     #[test]
