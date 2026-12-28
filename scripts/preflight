@@ -261,10 +261,13 @@ fi
 
 checks_in_docker() {
     local common main
+    # jq: zb-claim-test.sh and bench-isolation-audit-test.sh. curl: fetch-eprint-test.sh, against
+    # its local fixture server. cargo: check-archive-reproducible-test.sh builds a dependency-free
+    # crate offline, so Debian's toolchain is enough and no rustup is needed (#2571).
     docker build -q -t zeebra-agent-checks - >/dev/null <<'EOF' || return 1
 FROM python:3.12-slim
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends git time procps shellcheck \
+    && apt-get install -y --no-install-recommends git time procps shellcheck jq curl cargo \
     && rm -rf /var/lib/apt/lists/* \
     && git config --system --add safe.directory '*'
 EOF

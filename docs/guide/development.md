@@ -357,6 +357,13 @@ and passed: 1 means a check failed, 2 that none failed but one did not run. Carg
 run with `TMPDIR=$CARGO_TARGET_DIR/tmp`. Off Linux the script suite is `NOT RUN` without
 `--docker`. `--allow-skips` exits 0 despite a `NOT RUN`, which the summary still shows.
 
+`--docker` builds a local image, `zeebra-agent-checks`, from `python:3.12-slim` with git,
+shellcheck, `jq`, `curl` and Debian's `cargo`, and mounts the checkout (and, from a linked
+worktree, the main checkout) at the same path. Every check runs in it and none needs the
+network: `fetch-eprint-test.sh` talks to its own local fixture server, and
+`check-archive-reproducible-test.sh` builds a dependency-free crate `--offline`, which the distro
+toolchain does without rustup (#2571). Docker rebuilds the image when its recipe changes.
+
 On Linux each cargo step first asks `tools/bench-job quiet-needed`, so `preflight` does not
 compile beside a measurement (#2442). While the command lists a publication job or an open
 whole-box window, that step and every later cargo step is `NOT RUN`, the list is printed, and the
