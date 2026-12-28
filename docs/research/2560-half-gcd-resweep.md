@@ -16,7 +16,14 @@ not yet merged when this ran). Apple M4 Pro (aarch64), 14 cores, macOS 15.7.3, r
 `--release` with `CARGO_PROFILE_RELEASE_LTO=thin CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16` on every
 arm, one worker, unpinned and unreserved, 2026-12-27. Another agent was compiling during most
 runs: load average 2–9, and 24 for the last minute of the five-round gate. These are
-**development figures**. Records: [`research/2560-half-gcd-resweep/`](../../research/2560-half-gcd-resweep/README.md).
+**development figures**. After #2558 merged, the change was rebased onto `5561ef6b` (main, now
+with #2564's worker counts) as `36aad17d`. One more round of every sweep there
+(`sweep-rebased/`) agrees with the three rounds within 5% at every degree from 192 to 6 144,
+and the base-case table within 1%. The rows that moved more are far from any crossover:
+Goldilocks `gcd` at 32–129 (half-GCD's lead up 10–12%), Goldilocks `gcd` at 8 192–12 288
+(±15%), and KoalaBear `xgcd` and `partial_bezout` at 16 384, where half-GCD gained after #2564.
+No constant would change. Records:
+[`research/2560-half-gcd-resweep/`](../../research/2560-half-gcd-resweep/README.md).
 
 **Issue:** #2560, from #2549 ([`2549-allocation-churn.md`](2549-allocation-churn.md)).
 **Before it:** [`fast-univariate.md`](fast-univariate.md) §4.5 (`gcd`, #194),
