@@ -1898,15 +1898,8 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             // whose cascade row is zero at every lead the pass has made, is the cascade's row.
             if let (true, Some(outcomes)) = (from_targets, cascade.as_mut()) {
                 let o = outcomes[next].take().expect("each target is taken once");
-                let touches = |row: &[(u32, F)]| row.iter().any(|&(c, _)| new_lead[c as usize]);
                 let moved = o.applied.iter().any(|&j| redone[j as usize])
-                    || new_leads > 0
-                        && match (&block.lane, &o.lane) {
-                            (Some((lane, _)), Some(row)) if o.row.is_empty() => {
-                                touches(&row.to_field(lane))
-                            }
-                            _ => touches(&o.row),
-                        };
+                    || new_leads > 0 && touches(&block, &o, &new_lead);
                 if moved {
                     redone[next] = true;
                     self.stats.claim_unreached_redone += 1;
@@ -1917,27 +1910,13 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                     next += 1;
                     if check {
                         let raw = pre.map_or_else(|| targets[next - 1].1.clone(), |(row, _)| row);
-                        let (mut row, _) = workspace.reduce_pivots(&raw, |c| {
-                            block.admissible_pivot(c, t).or_else(|| {
-                                let at = target_at[c];
-                                (at != NONE).then(|| match &final_lanes[at as usize] {
-                                    Some(row) => PivotRow::Lane(row),
-                                    None => PivotRow::Field(finals[at as usize].2.as_slice()),
-                                })
+                        check_kept(&block, &mut workspace, t, &raw, &o, |c| {
+                            let at = target_at[c];
+                            (at != NONE).then(|| match &final_lanes[at as usize] {
+                                Some(row) => PivotRow::Lane(row),
+                                None => PivotRow::Field(finals[at as usize].2.as_slice()),
                             })
                         });
-                        let kind = block.classify(t, &row);
-                        if kind == Kind::Element {
-                            let inverse = row[0].1.inverse();
-                            for (_, v) in &mut row {
-                                *v *= inverse;
-                            }
-                        }
-                        assert_eq!(kind, o.kind, "a kept row ends as the cascade's (#1918)");
-                        assert!(
-                            row == block.field_row(o.row.clone(), o.lane.clone()),
-                            "a kept row is the cascade's (#1918)"
-                        );
                     }
                     let lead = o
                         .row
@@ -2836,6 +2815,48 @@ fn promotion_in<const N: usize>(
         && !taken.contains(&s)
         && syzygies.covering(&s).is_none())
     .then_some((s, r))
+}
+
+/// #1918: whether a cascade row has an entry at a column `new_lead` marks.
+#[inline(never)]
+fn touches<const N: usize, F: FiniteField>(
+    block: &ReducerBlock<'_, N, F>,
+    o: &Outcome<F>,
+    new_lead: &[bool],
+) -> bool {
+    let hits = |row: &[(u32, F)]| row.iter().any(|&(c, _)| new_lead[c as usize]);
+    match (&block.lane, &o.lane) {
+        (Some((lane, _)), Some(row)) if o.row.is_empty() => hits(&row.to_field(lane)),
+        _ => hits(&o.row),
+    }
+}
+
+/// #1918's checked mode: target `t` reduced from `raw` against the reducers it is admitted to
+/// and the elements of smaller signature (`earlier`) must end as the cascade's row `o`.
+#[cold]
+#[inline(never)]
+fn check_kept<'p, const N: usize, F: FiniteField>(
+    block: &'p ReducerBlock<'_, N, F>,
+    workspace: &mut Workspace<F>,
+    t: &Signature<N>,
+    raw: &[(u32, F)],
+    o: &Outcome<F>,
+    mut earlier: impl FnMut(usize) -> Option<PivotRow<'p, F>>,
+) {
+    let (mut row, _) =
+        workspace.reduce_pivots(raw, |c| block.admissible_pivot(c, t).or_else(|| earlier(c)));
+    let kind = block.classify(t, &row);
+    if kind == Kind::Element {
+        let inverse = row[0].1.inverse();
+        for (_, v) in &mut row {
+            *v *= inverse;
+        }
+    }
+    assert_eq!(kind, o.kind, "a kept row ends as the cascade's (#1918)");
+    assert!(
+        row == block.field_row(o.row.clone(), o.lane.clone()),
+        "a kept row is the cascade's (#1918)"
+    );
 }
 
 /// What [`Engine::claim`] made of a batch.
