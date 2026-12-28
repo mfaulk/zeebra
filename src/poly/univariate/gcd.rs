@@ -86,7 +86,7 @@ pub fn lcm<F: FiniteField>(
 ///
 /// `a` is expected to have degree at least `degree_bound`, so that the sequence takes at least one
 /// step and `v` is nonzero. The Bézout cofactor `u` of `a` is not computed, because the consumers
-/// of the halted form do not read it; [`xgcd`] recovers it with one division when it is wanted.
+/// of the halted form do not read it; [`xgcd`] carries it, or recovers it with one division.
 ///
 /// A zero remainder ends the sequence early — `b` divides `a`, and there is nothing of lower
 /// degree to reach — so a zero `r` is a possible answer and callers must handle it.
@@ -96,7 +96,8 @@ pub fn lcm<F: FiniteField>(
 /// cofactor. Rational reconstruction and Padé approximation want the same primitive.
 ///
 /// Classical Euclid, or half-GCD's transition matrix once `min(deg a, deg b) - degree_bound`
-/// reaches 512, 768 or 256 for 4-byte, 8-byte or wider elements; both return the same pair.
+/// reaches a width-indexed crossover (on x86-64, 512, 768 or 256 for 4-byte, 8-byte or wider
+/// elements; on aarch64, 384, 512 or 192); both return the same pair.
 pub fn partial_bezout<F: FiniteField>(
     a: &UnivariatePolynomial<F>,
     b: &UnivariatePolynomial<F>,
@@ -145,13 +146,14 @@ pub(crate) fn partial_bezout_half_with_base_case<F: FiniteField>(
 /// most 4 bytes, 5 to 8, and wider. Far below `gcd`'s, because the classical route this replaces
 /// carries a cofactor row through every step. `docs/research/certified-wiedemann.md`
 /// § Reconstruction has the sweep; on aarch64, `docs/research/2560-half-gcd-resweep.md` has the
-/// re-read after #2549, where half-GCD's in-place base case wins from the smallest swept span.
+/// re-read after #2549, and `docs/research/2565-classical-euclid-buffers.md` the one after the
+/// classical route moved into reused buffers too (#2565), which raised the narrow tiers again.
 #[cfg(target_arch = "aarch64")]
-const PARTIAL_BEZOUT_HALF_CROSSOVER: [u32; 3] = [64, 64, 192];
+const PARTIAL_BEZOUT_HALF_CROSSOVER: [u32; 3] = [384, 512, 192];
 #[cfg(not(target_arch = "aarch64"))]
 const PARTIAL_BEZOUT_HALF_CROSSOVER: [u32; 3] = [512, 768, 256];
-/// As [`PARTIAL_BEZOUT_HALF_CROSSOVER`], for [`xgcd`], whose classical route also pays a final
-/// exact division for `u` that the matrix makes unnecessary.
+/// As [`PARTIAL_BEZOUT_HALF_CROSSOVER`], for [`xgcd`]. On aarch64 below 256 the classical route and
+/// half-GCD's base case are the same in-place kernel and tie (#2565), so 64 stands.
 #[cfg(target_arch = "aarch64")]
 const XGCD_HALF_CROSSOVER: [u32; 3] = [64, 64, 64];
 #[cfg(not(target_arch = "aarch64"))]
@@ -191,8 +193,9 @@ fn spans<F: FiniteField>(
 ///
 /// Running [`partial_bezout`]'s sequence to completion rather than halting it: the last nonzero
 /// remainder is the gcd, and `degree_bound = 0` is what "run to completion" means, since every
-/// nonzero remainder has degree at least zero. Half-GCD once the smaller operand reaches degree
-/// 384, 256 or 192 for 4-byte, 8-byte or wider elements, classical Euclid below.
+/// nonzero remainder has degree at least zero. Half-GCD once the smaller operand reaches a
+/// width-indexed degree (on x86-64, 384, 256 or 192 for 4-byte, 8-byte or wider elements; on
+/// aarch64, 64), classical Euclid below.
 pub fn xgcd<F: FiniteField>(a: &UnivariatePolynomial<F>, b: &UnivariatePolynomial<F>) -> Xgcd<F> {
     if spans(a, b, 0, xgcd_half_crossover::<F>()) {
         xgcd_half_unstable(a, b)
@@ -308,7 +311,7 @@ pub fn xgcd_classical_unstable<F: FiniteField>(
 /// The degree of the smaller operand below which classical [`xgcd`] carries the cofactor of `a`
 /// through every step rather than dividing it out at the end, by element width as
 /// [`half_gcd_crossover`] is (`docs/research/2565-classical-euclid-buffers.md` §3).
-const XGCD_CARRIES_U_BELOW: [u32; 3] = [1024, 512, 128];
+const XGCD_CARRIES_U_BELOW: [u32; 3] = [768, 384, 128];
 
 fn xgcd_carries_u_below<F: FiniteField>() -> u32 {
     tier::<F, _>(XGCD_CARRIES_U_BELOW)
