@@ -964,9 +964,8 @@ mod tests {
         cyclic_route_recovers::<KoalaBear>(2 * at(fft_multiplication_crossover::<KoalaBear>()), 3);
         // Two-adicity 2: the auxiliary primes serve it, from their own crossover.
         cyclic_route_recovers::<crate::fields::Zp18446744073709551557>(4096, 4);
-        // Two-adicity 9: in the field at 512 points, the linear product at 1024, where neither
-        // cyclic route serves, and the auxiliary primes at 4096. Both multi-modular crossovers,
-        // 1536 and 4096 (#2578), lie in (1024, 4096].
+        // Two-adicity 9: in the field at 512 points, the linear product at 1024 and 2048, where
+        // neither cyclic route serves, and the auxiliary primes from 4096.
         type Short = PrimeFieldElement64<7681>;
         for (size, seed, cyclic) in [(512, 5, true), (1024, 6, false), (4096, 7, true)] {
             let route = crate::fft::cyclic::Cyclic::<Short>::past_crossover(size, 1);
