@@ -4,7 +4,7 @@
 use crate::{
     poly::univariate::{
         karatsuba::karatsuba_base_case,
-        product::{multiply_polynomials_in, ProductCache},
+        product::{sums_of_products_in, ProductCache},
     },
     FiniteField, Polynomial, UnivariatePolynomial,
 };
@@ -379,14 +379,15 @@ impl<F: FiniteField> Transition<F> {
 
     /// [`Transition::compose`], its products' domains and arena kept in `cache`.
     fn compose_in(&self, other: &Self, cache: &mut ProductCache<F>) -> Self {
-        let mut entry = |i: usize, j: usize| {
-            sum_in_place(
-                multiply_polynomials_in(&self.rows[i][0], &other.rows[0][j], cache),
-                multiply_polynomials_in(&self.rows[i][1], &other.rows[1][j], cache),
-            )
-        };
+        // Entry `(i, j)` is `self[i][0] * other[0][j] + self[i][1] * other[1][j]`, with both
+        // matrices flattened row by row.
+        let left: Vec<_> = self.rows.iter().flatten().collect();
+        let right: Vec<_> = other.rows.iter().flatten().collect();
+        let sums = [(0, 0), (0, 1), (1, 0), (1, 1)].map(|(i, j)| [(2 * i, j), (2 * i + 1, 2 + j)]);
+        let mut entries = sums_of_products_in(&left, &right, &sums, cache).into_iter();
+        let mut next = || entries.next().expect("one sum per entry");
         Transition {
-            rows: [[entry(0, 0), entry(0, 1)], [entry(1, 0), entry(1, 1)]],
+            rows: [[next(), next()], [next(), next()]],
         }
     }
 
@@ -407,30 +408,14 @@ impl<F: FiniteField> Transition<F> {
         b: &UnivariatePolynomial<F>,
         cache: &mut ProductCache<F>,
     ) -> (UnivariatePolynomial<F>, UnivariatePolynomial<F>) {
-        let mut row = |i: usize| {
-            sum_in_place(
-                multiply_polynomials_in(&self.rows[i][0], a, cache),
-                multiply_polynomials_in(&self.rows[i][1], b, cache),
-            )
-        };
-        (row(0), row(1))
+        let left: Vec<_> = self.rows.iter().flatten().collect();
+        let sums = [[(0, 0), (1, 1)], [(2, 0), (3, 1)]];
+        let [c, d]: [UnivariatePolynomial<F>; 2] =
+            sums_of_products_in(&left, &[a, b], &sums, cache)
+                .try_into()
+                .unwrap_or_else(|_| unreachable!("one sum per row"));
+        (c, d)
     }
-}
-
-/// `x + y`, written into whichever of the two owned operands is longer.
-fn sum_in_place<F: FiniteField>(
-    x: UnivariatePolynomial<F>,
-    y: UnivariatePolynomial<F>,
-) -> UnivariatePolynomial<F> {
-    let (mut longer, shorter) = if x.coefficients.len() >= y.coefficients.len() {
-        (x.coefficients, y.coefficients)
-    } else {
-        (y.coefficients, x.coefficients)
-    };
-    for (slot, value) in longer.iter_mut().zip(&shorter) {
-        *slot += *value;
-    }
-    UnivariatePolynomial::from_coefficients(longer)
 }
 
 /// The degree, with the zero polynomial at `-1` so that comparisons against a bound are total.

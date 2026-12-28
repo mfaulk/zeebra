@@ -24,8 +24,8 @@
 
 use crate::{
     fft::{
-        fft_multiplication_crossover, multimodular_multiplication_crossover, multiply_over_domain,
-        try_multiply_multimodular,
+        evaluate, fft_multiplication_crossover, interpolate, multimodular_multiplication_crossover,
+        multiply_over_domain, try_multiply_multimodular,
         wrap::{wrap_allowance, wrapped_size},
         FFTDomain,
     },
@@ -337,6 +337,82 @@ pub(crate) fn multiply_polynomials_in<F: FiniteField>(
     UnivariatePolynomial::from_coefficients(product)
 }
 
+/// For each entry of `sums`, `left[i] * right[j] + left[k] * right[l]` where the entry is
+/// `[(i, j), (k, l)]`: a 2x2 matrix product, or a matrix applied to a pair.
+///
+/// When the largest of the products takes the in-field transform in one block, every operand is
+/// transformed once and every sum is inverted once, on the domain of the largest product: a 2x2
+/// matrix product spends 12 transforms where eight separate products spend 24 (#2549). Otherwise
+/// each product takes [`multiply_polynomials_in`]'s own route.
+pub(crate) fn sums_of_products_in<F: FiniteField>(
+    left: &[&UnivariatePolynomial<F>],
+    right: &[&UnivariatePolynomial<F>],
+    sums: &[[(usize, usize); 2]],
+    cache: &mut ProductCache<F>,
+) -> Vec<UnivariatePolynomial<F>> {
+    let lengths = |(i, j): (usize, usize)| {
+        let (a, b) = (left[i].coefficients().len(), right[j].coefficients().len());
+        (a.min(b), a.max(b))
+    };
+    let (short, long) = sums
+        .iter()
+        .flatten()
+        .map(|&term| lengths(term))
+        .max_by_key(|(short, long)| short + long)
+        .unwrap_or((0, 0));
+    let shared = match plan::<F>(short, long, cache) {
+        Some(Plan {
+            route: Route::InField(_),
+            block,
+        }) => long <= block,
+        _ => false,
+    };
+    let size = (short + long).saturating_sub(1).next_power_of_two();
+    if !shared || !cache.has_root(size) {
+        return sums
+            .iter()
+            .map(|terms| {
+                let [first, second] = terms
+                    .map(|(i, j)| multiply_polynomials_in(left[i], right[j], cache).coefficients);
+                let (mut sum, other) = if first.len() >= second.len() {
+                    (first, second)
+                } else {
+                    (second, first)
+                };
+                for (slot, value) in sum.iter_mut().zip(&other) {
+                    *slot += *value;
+                }
+                UnivariatePolynomial::from_coefficients(sum)
+            })
+            .collect();
+    }
+    let domain = cache.domain(size);
+    let mut left_values: Vec<Option<Vec<F>>> = vec![None; left.len()];
+    let mut right_values: Vec<Option<Vec<F>>> = vec![None; right.len()];
+    for &(i, j) in sums.iter().flatten() {
+        left_values[i].get_or_insert_with(|| evaluate(left[i], domain));
+        right_values[j].get_or_insert_with(|| evaluate(right[j], domain));
+    }
+    fn values<F>(slot: &Option<Vec<F>>) -> &[F] {
+        slot.as_deref().expect("evaluated above")
+    }
+    sums.iter()
+        .map(|[(i, j), (k, l)]| {
+            let sum: Vec<F> = values(&left_values[*i])
+                .iter()
+                .zip(values(&right_values[*j]))
+                .zip(
+                    values(&left_values[*k])
+                        .iter()
+                        .zip(values(&right_values[*l])),
+                )
+                .map(|((a, b), (c, d))| *a * *b + *c * *d)
+                .collect();
+            interpolate(&sum, domain)
+        })
+        .collect()
+}
+
 /// [`multiply_polynomials`] on coefficient slices, under [`multiply_karatsuba`]'s contract: exactly
 /// `a.len() + b.len() - 1` coefficients, high-order zeros carried rather than trimmed, and an empty
 /// `Vec` for an empty operand.
@@ -352,7 +428,10 @@ pub(crate) fn multiply_coefficients<F: FiniteField>(a: &[F], b: &[F]) -> Vec<F> 
 mod tests {
     use rand::{prelude::StdRng, SeedableRng};
 
-    use super::{karatsuba_only, multimodular_products, multiply_coefficients, transform_products};
+    use super::{
+        karatsuba_only, multimodular_products, multiply_coefficients, plan, sums_of_products_in,
+        transform_products, ProductCache, Route,
+    };
     use crate::{
         fft::{fft_multiplication_crossover, multimodular_multiplication_crossover},
         fields::{
@@ -663,5 +742,39 @@ mod tests {
         both_routes("pow_mod over 2^64 - 59", || {
             pow_mod_limbs(&base, &[0xffff], &h)
         });
+    }
+
+    /// The shared-transform sums of products equal the products summed one by one, on both sides
+    /// of the transform: a 2x2 matrix product and a matrix applied to a pair, as half-GCD forms
+    /// them.
+    #[test]
+    fn test_sums_of_products_agree_with_separate_products() {
+        fn check<F: FiniteField>(degree: usize, seed: u64) {
+            let mut rng = StdRng::seed_from_u64(seed);
+            let left: Vec<_> = (0..4).map(|i| exact::<F>(degree + i, &mut rng)).collect();
+            let right: Vec<_> = (0..4).map(|i| exact::<F>(degree - i, &mut rng)).collect();
+            let (left, right): (Vec<_>, Vec<_>) = (left.iter().collect(), right.iter().collect());
+            let sums = [
+                [(0, 0), (1, 2)],
+                [(0, 1), (1, 3)],
+                [(2, 0), (3, 2)],
+                [(2, 1), (3, 3)],
+            ];
+            let mut cache = ProductCache::default();
+            let shared = sums_of_products_in(&left, &right, &sums, &mut cache);
+            for (sum, [(i, j), (k, l)]) in shared.iter().zip(sums) {
+                let expected = &(left[i] * right[j]) + &(left[k] * right[l]);
+                assert_eq!(*sum, expected, "degree {degree}");
+            }
+        }
+        // Far enough past the 8-byte crossover that the products take the in-field transform,
+        // which is the shared route; and below it, where each product is Karatsuba.
+        type F = Goldilocks;
+        let mut cache = ProductCache::<F>::default();
+        let routed = plan::<F>(1501, 1504, &mut cache).map(|plan| plan.route);
+        assert!(matches!(routed, Some(Route::InField(_))));
+        check::<F>(1500, 1);
+        check::<F>(40, 2);
+        check::<KoalaBear>(3000, 3);
     }
 }
