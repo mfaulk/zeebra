@@ -202,10 +202,10 @@ pub fn div_with_remainder<F: FiniteField>(
     div_with_remainder_with(dividend, divisor, ProductOptions::default())
 }
 
-/// [`div_with_remainder`], with the products of its Newton route on up to
+/// [`Polynomial::div_with_remainder`], with the products of its Newton route on up to
 /// [`ProductOptions::workers`] threads (#2550).
 ///
-/// The route is chosen as [`div_with_remainder`] chooses it, and the quotient and remainder are the
+/// The route is chosen as `div_with_remainder` chooses it, and the quotient and remainder are the
 /// same. On the Newton route each product the transform serves takes a team as
 /// [`multiply_over_domain_with`](crate::multiply_over_domain_with) or
 /// [`try_multiply_multimodular_with`](crate::try_multiply_multimodular_with) does; long division and
