@@ -1,6 +1,6 @@
 # M46 I, the integration read: tables (#2460)
 
-790 attempts, 778 complete and unflagged, 12 flagged, 11585 s (3.22 h) of child wall.
+800 attempts, 788 complete and unflagged, 12 flagged, 30954 s (8.60 h) of child wall.
 
 ## 0. Ledger
 
@@ -14,7 +14,8 @@
 | `b8bb-s1` | `71b4796bba79` | publication | 10 | 10 | 6651 | 1.85 |
 | `guards-reread` | `c319bae5e3f2` | publication | 30 | 25 | 182 | 0.05 |
 | `guards-near` | `d5d74115efc0` | publication | 48 | 48 | 151 | 0.04 |
-| **total** | | | 790 | 778 | 11585 | 3.22 |
+| `b8gl-s1` | `3c0e7bc6fa35` | publication | 10 | 10 | 19369 | 5.38 |
+| **total** | | | 800 | 788 | 30954 | 8.60 |
 
 ## 1. Ratios
 
@@ -127,6 +128,14 @@
 
 - `final` ÷ `z0`: 1 cells; worst 0.578 (`babybear/bilinear-8x8-s1` at 32); 0 over 1.02, 0 with the interval above it; worst median peak 1.000, worst pair peak 1.006.
 
+### Bilinear 8×8 at Goldilocks (`g8`)
+
+| Row | Workers | Ratio | Pairs | Denominator (s) | Numerator (s) | Call ratio [95%] | Worst pair | Peak ratio (median / worst) | Gate |
+|---|--:|---|--:|--:|--:|--:|--:|--:|---|
+| `goldilocks/bilinear-8x8-s1` | 32 | `final` ÷ `z0` | 5 | 2676.582 | 1144.754 | 0.428 [0.426, 0.429] | 0.429 | 1.041 / 1.104 | pass |
+
+- `final` ÷ `z0`: 1 cells; worst 0.428 (`goldilocks/bilinear-8x8-s1` at 32); 0 over 1.02, 0 with the interval above it; worst median peak 1.041, worst pair peak 1.104.
+
 ### #2339: main with #2517 (`cand`) against main (`base`), the point task (`probe`)
 
 | Row | Workers | Ratio | Pairs | Denominator (s) | Numerator (s) | Call ratio [95%] | Worst pair | Peak ratio (median / worst) | Gate |
@@ -154,6 +163,7 @@
 | `air` | `babybear/poseidon2-air-chain-3` | one digest (2 arms) | - | - |
 | `air` | `babybear/poseidon2-air-chain-4` | one digest (2 arms) | - | - |
 | `b8` | `babybear/bilinear-8x8-s1` | one digest (2 arms) | - | fires |
+| `g8` | `goldilocks/bilinear-8x8-s1` | one digest (2 arms) | - | - |
 | `guard` | `babybear/eco-12` | one digest (2 arms) | - | does not fire |
 | `guard` | `babybear/eco-13` | one digest (2 arms) | - | does not fire |
 | `guard` | `babybear/eco-14` | one digest (2 arms) | - | does not fire |
