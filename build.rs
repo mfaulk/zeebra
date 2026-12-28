@@ -5,6 +5,8 @@
 //! resolver reads them from `Cargo.toml` and the `CARGO_PROFILE_*` overrides, and whether the build
 //! is incremental from `CARGO_INCREMENTAL` and the profile (#1629); it lives under
 //! `src/` so the library's tests exercise the same code.
+//!
+//! It also links this package's own debug executables on Apple targets with `-Wl,-x` (#2563).
 
 #[path = "src/util/build_profile/resolve.rs"]
 mod resolve;
@@ -44,4 +46,17 @@ fn main() {
         stamp.push_str("; shape-set=m34-narrow");
     }
     println!("cargo:rustc-env=ZEEBRA_BUILD_PROFILE={stamp}");
+
+    // The macOS debug lib test binary passed 1.9 GB, half of it the symbol table, and near 2 GB
+    // dyld cannot map the shared cache beside it and aborts the process before `main` (#2563).
+    // `-x` drops the local symbols and keeps the debug map, so backtraces still resolve names and
+    // file:line from the object files' DWARF. Only for a debug-info `debug` profile: a release
+    // build has no debug map and its local symbols are what a profiler names functions by. A
+    // `rustc-link-arg` reaches only this package's binaries, tests and examples, never a consumer.
+    if env("CARGO_CFG_TARGET_VENDOR").as_deref() == Some("apple")
+        && env("PROFILE").as_deref() == Some("debug")
+        && env("DEBUG").as_deref() == Some("true")
+    {
+        println!("cargo:rustc-link-arg=-Wl,-x");
+    }
 }

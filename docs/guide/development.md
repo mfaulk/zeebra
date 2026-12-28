@@ -773,6 +773,29 @@ CARGO_PROFILE_DEV_DEBUG=true cargo test --lib -- <filter>
 While iterating, `cargo test --lib` or `cargo nextest run --lib` also skips building the ~90
 examples that a plain `cargo test` compiles and links.
 
+**On macOS the debug lib test binary is close to a load limit** (#2563). Near 2 GB dyld cannot map
+the shared cache beside the image, and the process aborts before `main`, at random, depending on
+the ASLR slide:
+
+```text
+dyld: dyld cache '(null)' not loaded: syscall to map cache into shared region failed
+dyld: Library not loaded: /usr/lib/libiconv.2.dylib
+```
+
+Under nextest that shows as thousands of SIGABRTs, or exit 104 when the listing itself aborts.
+More than half of the 1.97 GB binary at `335808ed` was `__LINKEDIT`: 5.3 million local symbols
+for monomorphized generics, whose count moves by hundreds of thousands with codegen-unit
+partitioning, and 12 million debug-map entries. So `build.rs` links this package's debug-profile
+executables on Apple targets with `-Wl,-x`, which drops the local symbols and keeps the debug map:
+the binary fell to 1.51 GB (`__LINKEDIT` 1168 MB to 718 MB) and backtraces still name functions
+and carry file and line, read from the object files' DWARF. Release builds keep their local
+symbols, which are a profiler's only function names there; Linux is untouched. If the abort
+comes back, check `size -m` on the binary; `CARGO_PROFILE_TEST_STRIP=symbols` gets it under 1 GB
+at the cost of symbolized backtraces.
+
+Apple `ld` can also assert in `CompactUnwindWriter` with `__eh_frame section too large (max
+16MB)` when linking the same binary incrementally. Build with `CARGO_INCREMENTAL=0` when it does.
+
 **A consumer of this crate inherits none of this.** `.cargo/config.toml` applies only when cargo
 is invoked with this directory as the working directory, and profile settings come from the
 workspace being built. A downstream build gets whatever that build configures, so a dependent
