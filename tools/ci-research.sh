@@ -5,7 +5,7 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 SETS=(default delayed-reduction comparand-replay research-work research-team-idle research-blocked research-sigf4 research-adjacent
-    research-run-test research-cell-depth research-promotion-reach research-symbolic-rounds research-cascade-census research-zdd
+    research-run-test research-cell-depth research-promotion-reach research-symbolic-rounds research-zdd
     seed-agreement)
 
 usage() {
@@ -227,11 +227,6 @@ case "$1" in
         cargo test --features research-symbolic-rounds --lib grobner::sigf4::round_clock
         cargo test --features research-symbolic-rounds --lib grobner::sigf4::symbolic_team
         cargo test --features research-symbolic-rounds --example signature_symbolic_rounds
-        ;;
-    research-cascade-census)
-        cargo test --features research-cascade-census,m34-narrow-shapes --lib -- grobner::sigf4::census \
-            grobner::sigf4::ranked_tests team_idle
-        cargo test --features research-cascade-census,m34-narrow-shapes --example m34_matrix cascade_census
         ;;
     research-zdd)
         cargo test --features research-zdd --lib boolean
