@@ -478,12 +478,29 @@ mod tests {
     /// side, agree with the definition on the in-field and the multi-modular routes (#2547).
     #[test]
     fn test_products_just_past_a_power_of_two_agree_with_the_definition() {
-        for points in 1022..=1033 {
-            let da = points / 2;
-            let db = points - 1 - da;
-            assert!(product_route::<Goldilocks>(da, db, points as u64));
-            assert!(product_route::<BabyBear>(db, da, 2 * points as u64));
+        // Around twice the field's own crossover, which differs by architecture: BabyBear's is 256
+        // where its butterflies are packed (aarch64 with NEON) and 4096 elsewhere.
+        fn check<F: FiniteField>(label: &str, seed: u64) {
+            let c = fft_multiplication_crossover::<F>() as usize;
+            for points in [
+                2 * c - 2,
+                2 * c - 1,
+                2 * c,
+                2 * c + 1,
+                2 * c + 2,
+                2 * c + 8,
+                2 * c + 9,
+            ] {
+                let da = points / 2;
+                let db = points - 1 - da;
+                let took = product_route::<F>(da, db, seed + points as u64);
+                assert!(took, "{label}: {points} points kept Karatsuba");
+                let took = product_route::<F>(db, da, 2 * seed + points as u64);
+                assert!(took, "{label}: {points} points kept Karatsuba");
+            }
         }
+        check::<Goldilocks>("Goldilocks", 1);
+        check::<BabyBear>("BabyBear", 2);
         let half = multimodular_multiplication_crossover::<P64m59>() as usize;
         for points in 2 * half - 1..=2 * half + 8 {
             let da = points / 2;
