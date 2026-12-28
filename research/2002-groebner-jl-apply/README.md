@@ -16,9 +16,13 @@ Findings: [`docs/research/2002-groebner-jl-apply.md`](../../docs/research/2002-g
 
 ## Laptop read
 
-Run on macOS arm64 (Apple M4 Pro, 14 cores, 48 GB) at the commit named in `laptop/*.jsonl.gz`
-(`commit`, `dirty`). Julia 1.11.7, Groebner.jl 0.10.11, msolve 0.12.0 from the prefix
-(`tools/external/env.sh`), `-t1` with one BLAS thread. There was no pinning, no clock control and
+Run on macOS arm64 (Apple M4 Pro, 14 cores, 48 GB) on 2026-12-28 at `36794305`, the `commit` in
+every record. Their `dirty: true` is a false positive: at that commit the flag also counted the run's
+own untracked outputs, and no tracked file changed during the run (fixed in the next commit). An
+earlier run at `ce8d260a` was discarded and not kept. It held every reference basis in memory, which
+put the KoalaBear N = 1,000 process at 25 GB peak RSS; `36794305` keeps digests instead. Julia
+1.11.7, Groebner.jl 0.10.11 and msolve 0.12.0 come from the prefix (`tools/external/env.sh`), run
+at `-t1` with one BLAS thread. There was no pinning, no clock control and
 no benchmark lock, and another agent was compiling at the same time. These are development figures.
 
 ```sh

@@ -72,7 +72,9 @@ PLANS = {
 def git_head():
     def git(*args):
         return subprocess.run(['git', '-C', str(ROOT), *args], capture_output=True, text=True).stdout.strip()
-    return {'commit': git('rev-parse', 'HEAD'), 'dirty': bool(git('status', '--porcelain', '--', str(HERE)))}
+    # Tracked files only: the run's own outputs are untracked files in this directory.
+    return {'commit': git('rev-parse', 'HEAD'),
+            'dirty': bool(git('status', '--porcelain', '--untracked-files=no', '--', str(HERE)))}
 
 
 def catalog_row(name):
@@ -378,8 +380,10 @@ def summarize(paths):
                 out.append(f"| {n} | " + ' | '.join(ms(row[c]) if row.get(c) is not None else '—' for c in cols) +
                            f" | {ratio:.3f} | {row['failures']} |")
             out.append('')
-        out.append(f"Crossover N against cold deterministic: {crossover(records)}; "
-                   f"against cold randomized: {crossover(records, 'cold-randomized')}.\n")
+        routes = ['apply'] + [c for c in (next(iter(rows.values())) if rows else {}) if c.startswith('batch-')]
+        out.append('Crossover N, ' + '; '.join(
+            f"{route}: {crossover(records, 'cold-deterministic', route)} against cold deterministic, "
+            f"{crossover(records, 'cold-randomized', route)} against cold randomized" for route in routes) + '.\n')
     return '\n'.join(out)
 
 
