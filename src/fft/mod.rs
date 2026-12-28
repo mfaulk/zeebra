@@ -2,6 +2,7 @@
 
 pub(crate) mod blocked;
 mod bluestein;
+pub(crate) mod cyclic;
 mod domain;
 mod evaluate;
 mod interpolate;
