@@ -90,14 +90,17 @@ struct Plan<'d, F: FiniteField> {
 /// starts an empty one per product.
 #[derive(Default)]
 pub(crate) struct ProductCache<F: FiniteField> {
-    /// Entry `j` serves size `2^j`: the field's root of that order, once asked for, and its domain,
-    /// once a product is planned on it.
-    by_log: Vec<(Option<Option<F>>, Option<FFTDomain<F>>)>,
+    /// Entry `j` serves size `2^j`.
+    by_log: Vec<CachedSize<F>>,
     arena: Vec<F>,
 }
 
+/// One transform size's entry in a [`ProductCache`]: the field's root of that order, once asked
+/// for (`Some(None)` when it has none), and its domain, once a product is planned on it.
+type CachedSize<F> = (Option<Option<F>>, Option<FFTDomain<F>>);
+
 impl<F: FiniteField> ProductCache<F> {
-    fn entry(&mut self, size: usize) -> &mut (Option<Option<F>>, Option<FFTDomain<F>>) {
+    fn entry(&mut self, size: usize) -> &mut CachedSize<F> {
         let log = size.trailing_zeros() as usize;
         if self.by_log.len() <= log {
             self.by_log.resize_with(log + 1, || (None, None));

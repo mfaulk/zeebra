@@ -816,7 +816,8 @@ fn classical_reduce<F: FiniteField>(
     // Every buffer is allocated once and reused across the steps: the base case takes one step
     // per degree it drops, and a fresh quotient, remainder and two matrix entries per step were
     // most of half-GCD's allocations (#2549). Buffers hold exactly `degree + 1` coefficients, so
-    // the zero polynomial is empty until it is handed back.
+    // the zero polynomial is empty until it is handed back, and `len > target` is
+    // `degree >= target`.
     let mut c = stripped(a);
     let mut d = stripped(b);
     // An entry's degree is at most the degrees dropped, so with `deg a >= deg b` this is enough.
@@ -834,7 +835,7 @@ fn classical_reduce<F: FiniteField>(
     });
     let mut quotient = Vec::with_capacity(2);
     let mut fresh = false;
-    while d.len() as i64 - 1 >= target {
+    while d.len() as i64 > target {
         remainder_in_place(&mut c, &d, &mut quotient);
         if let Some([top, bottom]) = &mut matrix {
             for (upper, lower) in top.iter_mut().zip(bottom.iter_mut()) {
@@ -844,7 +845,7 @@ fn classical_reduce<F: FiniteField>(
         }
         std::mem::swap(&mut c, &mut d);
         fresh = true;
-        if d.len() as i64 - 1 >= target {
+        if d.len() as i64 > target {
             if let Some(trace) = &mut trace {
                 trace.record_coefficients(&d);
             }
