@@ -25,7 +25,9 @@
 use crate::{
     fft::{
         fft_multiplication_crossover, multimodular_multiplication_crossover, multiply_over_domain,
-        try_multiply_multimodular, FFTDomain,
+        try_multiply_multimodular,
+        wrap::{wrap_allowance, wrapped_size},
+        FFTDomain,
     },
     poly::univariate::{karatsuba::multiply_karatsuba, Polynomial, UnivariatePolynomial},
     FiniteField,
@@ -82,9 +84,16 @@ struct Plan<F: FiniteField> {
 /// `log2 3`, Karatsuba's exponent.
 const KARATSUBA_EXPONENT: f64 = 1.584_962_500_721_156;
 
+/// The longest block of the long operand whose product with the short one a `size`-point
+/// transform holds: up to [`wrap_allowance`] coefficients past `size`, which wrap and are
+/// corrected (#2547).
+fn block_len(short_len: usize, size: usize) -> usize {
+    size + wrap_allowance(size) - short_len + 1
+}
+
 /// A transform of `size` points, blocked over the long operand: `blocks * size * log2 size`.
 fn transform_cost(short_len: usize, long_len: usize, size: usize) -> f64 {
-    let blocks = long_len.div_ceil(size - short_len + 1) as f64;
+    let blocks = long_len.div_ceil(block_len(short_len, size)) as f64;
     blocks * size as f64 * f64::from(size.trailing_zeros())
 }
 
@@ -103,13 +112,13 @@ fn past(short_len: usize, long_len: usize, crossover: usize) -> bool {
 
 /// The smallest transform size holding a block of the short operand's length.
 fn smallest_size(short_len: usize) -> usize {
-    (2 * short_len - 1).next_power_of_two()
+    wrapped_size(2 * short_len - 1)
 }
 
 /// The power of two minimizing [`transform_cost`], from [`smallest_size`] up to the size holding
 /// the whole product.
 fn cheapest_size(short_len: usize, long_len: usize) -> usize {
-    let whole = (short_len + long_len - 1).next_power_of_two();
+    let whole = wrapped_size(short_len + long_len - 1);
     let mut size = smallest_size(short_len);
     let mut best = size;
     while size < whole {
@@ -176,7 +185,7 @@ fn plan<F: FiniteField>(short_len: usize, long_len: usize) -> Option<Plan<F>> {
             Plan {
                 // The hook promises a root of order exactly `size`, which is all the domain checks.
                 route: Route::InField(FFTDomain::from_generator(root, size)),
-                block: size - short_len + 1,
+                block: block_len(short_len, size),
             }
         }
         None => {
@@ -193,7 +202,7 @@ fn plan<F: FiniteField>(short_len: usize, long_len: usize) -> Option<Plan<F>> {
             MULTIMODULAR_PRODUCTS.with(|count| count.set(count.get() + 1));
             Plan {
                 route: Route::Multimodular,
-                block: size - short_len + 1,
+                block: block_len(short_len, size),
             }
         }
     };
@@ -328,19 +337,24 @@ mod tests {
     }
 
     /// Product shapes either side of the crossover `c`, with whether the transform should take
-    /// them: never below `c`, not on a domain the product barely fills, and yes on one it does.
+    /// them: never below `c`, not on a domain the product barely fills, and yes on one it does or
+    /// overruns by a coefficient it can wrap and correct (#2547).
     fn crossover_shapes(c: usize) -> Vec<(usize, usize, bool)> {
         let half = c / 2;
+        // A quarter of c past what 2c points can correct.
+        let past = 2 * c - 1 - half + c / 4;
         vec![
             // Product degree c - 1: below the crossover.
             (half, half - 1, false),
-            // Degree c, length c + 1: a 2c-point domain about half full.
-            (half, half, false),
+            // Degree c, length c + 1: one past a c-point domain, which wraps onto it.
+            (half, half, true),
             // Length 2c - 1 and exactly 2c on a 2c-point domain, balanced and 3:1.
             (c - 1, c - 1, true),
             (2 * c - 1 - half, half, true),
-            // One past: 4c points, or two blocks on 2c, and neither beats Karatsuba.
-            (2 * c - half, half, false),
+            // One past, wrapped onto 2c points.
+            (2 * c - half, half, true),
+            // Past what 2c points can correct, where no blocking beats Karatsuba.
+            (past, half, false),
         ]
     }
 
@@ -452,10 +466,48 @@ mod tests {
     /// up to it the transform is taken.
     #[test]
     fn test_a_product_past_the_two_adicity_falls_back_to_karatsuba() {
-        // Product length 4096 is the largest domain 12289 holds; 4097 needs 8192 points.
+        // 4096 points is the largest domain 12289 holds. A product up to 64 coefficients longer
+        // wraps onto it (#2547); a short operand of 3001 needs 8192 points for even one block.
         assert!(product_route::<Zp12289>(2048, 2047, 80));
-        assert!(!product_route::<Zp12289>(2048, 2048, 81));
+        assert!(product_route::<Zp12289>(2048, 2048, 81));
+        assert!(product_route::<Zp12289>(2048, 2111, 85));
         assert!(!product_route::<Zp12289>(3000, 3000, 82));
+    }
+
+    /// Through the operator, products `r` past a power of two for `r` in `1..=8`, and either
+    /// side, agree with the definition on the in-field and the multi-modular routes (#2547).
+    #[test]
+    fn test_products_just_past_a_power_of_two_agree_with_the_definition() {
+        // Around twice the field's own crossover, which differs by architecture: BabyBear's is 256
+        // where its butterflies are packed (aarch64 with NEON) and 4096 elsewhere.
+        fn check<F: FiniteField>(label: &str, seed: u64) {
+            let c = fft_multiplication_crossover::<F>() as usize;
+            for points in [
+                2 * c - 2,
+                2 * c - 1,
+                2 * c,
+                2 * c + 1,
+                2 * c + 2,
+                2 * c + 8,
+                2 * c + 9,
+            ] {
+                let da = points / 2;
+                let db = points - 1 - da;
+                let took = product_route::<F>(da, db, seed + points as u64);
+                assert!(took, "{label}: {points} points kept Karatsuba");
+                let took = product_route::<F>(db, da, 2 * seed + points as u64);
+                assert!(took, "{label}: {points} points kept Karatsuba");
+            }
+        }
+        check::<Goldilocks>("Goldilocks", 1);
+        check::<BabyBear>("BabyBear", 2);
+        let half = multimodular_multiplication_crossover::<P64m59>() as usize;
+        for points in 2 * half - 1..=2 * half + 8 {
+            let da = points / 2;
+            let before = multimodular_products();
+            assert!(product_route::<P64m59>(da, points - 1 - da, points as u64));
+            assert!(multimodular_products() > before);
+        }
     }
 
     /// The slice form keeps `multiply_karatsuba`'s contract on the transform route: exact length,

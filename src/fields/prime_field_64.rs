@@ -300,6 +300,17 @@ impl<const P: u64> FiniteField for PrimeFieldElement64<P> {
         Some(self.value())
     }
 
+    /// On aarch64 the blocked layout beats the reference kernel from 2^7 over Goldilocks and from
+    /// 2^15 over the other moduli, Montgomery and canonical alike (#2545; development figures on
+    /// an Apple M4 Pro). x86 keeps the reference kernel until the bench host has read it.
+    #[inline]
+    fn scalar_blocked_from() -> Option<usize> {
+        if !cfg!(target_arch = "aarch64") {
+            return None;
+        }
+        Some(if P == GOLDILOCKS { 1 << 7 } else { 1 << 15 })
+    }
+
     fn inverse(&self) -> Self {
         assert_ne!(
             *self,

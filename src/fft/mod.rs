@@ -11,6 +11,7 @@ mod negacyclic;
 mod parallel;
 pub(crate) mod prime_factor;
 pub(crate) mod transform;
+pub(crate) mod wrap;
 
 use crate::FiniteField;
 

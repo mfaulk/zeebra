@@ -25,7 +25,11 @@
 use std::fmt::{Display, Formatter};
 
 use crate::{
-    fft::{powers_of, transform::transform_in_place},
+    fft::{
+        powers_of,
+        transform::transform_in_place,
+        wrap::{top_coefficients, unwrap_cyclic, wrap_allowance, wrapped_size},
+    },
     fields::PrimeFieldElement64,
     FiniteField, Polynomial, UnivariatePolynomial,
 };
@@ -149,16 +153,18 @@ fn less_than(x: [u64; 4], y: [u64; 4]) -> bool {
     x.iter().rev().lt(y.iter().rev())
 }
 
-/// The `log2` of the transform a product of `points` coefficients needs.
+/// The `log2` of the transform a product of `points` coefficients needs: the next power of two,
+/// or the one below when the product wraps onto it and is corrected (#2547).
 fn transform_log_size(points: usize) -> Result<u32, MultimodularError> {
+    let largest = 1usize << MAX_LOG_POINTS;
     let too_long = MultimodularError::TooLong {
         points,
-        max_points: 1 << MAX_LOG_POINTS,
+        max_points: (largest + wrap_allowance(largest)) as u64,
     };
-    let Some(size) = points.checked_next_power_of_two() else {
+    if points.checked_next_power_of_two().is_none() {
         return Err(too_long);
-    };
-    let log_size = size.trailing_zeros();
+    }
+    let log_size = wrapped_size(points).trailing_zeros();
     if log_size > MAX_LOG_POINTS {
         return Err(too_long);
     }
@@ -229,11 +235,13 @@ fn multiply_with_prime_count<F: FiniteField>(
 }
 
 /// The product of the integer sequences `a` and `b` modulo the auxiliary prime of `Q`, through a
-/// transform of `2^log_size` points, truncated to `len a + len b - 1`.
+/// transform of `2^log_size` points, as `len a + len b - 1` coefficients.
 ///
-/// `2^log_size` is at least that length, so the cyclic product does not wrap.
+/// Where the product is longer than the transform, the cyclic product wraps its top few
+/// coefficients onto its bottom ones, and they are computed directly and taken back off (#2547).
 fn cyclic_product<Q: FiniteField>(a: &[u64], b: &[u64], log_size: u32) -> Vec<Q> {
     let size = 1usize << log_size;
+    let points = a.len() + b.len() - 1;
     let root = Q::transform_root_of_unity(log_size)
         .expect("every auxiliary prime hosts a transform of 2^MAX_LOG_POINTS points");
     let domain = powers_of(&root, size);
@@ -241,6 +249,10 @@ fn cyclic_product<Q: FiniteField>(a: &[u64], b: &[u64], log_size: u32) -> Vec<Q>
         let mut values = vec![Q::zero(); size];
         for (v, &x) in values.iter_mut().zip(c) {
             *v = Q::new(x);
+        }
+        // An operand longer than the transform folds modulo `x^size - 1`.
+        for (i, &x) in c.iter().enumerate().skip(size) {
+            values[i % size] += Q::new(x);
         }
         transform_in_place(&mut values, &domain);
         values
@@ -257,12 +269,14 @@ fn cyclic_product<Q: FiniteField>(a: &[u64], b: &[u64], log_size: u32) -> Vec<Q>
     transform_in_place(&mut values, &domain);
     drop(domain);
     values[1..].reverse();
-    values.truncate(a.len() + b.len() - 1);
+    values.truncate(points);
     // Odd modulus, so the power of two is invertible.
     let scale = Q::new(size as u64).inverse();
     for v in values.iter_mut() {
         *v *= scale;
     }
+    let top = top_coefficients(a, b, size, Q::new);
+    unwrap_cyclic(&mut values, size, &top);
     values
 }
 
@@ -462,28 +476,57 @@ mod tests {
         assert_eq!(auxiliary_prime_count(u64::MAX - 1, u64::MAX as usize), None);
     }
 
-    /// The transform size stops at `2^32` points, Goldilocks' two-adicity.
+    /// The transform size stops at `2^32` points, Goldilocks' two-adicity, and a product a few
+    /// coefficients past a power of two wraps onto it (#2547).
     #[test]
     fn test_the_transform_size_stops_at_the_auxiliary_two_adicity() {
         assert_eq!(transform_log_size(1), Ok(0));
         assert_eq!(transform_log_size(3), Ok(2));
         assert_eq!(transform_log_size(1 << 20), Ok(20));
-        assert_eq!(transform_log_size((1 << 20) + 1), Ok(21));
+        assert_eq!(transform_log_size((1 << 20) + 1), Ok(20));
+        assert_eq!(transform_log_size((1 << 20) + 64), Ok(20));
+        assert_eq!(transform_log_size((1 << 20) + 65), Ok(21));
         assert_eq!(transform_log_size(1 << 32), Ok(32));
+        assert_eq!(transform_log_size((1 << 32) + 64), Ok(32));
+        let max_points = (1 << 32) + 64;
         assert_eq!(
-            transform_log_size((1 << 32) + 1),
+            transform_log_size((1 << 32) + 65),
             Err(MultimodularError::TooLong {
-                points: (1 << 32) + 1,
-                max_points: 1 << 32,
+                points: (1 << 32) + 65,
+                max_points,
             })
         );
         assert_eq!(
             transform_log_size(usize::MAX),
             Err(MultimodularError::TooLong {
                 points: usize::MAX,
-                max_points: 1 << 32,
+                max_points,
             })
         );
+    }
+
+    /// Products `r` coefficients past a power of two, for `r` in `1..=8` and either side, wrap
+    /// onto it and are corrected exactly, worst-case coefficients included (#2547).
+    #[test]
+    fn test_a_product_just_past_a_power_of_two_wraps_and_corrects() {
+        let mut rng = StdRng::seed_from_u64(2_547);
+        for size in [256usize, 2048] {
+            for points in size - 2..=size + 9 {
+                for la in [points / 2, 1, points - 3] {
+                    let lb = points + 1 - la;
+                    let a = random_polynomial::<Zp18446744073709551557, _>(la, &mut rng);
+                    let b = random_polynomial::<Zp18446744073709551557, _>(lb, &mut rng);
+                    let product = try_multiply_multimodular(&a, &b).unwrap();
+                    assert_eq!(product, schoolbook_product(&a, &b), "lengths {la}, {lb}");
+                    let a = random_polynomial::<Mersenne31, _>(la, &mut rng);
+                    let b = random_polynomial::<Mersenne31, _>(lb, &mut rng);
+                    let product = try_multiply_multimodular(&a, &b).unwrap();
+                    assert_eq!(product, schoolbook_product(&a, &b), "lengths {la}, {lb}");
+                }
+                let lb = points + 1 - points / 2;
+                worst_case_agrees::<Zp18446744073709551557>(&[(points / 2, lb)]);
+            }
+        }
     }
 
     /// Each auxiliary prime hosts the largest transform the planner admits.

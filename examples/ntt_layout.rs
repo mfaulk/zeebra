@@ -11,13 +11,18 @@
 //! ```
 //!
 //! `blocks` lists block sizes in elements, `0` meaning the default plan. Fields: `bn254_fr`,
-//! `bls12_381_fr`, `goldilocks`, `babybear`, `koalabear` (default: the two wide fields).
+//! `bls12_381_fr`, `goldilocks`, `babybear`, `koalabear` (default: the two wide fields), and the
+//! other 64-bit representations (#2545): `aux34` and `aux40`, the multi-modular product's
+//! Montgomery primes `2^64 - 2^34 + 1` and `2^64 - 2^40 + 1`, and `koalabear64`, KoalaBear's
+//! modulus in a `u64`, which is the canonical representation below 2^32.
 //!
 //! `kernel=packed` gives the blocked arm the field's own butterfly row, which is four-lane NEON
 //! over BabyBear and KoalaBear on aarch64 (#1208), and `against=blocked` makes the other arm the
 //! blocked transform with the scalar row, so the ratio isolates the kernel (`against=packed`: with
 //! the field's own row). `workers=N` runs the
-//! blocked arms on a team.
+//! blocked arms on a team, and `against-workers=N` gives a blocked other arm its own team (default:
+//! `workers`), so `workers=4 against=packed against-workers=1` reads a team against one thread
+//! (#2546).
 //!
 //! `reversal=Q` gives the blocked arm a bit reversal by tiles of side `2^Q` (`0`: the pairwise
 //! loop; absent: the default plan's), and `against-reversal=Q` does the same for a blocked other
@@ -30,10 +35,18 @@ use rand::{prelude::StdRng, SeedableRng};
 use std::{hint::black_box, time::Instant};
 use timing::median;
 use zeebra::{
-    fields::{BabyBear, Bls12_381Fr, Bn254Fr, KoalaBear, Zp18446744069414584321},
+    fields::{
+        BabyBear, Bls12_381Fr, Bn254Fr, KoalaBear, PrimeFieldElement64, Zp18446744069414584321,
+    },
     transform_blocked_unstable, transform_packed_unstable, transform_reference_unstable, FFTDomain,
     KnownOrder,
 };
+
+/// `2^64 - 2^34 + 1` and `2^64 - 2^40 + 1`, the multi-modular product's second and third primes.
+type Aux34 = PrimeFieldElement64<18_446_744_056_529_682_433>;
+type Aux40 = PrimeFieldElement64<18_446_742_974_197_923_841>;
+/// KoalaBear's modulus in a `u64`.
+type KoalaBear64 = PrimeFieldElement64<2_130_706_433>;
 
 /// Which kernels the two arms run.
 #[derive(Clone, Copy)]
@@ -45,6 +58,8 @@ struct Arms {
     /// The blocked other arm uses the field's own butterfly row too (`against=packed`).
     against_packed: bool,
     workers: usize,
+    /// The blocked other arm's team.
+    against_workers: usize,
     /// The blocked arm's bit reversal, `None` for the default plan's.
     reversal: Option<u32>,
     /// The other arm's, when it is blocked.
@@ -83,10 +98,10 @@ fn run<F: KnownOrder>(
     let other_kernel = |values: &mut [F], domain: &[F], block: usize| {
         if arms.against_blocked && arms.against_packed {
             let reversal = arms.against_reversal;
-            transform_packed_unstable(values, domain, block, 0, arms.workers, reversal);
+            transform_packed_unstable(values, domain, block, 0, arms.against_workers, reversal);
         } else if arms.against_blocked {
             let reversal = arms.against_reversal;
-            transform_blocked_unstable(values, domain, block, 0, arms.workers, reversal);
+            transform_blocked_unstable(values, domain, block, 0, arms.against_workers, reversal);
         } else {
             transform_reference_unstable(values, domain);
         }
@@ -177,6 +192,7 @@ fn main() {
         },
         against_packed: value("against").as_deref() == Some("packed"),
         workers: number("workers", 1) as usize,
+        against_workers: number("against-workers", number("workers", 1)) as usize,
         reversal: value("reversal").map(|v| v.parse().unwrap()),
         against_reversal: value("against-reversal").map(|v| v.parse().unwrap()),
     };
@@ -186,6 +202,9 @@ fn main() {
         "goldilocks",
         "babybear",
         "koalabear",
+        "aux34",
+        "aux40",
+        "koalabear64",
     ]
     .into_iter()
     .filter(|f| args.iter().any(|a| a == f))
@@ -196,7 +215,7 @@ fn main() {
         named
     };
     eprintln!(
-        "# build {}; ratio = blocked / reference; blocked arm: {} row, {} worker(s); reference arm: {}",
+        "# build {}; ratio = blocked / reference; blocked arm: {} row, {} worker(s); reference arm: {} ({} worker(s) if blocked)",
         zeebra::util::build_profile(),
         if arms.packed { "the field's own" } else { "scalar" },
         arms.workers,
@@ -207,6 +226,7 @@ fn main() {
         } else {
             "the reference kernel"
         },
+        arms.against_workers,
     );
     println!("field\tsize\tblock\treference_us\tblocked_us\tmedian_round_ratio");
     for field in fields {
@@ -216,6 +236,9 @@ fn main() {
             "goldilocks" => run::<Zp18446744069414584321>(field, min, max, &blocks, rounds, arms),
             "babybear" => run::<BabyBear>(field, min, max, &blocks, rounds, arms),
             "koalabear" => run::<KoalaBear>(field, min, max, &blocks, rounds, arms),
+            "aux34" => run::<Aux34>(field, min, max, &blocks, rounds, arms),
+            "aux40" => run::<Aux40>(field, min, max, &blocks, rounds, arms),
+            "koalabear64" => run::<KoalaBear64>(field, min, max, &blocks, rounds, arms),
             _ => unreachable!(),
         }
     }
@@ -233,12 +256,16 @@ mod tests {
             against_blocked: false,
             against_packed: false,
             workers: 1,
+            against_workers: 1,
             reversal: None,
             against_reversal: None,
         };
         run::<Bn254Fr>("bn254_fr", 2, 6, &[0, 2, 8], 1, scalar);
         run::<Zp18446744069414584321>("goldilocks", 2, 6, &[0, 4], 1, scalar);
         run::<BabyBear>("babybear", 2, 6, &[0, 4], 1, scalar);
+        run::<Aux34>("aux34", 2, 6, &[0, 4], 1, scalar);
+        run::<Aux40>("aux40", 2, 6, &[0, 4], 1, scalar);
+        run::<KoalaBear64>("koalabear64", 2, 6, &[0, 4], 1, scalar);
     }
 
     /// A tiled bit reversal on either arm leaves both equal to the reference.
@@ -250,6 +277,7 @@ mod tests {
                 against_blocked: true,
                 against_packed: true,
                 workers,
+                against_workers: 1,
                 reversal: Some(reversal),
                 against_reversal: Some(against_reversal),
             };
@@ -267,6 +295,7 @@ mod tests {
                 against_blocked,
                 against_packed: false,
                 workers,
+                against_workers: workers,
                 reversal: None,
                 against_reversal: None,
             };

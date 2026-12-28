@@ -90,9 +90,13 @@ possible at all: the odd part of BN254's `q - 1` is 226 bits, so `pow`'s `u128` 
 ## Many cores: `evaluate_parallel` and `interpolate_parallel`
 
 Both take a worker count and return exactly what `evaluate` and `interpolate` return. A power-of-two
-domain of at least 2^12 points over a `Send + Sync` field runs a cache-blocked radix-2 kernel on a
-team of scoped threads, the caller among them, joined before the call returns. Every other case,
-and `workers <= 1`, is the serial transform, so a small transform costs what it did.
+domain of at least 2^12 points over a `Send + Sync` field runs a cache-blocked radix-2 kernel, on
+the field's own butterfly row, on a team of scoped threads, the caller among them, joined before
+the call returns. The worker count is an upper bound: each member is given at least a grain of
+points, 2^14 over a 4-byte field or a packed one, 2^13 over an 8-byte one, 2^11 over 16 bytes and
+2^9 wider, so over BabyBear a team of two starts at 2^15 points and of eight at 2^17 (#2546). A
+case left with one member, and `workers <= 1`, is the serial transform, so a small transform costs
+what it did.
 
 ```rust
 use rand::{prelude::StdRng, SeedableRng};
@@ -142,8 +146,15 @@ Over those two fields on aarch64 the serial transform takes that kernel from 2^7
 `evaluate`, `interpolate`, transform multiplication and the univariate layer all run it. On the
 same laptop multiplication by the transform is 1.5–3.4× faster and a Graeffe root find 2.4–3.3×,
 as development figures at `8f08a70c`
-([`docs/research/1208-packed-caller.md`](../research/1208-packed-caller.md)). Every other field,
-and every field on x86-64, runs the reference kernel.
+([`docs/research/1208-packed-caller.md`](../research/1208-packed-caller.md)).
+
+Over the 64-bit prime fields on aarch64 the serial transform takes the blocked driver with the
+scalar row on one worker: over Goldilocks from 2^7 points, over every other `PrimeFieldElement64`
+modulus from 2^15 (#2545). That reaches the multi-modular product too, whose first auxiliary
+prime is Goldilocks. On the same laptop `evaluate` over Goldilocks is 1.70–1.98× faster from
+2^16 to 2^20 and a transform product 1.2–1.8×, as development figures at `fe4d996e`
+([`docs/research/2545-blocked-64-bit.md`](../research/2545-blocked-64-bit.md)). Every other
+field, and every field on x86-64 until the bench host has read it, runs the reference kernel.
 
 For those two fields on aarch64 `fft_multiplication_crossover` is 256, not the 4-byte tier's
 4096, because the packed transform crosses Karatsuba between product degrees 126 and 254
@@ -853,6 +864,14 @@ Karatsuba. An unbalanced product cuts its long operand into blocks, and takes th
 the short operand's square reaches the crossover. A word prime without the two-adicity,
 such as Mersenne-31 or `2^64 - 59`, takes #1226's `try_multiply_multimodular` above its own
 crossover in the same way. Binary and extension fields keep Karatsuba. `docs/research/fast-univariate.md` §4.1.3 has the laptop figures.
+
+**A product a few coefficients past a power of two wraps onto it (#2547).** Every transform
+product, in-field or multi-modular, computes `N + r` coefficients with `r <= min(64, sqrt N)`
+(`N >= 16`) as one cyclic product of length `N`, then subtracts the `r` top coefficients it
+wrapped, a short schoolbook product of the operands' top coefficients. Two degree-`2^k` operands
+therefore cost a `2^(k+1)`-point transform, not `2^(k+2)`, and `multiply_over_domain` accepts a
+domain that much shorter than the product. [`2547-wrap-and-correct.md`](../research/2547-wrap-and-correct.md)
+has the figures.
 
 | stage | KoalaBear | BN254 `Fr` |
 |---|---:|---:|
