@@ -2318,7 +2318,7 @@ would put a number on record that no run produced.
 
 ## 6. Go / no-go for #68
 
-**Superseded in part.** [`elimination-beyond-grobner.md`](elimination-beyond-grobner.md) is the
+**Superseded in part.** `elimination-beyond-grobner.md` (moved out in #2534) is the
 epic-level assessment, written against six primary sources including the technical disclosures of
 two of the three official 2026 CICO-2 solutions. Three things change for this section:
 

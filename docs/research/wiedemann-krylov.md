@@ -9,7 +9,7 @@ and limits. The discussion below preserves the earlier decision and its historic
 
 
 Decision record for [#58](https://github.com/mfaulk/zeebra/issues/58), in the style of
-`docs/research/elimination-beyond-grobner.md`. It exists because black-box linear algebra is the
+`docs/research/elimination-beyond-grobner.md` (moved out in #2534). It exists because black-box linear algebra is the
 obvious thing to propose at every milestone and **the answer is different for the two places this
 crate runs Gaussian elimination** — so the question needs answering once, with the measurements
 attached, rather than re-derived from complexity formulas each time.

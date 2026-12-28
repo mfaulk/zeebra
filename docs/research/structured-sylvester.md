@@ -879,7 +879,7 @@ construction pins at `N = 2D`.
 
 **Implementation cost: an entirely new major subsystem.** Polynomial matrices, polynomial-matrix
 multiplication, order bases, and Villard's or LNZ's algorithm — PML is a library, not a function.
-`docs/research/elimination-beyond-grobner.md` §5 already lists "Sylvester/Villard machinery" as
+`elimination-beyond-grobner.md` (moved out in #2534) §5 already lists "Sylvester/Villard machinery" as
 absent and §6.3 argues against building it.
 
 **Verdict: defer to #689, with the crossover as a trigger to re-cost** (§9), per §0 gate 3.

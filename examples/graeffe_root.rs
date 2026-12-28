@@ -1,7 +1,7 @@
 //! What Graeffe root finding costs against degree, stage by stage, with the quadratic comparand.
 //!
 //! Gate D of #84. The target degree is `3^13 = 1 594 323` over KoalaBear — the working degree of
-//! the disclosed `R_P = 8` CICO-2 solve (`docs/research/elimination-beyond-grobner.md` §2.1) —
+//! the disclosed `R_P = 8` CICO-2 solve (`elimination-beyond-grobner.md`, moved out in #2534, §2.1) —
 //! which needs order-2 Graeffe steps over domains of `2^21` points, inside KoalaBear's two-adic
 //! ceiling of `2^24`.
 //!

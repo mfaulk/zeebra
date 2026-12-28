@@ -359,7 +359,7 @@ it.** Recorded so it is not scoped as a separate route.
 
 #224 ranked this "probably the most promising item here", on the correct observation that a full lex
 basis is more than the question asks — the same slack argument #66 makes about F4. The sources agree
-that this is where the cost sits: [ABM23], via `elimination-beyond-grobner.md` §1.1, has the
+that this is where the cost sits: [ABM23], via `elimination-bounds.md` §1.1, has the
 bottleneck shifting "from the Gröbner basis computation step to finding an univariate polynomial in
 the ideal", and 2026/1905 confirms it in practice.
 
@@ -662,7 +662,7 @@ above. The PCICO column has no published counterpart at all and is not used.
 | `griffin-freelunch.md (moved out in #2534)` §4.2 — FreeLunch systems do not satisfy the stability property | holds |
 | `griffin-freelunch.md (moved out in #2534)` §5 — shape position only at `r = 3`, where `D_H = 1` and the system is already univariate of degree 21; `det(x_0 I − T_0)` is the substitute at `r ≥ 4` | holds |
 | `singular-engine-notes.md` §7 — `kernel/groebner_walk/` is order conversion without zero-dimensionality, usually slower than FGLM | holds |
-| `elimination-beyond-grobner.md` §1.1 — [ABM23] and 2026/1905 on the bottleneck | holds |
+| `elimination-bounds.md` §1.1 — [ABM23] and 2026/1905 on the bottleneck | holds |
 | `fast-univariate.md` §4.4 — root finding is quadratic and is the binding stage | holds |
 
 Line numbers are not cited for Rust above; symbol names and file paths are, per
@@ -735,4 +735,4 @@ Stated as measurements rather than as topics, because each is small and none is 
 - Koschatko, Lüftenegger, Rechberger (2024). *Exploring the Six Worlds of Gröbner Basis
   Cryptanalysis: Application to Anemoi.* ToSC 2024 №4, 138–190 — the published ladder.
 - Bak, Hostettler, eprint 2026/1905, and [ABM23] — the change-of-ordering bottleneck claim, via
-  `elimination-beyond-grobner.md` §1.1.
+  `elimination-bounds.md` §1.1.
