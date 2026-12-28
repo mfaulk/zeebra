@@ -103,7 +103,9 @@ pub mod unstable {
         xgcd_half_unstable,
     };
     pub use super::karatsuba::{karatsuba_base_case_unstable, karatsuba_unstable};
-    pub use super::lagrange_interpolation::interpolate_quadratic_unstable;
+    pub use super::lagrange_interpolation::{
+        interpolate_quadratic_unstable, tree_interpolate_unstable,
+    };
     // The limb-exponent form: a 254-bit q does not fit a `u128`. The route form is #1205's
     // cached-inverse Frobenius candidate.
     pub use super::pow_mod::{
@@ -118,7 +120,7 @@ pub mod unstable {
     pub use super::roots::roots_with_frobenius_route as roots_with_frobenius_route_unstable;
     pub use super::subproduct_tree::{
         from_zeros_crossover_unstable, product_of_factors_unstable, subproduct_evaluate_unstable,
-        subproduct_interpolate_unstable, tree_crossover_unstable,
+        subproduct_interpolate_unstable, tree_crossover_unstable, tree_evaluate_unstable,
     };
     pub use super::transform_tree::{
         transform_tree_interpolate_unstable, TransformKernel, TransformTree,

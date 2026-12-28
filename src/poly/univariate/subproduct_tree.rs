@@ -313,6 +313,12 @@ pub fn multipoint_evaluate<F: FiniteField>(f: &UnivariatePolynomial<F>, points: 
     if points.len() <= tree_crossover::<F>() {
         return points.iter().map(|x| f.eval(x)).collect();
     }
+    evaluate_by_tree(f, points)
+}
+
+/// The route [`multipoint_evaluate`] takes above [`tree_crossover`]: the transform tree where
+/// [`TransformKernel::dispatched`] serves the products, the Karatsuba tree otherwise.
+fn evaluate_by_tree<F: FiniteField>(f: &UnivariatePolynomial<F>, points: &[F]) -> Vec<F> {
     // The top remainder's Newton products reach twice `len f` when `f` outgrows the root.
     let f_len = f.coefficients().len();
     let max_len = if f_len <= points.len() + 1 {
@@ -430,6 +436,17 @@ pub fn subproduct_evaluate_unstable<F: FiniteField>(
 ) -> Vec<F> {
     assert!(!points.is_empty(), "nothing to evaluate at");
     SubproductTree::build(points).evaluate(f)
+}
+
+/// [`multipoint_evaluate`]'s route above [`tree_crossover`], forced at every size, so the sweep
+/// in `examples/subproduct_crossover.rs` times what the crossover actually chooses between.
+///
+/// # Panics
+/// If `points` is empty.
+#[doc(hidden)]
+pub fn tree_evaluate_unstable<F: FiniteField>(f: &UnivariatePolynomial<F>, points: &[F]) -> Vec<F> {
+    assert!(!points.is_empty(), "nothing to evaluate at");
+    evaluate_by_tree(f, points)
 }
 
 /// [`tree_crossover`], reachable from an example binary.

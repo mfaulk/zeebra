@@ -32,15 +32,21 @@
 //! cargo run --release --example subproduct_crossover
 //! cargo run --release --example subproduct_crossover -- bn254
 //! cargo run --release --example subproduct_crossover -- all max_log=14
+//! cargo run --release --example subproduct_crossover -- koalabear min_log=5 max_log=9 steps=4
 //! ```
+//!
+//! `steps=k` takes `k` sizes per octave, `2^(j + i/k)` rounded, for locating a crossover between
+//! two powers of two (#2583). The tree arm is the route the dispatcher takes above the crossover:
+//! the transform tree where the field's transform root serves the domain and the products pass
+//! `transform_tree_threshold`, the Karatsuba tree otherwise.
 
 use std::time::{Duration, Instant};
 
 use rand::{prelude::StdRng, SeedableRng};
 use zeebra::{
-    fields::{Bn254Fr, Mersenne31, PrimeFieldElement64},
+    fields::{Bn254Fr, KoalaBear, Mersenne31, PrimeFieldElement64},
     from_zeros_crossover_unstable, interpolate_quadratic_unstable, product_of_factors_unstable,
-    subproduct_evaluate_unstable, subproduct_interpolate_unstable, tree_crossover_unstable,
+    tree_crossover_unstable, tree_evaluate_unstable, tree_interpolate_unstable,
     util::peak_resident_bytes,
     FiniteField, Polynomial, UnivariatePolynomial,
 };
@@ -51,8 +57,20 @@ type Mersenne31In64 = PrimeFieldElement64<2_147_483_647>;
 /// Goldilocks, `2^64 - 2^32 + 1`.
 type Goldilocks = PrimeFieldElement64<18_446_744_069_414_584_321>;
 
-/// The sweep runs from `2^FIRST_LOG` points to `2^max_log`.
+/// `2^64 - 59`, the largest 64-bit prime, with no transform root past order four.
+type P64 = PrimeFieldElement64<18_446_744_073_709_551_557>;
+
+/// The sweep runs from `2^FIRST_LOG` points to `2^max_log` unless `min_log=` says otherwise.
 const FIRST_LOG: u32 = 4;
+
+/// `steps` sizes per octave from `2^min_log` to `2^max_log`, rounded and deduplicated.
+fn sizes(min_log: u32, max_log: u32, steps: u32) -> Vec<usize> {
+    let mut sizes: Vec<usize> = (min_log * steps..=max_log * steps)
+        .map(|i| 2f64.powf(f64::from(i) / f64::from(steps)).round() as usize)
+        .collect();
+    sizes.dedup();
+    sizes
+}
 
 /// Each arm's time is its fastest over at most this many interleaved repetitions, or fewer when
 /// one pass already costs more than `PAIR_BUDGET`.
@@ -60,6 +78,27 @@ const MAX_REPETITIONS: usize = 7;
 
 /// Target wall time for all repetitions at one size.
 const PAIR_BUDGET: Duration = Duration::from_millis(600);
+
+/// A timed sample repeats the call until it has run at least this long, then divides: below about
+/// a hundred points one call is a few microseconds, and a single-call sample is mostly timer
+/// granularity and noise at exactly the sizes where the crossovers sit (#2583).
+const SAMPLE_FLOOR: Duration = Duration::from_micros(200);
+
+/// Mean wall time of one `work()` over a sample of at least [`SAMPLE_FLOOR`].
+fn per_call(mut work: impl FnMut()) -> Duration {
+    let start = Instant::now();
+    work();
+    let once = start.elapsed();
+    let calls = (SAMPLE_FLOOR.as_nanos() / once.as_nanos().max(1)).clamp(1, 100_000) as u32;
+    if calls == 1 {
+        return once;
+    }
+    let start = Instant::now();
+    for _ in 0..calls {
+        work();
+    }
+    start.elapsed() / calls
+}
 
 // === the allocator ===
 
@@ -140,7 +179,7 @@ fn exponent(measurements: &[(usize, Duration)]) -> f64 {
 /// interpolant through n points of degree below n is unique.
 fn interpolation_pair<F: FiniteField>(sample: &[(F, F)]) -> (Duration, Duration) {
     assert_eq!(
-        subproduct_interpolate_unstable(sample),
+        tree_interpolate_unstable(sample),
         interpolate_quadratic_unstable(sample.to_vec()),
         "the two interpolation routes disagree at n = {}",
         sample.len()
@@ -150,13 +189,13 @@ fn interpolation_pair<F: FiniteField>(sample: &[(F, F)]) -> (Duration, Duration)
     let mut spent = Duration::ZERO;
     let mut taken = 0;
     while taken < MAX_REPETITIONS && spent < PAIR_BUDGET {
-        let start = Instant::now();
-        std::hint::black_box(interpolate_quadratic_unstable(sample.to_vec()));
-        let quadratic = start.elapsed();
+        let quadratic = per_call(|| {
+            std::hint::black_box(interpolate_quadratic_unstable(sample.to_vec()));
+        });
 
-        let start = Instant::now();
-        std::hint::black_box(subproduct_interpolate_unstable(sample));
-        let tree = start.elapsed();
+        let tree = per_call(|| {
+            std::hint::black_box(tree_interpolate_unstable(sample));
+        });
 
         best.0 = best.0.min(quadratic);
         best.1 = best.1.min(tree);
@@ -167,7 +206,8 @@ fn interpolation_pair<F: FiniteField>(sample: &[(F, F)]) -> (Duration, Duration)
 }
 
 /// The interpolation sweep over one field, and the crossover read off it.
-fn interpolation<F: FiniteField>(seed: u64, max_log: u32) {
+fn interpolation<F: FiniteField>(seed: u64, sizes: &[usize]) {
+    let largest = sizes.last().copied().unwrap_or(0);
     let compiled_in = tree_crossover_unstable::<F>();
 
     println!("\ninterpolation: n points at arbitrary abscissae");
@@ -192,12 +232,12 @@ fn interpolation<F: FiniteField>(seed: u64, max_log: u32) {
     let mut clear_crossover: Option<usize> = None;
     let mut rule_crossover: Option<usize> = None;
 
-    for log_n in FIRST_LOG..=max_log {
-        let n = 1usize << log_n;
-        let sample = points::<F>(n, seed ^ u64::from(log_n));
+    for &n in sizes {
+        let log_n = (n as f64).log2();
+        let sample = points::<F>(n, seed ^ n as u64);
         let (quadratic, tree) = interpolation_pair(&sample);
         let quadratic_bytes = peak_bytes(|| interpolate_quadratic_unstable(sample.clone()));
-        let tree_bytes = peak_bytes(|| subproduct_interpolate_unstable(&sample));
+        let tree_bytes = peak_bytes(|| tree_interpolate_unstable(&sample));
 
         let local = |previous: &Vec<(usize, Duration)>, time: Duration| match previous.last() {
             Some((_, before)) if before.as_secs_f64() > 0.0 => {
@@ -225,7 +265,7 @@ fn interpolation<F: FiniteField>(seed: u64, max_log: u32) {
 
         let per_point = (n * std::mem::size_of::<F>()) as f64;
         println!(
-            "| {:>5} | {:>8} | {:>12.6} | {:>12.6} | {:>8.2} | {:>8} | {:>7} | {:>7} | \
+            "| {:>5.2} | {:>8} | {:>12.9} | {:>12.9} | {:>8.2} | {:>8} | {:>7} | {:>7} | \
              {:>11.2} | {:>11.2} |",
             log_n,
             n,
@@ -245,13 +285,13 @@ fn interpolation<F: FiniteField>(seed: u64, max_log: u32) {
     match clear_crossover {
         Some(n) => println!("- measured: the tree is first faster by more than 10% at n = {n}"),
         None => println!(
-            "- measured: the tree is nowhere faster by more than 10% up to n = 2^{max_log} — a \
+            "- measured: the tree is nowhere faster by more than 10% up to n = {largest} — a \
              null result, to report as one"
         ),
     }
     match crossover {
         Some(n) => println!("- measured: the tree is first faster at all at n = {n}"),
-        None => println!("- measured: the tree is nowhere faster up to n = 2^{max_log}"),
+        None => println!("- measured: the tree is nowhere faster up to n = {largest}"),
     }
     match rule_crossover {
         Some(n) => println!(
@@ -277,7 +317,8 @@ fn interpolation<F: FiniteField>(seed: u64, max_log: u32) {
 }
 
 /// The multipoint evaluation sweep: the tree against the `n`-Horner loop it replaces.
-fn evaluation<F: FiniteField>(seed: u64, max_log: u32) {
+fn evaluation<F: FiniteField>(seed: u64, sizes: &[usize]) {
+    let largest = sizes.last().copied().unwrap_or(0);
     println!("\nmultipoint evaluation: one polynomial of degree n-1 at n arbitrary points");
     println!(
         "| {:>5} | {:>8} | {:>12} | {:>12} | {:>8} | {:>7} | {:>7} |",
@@ -289,18 +330,18 @@ fn evaluation<F: FiniteField>(seed: u64, max_log: u32) {
     let mut tree_points: Vec<(usize, Duration)> = Vec::new();
     let mut crossover: Option<usize> = None;
 
-    for log_n in FIRST_LOG..=max_log {
-        let n = 1usize << log_n;
-        let sample = points::<F>(n, seed ^ u64::from(log_n));
+    for &n in sizes {
+        let log_n = (n as f64).log2();
+        let sample = points::<F>(n, seed ^ n as u64);
         let abscissae: Vec<F> = sample.iter().map(|(x, _y)| *x).collect();
-        let mut rng = StdRng::seed_from_u64(seed ^ 0x5eed ^ u64::from(log_n));
+        let mut rng = StdRng::seed_from_u64(seed ^ 0x5eed ^ n as u64);
         let f = UnivariatePolynomial::<F>::rand(n as u64 - 1, &mut rng);
 
         let horner_of = |f: &UnivariatePolynomial<F>, xs: &[F]| -> Vec<F> {
             xs.iter().map(|x| f.eval(x)).collect()
         };
         assert_eq!(
-            subproduct_evaluate_unstable(&f, &abscissae),
+            tree_evaluate_unstable(&f, &abscissae),
             horner_of(&f, &abscissae),
             "multipoint evaluation disagrees with Horner at n = {n}"
         );
@@ -309,13 +350,13 @@ fn evaluation<F: FiniteField>(seed: u64, max_log: u32) {
         let mut spent = Duration::ZERO;
         let mut taken = 0;
         while taken < MAX_REPETITIONS && spent < PAIR_BUDGET {
-            let start = Instant::now();
-            std::hint::black_box(horner_of(&f, &abscissae));
-            let horner = start.elapsed();
+            let horner = per_call(|| {
+                std::hint::black_box(horner_of(&f, &abscissae));
+            });
 
-            let start = Instant::now();
-            std::hint::black_box(subproduct_evaluate_unstable(&f, &abscissae));
-            let tree = start.elapsed();
+            let tree = per_call(|| {
+                std::hint::black_box(tree_evaluate_unstable(&f, &abscissae));
+            });
 
             best.0 = best.0.min(horner);
             best.1 = best.1.min(tree);
@@ -337,7 +378,7 @@ fn evaluation<F: FiniteField>(seed: u64, max_log: u32) {
         }
 
         println!(
-            "| {:>5} | {:>8} | {:>12.6} | {:>12.6} | {:>8.2} | {:>7} | {:>7} |",
+            "| {:>5.2} | {:>8} | {:>12.9} | {:>12.9} | {:>8.2} | {:>7} | {:>7} |",
             log_n,
             n,
             best.0.as_secs_f64(),
@@ -355,7 +396,7 @@ fn evaluation<F: FiniteField>(seed: u64, max_log: u32) {
             "- measured: the tree is first faster than n-Horner by more than 10% at n = {n}"
         ),
         None => println!(
-            "- measured: n-Horner wins at every size up to 2^{max_log} — a null result, to report \
+            "- measured: n-Horner wins at every size up to n = {largest} — a null result, to report \
              as one"
         ),
     }
@@ -378,7 +419,8 @@ fn evaluation<F: FiniteField>(seed: u64, max_log: u32) {
 /// product by a two-coefficient operand, below every Karatsuba base-case tier, so every step is the
 /// schoolbook loop. That is why this is the one arm here whose comparand is a *fold* rather than a
 /// second algorithm.
-fn from_zeros<F: FiniteField>(seed: u64, max_log: u32) {
+fn from_zeros<F: FiniteField>(seed: u64, sizes: &[usize]) {
+    let largest = sizes.last().copied().unwrap_or(0);
     let compiled_in = from_zeros_crossover_unstable::<F>();
 
     println!("\nfrom_zeros: the product of n linear factors");
@@ -394,9 +436,9 @@ fn from_zeros<F: FiniteField>(seed: u64, max_log: u32) {
 
     // From `2^1`, not `2^FIRST_LOG`: over a 32-byte element the tree already wins at 16, the other
     // sweeps' floor, so starting there would bound this crossover from above without pinning it.
-    for log_n in 1..=max_log {
-        let n = 1usize << log_n;
-        let zeros: Vec<F> = points::<F>(n, seed ^ u64::from(log_n))
+    for &n in sizes {
+        let log_n = (n as f64).log2();
+        let zeros: Vec<F> = points::<F>(n, seed ^ n as u64)
             .into_iter()
             .map(|(x, _y)| x)
             .collect();
@@ -416,13 +458,13 @@ fn from_zeros<F: FiniteField>(seed: u64, max_log: u32) {
         let mut spent = Duration::ZERO;
         let mut taken = 0;
         while taken < MAX_REPETITIONS && spent < PAIR_BUDGET {
-            let start = Instant::now();
-            std::hint::black_box(fold(&zeros));
-            let f = start.elapsed();
+            let f = per_call(|| {
+                std::hint::black_box(fold(&zeros));
+            });
 
-            let start = Instant::now();
-            std::hint::black_box(product_of_factors_unstable(&zeros));
-            let t = start.elapsed();
+            let t = per_call(|| {
+                std::hint::black_box(product_of_factors_unstable(&zeros));
+            });
 
             best.0 = best.0.min(f);
             best.1 = best.1.min(t);
@@ -444,7 +486,7 @@ fn from_zeros<F: FiniteField>(seed: u64, max_log: u32) {
         }
 
         println!(
-            "| {:>5} | {:>8} | {:>12.6} | {:>12.6} | {:>8.2} | {:>8} | {:>7} | {:>7} |",
+            "| {:>5.2} | {:>8} | {:>12.9} | {:>12.9} | {:>8.2} | {:>8} | {:>7} | {:>7} |",
             log_n,
             n,
             best.0.as_secs_f64(),
@@ -461,7 +503,7 @@ fn from_zeros<F: FiniteField>(seed: u64, max_log: u32) {
     match crossover {
         Some(n) => println!("- measured: the tree is first faster by more than 10% at n = {n}"),
         None => println!(
-            "- measured: the fold wins at every size up to 2^{max_log} - a null result, to report \
+            "- measured: the fold wins at every size up to n = {largest} - a null result, to report \
              as one"
         ),
     }
@@ -479,22 +521,55 @@ fn from_zeros<F: FiniteField>(seed: u64, max_log: u32) {
 }
 
 /// One field's sweeps, with its element width stated.
-fn measure_field<F: FiniteField>(name: &str, seed: u64, max_log: u32) {
+fn measure_field<F: FiniteField>(name: &str, seed: u64, sweep: &Sweep) {
     println!("\n\n## {name}");
     println!("\n- an element is {} bytes", std::mem::size_of::<F>());
-    interpolation::<F>(seed, max_log);
-    evaluation::<F>(seed ^ 0x1620, max_log);
-    from_zeros::<F>(seed ^ 0x0560, max_log);
+    let tree_sizes = sizes(
+        sweep.min_log.unwrap_or(FIRST_LOG),
+        sweep.max_log,
+        sweep.steps,
+    );
+    let from_zeros_sizes = sizes(sweep.min_log.unwrap_or(1), sweep.max_log, sweep.steps);
+    if sweep.sweeps.contains("interpolation") {
+        interpolation::<F>(seed, &tree_sizes);
+    }
+    if sweep.sweeps.contains("evaluation") {
+        evaluation::<F>(seed ^ 0x1620, &tree_sizes);
+    }
+    if sweep.sweeps.contains("from_zeros") {
+        from_zeros::<F>(seed ^ 0x0560, &from_zeros_sizes);
+    }
+}
+
+/// The command line: which sizes, and which of the three sweeps.
+struct Sweep {
+    min_log: Option<u32>,
+    max_log: u32,
+    steps: u32,
+    sweeps: String,
 }
 
 fn main() {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
-    let mut max_log = 13;
+    let mut sweep = Sweep {
+        min_log: None,
+        max_log: 13,
+        steps: 1,
+        sweeps: "interpolation,evaluation,from_zeros".to_string(),
+    };
     let mut which = "all".to_string();
     for argument in &arguments {
-        match argument.strip_prefix("max_log=") {
-            Some(value) => max_log = value.parse().expect("max_log must be an integer"),
-            None => which = argument.clone(),
+        let parse = |value: &str| -> u32 { value.parse().expect("an integer") };
+        if let Some(value) = argument.strip_prefix("max_log=") {
+            sweep.max_log = parse(value);
+        } else if let Some(value) = argument.strip_prefix("min_log=") {
+            sweep.min_log = Some(parse(value));
+        } else if let Some(value) = argument.strip_prefix("steps=") {
+            sweep.steps = parse(value).max(1);
+        } else if let Some(value) = argument.strip_prefix("sweeps=") {
+            sweep.sweeps = value.to_string();
+        } else {
+            which = argument.clone();
         }
     }
 
@@ -505,19 +580,32 @@ fn main() {
     println!(
         "\n- each timed figure is the fastest of up to {MAX_REPETITIONS} interleaved repetitions"
     );
-    println!("- sizes from 2^{FIRST_LOG} to 2^{max_log} points");
+    println!(
+        "- sizes from 2^{} to 2^{}, {} per octave; sweeps: {}",
+        sweep.min_log.unwrap_or(FIRST_LOG),
+        sweep.max_log,
+        sweep.steps,
+        sweep.sweeps
+    );
 
-    if which == "all" || which == "mersenne31" {
-        measure_field::<Mersenne31>("Mersenne-31, 32-bit backing", 0x1621, max_log);
+    let wants = |name: &str| which == "all" || which.split(',').any(|w| w == name);
+    if wants("koalabear") {
+        measure_field::<KoalaBear>("KoalaBear, 32-bit backing", 0x1625, &sweep);
     }
-    if which == "all" || which == "mersenne31-64" {
-        measure_field::<Mersenne31In64>("Mersenne-31, 64-bit backing", 0x1622, max_log);
+    if wants("mersenne31") {
+        measure_field::<Mersenne31>("Mersenne-31, 32-bit backing", 0x1621, &sweep);
     }
-    if which == "all" || which == "goldilocks" {
-        measure_field::<Goldilocks>("Goldilocks", 0x1623, max_log);
+    if wants("mersenne31-64") {
+        measure_field::<Mersenne31In64>("Mersenne-31, 64-bit backing", 0x1622, &sweep);
     }
-    if which == "all" || which == "bn254" {
-        measure_field::<Bn254Fr>("BN254 Fr", 0x1624, max_log);
+    if wants("goldilocks") {
+        measure_field::<Goldilocks>("Goldilocks", 0x1623, &sweep);
+    }
+    if wants("p64") {
+        measure_field::<P64>("2^64 - 59", 0x1626, &sweep);
+    }
+    if wants("bn254") {
+        measure_field::<Bn254Fr>("BN254 Fr", 0x1624, &sweep);
     }
 
     match peak_resident_bytes() {
