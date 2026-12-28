@@ -562,7 +562,7 @@ word, so a byte budget carried over from the F4 side under-estimates this layer 
 remainder of that `div` row, in all four owned/borrowed combinations plus `/=` and `%=`. Each runs
 the whole division, so a caller wanting both halves should call `Polynomial::div_with_remainder`,
 which returns the pair. `/` is **not** a projection of that pair: on the Newton route the remainder
-costs a full extra multiplication, so `/` takes a quotient-only path that skips it, while `%`
+costs one more product, so `/` takes a quotient-only path that skips it, while `%`
 cannot. Below the crossover the two are the same code, since long division forms the remainder in
 its working array whether or not anybody reads it. That trait method used to be named `div`; it carries its full name now
 because an inherent `div(&self, ..)` loses method resolution to `Div::div`, which takes `self` by
@@ -643,6 +643,18 @@ The floor is now **`karatsuba_base_case`** — 48 / 16 / 4 — which is not a ne
 §4.1.1 already measured, and the right anchor: below the base case every product inside the Newton
 iteration is schoolbook, so the route is long division with allocations. Re-measured with it
 shipped, the rule picks the slower route on **1 row of 44**.
+
+**Above the transform's crossover the Newton route runs on cyclic products (#2567).** Each of its
+products needs only some coefficients, so each is a cyclic product on the fewest points that keep
+those clear of the wrap. An inversion step to precision `n` uses two products on `N >= n - 1` points
+with `h` transformed once (the middle product). The quotient's top half is a Karp–Markstein step, so
+the inverse is needed only to `k/2`. The remainder is read off a cyclic product on `deg g` points.
+Precisions run `k, ceil(k/2), ...` from the bottom, so a quotient one past a power of two no longer
+pays a whole doubling. Fields whose two-adicity is too low take the same cyclic products through
+the multi-modular primes. On an Apple M4 Pro, `divrem` at 2^16 over Goldilocks fell from 33.1 to
+10.7 ms on one thread, 0.74× FLINT, and every field and size from 2^8 to 2^18 runs at 0.32–0.51× of
+the linear-product route. These are development figures at `a0bda3bc`
+([`docs/research/2567-middle-product-division.md`](../research/2567-middle-product-division.md)).
 
 **`gcd` is subquadratic above a crossover.** Half-GCD is `O(M(d) log d)`, which against Euclid's
 `d^2` is a real crossing under Karatsuba rather than the `d^2 log d`-against-`d^2` non-crossing it
