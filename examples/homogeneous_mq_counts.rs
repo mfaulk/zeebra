@@ -50,6 +50,7 @@ use zeebra::{
         hilbert::HilbertSeries,
         sigf4::{sig_f4_reported, SigF4Options},
         F4Diagnostics, F4Limits, F4Options, F4Parallel, ParallelForward, ParallelSymbolic,
+        ReducerSelection,
     },
     util::Json,
     FiniteField, MonomialOrder, MultivariatePolynomial,
@@ -66,6 +67,7 @@ struct Args {
     engine: String,
     workers: usize,
     wall: Duration,
+    reducer: Option<ReducerSelection>,
 }
 
 fn parse_args(raw: &[String]) -> Result<Args, String> {
@@ -76,6 +78,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         engine: String::new(),
         workers: 1,
         wall: Duration::from_secs(600),
+        reducer: None,
     };
     let mut it = raw.iter();
     while let Some(flag) = it.next() {
@@ -88,6 +91,14 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             "--seed" => args.seed = number()?,
             "--workers" => args.workers = number()?.max(1) as usize,
             "--wall-s" => args.wall = Duration::from_secs(number()?),
+            "--reducer" => {
+                args.reducer = Some(
+                    ReducerSelection::ALL
+                        .into_iter()
+                        .find(|r| format!("{r:?}") == *value)
+                        .ok_or(format!("--reducer {value}"))?,
+                )
+            }
             _ => return Err(format!("unknown flag {flag}")),
         }
     }
@@ -120,6 +131,9 @@ fn conventional<const N: usize, F: FiniteField>(
                 max_workers => ParallelSymbolic::Auto { max_workers },
             },
         };
+        if let Some(reducer) = args.reducer {
+            options.reduction.reducer_selection = reducer;
+        }
         options.diagnostics = F4Diagnostics {
             profile_degrees: true,
             ..F4Diagnostics::default()
