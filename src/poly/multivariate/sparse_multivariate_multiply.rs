@@ -2,7 +2,7 @@
 //!
 //! The multiply this replaced pushed every pairwise term-product into one `Vec` and collected like
 //! terms afterwards, so its transient was `O(|a|·|b|)` entries however few distinct monomials the
-//! product had. `docs/research/resultant-elimination.md` §6.8 measured a six-round symbolic build
+//! product had. `docs/research/resultant-elimination-findings.md` §6.8 measured a six-round symbolic build
 //! holding 57.0 GB to produce 4.3 MB of polynomial. The routes [`route`] selects collect *as they
 //! go*, so the live set is bounded by the output instead; the materialising one is kept only as the
 //! reference the differential test compares against and as the measurement's baseline arm.

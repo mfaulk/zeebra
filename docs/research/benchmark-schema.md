@@ -92,7 +92,7 @@ moved out with the attack cost model in #668; it is preserved at commit 9532a9a2
 
 ### 2.1 One correction to the existing prose
 
-`MILESTONE-RESOURCE-AWARE-CRYPTANALYSIS.md` §7.1 is the closest thing to a specification that
+`MILESTONE-RESOURCE-AWARE-CRYPTANALYSIS.md` (moved out in #2534) §7.1 is the closest thing to a specification that
 existed, and it lists three fields the type does not have: a **repository commit** (folded into
 `version`), a **modulus or irreducible polynomial** (absent — §5), and a **variable count** distinct
 from the names (derivable from `variables.len()`). Read it as the design intent, not as the field

@@ -165,7 +165,7 @@ lane; the probabilistic quadrants; lex route selection (#1188); a second convers
   `tools/campaign_manifest.py check` enforces the rule. `pt-poseidon2-rf2-rp2-s0@koalabear` is
   such a row: Zeebra, grobx and Singular agree that none of its 729 points lies in KoalaBear,
   and s6 replaces it. At R_P = 3, s1 has none and s3 is the confirmation seed
-  (`koalabear-point-seeds.md`).
+  (`koalabear-point-seeds.md`, moved out in #2534).
 - **Conversion rows, reported for C:** Katsura-13 to -15 at 2⁶⁴ − 353 (dense) and Feistel-MiMC
   9 rounds (sparse), as M41 F read them.
 - **`T-GB` rows, held and guarded:** M41's seven panel rows and M40's 24 guard rows.

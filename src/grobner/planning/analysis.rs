@@ -7,7 +7,7 @@
 //!
 //! The temptation this module exists to resist is inferring dimension from counts. cyclic-4 is
 //! four equations in four variables and is positive-dimensional; `generators == variables` licenses
-//! nothing, and §3.1 of `docs/MILESTONE-RESOURCE-AWARE-CRYPTANALYSIS.md` is the longer argument.
+//! nothing, and §3.1 of `docs/research/resource-aware-solving-findings.md` is the longer argument.
 
 use std::collections::HashSet;
 

@@ -19,7 +19,7 @@ for height in 1 2; do
     "$examples/air_chain" "$D" "$height" > "$D/$height.ms"
     "$examples/air_chain" "$D" "$height" --propagate
 done
-python3 research/1878-poseidon2-koalabear/records.py "$(git rev-parse HEAD)" "$D/cico.json" \
+python3 research/1878-poseidon2-koalabear/records.py (moved out in #2534) "$(git rev-parse HEAD)" "$D/cico.json" \
     pt-poseidon2-rf2-rp2-s0@koalabear
 "$examples/propagation_control" "$D/cico.json"
 python3 research/1983-propagation/grobx.py "$D" "$D/grobx/release/grobx-driver"

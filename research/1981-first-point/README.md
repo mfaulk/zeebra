@@ -15,7 +15,7 @@ Fixtures: the AIR export and `cico.json` as in `research/1978-projection/README.
 rows written with
 
 ```sh
-python3 research/1878-poseidon2-koalabear/records.py "$(git rev-parse HEAD)" "$D/cico8.json" \
+python3 research/1878-poseidon2-koalabear/records.py (moved out in #2534) "$(git rev-parse HEAD)" "$D/cico8.json" \
     pt-poseidon2-rf2-rp2-s{0,1,2,3,6,7}@koalabear pt-poseidon2-rf2-rp2-s{0,1,2,3}@goldilocks
 cargo build --release --features external-runners --example first_point_regret
 bin="$CARGO_TARGET_DIR/release/examples/first_point_regret"

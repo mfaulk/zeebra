@@ -24,7 +24,7 @@ root search. The share is an opportunity estimate, not a wall-time saving.
 
 AIR chain 1 over BabyBear stops at this screen. Its 120 zero rows out of 2,254
 pair rows account for 1,176,134 of 6,088,573 products (19.317%), below 20%.
-Every Poseidon2 input clears 98%, including the [seed-6 positive control](koalabear-point-seeds.md)
+Every Poseidon2 input clears 98%, including the seed-6 positive control (`koalabear-point-seeds.md`, moved out in #2534)
 added because KoalaBear's two-partial-round seed 0 has no base-field point.
 
 ## Time to a verified point

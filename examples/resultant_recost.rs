@@ -17,7 +17,7 @@
 //! Two random bivariate polynomials of total degree `D`, dense in that degree
 //! (`random_bivariate_of_total_degree`), with one common point planted by moving each constant
 //! term, so every arm has a verified point to reach and the two routes' point sets can be
-//! compared. That is the shape the corpus rows of `resultant-elimination.md` §3 had — degree `d`
+//! compared. That is the shape the corpus rows of `resultant-elimination-findings.md` §3 had — degree `d`
 //! in both variables, Sylvester order `2d`, proven bound `2d²`, observed resultant degree `d²` —
 //! with `d = 3^rounds`. The corpus slices themselves (#2478) were not available when this was
 //! written; the ladder `D = 3, 9, 27, 81` stands in for one to four rounds.

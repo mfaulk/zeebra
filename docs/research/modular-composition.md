@@ -55,7 +55,7 @@ factor `g` of `f` is `(x^q mod f) mod g`, so the splitter needs no fresh exponen
 ## 2. One Frobenius application at the recorded degrees
 
 The degrees are the measured resultant degrees in
-[`resultant-elimination.md`](resultant-elimination.md) §6.3 — 81, 729 and 6 561 — not chosen for
+[`resultant-elimination-findings.md`](resultant-elimination-findings.md) §6.3 — 81, 729 and 6 561 — not chosen for
 this benchmark. `h` is random monic of degree `n`, `ξ = x^q mod h`, and every arm computes
 `ξ^q mod h`; the example asserts every arm returns the same polynomial. `compose_mod` is the
 one-shot call (build plus compose); the composer columns are what a loop pays per application once
@@ -144,7 +144,7 @@ What the table says:
 **It does not touch root finding at all.** `roots` computes `gcd(f, x^q − x)` and splits the linear
 part; the only Frobenius power it needs is `x^q` itself, which is one `pow_mod` and which
 composition cannot produce (composition needs `x^q` as its inner argument). Equal-degree splitting
-at `d = 1` has a trivial norm. So the #84 Graeffe route ([`graeffe-root-finding.md`](graeffe-root-finding.md))
+at `d = 1` has a trivial norm. So the #84 Graeffe route ([`graeffe-root-finding-findings.md`](graeffe-root-finding-findings.md))
 and the gcd root finder are both untouched, and the question "is a composition-based root finder
 competitive with Graeffe on the CICO eliminants" has the answer that there is no composition-based
 root finder to compare: the composition speedup lives entirely in degrees `d ≥ 2` of the

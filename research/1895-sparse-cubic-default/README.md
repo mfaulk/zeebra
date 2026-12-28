@@ -1,7 +1,7 @@
 # #1895: the sparse-cubic rule as the default route, from one worker
 
 The finding is
-[`docs/research/1878-poseidon2-koalabear-dispatch.md`](../../docs/research/1878-poseidon2-koalabear-dispatch.md),
+[`docs/research/sparse-cubic-dispatch.md`](../../docs/research/sparse-cubic-dispatch.md),
 section 8.
 
 **Measured at:** Zeebra `a666f95b54b20e087d1f0e4525eacc27a0198fd9`. `examples/m34_matrix`,

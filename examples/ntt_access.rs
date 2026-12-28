@@ -2,7 +2,7 @@
 //! arithmetic comparand measured in the same run.
 //!
 //! D3 (issue #84) measured the arithmetic half and left this half undone; #591 is the residue, and
-//! `docs/research/graeffe-root-finding.md` §6.3 is the specification this implements. The claim
+//! `docs/research/graeffe-root-finding-findings.md` §6.3 is the specification this implements. The claim
 //! under test is 2025/950's `4/3`-power lower bound on FFT *memory access*, which — if it binds at
 //! the sizes this crate reaches — says the transform's cost is not predicted by its arithmetic
 //! count. That is the one load-bearing premise of #68 that no Zeebra measurement touched.
@@ -49,7 +49,7 @@ use zeebra::{
 
 /// KoalaBear, `2^31 - 2^24 + 1`, in a `u64`.
 ///
-/// Eight bytes rather than four, matching `docs/research/graeffe-root-finding.md` §6.1's pre-#161
+/// Eight bytes rather than four, matching `docs/research/graeffe-root-finding-findings.md` §6.1's pre-#161
 /// baseline exactly, so the post-#161 curve this binary prints is comparable with it row for row.
 /// `fields::KoalaBear` is the same field in four bytes and is selectable as `koalabear32`.
 type KoalaBearIn64 = PrimeFieldElement64<2_130_706_433>;

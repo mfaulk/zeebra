@@ -24,7 +24,7 @@ remain historical; they are not used as the denominator of that comparison. Cryp
 paths and registered witness fixtures mentioned in the historical sections were moved out in #668
 and remain available at commit `9532a9a2`.
 
-M25-D deliverable 3. `docs/research/resultant-elimination.md` §6.7 ranks "the determinant's
+M25-D deliverable 3. `docs/research/resultant-elimination-findings.md` §6.7 ranks "the determinant's
 per-sample cost" first among what is left and calls it "the only axis left with an asymptotic
 improvement in it". This document separates that into five distinct things, prices each against the
 **measured** determinant cost law of #312, and recommends building exactly one of them.
@@ -851,7 +851,7 @@ the top two rows, not the bottom two.
 **What it is.** Skip the evaluation sweep: compute `det Syl(f, g)` directly over `F_p[x]`.
 Labahn–Neiger–Zhou and Villard's algorithm give `Õ(N^ω D)` for an `N × N` matrix of entry degree
 `≤ D`. This is the published state of the art — FreeLunch's `polyDet` uses PML for it
-(`docs/research/griffin-freelunch.md` §4.1), and eprint 2026/1281 (*Resultants Meet Resultant*,
+(`docs/research/griffin-freelunch.md (moved out in #2534)` §4.1), and eprint 2026/1281 (*Resultants Meet Resultant*,
 which broke full-round Griffin) finishes with Villard's algorithm.
 
 **The crossover, derived.** Here `N = 2·3^R` and `D = 3^R`, so with `ω = 2.81`:
@@ -879,7 +879,7 @@ construction pins at `N = 2D`.
 
 **Implementation cost: an entirely new major subsystem.** Polynomial matrices, polynomial-matrix
 multiplication, order bases, and Villard's or LNZ's algorithm — PML is a library, not a function.
-`docs/research/elimination-beyond-grobner.md` §5 already lists "Sylvester/Villard machinery" as
+`elimination-beyond-grobner.md` (moved out in #2534) §5 already lists "Sylvester/Villard machinery" as
 absent and §6.3 argues against building it.
 
 **Verdict: defer to #689, with the crossover as a trigger to re-cost** (§9), per §0 gate 3.
@@ -895,7 +895,7 @@ determinants ever bind again, where that document's own model puts it at a furth
 ## 7. The accounting that changes the claim
 
 Determinants are often quoted as **~99%** of the route. That figure is explicitly a **four-round**
-one — `resultant-elimination.md` line 139 says so in as many words, "it was 99% of the four-round
+one — `resultant-elimination-findings.md` line 139 says so in as many words, "it was 99% of the four-round
 row (§6.4)" — where the resultant had degree 729 or 6 561 and root finding cost 59.5 ms or 4 156.5 ms
 against determinant stages of seconds.
 
@@ -936,7 +936,7 @@ So: **axis 4 is 1 692× measured on the stage and 3× on the row**, and after it
 **root-finding-bound** — 5.63 h of a 7.2 h row, 78%.
 
 > **Superseded on three of its five lines, and the direction of the verdict survives.**
-> `resultant-elimination.md` §6.14 re-costs this table with every term measured or anchored: #243
+> `resultant-elimination-findings.md` §6.14 re-costs this table with every term measured or anchored: #243
 > takes the build from 0.81 h to **5.4 min**, #351's eight-point sweep takes `rf6-rp0`'s
 > root-finding edge from the 5.63 h extrapolated here to **2.79 h**, and #367's measured width
 > penalty takes the determinants the other way, from ~31 s to **59.1 s**. The row becomes
@@ -996,7 +996,7 @@ mathematics:
   of `d^{1.585}`. `docs/research/fast-univariate.md` tracks this; it is the same missing primitive
   the Graeffe route names.
 - **`graeffe_root`** is measured at **3.11 s for one root at degree `3^13 = 1 594 323`**
-  (`graeffe-root-finding.md` §4.4, post-#161) — three times the degree of `rf6-rp0`'s resultant, in
+  (`graeffe-root-finding-findings.md` §4.4, post-#161) — three times the degree of `rf6-rp0`'s resultant, in
   seconds. **But it returns one root where the route needs all candidates**, so it is not a drop-in
   and the comparison is not like for like. Whether deflate-and-repeat over `graeffe_root` beats
   `roots()` at degree `5 × 10^5` is **an open measurement, and a cheap one.**
@@ -1047,12 +1047,12 @@ preserve specialization semantics; dense off-domain checks remain independent. #
 subsequent `rf4-rp2` decision; neither a kernel ratio nor this issue authorizes the `rf6-rp0` run.
 
 **Delivered, #351.** The root-finding sweep supersedes §7.4's measurement request. Its cost-model
-integration is in the historical §6.14 of `resultant-elimination.md`, preserved at commit
+integration is in the historical §6.14 of `resultant-elimination-findings.md`, preserved at commit
 `9532a9a2` after #668 moved the cryptanalysis research out. The **78%** is §7.1's old model,
 not a newly measured share.
 
 **Delivered, #243.** The collecting multiply replaced §7.3's transient allocation; the before/after
-record is `resultant-elimination.md` §6.12. Keep the old projection as historical accounting,
+record is `resultant-elimination-findings.md` §6.12. Keep the old projection as historical accounting,
 not as the current implementation's memory demand.
 
 **Deferred separately, Low: [#689](https://github.com/mfaulk/zeebra/issues/689).** Polynomial-matrix
@@ -1092,7 +1092,7 @@ blocking half is refuted by #312; axis 2 has no content; axis 3 is axis 4 with m
   predicted `R = 6` to 0.7%.
 - **Axis 1's 3–5× and axis 4's better parallel efficiency are both hypotheses**, from reading the
   code and from the 2 800× working-set drop respectively. Nothing in §8 depends on either value.
-- **`ω = 2.81` is used for axis 5** because `resultant-elimination.md` and the FreeLunch paper both
+- **`ω = 2.81` is used for axis 5** because `resultant-elimination-findings.md` and the FreeLunch paper both
   use it. Zeebra's dense linear algebra is `ω = 3`, which makes axis 5 *worse* than §6 computes.
 - **Axis 5's crossover moved from `R ≈ 13` to `R ≈ 8.7`** once §5.5's measured 2.3× per-operation
   penalty for Euclid is charged (§6). That is the one place the measurement tightened a margin

@@ -269,7 +269,7 @@ Two interleaved runs on each side, `coefficients` (`tables.md` has both variants
   and one parameterized family, with bit-identical bases on every transferred instance. That
   belongs on the bench host. The counts above predict the elimination share, not the wall time.
 - **The signature engine.** This trace is recorded from conventional F4 only.
-- **Permutation families.** The [round replay study](round-replay.md) covers changes to
+- **Permutation families.** The round replay study (`round-replay.md`, moved out in #2534) covers changes to
   fixed inputs, output targets and round constants on small public models. It also varies the
   public inputs of AIR chain 1.
 - ~~**A cheaper check.**~~ Done in §4.4: the matrix form is 2.3–2.8× faster at 2³¹ − 1 and

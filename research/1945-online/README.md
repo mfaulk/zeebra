@@ -10,7 +10,7 @@ The source directories retain the attempt files, commands, build profiles and ma
 | Panel and guards | [#1805](../1805-r-adoption/README.md) | `8d7c24db` panel, also `91b9929f` guard rechecks, release, Threadripper PRO 5995WX |
 | Held-out KS, support minors and bilinear | [#1850](../1850-minrank-dispatch/README.md) | `9f8ad204`, `48e433b8`, release, Apple M4 Pro |
 | Held-out sparse | [#1858](../1858-sparse-bilinear/README.md) | `22865608`, release, Apple M4 Pro |
-| Held-out Poseidon2 | [#1878](../1878-poseidon2-koalabear/README.md) | `72ddad04`, release with research-sigf4, Apple M4 Pro |
+| Held-out Poseidon2 | #1878 (`research/1878-poseidon2-koalabear/`, moved out in #2534) | `72ddad04`, release with research-sigf4, Apple M4 Pro |
 | Chain 1 cross-check | [#1855](../1855-grobx-air-chain/README.md) | `28f72318`, release with research-sigf4, 5995WX |
 | Frontier and later reads | [M43 R](../1878-frontier-routes/README.md) | `1a72874b`, `c3ba4448`, release with research-sigf4, 5995WX |
 

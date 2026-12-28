@@ -155,7 +155,7 @@ change the latter and DRAM traffic in both terms. At n=2^21, B=8, 21 stages
 account for 840 MiB of nominal value/twiddle traffic per transform, excluding
 permutation, domains and caller work. The 32-bit representation halves this
 byte count, not necessarily elapsed time. The historical #591 curve
-[§6.3.1](graeffe-root-finding.md#631-the-binary-landed-and-the-answer-access-binds-at-1632-mb-and-not-at-the-l3-boundary)
+[§6.3](graeffe-root-finding-findings.md#63-specification-for-the-committed-examples-binary)
 observes a rate drop around 16–32 MB of coefficients. It does not identify an
 L3 capacity boundary, measured memory bandwidth, or a multicore win. This study
 reuses that result and does not rerun the standalone sweep.

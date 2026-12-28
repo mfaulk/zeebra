@@ -5,7 +5,7 @@
 //! attributed here. One test per binary makes the counters unambiguous without depending on the
 //! runner's thread policy.
 //!
-//! The regression this pins is `resultant-elimination.md` §6.8 — a six-round symbolic build whose
+//! The regression this pins is `resultant-elimination-findings.md` §6.8 — a six-round symbolic build whose
 //! peak RSS was 57.0 GB to produce 4.3 MB of polynomial, because every pairwise term-product was
 //! materialised in one `Vec` before like terms were collected.
 

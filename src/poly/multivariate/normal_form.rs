@@ -242,7 +242,7 @@ impl<const N: usize, F: FiniteField> SparseMultiPoly<N, F> {
     /// It is not the contract a caller wants when it brings a Gröbner basis of its own —
     /// FreeLunch's `sysGen` and `matGen` reduce against the input system, which is a Gröbner basis
     /// under a weighted order by Buchberger's first criterion and is never computed by a Gröbner
-    /// engine at all (`docs/research/griffin-freelunch.md` §1.4, §4.2). This entry point states
+    /// engine at all (`docs/research/weighted-order-tie-break.md`). This entry point states
     /// that contract and checks the two preconditions that can be checked cheaply.
     ///
     /// # Guarantee

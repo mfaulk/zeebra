@@ -11,7 +11,7 @@
 //! block split, no dimension claims. Quotient dimension,
 //! staircase shape, and therefore every real feasibility question are only answerable *after* a
 //! basis exists, and a planner that forgets which side of that line it is on will infer dimension
-//! from equation counts. §3.1 of `docs/MILESTONE-RESOURCE-AWARE-CRYPTANALYSIS.md` is the argument.
+//! from equation counts. §3.1 of `docs/research/resource-aware-solving-findings.md` is the argument.
 
 pub mod analysis;
 pub mod multigrading;
