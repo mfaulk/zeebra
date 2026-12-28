@@ -453,7 +453,13 @@ impl<'k, F: FiniteField> TransformTree<'k, F> {
             "a subproduct tree needs at least one point"
         );
         let mut leaves = Level::zeroed(std::iter::repeat_n(2, points.len()));
-        for (slot, x) in leaves.coefficients.chunks_exact_mut(2).zip(points) {
+        for (slot, x) in leaves
+            .coefficients
+            .as_chunks_mut::<2>()
+            .0
+            .iter_mut()
+            .zip(points)
+        {
             slot[0] = x.neg();
             slot[1] = F::one();
         }
