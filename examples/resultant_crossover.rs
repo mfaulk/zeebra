@@ -16,8 +16,9 @@ use zeebra::{
     resultant_from_coefficients, resultant_from_coefficients_half_gcd_unstable, FiniteField,
 };
 
-const DEGREES: [usize; 17] = [
-    32, 64, 96, 128, 192, 256, 384, 512, 768, 1024, 1536, 2048, 3072, 4096, 6144, 8192, 16384,
+const DEGREES: [usize; 21] = [
+    32, 64, 96, 128, 192, 256, 384, 512, 768, 1024, 1280, 1536, 1792, 2048, 2560, 3072, 3584, 4096,
+    6144, 8192, 16384,
 ];
 const MAX_REPETITIONS: usize = 7;
 const BUDGET: Duration = Duration::from_millis(2000);
