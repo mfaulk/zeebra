@@ -257,26 +257,61 @@ pub fn xgcd_classical_unstable<F: FiniteField>(
         return xgcd_with_zero(a);
     }
 
-    let (previous, _) = bezout_rows(a, b, 0);
+    // Below a width-tiered degree both cofactors are carried, as the columns of half-GCD's
+    // base-case matrix are: in reused buffers `u` costs one more in-place update per step, which
+    // is cheaper than recovering it afterwards as `(g - v*b) / a`. Above it, that product and
+    // exact division run subquadratically and win.
+    let smaller = signed_degree(a).min(signed_degree(b));
+    let carry_u = smaller < i64::from(xgcd_carries_u_below::<F>());
+    let mut c = stripped(a);
+    let mut d = stripped(b);
+    let capacity = c.len().max(d.len()) + 1;
+    let entry = |value: Option<F>| {
+        let mut v = Vec::with_capacity(capacity);
+        v.extend(value);
+        v
+    };
+    let mut columns = [
+        [entry(Some(F::one())), entry(None)],
+        [entry(None), entry(Some(F::one()))],
+    ];
+    let carried = if carry_u {
+        &mut columns[..]
+    } else {
+        &mut columns[1..]
+    };
+    euclid_in_place(&mut c, &mut d, 0, carried, None);
 
-    // `previous` holds the last nonzero remainder, which is the gcd up to a constant. Scaling the
-    // row — remainder and cofactor together — preserves the identity r = u*a + v*b.
-    let scale = previous.remainder.coefficients().last().unwrap().inverse();
-    let g = previous.remainder.scale(&scale);
-    let v = previous.cofactor.scale(&scale);
-
-    // `u` was never tracked, so it is recovered from the identity: g - v*b is a multiple of `a`
-    // by construction, and one exact division is cheaper than carrying a second cofactor row
-    // through every step. `a` is zero only when b is too, which returned above.
-    if a.is_zero() {
-        // gcd(0, b) = monic(b), reached through the sequence: the single step leaves b as the last
-        // nonzero remainder with cofactor one. Nothing is a multiple of the zero polynomial, so
-        // `u` is read off as zero instead of divided out.
-        return (g, UnivariatePolynomial::zero(), v);
+    // `c` holds the last nonzero remainder, which is the gcd up to a constant. Scaling the row
+    // (remainder and cofactors together) preserves the identity r = u*a + v*b. With `a` zero the
+    // single step leaves `b` with cofactors (0, 1), so a carried `u` is zero as it must be.
+    let [[mut u, _], [mut v, _]] = columns;
+    let scale = c.last().expect("b is nonzero, so the gcd is").inverse();
+    for coefficient in c.iter_mut().chain(&mut v) {
+        *coefficient *= scale;
     }
-    let u = &(&g - &(&v * b)) / a;
+    let g = UnivariatePolynomial::from_coefficients(c);
+    let v = UnivariatePolynomial::from_coefficients(v);
+    if carry_u {
+        for coefficient in &mut u {
+            *coefficient *= scale;
+        }
+        return (g, UnivariatePolynomial::from_coefficients(u), v);
+    }
 
+    // `g - v*b` is a multiple of `a` by construction, and `a` is nonzero here: a zero `a` has
+    // degree -1, which is below every threshold, so its `u` was carried above.
+    let u = &(&g - &(&v * b)) / a;
     (g, u, v)
+}
+
+/// The degree of the smaller operand below which classical [`xgcd`] carries the cofactor of `a`
+/// through every step rather than dividing it out at the end, by element width as
+/// [`half_gcd_crossover`] is (`docs/research/2565-classical-euclid-buffers.md` §3).
+const XGCD_CARRIES_U_BELOW: [u32; 3] = [1024, 512, 128];
+
+fn xgcd_carries_u_below<F: FiniteField>() -> u32 {
+    tier::<F, _>(XGCD_CARRIES_U_BELOW)
 }
 
 /// One row of the extended Euclidean sequence: a remainder and its Bézout cofactor against the
@@ -1602,7 +1637,7 @@ mod tests {
         use crate::poly::univariate::gcd::{
             partial_bezout_classical_unstable, partial_bezout_half_crossover,
             partial_bezout_half_unstable, partial_bezout_half_with_base_case, signed_degree,
-            xgcd_classical_unstable, xgcd_half_crossover, xgcd_half_unstable,
+            xgcd_carries_u_below, xgcd_classical_unstable, xgcd_half_crossover, xgcd_half_unstable,
             xgcd_half_with_base_case, HALF_GCD_BASE_CASE,
         };
         use rand::{prelude::StdRng, SeedableRng};
@@ -1679,6 +1714,28 @@ mod tests {
             check_recursive_bezout::<KoalaBear>();
             check_recursive_bezout::<Zp18446744069414584321>();
             check_recursive_bezout::<Bn254Fr>();
+        }
+
+        // Classical xgcd carries `u` below a width-tiered degree and divides it out above; on
+        // either side it returns exactly what half-GCD does, with cofactors that witness the gcd.
+        #[test]
+        fn test_classical_xgcd_agrees_on_either_side_of_carrying_u() {
+            check_carry_boundary::<KoalaBear>();
+            check_carry_boundary::<Zp18446744069414584321>();
+            check_carry_boundary::<Bn254Fr>();
+        }
+
+        fn check_carry_boundary<F: FiniteField>() {
+            let mut rng = StdRng::seed_from_u64(0x2565);
+            let threshold = u64::from(xgcd_carries_u_below::<F>());
+            for degree in [threshold - 1, threshold, threshold + 1] {
+                for offset in [0, 1, 5] {
+                    let a = UnivariatePolynomial::<F>::rand(degree + offset, &mut rng);
+                    let b = UnivariatePolynomial::<F>::rand(degree, &mut rng);
+                    assert_routes_agree(&a, &b, 0);
+                    assert_routes_agree(&b, &a, 0);
+                }
+            }
         }
 
         fn check_recursive_bezout<F: FiniteField>() {
