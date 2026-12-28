@@ -5,6 +5,7 @@
 //! ```text
 //! cargo run --release --features research-sigf4 --example homogeneous_mq_counts -- \
 //!     --field gf31|m31|goldilocks --n 6..=12 --seed S --engine f4|sigf4|input [--workers W] [--wall-s S]
+//!     [--reducer FirstApplicable|LargestLeadingMonomial|FewestTerms|MostTerms]
 //! ```
 //!
 //! One JSON line. Every counter is read from outside the engines, through counters they already
@@ -50,6 +51,7 @@ use zeebra::{
         hilbert::HilbertSeries,
         sigf4::{sig_f4_reported, SigF4Options},
         F4Diagnostics, F4Limits, F4Options, F4Parallel, ParallelForward, ParallelSymbolic,
+        ReducerSelection,
     },
     util::Json,
     FiniteField, MonomialOrder, MultivariatePolynomial,
@@ -66,6 +68,7 @@ struct Args {
     engine: String,
     workers: usize,
     wall: Duration,
+    reducer: Option<ReducerSelection>,
 }
 
 fn parse_args(raw: &[String]) -> Result<Args, String> {
@@ -76,6 +79,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         engine: String::new(),
         workers: 1,
         wall: Duration::from_secs(600),
+        reducer: None,
     };
     let mut it = raw.iter();
     while let Some(flag) = it.next() {
@@ -88,6 +92,14 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             "--seed" => args.seed = number()?,
             "--workers" => args.workers = number()?.max(1) as usize,
             "--wall-s" => args.wall = Duration::from_secs(number()?),
+            "--reducer" => {
+                args.reducer = Some(
+                    ReducerSelection::ALL
+                        .into_iter()
+                        .find(|r| format!("{r:?}") == *value)
+                        .ok_or(format!("--reducer {value}"))?,
+                )
+            }
             _ => return Err(format!("unknown flag {flag}")),
         }
     }
@@ -120,6 +132,9 @@ fn conventional<const N: usize, F: FiniteField>(
                 max_workers => ParallelSymbolic::Auto { max_workers },
             },
         };
+        if let Some(reducer) = args.reducer {
+            options.reduction.reducer_selection = reducer;
+        }
         options.diagnostics = F4Diagnostics {
             profile_degrees: true,
             ..F4Diagnostics::default()
@@ -367,6 +382,7 @@ mod tests {
             engine: engine.into(),
             workers: 1,
             wall: Duration::from_secs(60),
+            reducer: None,
         }
     }
 
@@ -403,5 +419,9 @@ mod tests {
         assert!(parse_args(&list(&["--engine", "f4", "--n", "6"])).is_ok());
         assert!(parse_args(&list(&["--engine", "buchberger"])).is_err());
         assert!(parse_args(&list(&["--n"])).is_err());
+        // #2511: a reducer policy is named as its `ReducerSelection` variant.
+        let named = parse_args(&list(&["--engine", "f4", "--reducer", "FewestTerms"]));
+        assert_eq!(named.unwrap().reducer, Some(ReducerSelection::FewestTerms));
+        assert!(parse_args(&list(&["--engine", "f4", "--reducer", "fewest"])).is_err());
     }
 }

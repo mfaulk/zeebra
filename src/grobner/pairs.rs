@@ -201,6 +201,26 @@ fn divides_blocked<const N: usize>(a: &Monomial<N>, b: &Monomial<N>) -> bool {
 /// hundreds it is the second that wins (AIR chain 1: 430 ms against 380).
 const FORMED_LCM_BLOCKING_MAX_VARIABLES: usize = 16;
 
+/// #2511: whether `other`, which blocks the pair with lcm `lcm` under criterion M, does so only by
+/// an equal lcm with a lead not coprime to `lead_h`. Such a pair, not yet examined, leaves the
+/// equal-lcm class to its oldest partner. Called only after a block, so it forms one lcm, and tests
+/// coprimality only on a tie.
+#[cold]
+fn ties_without_coprimality<const N: usize>(
+    lead_h: &Monomial<N>,
+    other: &Monomial<N>,
+    lcm: &Monomial<N>,
+    lcms: &mut usize,
+    coprimality: &mut usize,
+) -> bool {
+    *lcms += 1;
+    if Monomial::lcm(lead_h, other) != *lcm {
+        return false;
+    }
+    *coprimality += 1;
+    !are_relatively_prime(lead_h, other)
+}
+
 /// Whether the lead `other` blocks the pair with lcm `lcm`, for the new lead `lead_h` (criterion M).
 #[inline(always)]
 fn blocks_pair<const N: usize>(
@@ -1180,7 +1200,12 @@ impl<const N: usize> PairQueue<N> {
     /// - **M**, applied to the new pairs `(h, g)`. Keep only pairs whose lcm is minimal under
     ///   divisibility among the new pairs: discard `(h, g)` when another new pair's lcm divides
     ///   `lcm(LM h, LM g)`. The asymmetry between the not-yet-examined candidates and the already
-    ///   accepted ones is what keeps exactly one pair per lcm when several are equal.
+    ///   accepted ones is what keeps exactly one pair per lcm when several are equal. Which one
+    ///   is a free choice, and Zeebra keeps the **oldest** `g` (#2511): a not-yet-examined pair
+    ///   with an equal lcm blocks only if its lead is coprime to `LM h`, so a class with a
+    ///   coprime member still loses every pair to F. The published order keeps the newest, and
+    ///   on homogeneous MQ that pair's rows reach up to 14% more columns at the middle degrees
+    ///   than msolve's, which keeps the oldest (`docs/research/2511-equal-lcm-partner.md`).
     /// - **F**, applied to the new pairs that survived M. Discard `(h, g)` when `LM(h)` and
     ///   `LM(g)` are relatively prime. Such a pair is admitted to the intermediate set first, so
     ///   that it can block another pair with the same lcm under M, and only then discarded —
@@ -1296,10 +1321,20 @@ impl<const N: usize> PairQueue<N> {
             // Two plain loops, not one chained `any`: the chain's closure was compiled out of
             // line by an unrelated change elsewhere in the crate, which made this loop 3.8 times
             // slower and an eight-worker run 15% slower (#1867).
+            // #2511: a not-yet-examined pair with the same lcm does not block, unless its lead is
+            // coprime to `LM h`, so an equal-lcm class keeps its oldest partner.
             let mut blocked = false;
             for other in (existing + 1)..added {
                 tests += 1;
-                if blocks_pair(&lead_h, &leads[other], &lcm) {
+                if blocks_pair(&lead_h, &leads[other], &lcm)
+                    && !ties_without_coprimality(
+                        &lead_h,
+                        &leads[other],
+                        &lcm,
+                        &mut lcms,
+                        &mut coprimality,
+                    )
+                {
                     blocked = true;
                     break;
                 }
@@ -1448,9 +1483,10 @@ impl<const N: usize> PairQueue<N> {
                 };
                 support_divides(o_vars, o_exps, l_vars, l_exps)
             };
+            // #2511: equal lcms have equal degrees; see the full-width update.
             let mut blocked = false;
             for other in (existing + 1)..added {
-                if blocks(other) {
+                if blocks(other) && (coprime[other] || lcms.degrees[other] < degree) {
                     blocked = true;
                     break;
                 }

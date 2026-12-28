@@ -527,14 +527,14 @@ fn test_chain_criterion_is_inert_when_disabled() {
 #[test]
 fn test_gebauer_moller_keeps_one_new_pair_per_lcm() {
     // Leading monomials x*z, x*y*z, y*z. Pairing y*z with each of the first two gives lcm
-    // x*y*z both times, so one of the two is redundant. The existing pair (0,1) also has lcm
-    // x*y*z, which y*z divides — but lcm(x*z, y*z) is that same monomial, so criterion B's
-    // equality guard keeps it.
+    // x*y*z both times, so one of the two is redundant, and the older partner's pair is kept
+    // (#2511). The existing pair (0,1) also has lcm x*y*z, which y*z divides — but
+    // lcm(x*z, y*z) is that same monomial, so criterion B's equality guard keeps it.
     let leads = monomials::<3>(&[[1, 0, 1], [1, 1, 1], [0, 1, 1]]);
 
     let mut counts = CriterionCounts::default();
     let queue = PairQueue::seeded_from_leads(&leads, &GEBAUER_MOLLER_ONLY, &mut counts);
-    assert_eq!(drain(queue), vec![(0, 1), (1, 2)]);
+    assert_eq!(drain(queue), vec![(0, 1), (0, 2)]);
     assert_eq!(counts.gebauer_moller, 1);
 
     // Without the criterion all three pairs are inserted.
@@ -582,6 +582,46 @@ fn test_gebauer_moller_discards_a_pending_pair() {
     // Both remaining pairs have lcm degree four, so the tiebreak on the lcm decides: the
     // removed pair (0,1) is not among them, which is what this asserts.
     assert_eq!(drain(queue), vec![(1, 2), (0, 2)]);
+}
+
+/// #2511: of the new pairs that share one lcm, criterion M keeps the one with the oldest partner,
+/// on the dense and the sparse update alike.
+#[test]
+fn test_gebauer_moller_keeps_the_oldest_partner_among_equal_lcms() {
+    // Leading monomials x^2*y, x^2*z, x*y*z. Both new pairs have lcm x^2*y*z, and neither lead
+    // is coprime to x*y*z, so M keeps exactly one of them. The old pair (0,1) has the same lcm,
+    // so criterion B keeps it.
+    let leads = monomials::<3>(&[[2, 1, 0], [2, 0, 1], [1, 1, 1]]);
+    for sparse in [false, true] {
+        let mut counts = CriterionCounts::default();
+        let mut queue = PairQueue::new().with_sparse_leads(sparse);
+        for added in 0..leads.len() {
+            queue.push_pairs_from_leads(&leads, added, &GEBAUER_MOLLER_ONLY, &mut counts);
+        }
+        assert_eq!(queue.snapshot().0, vec![(0, 1), (0, 2)], "sparse {sparse}");
+        assert_eq!(counts.gebauer_moller, 1, "sparse {sparse}");
+    }
+}
+
+/// #2511: a coprime partner in an equal-lcm class still discards the whole class, however old
+/// the class's other partners are.
+#[test]
+fn test_a_coprime_partner_discards_its_equal_lcm_class() {
+    // Leading monomials x*z, z, x*y. Both new pairs have lcm x*y*z; z is coprime to x*y, so its
+    // pair is admitted only to block (0,2) and is then removed by criterion F.
+    let leads = monomials::<3>(&[[1, 0, 1], [0, 0, 1], [1, 1, 0]]);
+    let criteria = PairCriteria {
+        product: true,
+        ..GEBAUER_MOLLER_ONLY
+    };
+    for sparse in [false, true] {
+        let mut counts = CriterionCounts::default();
+        let mut queue = PairQueue::new().with_sparse_leads(sparse);
+        for added in 0..leads.len() {
+            queue.push_pairs_from_leads(&leads, added, &criteria, &mut counts);
+        }
+        assert_eq!(queue.snapshot().0, vec![(0, 1)], "sparse {sparse}");
+    }
 }
 
 /// Gebauer–Möller is deterministic: the same leading monomials give the same queue.
@@ -1126,9 +1166,11 @@ fn test_the_default_schedule_is_the_baseline() {
 /// - `x*y`: two lcms and two blocking lcms; M tests `y^2` against `x^2*y` and `x^2` against `x*y^2`, both survive.
 ///   Four coprimality tests.
 /// - `x*y^2`: B tests both pending lcms in full and keeps the pair whose lcm `x*y^2` divides,
-///   since `lcm(y^2, x*y^2)` equals it (one witness lcm); M forms three lcms and blocks the pairs
-///   with `x^2` and `y^2` after one test each (two blocking lcms), and keeps the pair with `x*y`.
-///   Four coprimality tests.
+///   since `lcm(y^2, x*y^2)` equals it (one witness lcm); M forms three lcms. It blocks the pair
+///   with `x^2` after one test (a blocking lcm, and one more to see the block is strict). The pair
+///   with `y^2` meets `x*y`'s equal lcm (a blocking lcm, one more to find the tie, and a
+///   coprimality test), which leaves the class to the older `y^2` (#2511), so the pair with `x*y`
+///   is blocked by it after one test (a blocking lcm). Five coprimality tests.
 #[test]
 fn test_the_pair_update_counts_its_work() {
     let leads = vec![
@@ -1145,9 +1187,9 @@ fn test_the_pair_update_counts_its_work() {
     let work = queue.update_counts();
     assert_eq!(work.updates, 3);
     assert_eq!(work.pairs_inserted, 3);
-    assert_eq!(work.lcms, 10);
-    assert_eq!(work.divisibility_tests, 6);
-    assert_eq!(work.coprimality_tests, 10);
+    assert_eq!(work.lcms, 13);
+    assert_eq!(work.divisibility_tests, 7);
+    assert_eq!(work.coprimality_tests, 11);
     assert_eq!(work.prefiltered, 0);
 
     // Without Gebauer–Möller every pair is inserted and nothing else is formed.
@@ -1181,7 +1223,9 @@ fn test_a_relatively_prime_update_forms_no_lcm() {
 }
 
 /// The published Gebauer–Möller update as it stood before #1936, forming every lcm where the
-/// criterion asks for it: the reference the cached and prefiltered update is held to.
+/// criterion asks for it: the reference the cached and prefiltered update is held to. Criterion M
+/// keeps the oldest partner of an equal-lcm class (#2511) where the published order keeps the
+/// newest.
 fn reference_update<const N: usize>(
     pending: &mut std::collections::BTreeMap<(usize, usize), Monomial<N>>,
     leads: &[Monomial<N>],
@@ -1205,7 +1249,14 @@ fn reference_update<const N: usize>(
         }
         let lcm = Monomial::lcm(&lead_h, &leads[existing]);
         let blocks = |other: usize| divides(&Monomial::lcm(&lead_h, &leads[other]), &lcm);
-        if ((existing + 1)..added).any(blocks) || accepted.iter().any(|&other| blocks(other)) {
+        // #2511: an equal lcm not yet examined blocks only through a coprime lead.
+        let blocks_later = |other: usize| {
+            blocks(other)
+                && (are_relatively_prime(&lead_h, &leads[other])
+                    || Monomial::lcm(&lead_h, &leads[other]) != lcm)
+        };
+        if ((existing + 1)..added).any(blocks_later) || accepted.iter().any(|&other| blocks(other))
+        {
             discarded += 1;
         } else {
             accepted.push(existing);

@@ -951,9 +951,10 @@ mod tests {
     // Elimination refusals are terminal even when their error type also occurs during construction.
     #[test]
     fn elimination_failure_is_not_retried() {
+        // Construction fits from 22 entries since #2511; elimination still refuses through 30.
         let input = cyclic::<4, F>();
         let options = StudyOptions {
-            solver: F4Options::conventional().with_live_entries::<F>(19),
+            solver: F4Options::conventional().with_live_entries::<F>(25),
             ..Default::default()
         };
         let result = run(&input, &options);

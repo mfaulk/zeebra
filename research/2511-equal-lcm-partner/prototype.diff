@@ -1,0 +1,108 @@
+diff --git a/src/grobner/f4/symbolic.rs b/src/grobner/f4/symbolic.rs
+index 4eaec670..c98e2bf2 100644
+--- a/src/grobner/f4/symbolic.rs
++++ b/src/grobner/f4/symbolic.rs
+@@ -1504,6 +1504,58 @@ pub(crate) fn interreduction_rows<const N: usize, F: FiniteField>(
+ /// # Errors
+ /// [`RowBudgetExceeded`] if the closure would need more than `max_rows` rows.
+ #[allow(clippy::too_many_arguments)]
++fn proto_mode() -> Option<u32> {
++    static MODE: std::sync::OnceLock<Option<u32>> = std::sync::OnceLock::new();
++    *MODE.get_or_init(|| std::env::var("ZB_2511").ok().and_then(|v| v.parse().ok()))
++}
++
++/// #2511 prototype. 1 newest applicable; 2 fewest new columns over all divisors, newest on ties;
++/// 3 msolve: fewest terms, up to 8 of that length, fewest new among their 32 highest terms,
++/// newest on ties; 4 fewest new columns over all, oldest on ties; 5 fewest terms, newest on ties;
++/// 6 smallest leading monomial (lowest degree), newest on ties.
++fn proto_divisor<const N: usize, F: FiniteField>(
++    basis: &MonicBasis<N, F>,
++    monomial: &Monomial<N>,
++    examined: &MonomialMap<N, MonomialHandle>,
++    mode: u32,
++) -> Option<(usize, Monomial<N>)> {
++    let mut candidates: Vec<(usize, Monomial<N>)> = (0..basis.len())
++        .rev()
++        .filter_map(|i| {
++            monomial
++                .checked_div(&basis.element(i).leading_monomial)
++                .map(|q| (i, q))
++        })
++        .collect();
++    let new_terms = |(i, q): &(usize, Monomial<N>), cap: usize| {
++        basis.element(*i).terms[1..]
++            .iter()
++            .take(cap)
++            .filter(|(t, _)| !examined.contains_key(&(*t * q)))
++            .count()
++    };
++    let len = |i: usize| basis.element(i).terms.len();
++    match mode {
++        1 => candidates.into_iter().next(),
++        2 => candidates.into_iter().min_by_key(|c| new_terms(c, usize::MAX)),
++        4 => {
++            candidates.reverse();
++            candidates.into_iter().min_by_key(|c| new_terms(c, usize::MAX))
++        }
++        3 => {
++            let shortest = candidates.iter().map(|(i, _)| len(*i)).min()?;
++            candidates.retain(|(i, _)| len(*i) == shortest);
++            candidates.truncate(8);
++            candidates.into_iter().min_by_key(|c| new_terms(c, 32))
++        }
++        5 => candidates.into_iter().min_by_key(|(i, _)| len(*i)),
++        6 => candidates
++            .into_iter()
++            .min_by_key(|(i, _)| basis.element(*i).leading_monomial.degree()),
++        _ => basis.find_divisor(monomial),
++    }
++}
++
+ fn close_over_rows<const N: usize, F: FiniteField>(
+     basis: &MonicBasis<N, F>,
+     mut rows: Vec<PreprocessedRow<N>>,
+@@ -1566,6 +1618,8 @@ fn close_over_rows<const N: usize, F: FiniteField>(
+                     .checked_div(&basis.element(index).leading_monomial)
+                     .map(|multiplier| (index, multiplier))
+             })
++        } else if let Some(mode) = proto_mode() {
++            proto_divisor(basis, &monomial, &examined, mode)
+         } else {
+             basis.find_divisor_with(&monomial, selection, &mut counts)
+         };
+diff --git a/src/grobner/pairs.rs b/src/grobner/pairs.rs
+index 1db14cf6..073cfae9 100644
+--- a/src/grobner/pairs.rs
++++ b/src/grobner/pairs.rs
+@@ -203,6 +203,11 @@ const FORMED_LCM_BLOCKING_MAX_VARIABLES: usize = 16;
+ 
+ /// Whether the lead `other` blocks the pair with lcm `lcm`, for the new lead `lead_h` (criterion M).
+ #[inline(always)]
++fn proto_oldest() -> bool {
++    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
++    *ON.get_or_init(|| std::env::var_os("ZB_2511_M").is_some())
++}
++
+ fn blocks_pair<const N: usize>(
+     lead_h: &Monomial<N>,
+     other: &Monomial<N>,
+@@ -1299,6 +1304,9 @@ impl<const N: usize> PairQueue<N> {
+             let mut blocked = false;
+             for other in (existing + 1)..added {
+                 tests += 1;
++                if proto_oldest() && Monomial::lcm(&lead_h, &leads[other]).degree() == lcm.degree() {
++                    continue;
++                }
+                 if blocks_pair(&lead_h, &leads[other], &lcm) {
+                     blocked = true;
+                     break;
+@@ -1450,6 +1458,9 @@ impl<const N: usize> PairQueue<N> {
+             };
+             let mut blocked = false;
+             for other in (existing + 1)..added {
++                if proto_oldest() && lcms.degrees[other] == degree {
++                    continue;
++                }
+                 if blocks(other) {
+                     blocked = true;
+                     break;
