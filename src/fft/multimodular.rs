@@ -175,6 +175,15 @@ enum Primes {
     Small(usize),
 }
 
+/// Whether the multi-modular product runs over the 31-bit [`SMALL_PRIMES`] where they host its
+/// size: where their transform has a packed kernel ([`FiniteField::packed_butterflies`]), as
+/// [`Primes::choose`] decides. [`multimodular_multiplication_crossover`] follows it (#2578).
+///
+/// [`multimodular_multiplication_crossover`]: crate::multimodular_multiplication_crossover
+pub(crate) fn small_primes_are_packed() -> bool {
+    PrimeFieldElement32::<S1>::packed_butterflies()
+}
+
 impl Primes {
     /// The primes for a product of `2^log_size` points whose coefficients sum at most `terms`
     /// products of residues up to `p - 1`, or `None` when no prefix of either set covers them.
@@ -186,7 +195,7 @@ impl Primes {
     /// primes otherwise.
     fn choose(p_minus_one: u64, terms: usize, log_size: u32) -> Option<Self> {
         let word = auxiliary_prime_count(p_minus_one, terms);
-        if PrimeFieldElement32::<S1>::packed_butterflies() && log_size <= SMALL_MAX_LOG_POINTS {
+        if small_primes_are_packed() && log_size <= SMALL_MAX_LOG_POINTS {
             if let Some(small) = small_prime_count(p_minus_one, terms) {
                 if word.is_none_or(|word| small < 3 * word) {
                     return Some(Self::Small(small));

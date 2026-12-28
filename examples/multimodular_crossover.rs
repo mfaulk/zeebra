@@ -12,7 +12,12 @@
 //! ```text
 //! cargo run --release --example multimodular_crossover
 //! cargo run --release --example multimodular_crossover -- 2^64-59 max_log=17
+//! cargo run --release --example multimodular_crossover -- mersenne31 min_log=11 max_log=16 fine
 //! ```
+//!
+//! `fine` measures four lengths per octave, `2^k`, `5 2^(k-2)`, `3 2^(k-1)` and `7 2^(k-2)`, in
+//! place of two (#2578): the product's transform size doubles at each power of two, so a crossing
+//! can sit anywhere inside an octave. `lens=2049,2305` measures those operand lengths alone.
 
 use std::time::{Duration, Instant};
 
@@ -72,7 +77,7 @@ fn measure<F: KnownOrder>(len: usize) -> [Duration; 2] {
     best
 }
 
-fn sweep<F: KnownOrder>(name: &str, max_log: u32) {
+fn sweep<F: KnownOrder>(name: &str, min_log: u32, max_log: u32, fine: bool, chosen: &[usize]) {
     println!(
         "\n## {name} — {} B element, two-adicity {}",
         std::mem::size_of::<F>(),
@@ -81,11 +86,18 @@ fn sweep<F: KnownOrder>(name: &str, max_log: u32) {
     println!("| operand len | product deg | dense us | crt us | dense/crt |");
     println!("|---:|---:|---:|---:|---:|");
     let mut lengths = Vec::new();
-    for log in FIRST_LOG..=max_log {
+    for log in min_log..=max_log {
         lengths.push(1usize << log);
         if log < max_log {
-            lengths.push(3usize << (log - 1));
+            if fine {
+                lengths.extend([5usize << (log - 2), 3 << (log - 1), 7 << (log - 2)]);
+            } else {
+                lengths.push(3usize << (log - 1));
+            }
         }
+    }
+    if !chosen.is_empty() {
+        lengths = chosen.to_vec();
     }
     let mut crossing = None;
     let mut previous: Option<(usize, bool)> = None;
@@ -121,16 +133,36 @@ fn main() {
         .find_map(|arg| arg.strip_prefix("max_log="))
         .map(|v| v.parse().expect("max_log=<integer>"))
         .unwrap_or(DEFAULT_MAX_LOG);
-    let wanted = |name: &str| {
-        args.iter().all(|a| a.starts_with("max_log=")) || args.iter().any(|a| a == name)
+    let min_log = args
+        .iter()
+        .find_map(|arg| arg.strip_prefix("min_log="))
+        .map(|v| v.parse().expect("min_log=<integer>"))
+        .unwrap_or(FIRST_LOG)
+        .max(FIRST_LOG);
+    let fine = args.iter().any(|a| a == "fine");
+    let chosen: Vec<usize> = args
+        .iter()
+        .find_map(|arg| arg.strip_prefix("lens="))
+        .map(|v| {
+            v.split(',')
+                .map(|n| n.parse().expect("lens=<a,b,...>"))
+                .collect()
+        })
+        .unwrap_or_default();
+    let option = |a: &str| {
+        ["max_log=", "min_log=", "lens="]
+            .iter()
+            .any(|p| a.starts_with(p))
+            || a == "fine"
     };
+    let wanted = |name: &str| args.iter().all(|a| option(a)) || args.iter().any(|a| a == name);
     if wanted("2^64-59") {
-        sweep::<P64>("2^64-59", max_log);
+        sweep::<P64>("2^64-59", min_log, max_log, fine, &chosen);
     }
     if wanted("2^31-1-u64") {
-        sweep::<P31Wide>("2^31-1-u64", max_log);
+        sweep::<P31Wide>("2^31-1-u64", min_log, max_log, fine, &chosen);
     }
     if wanted("mersenne31") {
-        sweep::<Mersenne31>("mersenne31", max_log);
+        sweep::<Mersenne31>("mersenne31", min_log, max_log, fine, &chosen);
     }
 }
