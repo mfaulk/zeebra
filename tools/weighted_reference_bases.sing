@@ -6,7 +6,7 @@
 // The sibling of `tools/reference_bases.sing`, for the orders #306 added. It exists because every
 // external adapter refuses a weighted order, so until now a weighted basis had no second-engine
 // oracle: it was checked against its own axioms, against grlex/grevlex at unit weights, and
-// against the published Griffin witnesses, but nothing independent recomputed one.
+// against the published witnesses of the motivating system, but nothing independent recomputed one.
 //
 // == The spelling, measured rather than assumed (#624)
 //
@@ -33,7 +33,7 @@
 //     disagree, and again at (1,7,49) on y^8 + x^7*z -- both of weighted degree 56 -- where
 //     `wp` leads with y^8 and `Wp` with x^7*z.
 //   * **`LastVariableFirst` has no direct Singular spelling.** It is "last variable first, larger
-//     exponent greater" -- FreeLunch Definition 2 -- which is lexicographic on the reversed
+//     exponent greater" -- the definition `docs/research/weighted-order-tie-break.md` records -- which is lexicographic on the reversed
 //     variable labelling, and neither `wp` nor `Wp` is that. Reversing the variable list *and* the
 //     weight vector reaches it, and that is the only spelling here that is a relabelling rather
 //     than an ordering name. Getting this one wrong is the silent case the hazard note warns of:
@@ -41,11 +41,11 @@
 //
 // == What cannot be verified this way, and why
 //
-// **Not the FreeLunch round-4 system itself.** Its prime is 28407454060060787, and
+// **Not the motivating round-4 system itself.** Its prime is 28407454060060787, and
 // Singular's `ring R = p,...` requires p < 2^31 -- the same ceiling `reference_bases.sing` records
-// and `differential/singular.rs` documents. So the Griffin system cannot be posed to Singular at
+// and `differential/singular.rs` documents. So that system cannot be posed to Singular at
 // its own field at all, and what is verified here is the *convention*, at a surrogate prime, with
-// the Griffin weight vector. That is the same argument §9.1 of docs/MILESTONE-FGLM-SOLVING.md
+// the weight vector (1, 7, 49). That is the same argument §9.1 of docs/MILESTONE-FGLM-SOLVING.md
 // makes for the unweighted references, and it is why this file carries weights (1,7,49) rather
 // than a convenient small vector.
 //
@@ -58,10 +58,10 @@ int failures = 0;
 
 // Two systems, because no single one separates all three conventions.
 //
-//   `griffin-shaped`  <x^7-y, y^7-z, x*z-1>.  wt(x^7)=wt(y)=7 and wt(y^7)=wt(z)=49, so two of the
+//   `weight-1-7-49`  <x^7-y, y^7-z, x*z-1>.  wt(x^7)=wt(y)=7 and wt(y^7)=wt(z)=49, so two of the
 //                     three generators tie and the tie-break decides. Lexicographic and
 //                     ReverseLexicographic agree here; LastVariableFirst does not, and returns a
-//                     triangular basis -- which is the FreeLunch point in miniature.
+//                     triangular basis -- which is the point the weighted order was built for, in miniature.
 //   `tie-56`          <y^8 - x^7*z, x*y - 1>.  Both monomials of the first generator have weighted
 //                     degree 56, and there lex and revlex disagree: Lexicographic and
 //                     LastVariableFirst lead with x^7*z, ReverseLexicographic with y^8.
@@ -89,10 +89,12 @@ proc emit(string name, string tie, ideal I)
 
 "//! Weighted Grobner bases computed by Singular, committed as literals.";
 "//!";
-"//! **Generated. Do not edit by hand.** Regenerate with";
+"//! **The literals are generated; the tests below are hand-written and kept.** Regenerate with";
 "//!";
 "//! ```text";
-"//! Singular -q tools/weighted_reference_bases.sing > src/grobner/weighted_reference_bases.rs";
+"//! Singular -q tools/weighted_reference_bases.sing > PART.rs";
+"//! awk '/#\\[cfg\\(test\\)\\]/,0' src/grobner/weighted_reference_bases.rs >> PART.rs";
+"//! rustfmt --edition 2021 PART.rs && mv PART.rs src/grobner/weighted_reference_bases.rs";
 "//! ```";
 "//!";
 "//! Singular's `std` is Buchberger/slimgb lineage, so these are independent of Zeebra's F4 in";
@@ -100,9 +102,9 @@ proc emit(string name, string tie, ideal I)
 "//! **measured and not assumed** -- see `tools/weighted_reference_bases.sing` for the table, and";
 "//! for why `LastVariableFirst` is a reversed labelling rather than an ordering name.";
 "//!";
-"//! Every row is over `GF(" + string(32003) + ")` in three variables under the Griffin weight vector";
-"//! `(1, 7, 49)`. The prime is a surrogate: the FreeLunch round-4 system is at";
-"//! 28407454060060787, above the `2^31` ceiling Singular's prime fields stop at, so the Griffin";
+"//! Every row is over `GF(" + string(32003) + ")` in three variables under the weight vector";
+"//! `(1, 7, 49)`. The prime is a surrogate: the motivating round-4 system is at";
+"//! 28407454060060787, above the `2^31` ceiling Singular's prime fields stop at, so that";
 "//! system itself cannot be posed to Singular at all and what is pinned here is the convention.";
 "";
 "use crate::WeightedTieBreak;";
@@ -133,17 +135,17 @@ proc emit(string name, string tie, ideal I)
 // Lexicographic tie-break: Wp(w) on the declared order.
 ring Lex = 32003, (x,y,z), Wp(1,7,49);
 short = 0;
-ideal GriffinLex = x^7-y, y^7-z, x*z-1;
+ideal PowersLex = x^7-y, y^7-z, x*z-1;
 ideal TieLex = y^8-x^7*z, x*y-1;
-emit("griffin-shaped", "Lexicographic", GriffinLex);
+emit("weight-1-7-49", "Lexicographic", PowersLex);
 emit("tie-56", "Lexicographic", TieLex);
 
 // ReverseLexicographic tie-break: wp(w) on the declared order.
 ring Rev = 32003, (x,y,z), wp(1,7,49);
 short = 0;
-ideal GriffinRev = x^7-y, y^7-z, x*z-1;
+ideal PowersRev = x^7-y, y^7-z, x*z-1;
 ideal TieRev = y^8-x^7*z, x*y-1;
-emit("griffin-shaped", "ReverseLexicographic", GriffinRev);
+emit("weight-1-7-49", "ReverseLexicographic", PowersRev);
 emit("tie-56", "ReverseLexicographic", TieRev);
 
 // LastVariableFirst: Wp on the REVERSED labelling, with the weight vector reversed to match.
@@ -151,9 +153,9 @@ emit("tie-56", "ReverseLexicographic", TieRev);
 // order -- only the ordering Singular computed under is reversed.
 ring Lvf = 32003, (z,y,x), Wp(49,7,1);
 short = 0;
-ideal GriffinLvf = x^7-y, y^7-z, x*z-1;
+ideal PowersLvf = x^7-y, y^7-z, x*z-1;
 ideal TieLvf = y^8-x^7*z, x*y-1;
-emit("griffin-shaped", "LastVariableFirst", GriffinLvf);
+emit("weight-1-7-49", "LastVariableFirst", PowersLvf);
 emit("tie-56", "LastVariableFirst", TieLvf);
 
 "];";

@@ -437,7 +437,7 @@ impl SolveStatistics {
 ///
 /// [`solve_one`] returns `Option<[F; N]>`, which collapses two of these: an inconsistent system
 /// and a zero-dimensional one with no point over `F` are both `None`. They are different answers
-/// to a cryptanalytic question — the first says the equations contradict each other, the second
+/// to a base-field point question — the first says the equations contradict each other, the second
 /// says the variety is nonempty over an extension and has no base-field point — so
 /// [`solve_one_with_outcome`] returns this instead.
 ///

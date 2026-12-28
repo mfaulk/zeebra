@@ -5,7 +5,7 @@ use super::*;
 #[ignore = "large resource regression; CI runs this explicitly in ci-release"]
 fn test_reduced_batches_complete_the_measured_live_budget_regression() {
     type G = PrimeFieldElement64<65537>;
-    let text = include_str!("../test-data/anemoi17-cico-n5-fcico.system");
+    let text = include_str!("../test-data/gf65537-10v-live-budget.system");
     let mut lines = text.lines();
     let names: Vec<_> = lines.next().unwrap().split(',').collect();
     let variables: [&str; 10] = names.try_into().unwrap();
