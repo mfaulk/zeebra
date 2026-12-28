@@ -1,0 +1,458 @@
+{
+ "schema": "corpus-instance-v1",
+ "id": "feistel-mimc-slice-r3@w59",
+ "field": {
+  "characteristic": "18446744073709551557",
+  "extension_degree": 1,
+  "defining_polynomial": []
+ },
+ "variables": [
+  "x1",
+  "y1"
+ ],
+ "order": "grevlex",
+ "task": "T-GB",
+ "equations": [
+  [
+   {
+    "exponents": [
+     0,
+     0
+    ],
+    "coefficient": [
+     "1552001655494835862"
+    ]
+   },
+   {
+    "exponents": [
+     1,
+     0
+    ],
+    "coefficient": [
+     "10751734155504676876"
+    ]
+   },
+   {
+    "exponents": [
+     2,
+     0
+    ],
+    "coefficient": [
+     "7131356305256451387"
+    ]
+   },
+   {
+    "exponents": [
+     3,
+     0
+    ],
+    "coefficient": [
+     "17169256224569068510"
+    ]
+   },
+   {
+    "exponents": [
+     4,
+     0
+    ],
+    "coefficient": [
+     "3218881001983293185"
+    ]
+   },
+   {
+    "exponents": [
+     5,
+     0
+    ],
+    "coefficient": [
+     "3622410810502458932"
+    ]
+   },
+   {
+    "exponents": [
+     6,
+     0
+    ],
+    "coefficient": [
+     "5014489721716750040"
+    ]
+   },
+   {
+    "exponents": [
+     7,
+     0
+    ],
+    "coefficient": [
+     "2012201272350525312"
+    ]
+   },
+   {
+    "exponents": [
+     8,
+     0
+    ],
+    "coefficient": [
+     "626168111739268771"
+    ]
+   },
+   {
+    "exponents": [
+     9,
+     0
+    ],
+    "coefficient": [
+     "12749578457147482013"
+    ]
+   },
+   {
+    "exponents": [
+     10,
+     0
+    ],
+    "coefficient": [
+     "301091244141221738"
+    ]
+   },
+   {
+    "exponents": [
+     11,
+     0
+    ],
+    "coefficient": [
+     "5969570393186298986"
+    ]
+   },
+   {
+    "exponents": [
+     12,
+     0
+    ],
+    "coefficient": [
+     "10511309307869899126"
+    ]
+   },
+   {
+    "exponents": [
+     13,
+     0
+    ],
+    "coefficient": [
+     "1953869329705886371"
+    ]
+   },
+   {
+    "exponents": [
+     14,
+     0
+    ],
+    "coefficient": [
+     "15709317446051237391"
+    ]
+   },
+   {
+    "exponents": [
+     15,
+     0
+    ],
+    "coefficient": [
+     "8970146780789474299"
+    ]
+   },
+   {
+    "exponents": [
+     16,
+     0
+    ],
+    "coefficient": [
+     "12279015380722325231"
+    ]
+   },
+   {
+    "exponents": [
+     17,
+     0
+    ],
+    "coefficient": [
+     "15493332799466613510"
+    ]
+   },
+   {
+    "exponents": [
+     18,
+     0
+    ],
+    "coefficient": [
+     "10615615404323302329"
+    ]
+   },
+   {
+    "exponents": [
+     19,
+     0
+    ],
+    "coefficient": [
+     "2869145123331846892"
+    ]
+   },
+   {
+    "exponents": [
+     20,
+     0
+    ],
+    "coefficient": [
+     "12113184908250886604"
+    ]
+   },
+   {
+    "exponents": [
+     21,
+     0
+    ],
+    "coefficient": [
+     "14871669822347344005"
+    ]
+   },
+   {
+    "exponents": [
+     22,
+     0
+    ],
+    "coefficient": [
+     "16913396875727427589"
+    ]
+   },
+   {
+    "exponents": [
+     23,
+     0
+    ],
+    "coefficient": [
+     "7590767365476484787"
+    ]
+   },
+   {
+    "exponents": [
+     24,
+     0
+    ],
+    "coefficient": [
+     "9425147954972699627"
+    ]
+   },
+   {
+    "exponents": [
+     25,
+     0
+    ],
+    "coefficient": [
+     "10324957576058246237"
+    ]
+   },
+   {
+    "exponents": [
+     26,
+     0
+    ],
+    "coefficient": [
+     "17046258004763121999"
+    ]
+   },
+   {
+    "exponents": [
+     27,
+     0
+    ],
+    "coefficient": [
+     "1"
+    ]
+   }
+  ],
+  [
+   {
+    "exponents": [
+     0,
+     0
+    ],
+    "coefficient": [
+     "2429758820955653202"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     1
+    ],
+    "coefficient": [
+     "1"
+    ]
+   },
+   {
+    "exponents": [
+     1,
+     0
+    ],
+    "coefficient": [
+     "12581309864459306530"
+    ]
+   },
+   {
+    "exponents": [
+     2,
+     0
+    ],
+    "coefficient": [
+     "3122442743554026147"
+    ]
+   },
+   {
+    "exponents": [
+     3,
+     0
+    ],
+    "coefficient": [
+     "2365659642610086556"
+    ]
+   },
+   {
+    "exponents": [
+     4,
+     0
+    ],
+    "coefficient": [
+     "1315742024803951900"
+    ]
+   },
+   {
+    "exponents": [
+     5,
+     0
+    ],
+    "coefficient": [
+     "13571334785034612160"
+    ]
+   },
+   {
+    "exponents": [
+     6,
+     0
+    ],
+    "coefficient": [
+     "33632336000944220"
+    ]
+   },
+   {
+    "exponents": [
+     7,
+     0
+    ],
+    "coefficient": [
+     "17860767503696130188"
+    ]
+   },
+   {
+    "exponents": [
+     8,
+     0
+    ],
+    "coefficient": [
+     "12764658072121844224"
+    ]
+   },
+   {
+    "exponents": [
+     9,
+     0
+    ],
+    "coefficient": [
+     "18446744073709551556"
+    ]
+   }
+  ]
+ ],
+ "generator": {
+  "repository": "https://github.com/mfaulk/zeebra",
+  "revision": "0fa7db16f6acd6753f4c572aa9c28fb9b47499ca",
+  "path": "tools/permutation_slice_corpus.py",
+  "call": [
+   "python3",
+   "tools/permutation_slice_corpus.py",
+   "catalog",
+   "feistel-mimc-slice-r3@w59"
+  ],
+  "seed": null,
+  "parameters": {
+   "rounds": 3,
+   "alpha": 3,
+   "t": 2,
+   "constrained": 1,
+   "slice": {
+    "variables": [
+     "x1",
+     "y1"
+    ],
+    "kept": [
+     0
+    ],
+    "fixed": {},
+    "constrained": [
+     1
+    ],
+    "free_output": 0
+   },
+   "statement": "feistel-mimc-w59-r3",
+   "frontier": "Feistel-MiMC over 2^64 - 59, exponent 3, 18 rounds (a root of a degree 3^17 polynomial)",
+   "frontier_source": "https://doi.org/10.46586/tosc.v2022.i3.73-101"
+  }
+ },
+ "source": {
+  "url": "https://extgit.isec.tugraz.at/krypto/zkfriendlyhashzoo/blob/e69d08f612f8534ef60651cb01fc326b67230ec1/bounties/src/feistel_mimc/feistel_mimc_params.rs",
+  "revision": "e69d08f612f8534ef60651cb01fc326b67230ec1",
+  "license": "MIT (Graz University of Technology); parameters regenerated, no file copied"
+ },
+ "transformations": [
+  {
+   "kind": "input-restriction",
+   "description": "the statement fixes the second input to the seed (None for a seeded row, zero for the bounty row); the slice keeps `x1` as the surviving input"
+  },
+  {
+   "kind": "substitution",
+   "description": "every S-box output is evaluated symbolically; the auxiliary variables of the S-box model are substituted away by their definitions, an exact substitution, so the slice ideal is the elimination ideal in the surviving variables (#1929: point-preserving with reconstruction)"
+  },
+  {
+   "kind": "output-parameterisation",
+   "description": "one constrained output leaves a two-input slice as a curve, so the first free output is the second unknown with the reconstruction equation y1 - out1(x1) (#1929: the reconstruction step)"
+  }
+ ],
+ "lineage": {
+  "support_id": "8469a6a188a52c8e1e6c0f37ce5f241f0b62d548f3ccd022c1ed514b9668ac7e",
+  "formulation_id": "zb/feistel-mimc-cico-slice/feistel-mimc-slice-r3@w59",
+  "family_id": "zb/feistel-mimc-cico-slice",
+  "source_id": "zeebra/permutation_slice_corpus/feistel-mimc",
+  "presentation_parent": null,
+  "family_parameters": {
+   "rounds": 3,
+   "alpha": 3,
+   "t": 2,
+   "constrained": 1,
+   "slice": {
+    "variables": [
+     "x1",
+     "y1"
+    ],
+    "kept": [
+     0
+    ],
+    "fixed": {},
+    "constrained": [
+     1
+    ],
+    "free_output": 0
+   }
+  }
+ },
+ "normalized_input_digest": "615f07c0d9c2139c647c0318b08af9a5b66df63d96d66f92ca280a1676924a6d",
+ "generator_digests": {
+  "tools/permutation_models.py": "fee145afad5195587d5cdfb49e39da59e726c407a9e0855234b364de768ca2ea",
+  "tools/permutation_slice_corpus.py": "8328839c9b3e6df0ff590ba74697d64b2426e63dbfdebc129b508c2661471312"
+ }
+}

@@ -1,0 +1,242 @@
+{
+ "schema": "corpus-instance-v1",
+ "id": "feistel-mimc-slice-r2@w59",
+ "field": {
+  "characteristic": "18446744073709551557",
+  "extension_degree": 1,
+  "defining_polynomial": []
+ },
+ "variables": [
+  "x1",
+  "y1"
+ ],
+ "order": "grevlex",
+ "task": "T-GB",
+ "equations": [
+  [
+   {
+    "exponents": [
+     0,
+     0
+    ],
+    "coefficient": [
+     "16016985252753898355"
+    ]
+   },
+   {
+    "exponents": [
+     1,
+     0
+    ],
+    "coefficient": [
+     "5865434209250245027"
+    ]
+   },
+   {
+    "exponents": [
+     2,
+     0
+    ],
+    "coefficient": [
+     "15324301330155525410"
+    ]
+   },
+   {
+    "exponents": [
+     3,
+     0
+    ],
+    "coefficient": [
+     "16081084431099465001"
+    ]
+   },
+   {
+    "exponents": [
+     4,
+     0
+    ],
+    "coefficient": [
+     "17131002048905599657"
+    ]
+   },
+   {
+    "exponents": [
+     5,
+     0
+    ],
+    "coefficient": [
+     "4875409288674939397"
+    ]
+   },
+   {
+    "exponents": [
+     6,
+     0
+    ],
+    "coefficient": [
+     "18413111737708607337"
+    ]
+   },
+   {
+    "exponents": [
+     7,
+     0
+    ],
+    "coefficient": [
+     "585976570013421369"
+    ]
+   },
+   {
+    "exponents": [
+     8,
+     0
+    ],
+    "coefficient": [
+     "5682086001587707333"
+    ]
+   },
+   {
+    "exponents": [
+     9,
+     0
+    ],
+    "coefficient": [
+     "1"
+    ]
+   }
+  ],
+  [
+   {
+    "exponents": [
+     0,
+     0
+    ],
+    "coefficient": [
+     "18056716496795705534"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     1
+    ],
+    "coefficient": [
+     "1"
+    ]
+   },
+   {
+    "exponents": [
+     1,
+     0
+    ],
+    "coefficient": [
+     "13786226674447711887"
+    ]
+   },
+   {
+    "exponents": [
+     2,
+     0
+    ],
+    "coefficient": [
+     "10403800715277131927"
+    ]
+   },
+   {
+    "exponents": [
+     3,
+     0
+    ],
+    "coefficient": [
+     "18446744073709551556"
+    ]
+   }
+  ]
+ ],
+ "generator": {
+  "repository": "https://github.com/mfaulk/zeebra",
+  "revision": "0fa7db16f6acd6753f4c572aa9c28fb9b47499ca",
+  "path": "tools/permutation_slice_corpus.py",
+  "call": [
+   "python3",
+   "tools/permutation_slice_corpus.py",
+   "catalog",
+   "feistel-mimc-slice-r2@w59"
+  ],
+  "seed": null,
+  "parameters": {
+   "rounds": 2,
+   "alpha": 3,
+   "t": 2,
+   "constrained": 1,
+   "slice": {
+    "variables": [
+     "x1",
+     "y1"
+    ],
+    "kept": [
+     0
+    ],
+    "fixed": {},
+    "constrained": [
+     1
+    ],
+    "free_output": 0
+   },
+   "statement": "feistel-mimc-w59-r2",
+   "frontier": "Feistel-MiMC over 2^64 - 59, exponent 3, 18 rounds (a root of a degree 3^17 polynomial)",
+   "frontier_source": "https://doi.org/10.46586/tosc.v2022.i3.73-101"
+  }
+ },
+ "source": {
+  "url": "https://extgit.isec.tugraz.at/krypto/zkfriendlyhashzoo/blob/e69d08f612f8534ef60651cb01fc326b67230ec1/bounties/src/feistel_mimc/feistel_mimc_params.rs",
+  "revision": "e69d08f612f8534ef60651cb01fc326b67230ec1",
+  "license": "MIT (Graz University of Technology); parameters regenerated, no file copied"
+ },
+ "transformations": [
+  {
+   "kind": "input-restriction",
+   "description": "the statement fixes the second input to the seed (None for a seeded row, zero for the bounty row); the slice keeps `x1` as the surviving input"
+  },
+  {
+   "kind": "substitution",
+   "description": "every S-box output is evaluated symbolically; the auxiliary variables of the S-box model are substituted away by their definitions, an exact substitution, so the slice ideal is the elimination ideal in the surviving variables (#1929: point-preserving with reconstruction)"
+  },
+  {
+   "kind": "output-parameterisation",
+   "description": "one constrained output leaves a two-input slice as a curve, so the first free output is the second unknown with the reconstruction equation y1 - out1(x1) (#1929: the reconstruction step)"
+  }
+ ],
+ "lineage": {
+  "support_id": "39cc2352242f3f227e70f8d253f2ab2642b3b287f9d67bba682a561af3dae3f7",
+  "formulation_id": "zb/feistel-mimc-cico-slice/feistel-mimc-slice-r2@w59",
+  "family_id": "zb/feistel-mimc-cico-slice",
+  "source_id": "zeebra/permutation_slice_corpus/feistel-mimc",
+  "presentation_parent": null,
+  "family_parameters": {
+   "rounds": 2,
+   "alpha": 3,
+   "t": 2,
+   "constrained": 1,
+   "slice": {
+    "variables": [
+     "x1",
+     "y1"
+    ],
+    "kept": [
+     0
+    ],
+    "fixed": {},
+    "constrained": [
+     1
+    ],
+    "free_output": 0
+   }
+  }
+ },
+ "normalized_input_digest": "03b369af13d464cf4bbf5b82adf96ecdad5cfbe9a3a4accc4098572db43566e8",
+ "generator_digests": {
+  "tools/permutation_models.py": "fee145afad5195587d5cdfb49e39da59e726c407a9e0855234b364de768ca2ea",
+  "tools/permutation_slice_corpus.py": "8328839c9b3e6df0ff590ba74697d64b2426e63dbfdebc129b508c2661471312"
+ }
+}

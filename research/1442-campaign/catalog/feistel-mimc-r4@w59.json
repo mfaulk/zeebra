@@ -1,0 +1,319 @@
+{
+ "schema": "corpus-instance-v1",
+ "id": "feistel-mimc-r4@w59",
+ "field": {
+  "characteristic": "18446744073709551557",
+  "extension_degree": 1,
+  "defining_polynomial": []
+ },
+ "variables": [
+  "x1",
+  "x2",
+  "x3",
+  "x4"
+ ],
+ "order": "grevlex",
+ "task": "T-GB-conv",
+ "equations": [
+  [
+   {
+    "exponents": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "coefficient": [
+     "18056716496795705534"
+    ]
+   },
+   {
+    "exponents": [
+     1,
+     0,
+     0,
+     0
+    ],
+    "coefficient": [
+     "13786226674447711887"
+    ]
+   },
+   {
+    "exponents": [
+     2,
+     0,
+     0,
+     0
+    ],
+    "coefficient": [
+     "10403800715277131927"
+    ]
+   },
+   {
+    "exponents": [
+     3,
+     0,
+     0,
+     0
+    ],
+    "coefficient": [
+     "18446744073709551556"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     1,
+     0,
+     0
+    ],
+    "coefficient": [
+     "1"
+    ]
+   }
+  ],
+  [
+   {
+    "exponents": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "coefficient": [
+     "12427749922411801949"
+    ]
+   },
+   {
+    "exponents": [
+     1,
+     0,
+     0,
+     0
+    ],
+    "coefficient": [
+     "18446744073709551556"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     1,
+     0,
+     0
+    ],
+    "coefficient": [
+     "5687615391338250268"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     2,
+     0,
+     0
+    ],
+    "coefficient": [
+     "14349204723054458595"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     3,
+     0,
+     0
+    ],
+    "coefficient": [
+     "18446744073709551556"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     0,
+     1,
+     0
+    ],
+    "coefficient": [
+     "1"
+    ]
+   }
+  ],
+  [
+   {
+    "exponents": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "coefficient": [
+     "12718042448957470218"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     1,
+     0,
+     0
+    ],
+    "coefficient": [
+     "18446744073709551556"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     0,
+     1,
+     0
+    ],
+    "coefficient": [
+     "5659087827840868336"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     0,
+     2,
+     0
+    ],
+    "coefficient": [
+     "9600168946397189196"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     0,
+     3,
+     0
+    ],
+    "coefficient": [
+     "18446744073709551556"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     0,
+     0,
+     1
+    ],
+    "coefficient": [
+     "1"
+    ]
+   }
+  ],
+  [
+   {
+    "exponents": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "coefficient": [
+     "10705642653230588813"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     0,
+     1,
+     0
+    ],
+    "coefficient": [
+     "1"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     0,
+     0,
+     1
+    ],
+    "coefficient": [
+     "12946787254045733038"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     0,
+     0,
+     2
+    ],
+    "coefficient": [
+     "4217043554904267233"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     0,
+     0,
+     3
+    ],
+    "coefficient": [
+     "1"
+    ]
+   }
+  ]
+ ],
+ "generator": {
+  "repository": "https://github.com/mfaulk/zeebra",
+  "revision": "0fa7db16f6acd6753f4c572aa9c28fb9b47499ca",
+  "path": "tools/permutation_corpus.py",
+  "call": [
+   "python3",
+   "tools/permutation_corpus.py",
+   "catalog",
+   "feistel-mimc-r4@w59"
+  ],
+  "seed": null,
+  "parameters": {
+   "rounds": 4,
+   "alpha": 3,
+   "t": 2,
+   "constrained": 1,
+   "statement": "feistel-mimc-w59-r4",
+   "frontier": "Feistel-MiMC over 2^64 - 59, exponent 3, 18 rounds (a root of a degree 3^17 polynomial)",
+   "frontier_source": "https://doi.org/10.46586/tosc.v2022.i3.73-101"
+  }
+ },
+ "source": {
+  "url": "https://extgit.isec.tugraz.at/krypto/zkfriendlyhashzoo/blob/e69d08f612f8534ef60651cb01fc326b67230ec1/bounties/src/feistel_mimc/feistel_mimc_params.rs",
+  "revision": "e69d08f612f8534ef60651cb01fc326b67230ec1",
+  "license": "MIT (Graz University of Technology); parameters regenerated, no file copied"
+ },
+ "transformations": [
+  {
+   "kind": "auxiliary-variables",
+   "description": "one unknown per round for the left branch; the system has the bounty statement's solutions, Perm(X, 0) = (Y, 0), with X the first variable"
+  }
+ ],
+ "lineage": {
+  "support_id": "18d024535269bb2227669dab0059fca4506b104efa4f5955b07e0c079030315f",
+  "formulation_id": "zb/feistel-mimc-cico/feistel-mimc-r4@w59",
+  "family_id": "zb/feistel-mimc-cico",
+  "source_id": "zeebra/permutation_corpus/feistel-mimc",
+  "presentation_parent": null,
+  "family_parameters": {
+   "rounds": 4,
+   "alpha": 3,
+   "t": 2,
+   "constrained": 1
+  }
+ },
+ "normalized_input_digest": "3fb96f30649f1945c9dcd0a7c5747a075d1db65f637bf557da43c81e97a3f45e",
+ "generator_digests": {
+  "tools/permutation_corpus.py": "2f127f24f4e39735d945249f96af48066803dc5c8dfe7448185a2ff786c51441",
+  "tools/permutation_models.py": "fee145afad5195587d5cdfb49e39da59e726c407a9e0855234b364de768ca2ea"
+ }
+}

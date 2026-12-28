@@ -153,7 +153,7 @@ class Extraction(unittest.TestCase):
 
     @live(ROOTS, 'flint-primitives-driver')
     def test_flint_roots_agree_with_python_roots(self):
-        p, rng = pp.permutation_models.W59, random.Random(5)
+        p, rng = pp.field_constants.W59, random.Random(5)
         f = [1]
         for r in [rng.randrange(p) for _ in range(5)]:
             f = pp.trim([(a - r * b) % p for a, b in zip([0] + f, f + [0])])
@@ -195,14 +195,17 @@ class Extraction(unittest.TestCase):
 
 
 class Verifiers(unittest.TestCase):
-    def test_the_permutation_verifier_accepts_a_point_and_rejects_its_mutations(self):
-        row = pp.permutation_corpus.record('feistel-mimc-r3', 'w59', '0' * 40, task='T-PT1')
-        name, accepts, statement = pp.verifier(row)
-        self.assertEqual(name, 'permutation_models feistel-mimc-w59-r3')
-        point = statement([4596686861028778022, 0, 0])
-        self.assertTrue(accepts(point))
-        self.assertTrue(pp.mutations_rejected(accepts, point, pp.permutation_models.W59))
-        self.assertFalse(accepts([point[0] + 1]))
+    def test_the_equation_verifier_accepts_a_frozen_permutation_row_point(self):
+        # #2532: point verification for a frozen row is evaluation of the catalog's own equations.
+        # The point is the committed one of tools/test/fixtures/permutation-slice-points.json
+        # (feistel-mimc-slice-r3@w59), in the row's model coordinates.
+        catalog = ROOT / 'research/1442-campaign/catalog'
+        record = json.loads((catalog / 'feistel-mimc-slice-r3@w59.json').read_text())
+        point = [1193016076841983358, 17772803192855824721]
+        name, accepts, statement = pp.verifier(record)
+        self.assertEqual(name, 'original equations')
+        self.assertTrue(accepts(statement(point)))
+        self.assertTrue(pp.mutations_rejected(accepts, point, pp.field_constants.W59))
 
     def test_the_equation_verifier(self):
         system, root = planted(5, 31, 1)

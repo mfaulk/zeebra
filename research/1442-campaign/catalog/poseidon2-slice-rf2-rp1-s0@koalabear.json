@@ -1,0 +1,7447 @@
+{
+ "schema": "corpus-instance-v1",
+ "id": "poseidon2-slice-rf2-rp1-s0@koalabear",
+ "field": {
+  "characteristic": "2130706433",
+  "extension_degree": 1,
+  "defining_polynomial": []
+ },
+ "variables": [
+  "x1",
+  "x2"
+ ],
+ "order": "grevlex",
+ "task": "T-GB",
+ "equations": [
+  [
+   {
+    "exponents": [
+     0,
+     0
+    ],
+    "coefficient": [
+     "1741753908"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     1
+    ],
+    "coefficient": [
+     "1770193299"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     2
+    ],
+    "coefficient": [
+     "382316088"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     3
+    ],
+    "coefficient": [
+     "1127543974"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     4
+    ],
+    "coefficient": [
+     "801479437"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     5
+    ],
+    "coefficient": [
+     "1119613607"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     6
+    ],
+    "coefficient": [
+     "820384013"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     7
+    ],
+    "coefficient": [
+     "379611015"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     8
+    ],
+    "coefficient": [
+     "1415976519"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     9
+    ],
+    "coefficient": [
+     "2072707523"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     10
+    ],
+    "coefficient": [
+     "585497623"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     11
+    ],
+    "coefficient": [
+     "773458801"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     12
+    ],
+    "coefficient": [
+     "1569833365"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     13
+    ],
+    "coefficient": [
+     "553134189"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     14
+    ],
+    "coefficient": [
+     "182100811"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     15
+    ],
+    "coefficient": [
+     "259310979"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     16
+    ],
+    "coefficient": [
+     "451162383"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     17
+    ],
+    "coefficient": [
+     "973388253"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     18
+    ],
+    "coefficient": [
+     "2101711379"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     19
+    ],
+    "coefficient": [
+     "263342615"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     20
+    ],
+    "coefficient": [
+     "1045096769"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     21
+    ],
+    "coefficient": [
+     "1880243945"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     22
+    ],
+    "coefficient": [
+     "1212375156"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     23
+    ],
+    "coefficient": [
+     "529214732"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     24
+    ],
+    "coefficient": [
+     "432459254"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     25
+    ],
+    "coefficient": [
+     "211327064"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     26
+    ],
+    "coefficient": [
+     "1077864609"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     27
+    ],
+    "coefficient": [
+     "1849478539"
+    ]
+   },
+   {
+    "exponents": [
+     1,
+     0
+    ],
+    "coefficient": [
+     "1770468905"
+    ]
+   },
+   {
+    "exponents": [
+     1,
+     1
+    ],
+    "coefficient": [
+     "625817220"
+    ]
+   },
+   {
+    "exponents": [
+     1,
+     2
+    ],
+    "coefficient": [
+     "1791353708"
+    ]
+   },
+   {
+    "exponents": [
+     1,
+     3
+    ],
+    "coefficient": [
+     "1322234209"
+    ]
+   },
+   {
+    "exponents": [
+     1,
+     4
+    ],
+    "coefficient": [
+     "1388225109"
+    ]
+   },
+   {
+    "exponents": [
+     1,
+     5
+    ],
+    "coefficient": [
+     "1775144665"
+    ]
+   },
+   {
+    "exponents": [
+     1,
+     6
+    ],
+    "coefficient": [
+     "1973178689"
+    ]
+   },
+   {
+    "exponents": [
+     1,
+     7
+    ],
+    "coefficient": [
+     "2024839046"
+    ]
+   },
+   {
+    "exponents": [
+     1,
+     8
+    ],
+    "coefficient": [
+     "325569801"
+    ]
+   },
+   {
+    "exponents": [
+     1,
+     9
+    ],
+    "coefficient": [
+     "1398433211"
+    ]
+   },
+   {
+    "exponents": [
+     1,
+     10
+    ],
+    "coefficient": [
+     "535330605"
+    ]
+   },
+   {
+    "exponents": [
+     1,
+     11
+    ],
+    "coefficient": [
+     "984685075"
+    ]
+   },
+   {
+    "exponents": [
+     1,
+     12
+    ],
+    "coefficient": [
+     "1724679150"
+    ]
+   },
+   {
+    "exponents": [
+     1,
+     13
+    ],
+    "coefficient": [
+     "2009932813"
+    ]
+   },
+   {
+    "exponents": [
+     1,
+     14
+    ],
+    "coefficient": [
+     "1594437781"
+    ]
+   },
+   {
+    "exponents": [
+     1,
+     15
+    ],
+    "coefficient": [
+     "1928170760"
+    ]
+   },
+   {
+    "exponents": [
+     1,
+     16
+    ],
+    "coefficient": [
+     "2116722128"
+    ]
+   },
+   {
+    "exponents": [
+     1,
+     17
+    ],
+    "coefficient": [
+     "1148691917"
+    ]
+   },
+   {
+    "exponents": [
+     1,
+     18
+    ],
+    "coefficient": [
+     "1060978414"
+    ]
+   },
+   {
+    "exponents": [
+     1,
+     19
+    ],
+    "coefficient": [
+     "856413321"
+    ]
+   },
+   {
+    "exponents": [
+     1,
+     20
+    ],
+    "coefficient": [
+     "373035975"
+    ]
+   },
+   {
+    "exponents": [
+     1,
+     21
+    ],
+    "coefficient": [
+     "1330584812"
+    ]
+   },
+   {
+    "exponents": [
+     1,
+     22
+    ],
+    "coefficient": [
+     "1374887411"
+    ]
+   },
+   {
+    "exponents": [
+     1,
+     23
+    ],
+    "coefficient": [
+     "1115065589"
+    ]
+   },
+   {
+    "exponents": [
+     1,
+     24
+    ],
+    "coefficient": [
+     "1502914112"
+    ]
+   },
+   {
+    "exponents": [
+     1,
+     25
+    ],
+    "coefficient": [
+     "1516908393"
+    ]
+   },
+   {
+    "exponents": [
+     1,
+     26
+    ],
+    "coefficient": [
+     "1358458683"
+    ]
+   },
+   {
+    "exponents": [
+     2,
+     0
+    ],
+    "coefficient": [
+     "612117576"
+    ]
+   },
+   {
+    "exponents": [
+     2,
+     1
+    ],
+    "coefficient": [
+     "1400612139"
+    ]
+   },
+   {
+    "exponents": [
+     2,
+     2
+    ],
+    "coefficient": [
+     "1392399724"
+    ]
+   },
+   {
+    "exponents": [
+     2,
+     3
+    ],
+    "coefficient": [
+     "1596790068"
+    ]
+   },
+   {
+    "exponents": [
+     2,
+     4
+    ],
+    "coefficient": [
+     "876604684"
+    ]
+   },
+   {
+    "exponents": [
+     2,
+     5
+    ],
+    "coefficient": [
+     "1523465366"
+    ]
+   },
+   {
+    "exponents": [
+     2,
+     6
+    ],
+    "coefficient": [
+     "2003639689"
+    ]
+   },
+   {
+    "exponents": [
+     2,
+     7
+    ],
+    "coefficient": [
+     "1032846881"
+    ]
+   },
+   {
+    "exponents": [
+     2,
+     8
+    ],
+    "coefficient": [
+     "2008754272"
+    ]
+   },
+   {
+    "exponents": [
+     2,
+     9
+    ],
+    "coefficient": [
+     "275441766"
+    ]
+   },
+   {
+    "exponents": [
+     2,
+     10
+    ],
+    "coefficient": [
+     "419312354"
+    ]
+   },
+   {
+    "exponents": [
+     2,
+     11
+    ],
+    "coefficient": [
+     "1417612463"
+    ]
+   },
+   {
+    "exponents": [
+     2,
+     12
+    ],
+    "coefficient": [
+     "1832284018"
+    ]
+   },
+   {
+    "exponents": [
+     2,
+     13
+    ],
+    "coefficient": [
+     "878214430"
+    ]
+   },
+   {
+    "exponents": [
+     2,
+     14
+    ],
+    "coefficient": [
+     "2102967816"
+    ]
+   },
+   {
+    "exponents": [
+     2,
+     15
+    ],
+    "coefficient": [
+     "865688036"
+    ]
+   },
+   {
+    "exponents": [
+     2,
+     16
+    ],
+    "coefficient": [
+     "1447811817"
+    ]
+   },
+   {
+    "exponents": [
+     2,
+     17
+    ],
+    "coefficient": [
+     "213244130"
+    ]
+   },
+   {
+    "exponents": [
+     2,
+     18
+    ],
+    "coefficient": [
+     "712789224"
+    ]
+   },
+   {
+    "exponents": [
+     2,
+     19
+    ],
+    "coefficient": [
+     "516391046"
+    ]
+   },
+   {
+    "exponents": [
+     2,
+     20
+    ],
+    "coefficient": [
+     "296456358"
+    ]
+   },
+   {
+    "exponents": [
+     2,
+     21
+    ],
+    "coefficient": [
+     "946525317"
+    ]
+   },
+   {
+    "exponents": [
+     2,
+     22
+    ],
+    "coefficient": [
+     "1537878527"
+    ]
+   },
+   {
+    "exponents": [
+     2,
+     23
+    ],
+    "coefficient": [
+     "60322613"
+    ]
+   },
+   {
+    "exponents": [
+     2,
+     24
+    ],
+    "coefficient": [
+     "186811815"
+    ]
+   },
+   {
+    "exponents": [
+     2,
+     25
+    ],
+    "coefficient": [
+     "1667892910"
+    ]
+   },
+   {
+    "exponents": [
+     3,
+     0
+    ],
+    "coefficient": [
+     "1438368878"
+    ]
+   },
+   {
+    "exponents": [
+     3,
+     1
+    ],
+    "coefficient": [
+     "829260381"
+    ]
+   },
+   {
+    "exponents": [
+     3,
+     2
+    ],
+    "coefficient": [
+     "1702409772"
+    ]
+   },
+   {
+    "exponents": [
+     3,
+     3
+    ],
+    "coefficient": [
+     "727698788"
+    ]
+   },
+   {
+    "exponents": [
+     3,
+     4
+    ],
+    "coefficient": [
+     "921439272"
+    ]
+   },
+   {
+    "exponents": [
+     3,
+     5
+    ],
+    "coefficient": [
+     "321376718"
+    ]
+   },
+   {
+    "exponents": [
+     3,
+     6
+    ],
+    "coefficient": [
+     "2093253233"
+    ]
+   },
+   {
+    "exponents": [
+     3,
+     7
+    ],
+    "coefficient": [
+     "60994026"
+    ]
+   },
+   {
+    "exponents": [
+     3,
+     8
+    ],
+    "coefficient": [
+     "1863787124"
+    ]
+   },
+   {
+    "exponents": [
+     3,
+     9
+    ],
+    "coefficient": [
+     "196530674"
+    ]
+   },
+   {
+    "exponents": [
+     3,
+     10
+    ],
+    "coefficient": [
+     "154982083"
+    ]
+   },
+   {
+    "exponents": [
+     3,
+     11
+    ],
+    "coefficient": [
+     "1105695614"
+    ]
+   },
+   {
+    "exponents": [
+     3,
+     12
+    ],
+    "coefficient": [
+     "1777295937"
+    ]
+   },
+   {
+    "exponents": [
+     3,
+     13
+    ],
+    "coefficient": [
+     "830692986"
+    ]
+   },
+   {
+    "exponents": [
+     3,
+     14
+    ],
+    "coefficient": [
+     "2075120808"
+    ]
+   },
+   {
+    "exponents": [
+     3,
+     15
+    ],
+    "coefficient": [
+     "1435876453"
+    ]
+   },
+   {
+    "exponents": [
+     3,
+     16
+    ],
+    "coefficient": [
+     "615341930"
+    ]
+   },
+   {
+    "exponents": [
+     3,
+     17
+    ],
+    "coefficient": [
+     "1784643134"
+    ]
+   },
+   {
+    "exponents": [
+     3,
+     18
+    ],
+    "coefficient": [
+     "1840959203"
+    ]
+   },
+   {
+    "exponents": [
+     3,
+     19
+    ],
+    "coefficient": [
+     "246693671"
+    ]
+   },
+   {
+    "exponents": [
+     3,
+     20
+    ],
+    "coefficient": [
+     "1665737624"
+    ]
+   },
+   {
+    "exponents": [
+     3,
+     21
+    ],
+    "coefficient": [
+     "658706757"
+    ]
+   },
+   {
+    "exponents": [
+     3,
+     22
+    ],
+    "coefficient": [
+     "1240109334"
+    ]
+   },
+   {
+    "exponents": [
+     3,
+     23
+    ],
+    "coefficient": [
+     "93522108"
+    ]
+   },
+   {
+    "exponents": [
+     3,
+     24
+    ],
+    "coefficient": [
+     "1273356011"
+    ]
+   },
+   {
+    "exponents": [
+     4,
+     0
+    ],
+    "coefficient": [
+     "1026539321"
+    ]
+   },
+   {
+    "exponents": [
+     4,
+     1
+    ],
+    "coefficient": [
+     "442203885"
+    ]
+   },
+   {
+    "exponents": [
+     4,
+     2
+    ],
+    "coefficient": [
+     "924647180"
+    ]
+   },
+   {
+    "exponents": [
+     4,
+     3
+    ],
+    "coefficient": [
+     "1953569949"
+    ]
+   },
+   {
+    "exponents": [
+     4,
+     4
+    ],
+    "coefficient": [
+     "1062286330"
+    ]
+   },
+   {
+    "exponents": [
+     4,
+     5
+    ],
+    "coefficient": [
+     "841110113"
+    ]
+   },
+   {
+    "exponents": [
+     4,
+     6
+    ],
+    "coefficient": [
+     "581604371"
+    ]
+   },
+   {
+    "exponents": [
+     4,
+     7
+    ],
+    "coefficient": [
+     "1625213756"
+    ]
+   },
+   {
+    "exponents": [
+     4,
+     8
+    ],
+    "coefficient": [
+     "872294053"
+    ]
+   },
+   {
+    "exponents": [
+     4,
+     9
+    ],
+    "coefficient": [
+     "1076114466"
+    ]
+   },
+   {
+    "exponents": [
+     4,
+     10
+    ],
+    "coefficient": [
+     "557187827"
+    ]
+   },
+   {
+    "exponents": [
+     4,
+     11
+    ],
+    "coefficient": [
+     "696349355"
+    ]
+   },
+   {
+    "exponents": [
+     4,
+     12
+    ],
+    "coefficient": [
+     "1429872936"
+    ]
+   },
+   {
+    "exponents": [
+     4,
+     13
+    ],
+    "coefficient": [
+     "1978586616"
+    ]
+   },
+   {
+    "exponents": [
+     4,
+     14
+    ],
+    "coefficient": [
+     "341280990"
+    ]
+   },
+   {
+    "exponents": [
+     4,
+     15
+    ],
+    "coefficient": [
+     "767456459"
+    ]
+   },
+   {
+    "exponents": [
+     4,
+     16
+    ],
+    "coefficient": [
+     "423030983"
+    ]
+   },
+   {
+    "exponents": [
+     4,
+     17
+    ],
+    "coefficient": [
+     "1839710046"
+    ]
+   },
+   {
+    "exponents": [
+     4,
+     18
+    ],
+    "coefficient": [
+     "1736157251"
+    ]
+   },
+   {
+    "exponents": [
+     4,
+     19
+    ],
+    "coefficient": [
+     "52130295"
+    ]
+   },
+   {
+    "exponents": [
+     4,
+     20
+    ],
+    "coefficient": [
+     "202782663"
+    ]
+   },
+   {
+    "exponents": [
+     4,
+     21
+    ],
+    "coefficient": [
+     "544596234"
+    ]
+   },
+   {
+    "exponents": [
+     4,
+     22
+    ],
+    "coefficient": [
+     "691761397"
+    ]
+   },
+   {
+    "exponents": [
+     4,
+     23
+    ],
+    "coefficient": [
+     "1883930676"
+    ]
+   },
+   {
+    "exponents": [
+     5,
+     0
+    ],
+    "coefficient": [
+     "572730869"
+    ]
+   },
+   {
+    "exponents": [
+     5,
+     1
+    ],
+    "coefficient": [
+     "1738125408"
+    ]
+   },
+   {
+    "exponents": [
+     5,
+     2
+    ],
+    "coefficient": [
+     "2105908382"
+    ]
+   },
+   {
+    "exponents": [
+     5,
+     3
+    ],
+    "coefficient": [
+     "1636700396"
+    ]
+   },
+   {
+    "exponents": [
+     5,
+     4
+    ],
+    "coefficient": [
+     "752108662"
+    ]
+   },
+   {
+    "exponents": [
+     5,
+     5
+    ],
+    "coefficient": [
+     "1039986651"
+    ]
+   },
+   {
+    "exponents": [
+     5,
+     6
+    ],
+    "coefficient": [
+     "1304170013"
+    ]
+   },
+   {
+    "exponents": [
+     5,
+     7
+    ],
+    "coefficient": [
+     "1184260102"
+    ]
+   },
+   {
+    "exponents": [
+     5,
+     8
+    ],
+    "coefficient": [
+     "751534553"
+    ]
+   },
+   {
+    "exponents": [
+     5,
+     9
+    ],
+    "coefficient": [
+     "279430649"
+    ]
+   },
+   {
+    "exponents": [
+     5,
+     10
+    ],
+    "coefficient": [
+     "210342758"
+    ]
+   },
+   {
+    "exponents": [
+     5,
+     11
+    ],
+    "coefficient": [
+     "756007940"
+    ]
+   },
+   {
+    "exponents": [
+     5,
+     12
+    ],
+    "coefficient": [
+     "1140381812"
+    ]
+   },
+   {
+    "exponents": [
+     5,
+     13
+    ],
+    "coefficient": [
+     "2062385012"
+    ]
+   },
+   {
+    "exponents": [
+     5,
+     14
+    ],
+    "coefficient": [
+     "490325016"
+    ]
+   },
+   {
+    "exponents": [
+     5,
+     15
+    ],
+    "coefficient": [
+     "788660102"
+    ]
+   },
+   {
+    "exponents": [
+     5,
+     16
+    ],
+    "coefficient": [
+     "202542575"
+    ]
+   },
+   {
+    "exponents": [
+     5,
+     17
+    ],
+    "coefficient": [
+     "1207506980"
+    ]
+   },
+   {
+    "exponents": [
+     5,
+     18
+    ],
+    "coefficient": [
+     "1384646171"
+    ]
+   },
+   {
+    "exponents": [
+     5,
+     19
+    ],
+    "coefficient": [
+     "1870782777"
+    ]
+   },
+   {
+    "exponents": [
+     5,
+     20
+    ],
+    "coefficient": [
+     "145549223"
+    ]
+   },
+   {
+    "exponents": [
+     5,
+     21
+    ],
+    "coefficient": [
+     "1946919977"
+    ]
+   },
+   {
+    "exponents": [
+     5,
+     22
+    ],
+    "coefficient": [
+     "1059291325"
+    ]
+   },
+   {
+    "exponents": [
+     6,
+     0
+    ],
+    "coefficient": [
+     "1832103758"
+    ]
+   },
+   {
+    "exponents": [
+     6,
+     1
+    ],
+    "coefficient": [
+     "1031111418"
+    ]
+   },
+   {
+    "exponents": [
+     6,
+     2
+    ],
+    "coefficient": [
+     "389240882"
+    ]
+   },
+   {
+    "exponents": [
+     6,
+     3
+    ],
+    "coefficient": [
+     "204010786"
+    ]
+   },
+   {
+    "exponents": [
+     6,
+     4
+    ],
+    "coefficient": [
+     "817470161"
+    ]
+   },
+   {
+    "exponents": [
+     6,
+     5
+    ],
+    "coefficient": [
+     "1225985107"
+    ]
+   },
+   {
+    "exponents": [
+     6,
+     6
+    ],
+    "coefficient": [
+     "737604336"
+    ]
+   },
+   {
+    "exponents": [
+     6,
+     7
+    ],
+    "coefficient": [
+     "386060036"
+    ]
+   },
+   {
+    "exponents": [
+     6,
+     8
+    ],
+    "coefficient": [
+     "1933205558"
+    ]
+   },
+   {
+    "exponents": [
+     6,
+     9
+    ],
+    "coefficient": [
+     "2000337560"
+    ]
+   },
+   {
+    "exponents": [
+     6,
+     10
+    ],
+    "coefficient": [
+     "1244560432"
+    ]
+   },
+   {
+    "exponents": [
+     6,
+     11
+    ],
+    "coefficient": [
+     "1461345007"
+    ]
+   },
+   {
+    "exponents": [
+     6,
+     12
+    ],
+    "coefficient": [
+     "1209237250"
+    ]
+   },
+   {
+    "exponents": [
+     6,
+     13
+    ],
+    "coefficient": [
+     "1108236906"
+    ]
+   },
+   {
+    "exponents": [
+     6,
+     14
+    ],
+    "coefficient": [
+     "1920880651"
+    ]
+   },
+   {
+    "exponents": [
+     6,
+     15
+    ],
+    "coefficient": [
+     "420626554"
+    ]
+   },
+   {
+    "exponents": [
+     6,
+     16
+    ],
+    "coefficient": [
+     "474713625"
+    ]
+   },
+   {
+    "exponents": [
+     6,
+     17
+    ],
+    "coefficient": [
+     "1265189081"
+    ]
+   },
+   {
+    "exponents": [
+     6,
+     18
+    ],
+    "coefficient": [
+     "807637708"
+    ]
+   },
+   {
+    "exponents": [
+     6,
+     19
+    ],
+    "coefficient": [
+     "97258437"
+    ]
+   },
+   {
+    "exponents": [
+     6,
+     20
+    ],
+    "coefficient": [
+     "670964171"
+    ]
+   },
+   {
+    "exponents": [
+     6,
+     21
+    ],
+    "coefficient": [
+     "765218481"
+    ]
+   },
+   {
+    "exponents": [
+     7,
+     0
+    ],
+    "coefficient": [
+     "1418951125"
+    ]
+   },
+   {
+    "exponents": [
+     7,
+     1
+    ],
+    "coefficient": [
+     "954813786"
+    ]
+   },
+   {
+    "exponents": [
+     7,
+     2
+    ],
+    "coefficient": [
+     "1589657474"
+    ]
+   },
+   {
+    "exponents": [
+     7,
+     3
+    ],
+    "coefficient": [
+     "945483285"
+    ]
+   },
+   {
+    "exponents": [
+     7,
+     4
+    ],
+    "coefficient": [
+     "909922351"
+    ]
+   },
+   {
+    "exponents": [
+     7,
+     5
+    ],
+    "coefficient": [
+     "759000830"
+    ]
+   },
+   {
+    "exponents": [
+     7,
+     6
+    ],
+    "coefficient": [
+     "1173917035"
+    ]
+   },
+   {
+    "exponents": [
+     7,
+     7
+    ],
+    "coefficient": [
+     "1564152107"
+    ]
+   },
+   {
+    "exponents": [
+     7,
+     8
+    ],
+    "coefficient": [
+     "1958757137"
+    ]
+   },
+   {
+    "exponents": [
+     7,
+     9
+    ],
+    "coefficient": [
+     "1896686603"
+    ]
+   },
+   {
+    "exponents": [
+     7,
+     10
+    ],
+    "coefficient": [
+     "924700333"
+    ]
+   },
+   {
+    "exponents": [
+     7,
+     11
+    ],
+    "coefficient": [
+     "2097766465"
+    ]
+   },
+   {
+    "exponents": [
+     7,
+     12
+    ],
+    "coefficient": [
+     "167172863"
+    ]
+   },
+   {
+    "exponents": [
+     7,
+     13
+    ],
+    "coefficient": [
+     "435880882"
+    ]
+   },
+   {
+    "exponents": [
+     7,
+     14
+    ],
+    "coefficient": [
+     "1858811956"
+    ]
+   },
+   {
+    "exponents": [
+     7,
+     15
+    ],
+    "coefficient": [
+     "396300348"
+    ]
+   },
+   {
+    "exponents": [
+     7,
+     16
+    ],
+    "coefficient": [
+     "277543516"
+    ]
+   },
+   {
+    "exponents": [
+     7,
+     17
+    ],
+    "coefficient": [
+     "188293721"
+    ]
+   },
+   {
+    "exponents": [
+     7,
+     18
+    ],
+    "coefficient": [
+     "1019808133"
+    ]
+   },
+   {
+    "exponents": [
+     7,
+     19
+    ],
+    "coefficient": [
+     "348494925"
+    ]
+   },
+   {
+    "exponents": [
+     7,
+     20
+    ],
+    "coefficient": [
+     "1715820154"
+    ]
+   },
+   {
+    "exponents": [
+     8,
+     0
+    ],
+    "coefficient": [
+     "311934830"
+    ]
+   },
+   {
+    "exponents": [
+     8,
+     1
+    ],
+    "coefficient": [
+     "102399017"
+    ]
+   },
+   {
+    "exponents": [
+     8,
+     2
+    ],
+    "coefficient": [
+     "887872443"
+    ]
+   },
+   {
+    "exponents": [
+     8,
+     3
+    ],
+    "coefficient": [
+     "1017911176"
+    ]
+   },
+   {
+    "exponents": [
+     8,
+     4
+    ],
+    "coefficient": [
+     "1414747813"
+    ]
+   },
+   {
+    "exponents": [
+     8,
+     5
+    ],
+    "coefficient": [
+     "1244396890"
+    ]
+   },
+   {
+    "exponents": [
+     8,
+     6
+    ],
+    "coefficient": [
+     "1343084311"
+    ]
+   },
+   {
+    "exponents": [
+     8,
+     7
+    ],
+    "coefficient": [
+     "1126874459"
+    ]
+   },
+   {
+    "exponents": [
+     8,
+     8
+    ],
+    "coefficient": [
+     "419300033"
+    ]
+   },
+   {
+    "exponents": [
+     8,
+     9
+    ],
+    "coefficient": [
+     "1079249156"
+    ]
+   },
+   {
+    "exponents": [
+     8,
+     10
+    ],
+    "coefficient": [
+     "1325363954"
+    ]
+   },
+   {
+    "exponents": [
+     8,
+     11
+    ],
+    "coefficient": [
+     "1038092249"
+    ]
+   },
+   {
+    "exponents": [
+     8,
+     12
+    ],
+    "coefficient": [
+     "1872510463"
+    ]
+   },
+   {
+    "exponents": [
+     8,
+     13
+    ],
+    "coefficient": [
+     "118506596"
+    ]
+   },
+   {
+    "exponents": [
+     8,
+     14
+    ],
+    "coefficient": [
+     "295520228"
+    ]
+   },
+   {
+    "exponents": [
+     8,
+     15
+    ],
+    "coefficient": [
+     "880398458"
+    ]
+   },
+   {
+    "exponents": [
+     8,
+     16
+    ],
+    "coefficient": [
+     "1329573160"
+    ]
+   },
+   {
+    "exponents": [
+     8,
+     17
+    ],
+    "coefficient": [
+     "769061272"
+    ]
+   },
+   {
+    "exponents": [
+     8,
+     18
+    ],
+    "coefficient": [
+     "2102037429"
+    ]
+   },
+   {
+    "exponents": [
+     8,
+     19
+    ],
+    "coefficient": [
+     "2034168148"
+    ]
+   },
+   {
+    "exponents": [
+     9,
+     0
+    ],
+    "coefficient": [
+     "634233743"
+    ]
+   },
+   {
+    "exponents": [
+     9,
+     1
+    ],
+    "coefficient": [
+     "1381948471"
+    ]
+   },
+   {
+    "exponents": [
+     9,
+     2
+    ],
+    "coefficient": [
+     "675452120"
+    ]
+   },
+   {
+    "exponents": [
+     9,
+     3
+    ],
+    "coefficient": [
+     "1417022038"
+    ]
+   },
+   {
+    "exponents": [
+     9,
+     4
+    ],
+    "coefficient": [
+     "623894750"
+    ]
+   },
+   {
+    "exponents": [
+     9,
+     5
+    ],
+    "coefficient": [
+     "770139782"
+    ]
+   },
+   {
+    "exponents": [
+     9,
+     6
+    ],
+    "coefficient": [
+     "1144510184"
+    ]
+   },
+   {
+    "exponents": [
+     9,
+     7
+    ],
+    "coefficient": [
+     "649915641"
+    ]
+   },
+   {
+    "exponents": [
+     9,
+     8
+    ],
+    "coefficient": [
+     "1336916228"
+    ]
+   },
+   {
+    "exponents": [
+     9,
+     9
+    ],
+    "coefficient": [
+     "1543013167"
+    ]
+   },
+   {
+    "exponents": [
+     9,
+     10
+    ],
+    "coefficient": [
+     "1374594153"
+    ]
+   },
+   {
+    "exponents": [
+     9,
+     11
+    ],
+    "coefficient": [
+     "148685006"
+    ]
+   },
+   {
+    "exponents": [
+     9,
+     12
+    ],
+    "coefficient": [
+     "1988864294"
+    ]
+   },
+   {
+    "exponents": [
+     9,
+     13
+    ],
+    "coefficient": [
+     "1816016842"
+    ]
+   },
+   {
+    "exponents": [
+     9,
+     14
+    ],
+    "coefficient": [
+     "325618078"
+    ]
+   },
+   {
+    "exponents": [
+     9,
+     15
+    ],
+    "coefficient": [
+     "476280720"
+    ]
+   },
+   {
+    "exponents": [
+     9,
+     16
+    ],
+    "coefficient": [
+     "702158741"
+    ]
+   },
+   {
+    "exponents": [
+     9,
+     17
+    ],
+    "coefficient": [
+     "1569274130"
+    ]
+   },
+   {
+    "exponents": [
+     9,
+     18
+    ],
+    "coefficient": [
+     "496633841"
+    ]
+   },
+   {
+    "exponents": [
+     10,
+     0
+    ],
+    "coefficient": [
+     "1602280935"
+    ]
+   },
+   {
+    "exponents": [
+     10,
+     1
+    ],
+    "coefficient": [
+     "1580889639"
+    ]
+   },
+   {
+    "exponents": [
+     10,
+     2
+    ],
+    "coefficient": [
+     "1887020701"
+    ]
+   },
+   {
+    "exponents": [
+     10,
+     3
+    ],
+    "coefficient": [
+     "548447376"
+    ]
+   },
+   {
+    "exponents": [
+     10,
+     4
+    ],
+    "coefficient": [
+     "673376404"
+    ]
+   },
+   {
+    "exponents": [
+     10,
+     5
+    ],
+    "coefficient": [
+     "155470794"
+    ]
+   },
+   {
+    "exponents": [
+     10,
+     6
+    ],
+    "coefficient": [
+     "1581110654"
+    ]
+   },
+   {
+    "exponents": [
+     10,
+     7
+    ],
+    "coefficient": [
+     "866541173"
+    ]
+   },
+   {
+    "exponents": [
+     10,
+     8
+    ],
+    "coefficient": [
+     "829478232"
+    ]
+   },
+   {
+    "exponents": [
+     10,
+     9
+    ],
+    "coefficient": [
+     "1196763155"
+    ]
+   },
+   {
+    "exponents": [
+     10,
+     10
+    ],
+    "coefficient": [
+     "889849615"
+    ]
+   },
+   {
+    "exponents": [
+     10,
+     11
+    ],
+    "coefficient": [
+     "2085457219"
+    ]
+   },
+   {
+    "exponents": [
+     10,
+     12
+    ],
+    "coefficient": [
+     "1191281410"
+    ]
+   },
+   {
+    "exponents": [
+     10,
+     13
+    ],
+    "coefficient": [
+     "754868805"
+    ]
+   },
+   {
+    "exponents": [
+     10,
+     14
+    ],
+    "coefficient": [
+     "993320713"
+    ]
+   },
+   {
+    "exponents": [
+     10,
+     15
+    ],
+    "coefficient": [
+     "1928996690"
+    ]
+   },
+   {
+    "exponents": [
+     10,
+     16
+    ],
+    "coefficient": [
+     "712244252"
+    ]
+   },
+   {
+    "exponents": [
+     10,
+     17
+    ],
+    "coefficient": [
+     "1058803148"
+    ]
+   },
+   {
+    "exponents": [
+     11,
+     0
+    ],
+    "coefficient": [
+     "2111745319"
+    ]
+   },
+   {
+    "exponents": [
+     11,
+     1
+    ],
+    "coefficient": [
+     "1592923381"
+    ]
+   },
+   {
+    "exponents": [
+     11,
+     2
+    ],
+    "coefficient": [
+     "1977346401"
+    ]
+   },
+   {
+    "exponents": [
+     11,
+     3
+    ],
+    "coefficient": [
+     "2060311107"
+    ]
+   },
+   {
+    "exponents": [
+     11,
+     4
+    ],
+    "coefficient": [
+     "565825495"
+    ]
+   },
+   {
+    "exponents": [
+     11,
+     5
+    ],
+    "coefficient": [
+     "696928769"
+    ]
+   },
+   {
+    "exponents": [
+     11,
+     6
+    ],
+    "coefficient": [
+     "984582609"
+    ]
+   },
+   {
+    "exponents": [
+     11,
+     7
+    ],
+    "coefficient": [
+     "1618397757"
+    ]
+   },
+   {
+    "exponents": [
+     11,
+     8
+    ],
+    "coefficient": [
+     "732182729"
+    ]
+   },
+   {
+    "exponents": [
+     11,
+     9
+    ],
+    "coefficient": [
+     "1581930455"
+    ]
+   },
+   {
+    "exponents": [
+     11,
+     10
+    ],
+    "coefficient": [
+     "533021593"
+    ]
+   },
+   {
+    "exponents": [
+     11,
+     11
+    ],
+    "coefficient": [
+     "1566191247"
+    ]
+   },
+   {
+    "exponents": [
+     11,
+     12
+    ],
+    "coefficient": [
+     "20879655"
+    ]
+   },
+   {
+    "exponents": [
+     11,
+     13
+    ],
+    "coefficient": [
+     "225772010"
+    ]
+   },
+   {
+    "exponents": [
+     11,
+     14
+    ],
+    "coefficient": [
+     "870597352"
+    ]
+   },
+   {
+    "exponents": [
+     11,
+     15
+    ],
+    "coefficient": [
+     "1738530468"
+    ]
+   },
+   {
+    "exponents": [
+     11,
+     16
+    ],
+    "coefficient": [
+     "490913213"
+    ]
+   },
+   {
+    "exponents": [
+     12,
+     0
+    ],
+    "coefficient": [
+     "538436551"
+    ]
+   },
+   {
+    "exponents": [
+     12,
+     1
+    ],
+    "coefficient": [
+     "175208308"
+    ]
+   },
+   {
+    "exponents": [
+     12,
+     2
+    ],
+    "coefficient": [
+     "2096209267"
+    ]
+   },
+   {
+    "exponents": [
+     12,
+     3
+    ],
+    "coefficient": [
+     "146874689"
+    ]
+   },
+   {
+    "exponents": [
+     12,
+     4
+    ],
+    "coefficient": [
+     "1018129202"
+    ]
+   },
+   {
+    "exponents": [
+     12,
+     5
+    ],
+    "coefficient": [
+     "793557415"
+    ]
+   },
+   {
+    "exponents": [
+     12,
+     6
+    ],
+    "coefficient": [
+     "637158428"
+    ]
+   },
+   {
+    "exponents": [
+     12,
+     7
+    ],
+    "coefficient": [
+     "564030476"
+    ]
+   },
+   {
+    "exponents": [
+     12,
+     8
+    ],
+    "coefficient": [
+     "1985755081"
+    ]
+   },
+   {
+    "exponents": [
+     12,
+     9
+    ],
+    "coefficient": [
+     "1908435786"
+    ]
+   },
+   {
+    "exponents": [
+     12,
+     10
+    ],
+    "coefficient": [
+     "984769872"
+    ]
+   },
+   {
+    "exponents": [
+     12,
+     11
+    ],
+    "coefficient": [
+     "1050892437"
+    ]
+   },
+   {
+    "exponents": [
+     12,
+     12
+    ],
+    "coefficient": [
+     "1169627458"
+    ]
+   },
+   {
+    "exponents": [
+     12,
+     13
+    ],
+    "coefficient": [
+     "1608963944"
+    ]
+   },
+   {
+    "exponents": [
+     12,
+     14
+    ],
+    "coefficient": [
+     "2053163560"
+    ]
+   },
+   {
+    "exponents": [
+     12,
+     15
+    ],
+    "coefficient": [
+     "440517811"
+    ]
+   },
+   {
+    "exponents": [
+     13,
+     0
+    ],
+    "coefficient": [
+     "610357006"
+    ]
+   },
+   {
+    "exponents": [
+     13,
+     1
+    ],
+    "coefficient": [
+     "558237311"
+    ]
+   },
+   {
+    "exponents": [
+     13,
+     2
+    ],
+    "coefficient": [
+     "1262192041"
+    ]
+   },
+   {
+    "exponents": [
+     13,
+     3
+    ],
+    "coefficient": [
+     "643192141"
+    ]
+   },
+   {
+    "exponents": [
+     13,
+     4
+    ],
+    "coefficient": [
+     "545112411"
+    ]
+   },
+   {
+    "exponents": [
+     13,
+     5
+    ],
+    "coefficient": [
+     "2064754161"
+    ]
+   },
+   {
+    "exponents": [
+     13,
+     6
+    ],
+    "coefficient": [
+     "2083287775"
+    ]
+   },
+   {
+    "exponents": [
+     13,
+     7
+    ],
+    "coefficient": [
+     "735576769"
+    ]
+   },
+   {
+    "exponents": [
+     13,
+     8
+    ],
+    "coefficient": [
+     "1319139915"
+    ]
+   },
+   {
+    "exponents": [
+     13,
+     9
+    ],
+    "coefficient": [
+     "2052633756"
+    ]
+   },
+   {
+    "exponents": [
+     13,
+     10
+    ],
+    "coefficient": [
+     "1406376967"
+    ]
+   },
+   {
+    "exponents": [
+     13,
+     11
+    ],
+    "coefficient": [
+     "757789052"
+    ]
+   },
+   {
+    "exponents": [
+     13,
+     12
+    ],
+    "coefficient": [
+     "249059845"
+    ]
+   },
+   {
+    "exponents": [
+     13,
+     13
+    ],
+    "coefficient": [
+     "2088456475"
+    ]
+   },
+   {
+    "exponents": [
+     13,
+     14
+    ],
+    "coefficient": [
+     "269623005"
+    ]
+   },
+   {
+    "exponents": [
+     14,
+     0
+    ],
+    "coefficient": [
+     "1661684056"
+    ]
+   },
+   {
+    "exponents": [
+     14,
+     1
+    ],
+    "coefficient": [
+     "804321468"
+    ]
+   },
+   {
+    "exponents": [
+     14,
+     2
+    ],
+    "coefficient": [
+     "1450941716"
+    ]
+   },
+   {
+    "exponents": [
+     14,
+     3
+    ],
+    "coefficient": [
+     "858290767"
+    ]
+   },
+   {
+    "exponents": [
+     14,
+     4
+    ],
+    "coefficient": [
+     "958551092"
+    ]
+   },
+   {
+    "exponents": [
+     14,
+     5
+    ],
+    "coefficient": [
+     "1139853022"
+    ]
+   },
+   {
+    "exponents": [
+     14,
+     6
+    ],
+    "coefficient": [
+     "1927329254"
+    ]
+   },
+   {
+    "exponents": [
+     14,
+     7
+    ],
+    "coefficient": [
+     "11251616"
+    ]
+   },
+   {
+    "exponents": [
+     14,
+     8
+    ],
+    "coefficient": [
+     "159443308"
+    ]
+   },
+   {
+    "exponents": [
+     14,
+     9
+    ],
+    "coefficient": [
+     "2045353359"
+    ]
+   },
+   {
+    "exponents": [
+     14,
+     10
+    ],
+    "coefficient": [
+     "1646285971"
+    ]
+   },
+   {
+    "exponents": [
+     14,
+     11
+    ],
+    "coefficient": [
+     "26429049"
+    ]
+   },
+   {
+    "exponents": [
+     14,
+     12
+    ],
+    "coefficient": [
+     "503878501"
+    ]
+   },
+   {
+    "exponents": [
+     14,
+     13
+    ],
+    "coefficient": [
+     "916460007"
+    ]
+   },
+   {
+    "exponents": [
+     15,
+     0
+    ],
+    "coefficient": [
+     "1217604189"
+    ]
+   },
+   {
+    "exponents": [
+     15,
+     1
+    ],
+    "coefficient": [
+     "1902595132"
+    ]
+   },
+   {
+    "exponents": [
+     15,
+     2
+    ],
+    "coefficient": [
+     "1322626862"
+    ]
+   },
+   {
+    "exponents": [
+     15,
+     3
+    ],
+    "coefficient": [
+     "322510885"
+    ]
+   },
+   {
+    "exponents": [
+     15,
+     4
+    ],
+    "coefficient": [
+     "856123407"
+    ]
+   },
+   {
+    "exponents": [
+     15,
+     5
+    ],
+    "coefficient": [
+     "1315515581"
+    ]
+   },
+   {
+    "exponents": [
+     15,
+     6
+    ],
+    "coefficient": [
+     "729098280"
+    ]
+   },
+   {
+    "exponents": [
+     15,
+     7
+    ],
+    "coefficient": [
+     "1069164404"
+    ]
+   },
+   {
+    "exponents": [
+     15,
+     8
+    ],
+    "coefficient": [
+     "586610681"
+    ]
+   },
+   {
+    "exponents": [
+     15,
+     9
+    ],
+    "coefficient": [
+     "1654466306"
+    ]
+   },
+   {
+    "exponents": [
+     15,
+     10
+    ],
+    "coefficient": [
+     "1656637650"
+    ]
+   },
+   {
+    "exponents": [
+     15,
+     11
+    ],
+    "coefficient": [
+     "2099367680"
+    ]
+   },
+   {
+    "exponents": [
+     15,
+     12
+    ],
+    "coefficient": [
+     "615311624"
+    ]
+   },
+   {
+    "exponents": [
+     16,
+     0
+    ],
+    "coefficient": [
+     "1800641417"
+    ]
+   },
+   {
+    "exponents": [
+     16,
+     1
+    ],
+    "coefficient": [
+     "1962848071"
+    ]
+   },
+   {
+    "exponents": [
+     16,
+     2
+    ],
+    "coefficient": [
+     "981934959"
+    ]
+   },
+   {
+    "exponents": [
+     16,
+     3
+    ],
+    "coefficient": [
+     "1392879913"
+    ]
+   },
+   {
+    "exponents": [
+     16,
+     4
+    ],
+    "coefficient": [
+     "967459667"
+    ]
+   },
+   {
+    "exponents": [
+     16,
+     5
+    ],
+    "coefficient": [
+     "746802778"
+    ]
+   },
+   {
+    "exponents": [
+     16,
+     6
+    ],
+    "coefficient": [
+     "84237195"
+    ]
+   },
+   {
+    "exponents": [
+     16,
+     7
+    ],
+    "coefficient": [
+     "1031577889"
+    ]
+   },
+   {
+    "exponents": [
+     16,
+     8
+    ],
+    "coefficient": [
+     "462527585"
+    ]
+   },
+   {
+    "exponents": [
+     16,
+     9
+    ],
+    "coefficient": [
+     "1408942767"
+    ]
+   },
+   {
+    "exponents": [
+     16,
+     10
+    ],
+    "coefficient": [
+     "1995314502"
+    ]
+   },
+   {
+    "exponents": [
+     16,
+     11
+    ],
+    "coefficient": [
+     "1357940918"
+    ]
+   },
+   {
+    "exponents": [
+     17,
+     0
+    ],
+    "coefficient": [
+     "1448083687"
+    ]
+   },
+   {
+    "exponents": [
+     17,
+     1
+    ],
+    "coefficient": [
+     "676199720"
+    ]
+   },
+   {
+    "exponents": [
+     17,
+     2
+    ],
+    "coefficient": [
+     "281239485"
+    ]
+   },
+   {
+    "exponents": [
+     17,
+     3
+    ],
+    "coefficient": [
+     "1794639203"
+    ]
+   },
+   {
+    "exponents": [
+     17,
+     4
+    ],
+    "coefficient": [
+     "779944839"
+    ]
+   },
+   {
+    "exponents": [
+     17,
+     5
+    ],
+    "coefficient": [
+     "1735145294"
+    ]
+   },
+   {
+    "exponents": [
+     17,
+     6
+    ],
+    "coefficient": [
+     "1081196971"
+    ]
+   },
+   {
+    "exponents": [
+     17,
+     7
+    ],
+    "coefficient": [
+     "512737989"
+    ]
+   },
+   {
+    "exponents": [
+     17,
+     8
+    ],
+    "coefficient": [
+     "387734921"
+    ]
+   },
+   {
+    "exponents": [
+     17,
+     9
+    ],
+    "coefficient": [
+     "706678658"
+    ]
+   },
+   {
+    "exponents": [
+     17,
+     10
+    ],
+    "coefficient": [
+     "48718183"
+    ]
+   },
+   {
+    "exponents": [
+     18,
+     0
+    ],
+    "coefficient": [
+     "610030312"
+    ]
+   },
+   {
+    "exponents": [
+     18,
+     1
+    ],
+    "coefficient": [
+     "1684099821"
+    ]
+   },
+   {
+    "exponents": [
+     18,
+     2
+    ],
+    "coefficient": [
+     "58127965"
+    ]
+   },
+   {
+    "exponents": [
+     18,
+     3
+    ],
+    "coefficient": [
+     "985644501"
+    ]
+   },
+   {
+    "exponents": [
+     18,
+     4
+    ],
+    "coefficient": [
+     "1713428953"
+    ]
+   },
+   {
+    "exponents": [
+     18,
+     5
+    ],
+    "coefficient": [
+     "2016609108"
+    ]
+   },
+   {
+    "exponents": [
+     18,
+     6
+    ],
+    "coefficient": [
+     "922440697"
+    ]
+   },
+   {
+    "exponents": [
+     18,
+     7
+    ],
+    "coefficient": [
+     "381866934"
+    ]
+   },
+   {
+    "exponents": [
+     18,
+     8
+    ],
+    "coefficient": [
+     "650394571"
+    ]
+   },
+   {
+    "exponents": [
+     18,
+     9
+    ],
+    "coefficient": [
+     "1846956"
+    ]
+   },
+   {
+    "exponents": [
+     19,
+     0
+    ],
+    "coefficient": [
+     "1430192802"
+    ]
+   },
+   {
+    "exponents": [
+     19,
+     1
+    ],
+    "coefficient": [
+     "881579057"
+    ]
+   },
+   {
+    "exponents": [
+     19,
+     2
+    ],
+    "coefficient": [
+     "1753210503"
+    ]
+   },
+   {
+    "exponents": [
+     19,
+     3
+    ],
+    "coefficient": [
+     "2104257577"
+    ]
+   },
+   {
+    "exponents": [
+     19,
+     4
+    ],
+    "coefficient": [
+     "846455365"
+    ]
+   },
+   {
+    "exponents": [
+     19,
+     5
+    ],
+    "coefficient": [
+     "1379889437"
+    ]
+   },
+   {
+    "exponents": [
+     19,
+     6
+    ],
+    "coefficient": [
+     "342580975"
+    ]
+   },
+   {
+    "exponents": [
+     19,
+     7
+    ],
+    "coefficient": [
+     "1817878618"
+    ]
+   },
+   {
+    "exponents": [
+     19,
+     8
+    ],
+    "coefficient": [
+     "236277599"
+    ]
+   },
+   {
+    "exponents": [
+     20,
+     0
+    ],
+    "coefficient": [
+     "1262250292"
+    ]
+   },
+   {
+    "exponents": [
+     20,
+     1
+    ],
+    "coefficient": [
+     "1373630585"
+    ]
+   },
+   {
+    "exponents": [
+     20,
+     2
+    ],
+    "coefficient": [
+     "1203938255"
+    ]
+   },
+   {
+    "exponents": [
+     20,
+     3
+    ],
+    "coefficient": [
+     "1072058668"
+    ]
+   },
+   {
+    "exponents": [
+     20,
+     4
+    ],
+    "coefficient": [
+     "1383563752"
+    ]
+   },
+   {
+    "exponents": [
+     20,
+     5
+    ],
+    "coefficient": [
+     "1412583593"
+    ]
+   },
+   {
+    "exponents": [
+     20,
+     6
+    ],
+    "coefficient": [
+     "1046117017"
+    ]
+   },
+   {
+    "exponents": [
+     20,
+     7
+    ],
+    "coefficient": [
+     "1722414795"
+    ]
+   },
+   {
+    "exponents": [
+     21,
+     0
+    ],
+    "coefficient": [
+     "177787694"
+    ]
+   },
+   {
+    "exponents": [
+     21,
+     1
+    ],
+    "coefficient": [
+     "107454904"
+    ]
+   },
+   {
+    "exponents": [
+     21,
+     2
+    ],
+    "coefficient": [
+     "289270142"
+    ]
+   },
+   {
+    "exponents": [
+     21,
+     3
+    ],
+    "coefficient": [
+     "920661131"
+    ]
+   },
+   {
+    "exponents": [
+     21,
+     4
+    ],
+    "coefficient": [
+     "353661704"
+    ]
+   },
+   {
+    "exponents": [
+     21,
+     5
+    ],
+    "coefficient": [
+     "1142175387"
+    ]
+   },
+   {
+    "exponents": [
+     21,
+     6
+    ],
+    "coefficient": [
+     "428282141"
+    ]
+   },
+   {
+    "exponents": [
+     22,
+     0
+    ],
+    "coefficient": [
+     "7398696"
+    ]
+   },
+   {
+    "exponents": [
+     22,
+     1
+    ],
+    "coefficient": [
+     "1047825610"
+    ]
+   },
+   {
+    "exponents": [
+     22,
+     2
+    ],
+    "coefficient": [
+     "745218075"
+    ]
+   },
+   {
+    "exponents": [
+     22,
+     3
+    ],
+    "coefficient": [
+     "1758560379"
+    ]
+   },
+   {
+    "exponents": [
+     22,
+     4
+    ],
+    "coefficient": [
+     "695185726"
+    ]
+   },
+   {
+    "exponents": [
+     22,
+     5
+    ],
+    "coefficient": [
+     "393698600"
+    ]
+   },
+   {
+    "exponents": [
+     23,
+     0
+    ],
+    "coefficient": [
+     "1980109128"
+    ]
+   },
+   {
+    "exponents": [
+     23,
+     1
+    ],
+    "coefficient": [
+     "1899459624"
+    ]
+   },
+   {
+    "exponents": [
+     23,
+     2
+    ],
+    "coefficient": [
+     "879261268"
+    ]
+   },
+   {
+    "exponents": [
+     23,
+     3
+    ],
+    "coefficient": [
+     "489749452"
+    ]
+   },
+   {
+    "exponents": [
+     23,
+     4
+    ],
+    "coefficient": [
+     "993293813"
+    ]
+   },
+   {
+    "exponents": [
+     24,
+     0
+    ],
+    "coefficient": [
+     "1101625220"
+    ]
+   },
+   {
+    "exponents": [
+     24,
+     1
+    ],
+    "coefficient": [
+     "264613711"
+    ]
+   },
+   {
+    "exponents": [
+     24,
+     2
+    ],
+    "coefficient": [
+     "123099464"
+    ]
+   },
+   {
+    "exponents": [
+     24,
+     3
+    ],
+    "coefficient": [
+     "1694122291"
+    ]
+   },
+   {
+    "exponents": [
+     25,
+     0
+    ],
+    "coefficient": [
+     "1036930388"
+    ]
+   },
+   {
+    "exponents": [
+     25,
+     1
+    ],
+    "coefficient": [
+     "766135499"
+    ]
+   },
+   {
+    "exponents": [
+     25,
+     2
+    ],
+    "coefficient": [
+     "174812592"
+    ]
+   },
+   {
+    "exponents": [
+     26,
+     0
+    ],
+    "coefficient": [
+     "831776452"
+    ]
+   },
+   {
+    "exponents": [
+     26,
+     1
+    ],
+    "coefficient": [
+     "1888277724"
+    ]
+   },
+   {
+    "exponents": [
+     27,
+     0
+    ],
+    "coefficient": [
+     "624737928"
+    ]
+   }
+  ],
+  [
+   {
+    "exponents": [
+     0,
+     0
+    ],
+    "coefficient": [
+     "1178065178"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     1
+    ],
+    "coefficient": [
+     "66409564"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     2
+    ],
+    "coefficient": [
+     "1218209568"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     3
+    ],
+    "coefficient": [
+     "646607079"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     4
+    ],
+    "coefficient": [
+     "1254126867"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     5
+    ],
+    "coefficient": [
+     "1864718803"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     6
+    ],
+    "coefficient": [
+     "462775560"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     7
+    ],
+    "coefficient": [
+     "350032414"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     8
+    ],
+    "coefficient": [
+     "309663110"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     9
+    ],
+    "coefficient": [
+     "1632061152"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     10
+    ],
+    "coefficient": [
+     "530738505"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     11
+    ],
+    "coefficient": [
+     "830308494"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     12
+    ],
+    "coefficient": [
+     "429152861"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     13
+    ],
+    "coefficient": [
+     "1575953257"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     14
+    ],
+    "coefficient": [
+     "627021222"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     15
+    ],
+    "coefficient": [
+     "1880362510"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     16
+    ],
+    "coefficient": [
+     "993639103"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     17
+    ],
+    "coefficient": [
+     "118958150"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     18
+    ],
+    "coefficient": [
+     "1744436092"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     19
+    ],
+    "coefficient": [
+     "660745951"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     20
+    ],
+    "coefficient": [
+     "1272534517"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     21
+    ],
+    "coefficient": [
+     "1231312134"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     22
+    ],
+    "coefficient": [
+     "351747702"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     23
+    ],
+    "coefficient": [
+     "667302968"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     24
+    ],
+    "coefficient": [
+     "2082779013"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     25
+    ],
+    "coefficient": [
+     "1968977867"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     26
+    ],
+    "coefficient": [
+     "684718217"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     27
+    ],
+    "coefficient": [
+     "249544954"
+    ]
+   },
+   {
+    "exponents": [
+     1,
+     0
+    ],
+    "coefficient": [
+     "721665150"
+    ]
+   },
+   {
+    "exponents": [
+     1,
+     1
+    ],
+    "coefficient": [
+     "1372120344"
+    ]
+   },
+   {
+    "exponents": [
+     1,
+     2
+    ],
+    "coefficient": [
+     "1474322555"
+    ]
+   },
+   {
+    "exponents": [
+     1,
+     3
+    ],
+    "coefficient": [
+     "752358403"
+    ]
+   },
+   {
+    "exponents": [
+     1,
+     4
+    ],
+    "coefficient": [
+     "1065689788"
+    ]
+   },
+   {
+    "exponents": [
+     1,
+     5
+    ],
+    "coefficient": [
+     "1988074562"
+    ]
+   },
+   {
+    "exponents": [
+     1,
+     6
+    ],
+    "coefficient": [
+     "620478702"
+    ]
+   },
+   {
+    "exponents": [
+     1,
+     7
+    ],
+    "coefficient": [
+     "1787717859"
+    ]
+   },
+   {
+    "exponents": [
+     1,
+     8
+    ],
+    "coefficient": [
+     "1620653907"
+    ]
+   },
+   {
+    "exponents": [
+     1,
+     9
+    ],
+    "coefficient": [
+     "1799427198"
+    ]
+   },
+   {
+    "exponents": [
+     1,
+     10
+    ],
+    "coefficient": [
+     "1102546625"
+    ]
+   },
+   {
+    "exponents": [
+     1,
+     11
+    ],
+    "coefficient": [
+     "743640283"
+    ]
+   },
+   {
+    "exponents": [
+     1,
+     12
+    ],
+    "coefficient": [
+     "1703403246"
+    ]
+   },
+   {
+    "exponents": [
+     1,
+     13
+    ],
+    "coefficient": [
+     "1280655726"
+    ]
+   },
+   {
+    "exponents": [
+     1,
+     14
+    ],
+    "coefficient": [
+     "325285860"
+    ]
+   },
+   {
+    "exponents": [
+     1,
+     15
+    ],
+    "coefficient": [
+     "976218122"
+    ]
+   },
+   {
+    "exponents": [
+     1,
+     16
+    ],
+    "coefficient": [
+     "232463021"
+    ]
+   },
+   {
+    "exponents": [
+     1,
+     17
+    ],
+    "coefficient": [
+     "2057710017"
+    ]
+   },
+   {
+    "exponents": [
+     1,
+     18
+    ],
+    "coefficient": [
+     "556497675"
+    ]
+   },
+   {
+    "exponents": [
+     1,
+     19
+    ],
+    "coefficient": [
+     "925836640"
+    ]
+   },
+   {
+    "exponents": [
+     1,
+     20
+    ],
+    "coefficient": [
+     "928700028"
+    ]
+   },
+   {
+    "exponents": [
+     1,
+     21
+    ],
+    "coefficient": [
+     "1438787766"
+    ]
+   },
+   {
+    "exponents": [
+     1,
+     22
+    ],
+    "coefficient": [
+     "1958750974"
+    ]
+   },
+   {
+    "exponents": [
+     1,
+     23
+    ],
+    "coefficient": [
+     "2024131847"
+    ]
+   },
+   {
+    "exponents": [
+     1,
+     24
+    ],
+    "coefficient": [
+     "1591149229"
+    ]
+   },
+   {
+    "exponents": [
+     1,
+     25
+    ],
+    "coefficient": [
+     "1130635153"
+    ]
+   },
+   {
+    "exponents": [
+     1,
+     26
+    ],
+    "coefficient": [
+     "1982945538"
+    ]
+   },
+   {
+    "exponents": [
+     2,
+     0
+    ],
+    "coefficient": [
+     "2083623671"
+    ]
+   },
+   {
+    "exponents": [
+     2,
+     1
+    ],
+    "coefficient": [
+     "2121108193"
+    ]
+   },
+   {
+    "exponents": [
+     2,
+     2
+    ],
+    "coefficient": [
+     "726341692"
+    ]
+   },
+   {
+    "exponents": [
+     2,
+     3
+    ],
+    "coefficient": [
+     "515673579"
+    ]
+   },
+   {
+    "exponents": [
+     2,
+     4
+    ],
+    "coefficient": [
+     "521749026"
+    ]
+   },
+   {
+    "exponents": [
+     2,
+     5
+    ],
+    "coefficient": [
+     "572063009"
+    ]
+   },
+   {
+    "exponents": [
+     2,
+     6
+    ],
+    "coefficient": [
+     "2117697960"
+    ]
+   },
+   {
+    "exponents": [
+     2,
+     7
+    ],
+    "coefficient": [
+     "326870650"
+    ]
+   },
+   {
+    "exponents": [
+     2,
+     8
+    ],
+    "coefficient": [
+     "122141420"
+    ]
+   },
+   {
+    "exponents": [
+     2,
+     9
+    ],
+    "coefficient": [
+     "113782502"
+    ]
+   },
+   {
+    "exponents": [
+     2,
+     10
+    ],
+    "coefficient": [
+     "784993889"
+    ]
+   },
+   {
+    "exponents": [
+     2,
+     11
+    ],
+    "coefficient": [
+     "1504023395"
+    ]
+   },
+   {
+    "exponents": [
+     2,
+     12
+    ],
+    "coefficient": [
+     "1511700215"
+    ]
+   },
+   {
+    "exponents": [
+     2,
+     13
+    ],
+    "coefficient": [
+     "343726311"
+    ]
+   },
+   {
+    "exponents": [
+     2,
+     14
+    ],
+    "coefficient": [
+     "2091387655"
+    ]
+   },
+   {
+    "exponents": [
+     2,
+     15
+    ],
+    "coefficient": [
+     "1448830642"
+    ]
+   },
+   {
+    "exponents": [
+     2,
+     16
+    ],
+    "coefficient": [
+     "1728731250"
+    ]
+   },
+   {
+    "exponents": [
+     2,
+     17
+    ],
+    "coefficient": [
+     "1106237183"
+    ]
+   },
+   {
+    "exponents": [
+     2,
+     18
+    ],
+    "coefficient": [
+     "1998076977"
+    ]
+   },
+   {
+    "exponents": [
+     2,
+     19
+    ],
+    "coefficient": [
+     "258148276"
+    ]
+   },
+   {
+    "exponents": [
+     2,
+     20
+    ],
+    "coefficient": [
+     "1289335614"
+    ]
+   },
+   {
+    "exponents": [
+     2,
+     21
+    ],
+    "coefficient": [
+     "151129063"
+    ]
+   },
+   {
+    "exponents": [
+     2,
+     22
+    ],
+    "coefficient": [
+     "1428674970"
+    ]
+   },
+   {
+    "exponents": [
+     2,
+     23
+    ],
+    "coefficient": [
+     "339534271"
+    ]
+   },
+   {
+    "exponents": [
+     2,
+     24
+    ],
+    "coefficient": [
+     "26909084"
+    ]
+   },
+   {
+    "exponents": [
+     2,
+     25
+    ],
+    "coefficient": [
+     "1122365219"
+    ]
+   },
+   {
+    "exponents": [
+     3,
+     0
+    ],
+    "coefficient": [
+     "416006294"
+    ]
+   },
+   {
+    "exponents": [
+     3,
+     1
+    ],
+    "coefficient": [
+     "678169884"
+    ]
+   },
+   {
+    "exponents": [
+     3,
+     2
+    ],
+    "coefficient": [
+     "17755756"
+    ]
+   },
+   {
+    "exponents": [
+     3,
+     3
+    ],
+    "coefficient": [
+     "1884963009"
+    ]
+   },
+   {
+    "exponents": [
+     3,
+     4
+    ],
+    "coefficient": [
+     "464609217"
+    ]
+   },
+   {
+    "exponents": [
+     3,
+     5
+    ],
+    "coefficient": [
+     "1469975910"
+    ]
+   },
+   {
+    "exponents": [
+     3,
+     6
+    ],
+    "coefficient": [
+     "228694435"
+    ]
+   },
+   {
+    "exponents": [
+     3,
+     7
+    ],
+    "coefficient": [
+     "1563409430"
+    ]
+   },
+   {
+    "exponents": [
+     3,
+     8
+    ],
+    "coefficient": [
+     "1750947119"
+    ]
+   },
+   {
+    "exponents": [
+     3,
+     9
+    ],
+    "coefficient": [
+     "861742556"
+    ]
+   },
+   {
+    "exponents": [
+     3,
+     10
+    ],
+    "coefficient": [
+     "1978394476"
+    ]
+   },
+   {
+    "exponents": [
+     3,
+     11
+    ],
+    "coefficient": [
+     "158256923"
+    ]
+   },
+   {
+    "exponents": [
+     3,
+     12
+    ],
+    "coefficient": [
+     "1148748783"
+    ]
+   },
+   {
+    "exponents": [
+     3,
+     13
+    ],
+    "coefficient": [
+     "638287646"
+    ]
+   },
+   {
+    "exponents": [
+     3,
+     14
+    ],
+    "coefficient": [
+     "2044443709"
+    ]
+   },
+   {
+    "exponents": [
+     3,
+     15
+    ],
+    "coefficient": [
+     "132468534"
+    ]
+   },
+   {
+    "exponents": [
+     3,
+     16
+    ],
+    "coefficient": [
+     "361842497"
+    ]
+   },
+   {
+    "exponents": [
+     3,
+     17
+    ],
+    "coefficient": [
+     "1804424813"
+    ]
+   },
+   {
+    "exponents": [
+     3,
+     18
+    ],
+    "coefficient": [
+     "1533915161"
+    ]
+   },
+   {
+    "exponents": [
+     3,
+     19
+    ],
+    "coefficient": [
+     "616272383"
+    ]
+   },
+   {
+    "exponents": [
+     3,
+     20
+    ],
+    "coefficient": [
+     "1381676533"
+    ]
+   },
+   {
+    "exponents": [
+     3,
+     21
+    ],
+    "coefficient": [
+     "951095898"
+    ]
+   },
+   {
+    "exponents": [
+     3,
+     22
+    ],
+    "coefficient": [
+     "2023415579"
+    ]
+   },
+   {
+    "exponents": [
+     3,
+     23
+    ],
+    "coefficient": [
+     "1944234465"
+    ]
+   },
+   {
+    "exponents": [
+     3,
+     24
+    ],
+    "coefficient": [
+     "1784216621"
+    ]
+   },
+   {
+    "exponents": [
+     4,
+     0
+    ],
+    "coefficient": [
+     "1123434268"
+    ]
+   },
+   {
+    "exponents": [
+     4,
+     1
+    ],
+    "coefficient": [
+     "863728646"
+    ]
+   },
+   {
+    "exponents": [
+     4,
+     2
+    ],
+    "coefficient": [
+     "881793375"
+    ]
+   },
+   {
+    "exponents": [
+     4,
+     3
+    ],
+    "coefficient": [
+     "33043546"
+    ]
+   },
+   {
+    "exponents": [
+     4,
+     4
+    ],
+    "coefficient": [
+     "834437109"
+    ]
+   },
+   {
+    "exponents": [
+     4,
+     5
+    ],
+    "coefficient": [
+     "1284448110"
+    ]
+   },
+   {
+    "exponents": [
+     4,
+     6
+    ],
+    "coefficient": [
+     "927847682"
+    ]
+   },
+   {
+    "exponents": [
+     4,
+     7
+    ],
+    "coefficient": [
+     "146183606"
+    ]
+   },
+   {
+    "exponents": [
+     4,
+     8
+    ],
+    "coefficient": [
+     "1885952168"
+    ]
+   },
+   {
+    "exponents": [
+     4,
+     9
+    ],
+    "coefficient": [
+     "890272174"
+    ]
+   },
+   {
+    "exponents": [
+     4,
+     10
+    ],
+    "coefficient": [
+     "480138698"
+    ]
+   },
+   {
+    "exponents": [
+     4,
+     11
+    ],
+    "coefficient": [
+     "216179790"
+    ]
+   },
+   {
+    "exponents": [
+     4,
+     12
+    ],
+    "coefficient": [
+     "269929067"
+    ]
+   },
+   {
+    "exponents": [
+     4,
+     13
+    ],
+    "coefficient": [
+     "153375105"
+    ]
+   },
+   {
+    "exponents": [
+     4,
+     14
+    ],
+    "coefficient": [
+     "368444944"
+    ]
+   },
+   {
+    "exponents": [
+     4,
+     15
+    ],
+    "coefficient": [
+     "698188649"
+    ]
+   },
+   {
+    "exponents": [
+     4,
+     16
+    ],
+    "coefficient": [
+     "1963804739"
+    ]
+   },
+   {
+    "exponents": [
+     4,
+     17
+    ],
+    "coefficient": [
+     "762673402"
+    ]
+   },
+   {
+    "exponents": [
+     4,
+     18
+    ],
+    "coefficient": [
+     "413548658"
+    ]
+   },
+   {
+    "exponents": [
+     4,
+     19
+    ],
+    "coefficient": [
+     "1082649576"
+    ]
+   },
+   {
+    "exponents": [
+     4,
+     20
+    ],
+    "coefficient": [
+     "927952023"
+    ]
+   },
+   {
+    "exponents": [
+     4,
+     21
+    ],
+    "coefficient": [
+     "695511427"
+    ]
+   },
+   {
+    "exponents": [
+     4,
+     22
+    ],
+    "coefficient": [
+     "316370973"
+    ]
+   },
+   {
+    "exponents": [
+     4,
+     23
+    ],
+    "coefficient": [
+     "1870229669"
+    ]
+   },
+   {
+    "exponents": [
+     5,
+     0
+    ],
+    "coefficient": [
+     "1698103052"
+    ]
+   },
+   {
+    "exponents": [
+     5,
+     1
+    ],
+    "coefficient": [
+     "975012645"
+    ]
+   },
+   {
+    "exponents": [
+     5,
+     2
+    ],
+    "coefficient": [
+     "950992311"
+    ]
+   },
+   {
+    "exponents": [
+     5,
+     3
+    ],
+    "coefficient": [
+     "73633501"
+    ]
+   },
+   {
+    "exponents": [
+     5,
+     4
+    ],
+    "coefficient": [
+     "1647730894"
+    ]
+   },
+   {
+    "exponents": [
+     5,
+     5
+    ],
+    "coefficient": [
+     "841482840"
+    ]
+   },
+   {
+    "exponents": [
+     5,
+     6
+    ],
+    "coefficient": [
+     "518860265"
+    ]
+   },
+   {
+    "exponents": [
+     5,
+     7
+    ],
+    "coefficient": [
+     "1037149223"
+    ]
+   },
+   {
+    "exponents": [
+     5,
+     8
+    ],
+    "coefficient": [
+     "851692157"
+    ]
+   },
+   {
+    "exponents": [
+     5,
+     9
+    ],
+    "coefficient": [
+     "373564061"
+    ]
+   },
+   {
+    "exponents": [
+     5,
+     10
+    ],
+    "coefficient": [
+     "1764041136"
+    ]
+   },
+   {
+    "exponents": [
+     5,
+     11
+    ],
+    "coefficient": [
+     "1860214075"
+    ]
+   },
+   {
+    "exponents": [
+     5,
+     12
+    ],
+    "coefficient": [
+     "1067126680"
+    ]
+   },
+   {
+    "exponents": [
+     5,
+     13
+    ],
+    "coefficient": [
+     "313982441"
+    ]
+   },
+   {
+    "exponents": [
+     5,
+     14
+    ],
+    "coefficient": [
+     "1569509883"
+    ]
+   },
+   {
+    "exponents": [
+     5,
+     15
+    ],
+    "coefficient": [
+     "1178700106"
+    ]
+   },
+   {
+    "exponents": [
+     5,
+     16
+    ],
+    "coefficient": [
+     "328701635"
+    ]
+   },
+   {
+    "exponents": [
+     5,
+     17
+    ],
+    "coefficient": [
+     "536859216"
+    ]
+   },
+   {
+    "exponents": [
+     5,
+     18
+    ],
+    "coefficient": [
+     "1161332916"
+    ]
+   },
+   {
+    "exponents": [
+     5,
+     19
+    ],
+    "coefficient": [
+     "719308648"
+    ]
+   },
+   {
+    "exponents": [
+     5,
+     20
+    ],
+    "coefficient": [
+     "2089615472"
+    ]
+   },
+   {
+    "exponents": [
+     5,
+     21
+    ],
+    "coefficient": [
+     "603897653"
+    ]
+   },
+   {
+    "exponents": [
+     5,
+     22
+    ],
+    "coefficient": [
+     "976277331"
+    ]
+   },
+   {
+    "exponents": [
+     6,
+     0
+    ],
+    "coefficient": [
+     "834955531"
+    ]
+   },
+   {
+    "exponents": [
+     6,
+     1
+    ],
+    "coefficient": [
+     "845372003"
+    ]
+   },
+   {
+    "exponents": [
+     6,
+     2
+    ],
+    "coefficient": [
+     "615720121"
+    ]
+   },
+   {
+    "exponents": [
+     6,
+     3
+    ],
+    "coefficient": [
+     "1639247740"
+    ]
+   },
+   {
+    "exponents": [
+     6,
+     4
+    ],
+    "coefficient": [
+     "455665537"
+    ]
+   },
+   {
+    "exponents": [
+     6,
+     5
+    ],
+    "coefficient": [
+     "39179999"
+    ]
+   },
+   {
+    "exponents": [
+     6,
+     6
+    ],
+    "coefficient": [
+     "108485781"
+    ]
+   },
+   {
+    "exponents": [
+     6,
+     7
+    ],
+    "coefficient": [
+     "868006251"
+    ]
+   },
+   {
+    "exponents": [
+     6,
+     8
+    ],
+    "coefficient": [
+     "1645380834"
+    ]
+   },
+   {
+    "exponents": [
+     6,
+     9
+    ],
+    "coefficient": [
+     "344736688"
+    ]
+   },
+   {
+    "exponents": [
+     6,
+     10
+    ],
+    "coefficient": [
+     "1938655049"
+    ]
+   },
+   {
+    "exponents": [
+     6,
+     11
+    ],
+    "coefficient": [
+     "933799538"
+    ]
+   },
+   {
+    "exponents": [
+     6,
+     12
+    ],
+    "coefficient": [
+     "1857493355"
+    ]
+   },
+   {
+    "exponents": [
+     6,
+     13
+    ],
+    "coefficient": [
+     "620643686"
+    ]
+   },
+   {
+    "exponents": [
+     6,
+     14
+    ],
+    "coefficient": [
+     "1528803164"
+    ]
+   },
+   {
+    "exponents": [
+     6,
+     15
+    ],
+    "coefficient": [
+     "1589144647"
+    ]
+   },
+   {
+    "exponents": [
+     6,
+     16
+    ],
+    "coefficient": [
+     "538459058"
+    ]
+   },
+   {
+    "exponents": [
+     6,
+     17
+    ],
+    "coefficient": [
+     "994326714"
+    ]
+   },
+   {
+    "exponents": [
+     6,
+     18
+    ],
+    "coefficient": [
+     "736372749"
+    ]
+   },
+   {
+    "exponents": [
+     6,
+     19
+    ],
+    "coefficient": [
+     "183643573"
+    ]
+   },
+   {
+    "exponents": [
+     6,
+     20
+    ],
+    "coefficient": [
+     "2045287185"
+    ]
+   },
+   {
+    "exponents": [
+     6,
+     21
+    ],
+    "coefficient": [
+     "1990556985"
+    ]
+   },
+   {
+    "exponents": [
+     7,
+     0
+    ],
+    "coefficient": [
+     "1397074328"
+    ]
+   },
+   {
+    "exponents": [
+     7,
+     1
+    ],
+    "coefficient": [
+     "1697570556"
+    ]
+   },
+   {
+    "exponents": [
+     7,
+     2
+    ],
+    "coefficient": [
+     "1513196941"
+    ]
+   },
+   {
+    "exponents": [
+     7,
+     3
+    ],
+    "coefficient": [
+     "332721964"
+    ]
+   },
+   {
+    "exponents": [
+     7,
+     4
+    ],
+    "coefficient": [
+     "470255272"
+    ]
+   },
+   {
+    "exponents": [
+     7,
+     5
+    ],
+    "coefficient": [
+     "1925891253"
+    ]
+   },
+   {
+    "exponents": [
+     7,
+     6
+    ],
+    "coefficient": [
+     "546729947"
+    ]
+   },
+   {
+    "exponents": [
+     7,
+     7
+    ],
+    "coefficient": [
+     "1392113586"
+    ]
+   },
+   {
+    "exponents": [
+     7,
+     8
+    ],
+    "coefficient": [
+     "479236417"
+    ]
+   },
+   {
+    "exponents": [
+     7,
+     9
+    ],
+    "coefficient": [
+     "945995163"
+    ]
+   },
+   {
+    "exponents": [
+     7,
+     10
+    ],
+    "coefficient": [
+     "901803368"
+    ]
+   },
+   {
+    "exponents": [
+     7,
+     11
+    ],
+    "coefficient": [
+     "1306434118"
+    ]
+   },
+   {
+    "exponents": [
+     7,
+     12
+    ],
+    "coefficient": [
+     "821656109"
+    ]
+   },
+   {
+    "exponents": [
+     7,
+     13
+    ],
+    "coefficient": [
+     "889768626"
+    ]
+   },
+   {
+    "exponents": [
+     7,
+     14
+    ],
+    "coefficient": [
+     "652531381"
+    ]
+   },
+   {
+    "exponents": [
+     7,
+     15
+    ],
+    "coefficient": [
+     "223225128"
+    ]
+   },
+   {
+    "exponents": [
+     7,
+     16
+    ],
+    "coefficient": [
+     "318476727"
+    ]
+   },
+   {
+    "exponents": [
+     7,
+     17
+    ],
+    "coefficient": [
+     "1680842532"
+    ]
+   },
+   {
+    "exponents": [
+     7,
+     18
+    ],
+    "coefficient": [
+     "1818828672"
+    ]
+   },
+   {
+    "exponents": [
+     7,
+     19
+    ],
+    "coefficient": [
+     "251069299"
+    ]
+   },
+   {
+    "exponents": [
+     7,
+     20
+    ],
+    "coefficient": [
+     "2102969843"
+    ]
+   },
+   {
+    "exponents": [
+     8,
+     0
+    ],
+    "coefficient": [
+     "743620053"
+    ]
+   },
+   {
+    "exponents": [
+     8,
+     1
+    ],
+    "coefficient": [
+     "929179975"
+    ]
+   },
+   {
+    "exponents": [
+     8,
+     2
+    ],
+    "coefficient": [
+     "1628895354"
+    ]
+   },
+   {
+    "exponents": [
+     8,
+     3
+    ],
+    "coefficient": [
+     "654311736"
+    ]
+   },
+   {
+    "exponents": [
+     8,
+     4
+    ],
+    "coefficient": [
+     "115290283"
+    ]
+   },
+   {
+    "exponents": [
+     8,
+     5
+    ],
+    "coefficient": [
+     "277573561"
+    ]
+   },
+   {
+    "exponents": [
+     8,
+     6
+    ],
+    "coefficient": [
+     "1327604645"
+    ]
+   },
+   {
+    "exponents": [
+     8,
+     7
+    ],
+    "coefficient": [
+     "1718204953"
+    ]
+   },
+   {
+    "exponents": [
+     8,
+     8
+    ],
+    "coefficient": [
+     "1623397652"
+    ]
+   },
+   {
+    "exponents": [
+     8,
+     9
+    ],
+    "coefficient": [
+     "742894114"
+    ]
+   },
+   {
+    "exponents": [
+     8,
+     10
+    ],
+    "coefficient": [
+     "1953365792"
+    ]
+   },
+   {
+    "exponents": [
+     8,
+     11
+    ],
+    "coefficient": [
+     "316896615"
+    ]
+   },
+   {
+    "exponents": [
+     8,
+     12
+    ],
+    "coefficient": [
+     "1007021353"
+    ]
+   },
+   {
+    "exponents": [
+     8,
+     13
+    ],
+    "coefficient": [
+     "1769730297"
+    ]
+   },
+   {
+    "exponents": [
+     8,
+     14
+    ],
+    "coefficient": [
+     "1661026759"
+    ]
+   },
+   {
+    "exponents": [
+     8,
+     15
+    ],
+    "coefficient": [
+     "717933939"
+    ]
+   },
+   {
+    "exponents": [
+     8,
+     16
+    ],
+    "coefficient": [
+     "1200567950"
+    ]
+   },
+   {
+    "exponents": [
+     8,
+     17
+    ],
+    "coefficient": [
+     "684381372"
+    ]
+   },
+   {
+    "exponents": [
+     8,
+     18
+    ],
+    "coefficient": [
+     "472685357"
+    ]
+   },
+   {
+    "exponents": [
+     8,
+     19
+    ],
+    "coefficient": [
+     "773067955"
+    ]
+   },
+   {
+    "exponents": [
+     9,
+     0
+    ],
+    "coefficient": [
+     "970190362"
+    ]
+   },
+   {
+    "exponents": [
+     9,
+     1
+    ],
+    "coefficient": [
+     "1305864755"
+    ]
+   },
+   {
+    "exponents": [
+     9,
+     2
+    ],
+    "coefficient": [
+     "945061612"
+    ]
+   },
+   {
+    "exponents": [
+     9,
+     3
+    ],
+    "coefficient": [
+     "1796481289"
+    ]
+   },
+   {
+    "exponents": [
+     9,
+     4
+    ],
+    "coefficient": [
+     "1656984851"
+    ]
+   },
+   {
+    "exponents": [
+     9,
+     5
+    ],
+    "coefficient": [
+     "1210169841"
+    ]
+   },
+   {
+    "exponents": [
+     9,
+     6
+    ],
+    "coefficient": [
+     "611008712"
+    ]
+   },
+   {
+    "exponents": [
+     9,
+     7
+    ],
+    "coefficient": [
+     "309698349"
+    ]
+   },
+   {
+    "exponents": [
+     9,
+     8
+    ],
+    "coefficient": [
+     "684659379"
+    ]
+   },
+   {
+    "exponents": [
+     9,
+     9
+    ],
+    "coefficient": [
+     "234687228"
+    ]
+   },
+   {
+    "exponents": [
+     9,
+     10
+    ],
+    "coefficient": [
+     "1771342774"
+    ]
+   },
+   {
+    "exponents": [
+     9,
+     11
+    ],
+    "coefficient": [
+     "1049619124"
+    ]
+   },
+   {
+    "exponents": [
+     9,
+     12
+    ],
+    "coefficient": [
+     "969030608"
+    ]
+   },
+   {
+    "exponents": [
+     9,
+     13
+    ],
+    "coefficient": [
+     "11630209"
+    ]
+   },
+   {
+    "exponents": [
+     9,
+     14
+    ],
+    "coefficient": [
+     "1267469125"
+    ]
+   },
+   {
+    "exponents": [
+     9,
+     15
+    ],
+    "coefficient": [
+     "1873477792"
+    ]
+   },
+   {
+    "exponents": [
+     9,
+     16
+    ],
+    "coefficient": [
+     "1434324451"
+    ]
+   },
+   {
+    "exponents": [
+     9,
+     17
+    ],
+    "coefficient": [
+     "494795241"
+    ]
+   },
+   {
+    "exponents": [
+     9,
+     18
+    ],
+    "coefficient": [
+     "1771177621"
+    ]
+   },
+   {
+    "exponents": [
+     10,
+     0
+    ],
+    "coefficient": [
+     "1230940613"
+    ]
+   },
+   {
+    "exponents": [
+     10,
+     1
+    ],
+    "coefficient": [
+     "1975436944"
+    ]
+   },
+   {
+    "exponents": [
+     10,
+     2
+    ],
+    "coefficient": [
+     "1789379897"
+    ]
+   },
+   {
+    "exponents": [
+     10,
+     3
+    ],
+    "coefficient": [
+     "1697473970"
+    ]
+   },
+   {
+    "exponents": [
+     10,
+     4
+    ],
+    "coefficient": [
+     "2097904828"
+    ]
+   },
+   {
+    "exponents": [
+     10,
+     5
+    ],
+    "coefficient": [
+     "1787575326"
+    ]
+   },
+   {
+    "exponents": [
+     10,
+     6
+    ],
+    "coefficient": [
+     "1822919988"
+    ]
+   },
+   {
+    "exponents": [
+     10,
+     7
+    ],
+    "coefficient": [
+     "860335335"
+    ]
+   },
+   {
+    "exponents": [
+     10,
+     8
+    ],
+    "coefficient": [
+     "943070523"
+    ]
+   },
+   {
+    "exponents": [
+     10,
+     9
+    ],
+    "coefficient": [
+     "2112759760"
+    ]
+   },
+   {
+    "exponents": [
+     10,
+     10
+    ],
+    "coefficient": [
+     "1563121479"
+    ]
+   },
+   {
+    "exponents": [
+     10,
+     11
+    ],
+    "coefficient": [
+     "387066351"
+    ]
+   },
+   {
+    "exponents": [
+     10,
+     12
+    ],
+    "coefficient": [
+     "543550948"
+    ]
+   },
+   {
+    "exponents": [
+     10,
+     13
+    ],
+    "coefficient": [
+     "581526048"
+    ]
+   },
+   {
+    "exponents": [
+     10,
+     14
+    ],
+    "coefficient": [
+     "118617083"
+    ]
+   },
+   {
+    "exponents": [
+     10,
+     15
+    ],
+    "coefficient": [
+     "121558404"
+    ]
+   },
+   {
+    "exponents": [
+     10,
+     16
+    ],
+    "coefficient": [
+     "160921039"
+    ]
+   },
+   {
+    "exponents": [
+     10,
+     17
+    ],
+    "coefficient": [
+     "547134011"
+    ]
+   },
+   {
+    "exponents": [
+     11,
+     0
+    ],
+    "coefficient": [
+     "9582005"
+    ]
+   },
+   {
+    "exponents": [
+     11,
+     1
+    ],
+    "coefficient": [
+     "903041960"
+    ]
+   },
+   {
+    "exponents": [
+     11,
+     2
+    ],
+    "coefficient": [
+     "465060431"
+    ]
+   },
+   {
+    "exponents": [
+     11,
+     3
+    ],
+    "coefficient": [
+     "515747940"
+    ]
+   },
+   {
+    "exponents": [
+     11,
+     4
+    ],
+    "coefficient": [
+     "1881183896"
+    ]
+   },
+   {
+    "exponents": [
+     11,
+     5
+    ],
+    "coefficient": [
+     "344746457"
+    ]
+   },
+   {
+    "exponents": [
+     11,
+     6
+    ],
+    "coefficient": [
+     "859047919"
+    ]
+   },
+   {
+    "exponents": [
+     11,
+     7
+    ],
+    "coefficient": [
+     "397323934"
+    ]
+   },
+   {
+    "exponents": [
+     11,
+     8
+    ],
+    "coefficient": [
+     "1651324933"
+    ]
+   },
+   {
+    "exponents": [
+     11,
+     9
+    ],
+    "coefficient": [
+     "1707365664"
+    ]
+   },
+   {
+    "exponents": [
+     11,
+     10
+    ],
+    "coefficient": [
+     "1423819761"
+    ]
+   },
+   {
+    "exponents": [
+     11,
+     11
+    ],
+    "coefficient": [
+     "835134274"
+    ]
+   },
+   {
+    "exponents": [
+     11,
+     12
+    ],
+    "coefficient": [
+     "1049848523"
+    ]
+   },
+   {
+    "exponents": [
+     11,
+     13
+    ],
+    "coefficient": [
+     "1165592266"
+    ]
+   },
+   {
+    "exponents": [
+     11,
+     14
+    ],
+    "coefficient": [
+     "423578160"
+    ]
+   },
+   {
+    "exponents": [
+     11,
+     15
+    ],
+    "coefficient": [
+     "2106562910"
+    ]
+   },
+   {
+    "exponents": [
+     11,
+     16
+    ],
+    "coefficient": [
+     "1587350313"
+    ]
+   },
+   {
+    "exponents": [
+     12,
+     0
+    ],
+    "coefficient": [
+     "729439248"
+    ]
+   },
+   {
+    "exponents": [
+     12,
+     1
+    ],
+    "coefficient": [
+     "1211313735"
+    ]
+   },
+   {
+    "exponents": [
+     12,
+     2
+    ],
+    "coefficient": [
+     "1196747656"
+    ]
+   },
+   {
+    "exponents": [
+     12,
+     3
+    ],
+    "coefficient": [
+     "296983626"
+    ]
+   },
+   {
+    "exponents": [
+     12,
+     4
+    ],
+    "coefficient": [
+     "35484455"
+    ]
+   },
+   {
+    "exponents": [
+     12,
+     5
+    ],
+    "coefficient": [
+     "568580862"
+    ]
+   },
+   {
+    "exponents": [
+     12,
+     6
+    ],
+    "coefficient": [
+     "1990021701"
+    ]
+   },
+   {
+    "exponents": [
+     12,
+     7
+    ],
+    "coefficient": [
+     "203651501"
+    ]
+   },
+   {
+    "exponents": [
+     12,
+     8
+    ],
+    "coefficient": [
+     "625963187"
+    ]
+   },
+   {
+    "exponents": [
+     12,
+     9
+    ],
+    "coefficient": [
+     "643703125"
+    ]
+   },
+   {
+    "exponents": [
+     12,
+     10
+    ],
+    "coefficient": [
+     "623626132"
+    ]
+   },
+   {
+    "exponents": [
+     12,
+     11
+    ],
+    "coefficient": [
+     "752184223"
+    ]
+   },
+   {
+    "exponents": [
+     12,
+     12
+    ],
+    "coefficient": [
+     "2005167990"
+    ]
+   },
+   {
+    "exponents": [
+     12,
+     13
+    ],
+    "coefficient": [
+     "1206478127"
+    ]
+   },
+   {
+    "exponents": [
+     12,
+     14
+    ],
+    "coefficient": [
+     "1934972031"
+    ]
+   },
+   {
+    "exponents": [
+     12,
+     15
+    ],
+    "coefficient": [
+     "1086766090"
+    ]
+   },
+   {
+    "exponents": [
+     13,
+     0
+    ],
+    "coefficient": [
+     "1526763667"
+    ]
+   },
+   {
+    "exponents": [
+     13,
+     1
+    ],
+    "coefficient": [
+     "69606008"
+    ]
+   },
+   {
+    "exponents": [
+     13,
+     2
+    ],
+    "coefficient": [
+     "1482043073"
+    ]
+   },
+   {
+    "exponents": [
+     13,
+     3
+    ],
+    "coefficient": [
+     "1277596896"
+    ]
+   },
+   {
+    "exponents": [
+     13,
+     4
+    ],
+    "coefficient": [
+     "1900269876"
+    ]
+   },
+   {
+    "exponents": [
+     13,
+     5
+    ],
+    "coefficient": [
+     "1224893730"
+    ]
+   },
+   {
+    "exponents": [
+     13,
+     6
+    ],
+    "coefficient": [
+     "1247833656"
+    ]
+   },
+   {
+    "exponents": [
+     13,
+     7
+    ],
+    "coefficient": [
+     "381776726"
+    ]
+   },
+   {
+    "exponents": [
+     13,
+     8
+    ],
+    "coefficient": [
+     "1409535422"
+    ]
+   },
+   {
+    "exponents": [
+     13,
+     9
+    ],
+    "coefficient": [
+     "909442638"
+    ]
+   },
+   {
+    "exponents": [
+     13,
+     10
+    ],
+    "coefficient": [
+     "482584724"
+    ]
+   },
+   {
+    "exponents": [
+     13,
+     11
+    ],
+    "coefficient": [
+     "99662754"
+    ]
+   },
+   {
+    "exponents": [
+     13,
+     12
+    ],
+    "coefficient": [
+     "2047044970"
+    ]
+   },
+   {
+    "exponents": [
+     13,
+     13
+    ],
+    "coefficient": [
+     "2110392738"
+    ]
+   },
+   {
+    "exponents": [
+     13,
+     14
+    ],
+    "coefficient": [
+     "1671876401"
+    ]
+   },
+   {
+    "exponents": [
+     14,
+     0
+    ],
+    "coefficient": [
+     "1516605486"
+    ]
+   },
+   {
+    "exponents": [
+     14,
+     1
+    ],
+    "coefficient": [
+     "399346255"
+    ]
+   },
+   {
+    "exponents": [
+     14,
+     2
+    ],
+    "coefficient": [
+     "1385693590"
+    ]
+   },
+   {
+    "exponents": [
+     14,
+     3
+    ],
+    "coefficient": [
+     "570633998"
+    ]
+   },
+   {
+    "exponents": [
+     14,
+     4
+    ],
+    "coefficient": [
+     "701592395"
+    ]
+   },
+   {
+    "exponents": [
+     14,
+     5
+    ],
+    "coefficient": [
+     "462159170"
+    ]
+   },
+   {
+    "exponents": [
+     14,
+     6
+    ],
+    "coefficient": [
+     "359715429"
+    ]
+   },
+   {
+    "exponents": [
+     14,
+     7
+    ],
+    "coefficient": [
+     "370430335"
+    ]
+   },
+   {
+    "exponents": [
+     14,
+     8
+    ],
+    "coefficient": [
+     "1597984415"
+    ]
+   },
+   {
+    "exponents": [
+     14,
+     9
+    ],
+    "coefficient": [
+     "307155694"
+    ]
+   },
+   {
+    "exponents": [
+     14,
+     10
+    ],
+    "coefficient": [
+     "2028308863"
+    ]
+   },
+   {
+    "exponents": [
+     14,
+     11
+    ],
+    "coefficient": [
+     "1714385945"
+    ]
+   },
+   {
+    "exponents": [
+     14,
+     12
+    ],
+    "coefficient": [
+     "578136514"
+    ]
+   },
+   {
+    "exponents": [
+     14,
+     13
+    ],
+    "coefficient": [
+     "1897573774"
+    ]
+   },
+   {
+    "exponents": [
+     15,
+     0
+    ],
+    "coefficient": [
+     "2004476090"
+    ]
+   },
+   {
+    "exponents": [
+     15,
+     1
+    ],
+    "coefficient": [
+     "587363917"
+    ]
+   },
+   {
+    "exponents": [
+     15,
+     2
+    ],
+    "coefficient": [
+     "1431918307"
+    ]
+   },
+   {
+    "exponents": [
+     15,
+     3
+    ],
+    "coefficient": [
+     "1264156568"
+    ]
+   },
+   {
+    "exponents": [
+     15,
+     4
+    ],
+    "coefficient": [
+     "1653697164"
+    ]
+   },
+   {
+    "exponents": [
+     15,
+     5
+    ],
+    "coefficient": [
+     "1053260843"
+    ]
+   },
+   {
+    "exponents": [
+     15,
+     6
+    ],
+    "coefficient": [
+     "1686429100"
+    ]
+   },
+   {
+    "exponents": [
+     15,
+     7
+    ],
+    "coefficient": [
+     "1234101276"
+    ]
+   },
+   {
+    "exponents": [
+     15,
+     8
+    ],
+    "coefficient": [
+     "753923789"
+    ]
+   },
+   {
+    "exponents": [
+     15,
+     9
+    ],
+    "coefficient": [
+     "653866821"
+    ]
+   },
+   {
+    "exponents": [
+     15,
+     10
+    ],
+    "coefficient": [
+     "2037700102"
+    ]
+   },
+   {
+    "exponents": [
+     15,
+     11
+    ],
+    "coefficient": [
+     "1860204994"
+    ]
+   },
+   {
+    "exponents": [
+     15,
+     12
+    ],
+    "coefficient": [
+     "831829836"
+    ]
+   },
+   {
+    "exponents": [
+     16,
+     0
+    ],
+    "coefficient": [
+     "1635263657"
+    ]
+   },
+   {
+    "exponents": [
+     16,
+     1
+    ],
+    "coefficient": [
+     "894533574"
+    ]
+   },
+   {
+    "exponents": [
+     16,
+     2
+    ],
+    "coefficient": [
+     "1678444914"
+    ]
+   },
+   {
+    "exponents": [
+     16,
+     3
+    ],
+    "coefficient": [
+     "1948142456"
+    ]
+   },
+   {
+    "exponents": [
+     16,
+     4
+    ],
+    "coefficient": [
+     "1478769753"
+    ]
+   },
+   {
+    "exponents": [
+     16,
+     5
+    ],
+    "coefficient": [
+     "597779909"
+    ]
+   },
+   {
+    "exponents": [
+     16,
+     6
+    ],
+    "coefficient": [
+     "1366911224"
+    ]
+   },
+   {
+    "exponents": [
+     16,
+     7
+    ],
+    "coefficient": [
+     "393671821"
+    ]
+   },
+   {
+    "exponents": [
+     16,
+     8
+    ],
+    "coefficient": [
+     "1742127582"
+    ]
+   },
+   {
+    "exponents": [
+     16,
+     9
+    ],
+    "coefficient": [
+     "212070258"
+    ]
+   },
+   {
+    "exponents": [
+     16,
+     10
+    ],
+    "coefficient": [
+     "169486673"
+    ]
+   },
+   {
+    "exponents": [
+     16,
+     11
+    ],
+    "coefficient": [
+     "2057024033"
+    ]
+   },
+   {
+    "exponents": [
+     17,
+     0
+    ],
+    "coefficient": [
+     "1390911527"
+    ]
+   },
+   {
+    "exponents": [
+     17,
+     1
+    ],
+    "coefficient": [
+     "1265826616"
+    ]
+   },
+   {
+    "exponents": [
+     17,
+     2
+    ],
+    "coefficient": [
+     "236964678"
+    ]
+   },
+   {
+    "exponents": [
+     17,
+     3
+    ],
+    "coefficient": [
+     "709209121"
+    ]
+   },
+   {
+    "exponents": [
+     17,
+     4
+    ],
+    "coefficient": [
+     "2040069109"
+    ]
+   },
+   {
+    "exponents": [
+     17,
+     5
+    ],
+    "coefficient": [
+     "1239460272"
+    ]
+   },
+   {
+    "exponents": [
+     17,
+     6
+    ],
+    "coefficient": [
+     "1137671756"
+    ]
+   },
+   {
+    "exponents": [
+     17,
+     7
+    ],
+    "coefficient": [
+     "97465733"
+    ]
+   },
+   {
+    "exponents": [
+     17,
+     8
+    ],
+    "coefficient": [
+     "131888691"
+    ]
+   },
+   {
+    "exponents": [
+     17,
+     9
+    ],
+    "coefficient": [
+     "1003321342"
+    ]
+   },
+   {
+    "exponents": [
+     17,
+     10
+    ],
+    "coefficient": [
+     "1951920753"
+    ]
+   },
+   {
+    "exponents": [
+     18,
+     0
+    ],
+    "coefficient": [
+     "709666636"
+    ]
+   },
+   {
+    "exponents": [
+     18,
+     1
+    ],
+    "coefficient": [
+     "1807809498"
+    ]
+   },
+   {
+    "exponents": [
+     18,
+     2
+    ],
+    "coefficient": [
+     "254316340"
+    ]
+   },
+   {
+    "exponents": [
+     18,
+     3
+    ],
+    "coefficient": [
+     "1757207847"
+    ]
+   },
+   {
+    "exponents": [
+     18,
+     4
+    ],
+    "coefficient": [
+     "1609352189"
+    ]
+   },
+   {
+    "exponents": [
+     18,
+     5
+    ],
+    "coefficient": [
+     "1061736849"
+    ]
+   },
+   {
+    "exponents": [
+     18,
+     6
+    ],
+    "coefficient": [
+     "321817348"
+    ]
+   },
+   {
+    "exponents": [
+     18,
+     7
+    ],
+    "coefficient": [
+     "1729483013"
+    ]
+   },
+   {
+    "exponents": [
+     18,
+     8
+    ],
+    "coefficient": [
+     "1835784214"
+    ]
+   },
+   {
+    "exponents": [
+     18,
+     9
+    ],
+    "coefficient": [
+     "426691432"
+    ]
+   },
+   {
+    "exponents": [
+     19,
+     0
+    ],
+    "coefficient": [
+     "862844530"
+    ]
+   },
+   {
+    "exponents": [
+     19,
+     1
+    ],
+    "coefficient": [
+     "1942412620"
+    ]
+   },
+   {
+    "exponents": [
+     19,
+     2
+    ],
+    "coefficient": [
+     "1096913292"
+    ]
+   },
+   {
+    "exponents": [
+     19,
+     3
+    ],
+    "coefficient": [
+     "1933259815"
+    ]
+   },
+   {
+    "exponents": [
+     19,
+     4
+    ],
+    "coefficient": [
+     "633420450"
+    ]
+   },
+   {
+    "exponents": [
+     19,
+     5
+    ],
+    "coefficient": [
+     "982498151"
+    ]
+   },
+   {
+    "exponents": [
+     19,
+     6
+    ],
+    "coefficient": [
+     "2129106260"
+    ]
+   },
+   {
+    "exponents": [
+     19,
+     7
+    ],
+    "coefficient": [
+     "1545576857"
+    ]
+   },
+   {
+    "exponents": [
+     19,
+     8
+    ],
+    "coefficient": [
+     "1477158491"
+    ]
+   },
+   {
+    "exponents": [
+     20,
+     0
+    ],
+    "coefficient": [
+     "1026643680"
+    ]
+   },
+   {
+    "exponents": [
+     20,
+     1
+    ],
+    "coefficient": [
+     "31059406"
+    ]
+   },
+   {
+    "exponents": [
+     20,
+     2
+    ],
+    "coefficient": [
+     "1976846800"
+    ]
+   },
+   {
+    "exponents": [
+     20,
+     3
+    ],
+    "coefficient": [
+     "239477310"
+    ]
+   },
+   {
+    "exponents": [
+     20,
+     4
+    ],
+    "coefficient": [
+     "314785184"
+    ]
+   },
+   {
+    "exponents": [
+     20,
+     5
+    ],
+    "coefficient": [
+     "1327840923"
+    ]
+   },
+   {
+    "exponents": [
+     20,
+     6
+    ],
+    "coefficient": [
+     "240016866"
+    ]
+   },
+   {
+    "exponents": [
+     20,
+     7
+    ],
+    "coefficient": [
+     "1271569529"
+    ]
+   },
+   {
+    "exponents": [
+     21,
+     0
+    ],
+    "coefficient": [
+     "1573833462"
+    ]
+   },
+   {
+    "exponents": [
+     21,
+     1
+    ],
+    "coefficient": [
+     "1254885055"
+    ]
+   },
+   {
+    "exponents": [
+     21,
+     2
+    ],
+    "coefficient": [
+     "1899142090"
+    ]
+   },
+   {
+    "exponents": [
+     21,
+     3
+    ],
+    "coefficient": [
+     "1143109827"
+    ]
+   },
+   {
+    "exponents": [
+     21,
+     4
+    ],
+    "coefficient": [
+     "2089950659"
+    ]
+   },
+   {
+    "exponents": [
+     21,
+     5
+    ],
+    "coefficient": [
+     "1998003609"
+    ]
+   },
+   {
+    "exponents": [
+     21,
+     6
+    ],
+    "coefficient": [
+     "100635934"
+    ]
+   },
+   {
+    "exponents": [
+     22,
+     0
+    ],
+    "coefficient": [
+     "695443077"
+    ]
+   },
+   {
+    "exponents": [
+     22,
+     1
+    ],
+    "coefficient": [
+     "1729686966"
+    ]
+   },
+   {
+    "exponents": [
+     22,
+     2
+    ],
+    "coefficient": [
+     "30286582"
+    ]
+   },
+   {
+    "exponents": [
+     22,
+     3
+    ],
+    "coefficient": [
+     "1233473781"
+    ]
+   },
+   {
+    "exponents": [
+     22,
+     4
+    ],
+    "coefficient": [
+     "589336263"
+    ]
+   },
+   {
+    "exponents": [
+     22,
+     5
+    ],
+    "coefficient": [
+     "168103042"
+    ]
+   },
+   {
+    "exponents": [
+     23,
+     0
+    ],
+    "coefficient": [
+     "329863580"
+    ]
+   },
+   {
+    "exponents": [
+     23,
+     1
+    ],
+    "coefficient": [
+     "197703119"
+    ]
+   },
+   {
+    "exponents": [
+     23,
+     2
+    ],
+    "coefficient": [
+     "1681391946"
+    ]
+   },
+   {
+    "exponents": [
+     23,
+     3
+    ],
+    "coefficient": [
+     "317155212"
+    ]
+   },
+   {
+    "exponents": [
+     23,
+     4
+    ],
+    "coefficient": [
+     "1792269816"
+    ]
+   },
+   {
+    "exponents": [
+     24,
+     0
+    ],
+    "coefficient": [
+     "1622746470"
+    ]
+   },
+   {
+    "exponents": [
+     24,
+     1
+    ],
+    "coefficient": [
+     "1075125729"
+    ]
+   },
+   {
+    "exponents": [
+     24,
+     2
+    ],
+    "coefficient": [
+     "73427379"
+    ]
+   },
+   {
+    "exponents": [
+     24,
+     3
+    ],
+    "coefficient": [
+     "458091096"
+    ]
+   },
+   {
+    "exponents": [
+     25,
+     0
+    ],
+    "coefficient": [
+     "1055392262"
+    ]
+   },
+   {
+    "exponents": [
+     25,
+     1
+    ],
+    "coefficient": [
+     "82248043"
+    ]
+   },
+   {
+    "exponents": [
+     25,
+     2
+    ],
+    "coefficient": [
+     "1046319181"
+    ]
+   },
+   {
+    "exponents": [
+     26,
+     0
+    ],
+    "coefficient": [
+     "384299893"
+    ]
+   },
+   {
+    "exponents": [
+     26,
+     1
+    ],
+    "coefficient": [
+     "917893108"
+    ]
+   },
+   {
+    "exponents": [
+     27,
+     0
+    ],
+    "coefficient": [
+     "2076841137"
+    ]
+   }
+  ]
+ ],
+ "generator": {
+  "repository": "https://github.com/mfaulk/zeebra",
+  "revision": "0fa7db16f6acd6753f4c572aa9c28fb9b47499ca",
+  "path": "tools/permutation_slice_corpus.py",
+  "call": [
+   "python3",
+   "tools/permutation_slice_corpus.py",
+   "catalog",
+   "poseidon2-slice-rf2-rp1-s0@koalabear"
+  ],
+  "seed": 0,
+  "parameters": {
+   "rounds": 3,
+   "r_f": 2,
+   "r_p": 1,
+   "alpha": 3,
+   "t": 16,
+   "constrained": 2,
+   "seed": 0,
+   "slice": {
+    "variables": [
+     "x1",
+     "x2"
+    ],
+    "kept": [
+     0,
+     1
+    ],
+    "fixed": {
+     "2": 0,
+     "3": 0,
+     "4": 0,
+     "5": 0,
+     "6": 0,
+     "7": 0,
+     "8": 0,
+     "9": 0,
+     "10": 0,
+     "11": 0,
+     "12": 0,
+     "13": 0
+    },
+    "constrained": [
+     14,
+     15
+    ],
+    "free_output": null
+   },
+   "statement": "poseidon2-koalabear-rf2-rp1",
+   "frontier": "Poseidon2-31 over KoalaBear, d = 3, t = 16, R_F = 6, R_P = 4 (the \"32-bit\" bounty instance)",
+   "frontier_source": "https://eprint.iacr.org/2026/150"
+  }
+ },
+ "source": {
+  "url": "https://github.com/HorizenLabs/poseidon2/blob/055bde3f4782731ba5f5ce5888a440a94327eaf3/poseidon2_rust_params.sage",
+  "revision": "055bde3f4782731ba5f5ce5888a440a94327eaf3",
+  "license": "MIT OR Apache-2.0 (HorizenLabs/poseidon2); parameters regenerated, no file copied"
+ },
+ "transformations": [
+  {
+   "kind": "input-restriction",
+   "description": "the statement leaves 14 inputs free; the slice keeps 2 as the surviving inputs and fixes 12 to the model's `seed * j` values"
+  },
+  {
+   "kind": "substitution",
+   "description": "every S-box output is evaluated symbolically; the auxiliary variables of the S-box model are substituted away by their definitions, an exact substitution, so the slice ideal is the elimination ideal in the surviving variables (#1929: point-preserving with reconstruction)"
+  }
+ ],
+ "lineage": {
+  "support_id": "cfb2ff8fb0f0721e4557a9b7813e5d6b5a3e08c7c19b2dbcbd4dac910435216d",
+  "formulation_id": "zb/poseidon2-cico-slice/poseidon2-slice-rf2-rp1-s0@koalabear",
+  "family_id": "zb/poseidon2-cico-slice",
+  "source_id": "zeebra/permutation_slice_corpus/poseidon2",
+  "presentation_parent": null,
+  "family_parameters": {
+   "rounds": 3,
+   "r_f": 2,
+   "r_p": 1,
+   "alpha": 3,
+   "t": 16,
+   "constrained": 2,
+   "seed": 0,
+   "slice": {
+    "variables": [
+     "x1",
+     "x2"
+    ],
+    "kept": [
+     0,
+     1
+    ],
+    "fixed": {
+     "2": 0,
+     "3": 0,
+     "4": 0,
+     "5": 0,
+     "6": 0,
+     "7": 0,
+     "8": 0,
+     "9": 0,
+     "10": 0,
+     "11": 0,
+     "12": 0,
+     "13": 0
+    },
+    "constrained": [
+     14,
+     15
+    ],
+    "free_output": null
+   }
+  }
+ },
+ "normalized_input_digest": "f47362871fa17beed2afc6cf497da2fa392fa9726858f34b7970b7f046e9d7d8",
+ "generator_digests": {
+  "tools/permutation_models.py": "fee145afad5195587d5cdfb49e39da59e726c407a9e0855234b364de768ca2ea",
+  "tools/permutation_slice_corpus.py": "8328839c9b3e6df0ff590ba74697d64b2426e63dbfdebc129b508c2661471312"
+ }
+}

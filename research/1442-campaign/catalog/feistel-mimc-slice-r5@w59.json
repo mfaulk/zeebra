@@ -1,0 +1,3050 @@
+{
+ "schema": "corpus-instance-v1",
+ "id": "feistel-mimc-slice-r5@w59",
+ "field": {
+  "characteristic": "18446744073709551557",
+  "extension_degree": 1,
+  "defining_polynomial": []
+ },
+ "variables": [
+  "x1",
+  "y1"
+ ],
+ "order": "grevlex",
+ "task": "T-GB",
+ "equations": [
+  [
+   {
+    "exponents": [
+     0,
+     0
+    ],
+    "coefficient": [
+     "12453983740612958151"
+    ]
+   },
+   {
+    "exponents": [
+     1,
+     0
+    ],
+    "coefficient": [
+     "10696519957232184358"
+    ]
+   },
+   {
+    "exponents": [
+     2,
+     0
+    ],
+    "coefficient": [
+     "3028073118569578300"
+    ]
+   },
+   {
+    "exponents": [
+     3,
+     0
+    ],
+    "coefficient": [
+     "8742175739089186792"
+    ]
+   },
+   {
+    "exponents": [
+     4,
+     0
+    ],
+    "coefficient": [
+     "3802099216002282486"
+    ]
+   },
+   {
+    "exponents": [
+     5,
+     0
+    ],
+    "coefficient": [
+     "14808489727016198239"
+    ]
+   },
+   {
+    "exponents": [
+     6,
+     0
+    ],
+    "coefficient": [
+     "5881074887431070180"
+    ]
+   },
+   {
+    "exponents": [
+     7,
+     0
+    ],
+    "coefficient": [
+     "14032337158145360571"
+    ]
+   },
+   {
+    "exponents": [
+     8,
+     0
+    ],
+    "coefficient": [
+     "3952134740332886117"
+    ]
+   },
+   {
+    "exponents": [
+     9,
+     0
+    ],
+    "coefficient": [
+     "795195380444422675"
+    ]
+   },
+   {
+    "exponents": [
+     10,
+     0
+    ],
+    "coefficient": [
+     "10812633527198125398"
+    ]
+   },
+   {
+    "exponents": [
+     11,
+     0
+    ],
+    "coefficient": [
+     "9683234291600647556"
+    ]
+   },
+   {
+    "exponents": [
+     12,
+     0
+    ],
+    "coefficient": [
+     "17432070684604818355"
+    ]
+   },
+   {
+    "exponents": [
+     13,
+     0
+    ],
+    "coefficient": [
+     "3392357272705358386"
+    ]
+   },
+   {
+    "exponents": [
+     14,
+     0
+    ],
+    "coefficient": [
+     "13759904265203871331"
+    ]
+   },
+   {
+    "exponents": [
+     15,
+     0
+    ],
+    "coefficient": [
+     "12553633762970897563"
+    ]
+   },
+   {
+    "exponents": [
+     16,
+     0
+    ],
+    "coefficient": [
+     "12477954406304544534"
+    ]
+   },
+   {
+    "exponents": [
+     17,
+     0
+    ],
+    "coefficient": [
+     "10573084441349353724"
+    ]
+   },
+   {
+    "exponents": [
+     18,
+     0
+    ],
+    "coefficient": [
+     "603183295462586208"
+    ]
+   },
+   {
+    "exponents": [
+     19,
+     0
+    ],
+    "coefficient": [
+     "11826692781035778990"
+    ]
+   },
+   {
+    "exponents": [
+     20,
+     0
+    ],
+    "coefficient": [
+     "16100487580485561553"
+    ]
+   },
+   {
+    "exponents": [
+     21,
+     0
+    ],
+    "coefficient": [
+     "12765047272671239494"
+    ]
+   },
+   {
+    "exponents": [
+     22,
+     0
+    ],
+    "coefficient": [
+     "18119041539120898689"
+    ]
+   },
+   {
+    "exponents": [
+     23,
+     0
+    ],
+    "coefficient": [
+     "8468254479318720258"
+    ]
+   },
+   {
+    "exponents": [
+     24,
+     0
+    ],
+    "coefficient": [
+     "9178630365644132496"
+    ]
+   },
+   {
+    "exponents": [
+     25,
+     0
+    ],
+    "coefficient": [
+     "14343364093349821166"
+    ]
+   },
+   {
+    "exponents": [
+     26,
+     0
+    ],
+    "coefficient": [
+     "11052452786091591769"
+    ]
+   },
+   {
+    "exponents": [
+     27,
+     0
+    ],
+    "coefficient": [
+     "3888169913102748183"
+    ]
+   },
+   {
+    "exponents": [
+     28,
+     0
+    ],
+    "coefficient": [
+     "15302256234018904236"
+    ]
+   },
+   {
+    "exponents": [
+     29,
+     0
+    ],
+    "coefficient": [
+     "17038979669550143049"
+    ]
+   },
+   {
+    "exponents": [
+     30,
+     0
+    ],
+    "coefficient": [
+     "13029709800474088117"
+    ]
+   },
+   {
+    "exponents": [
+     31,
+     0
+    ],
+    "coefficient": [
+     "14884650146181093916"
+    ]
+   },
+   {
+    "exponents": [
+     32,
+     0
+    ],
+    "coefficient": [
+     "16737228454104172557"
+    ]
+   },
+   {
+    "exponents": [
+     33,
+     0
+    ],
+    "coefficient": [
+     "1010403421302428878"
+    ]
+   },
+   {
+    "exponents": [
+     34,
+     0
+    ],
+    "coefficient": [
+     "643284416011098849"
+    ]
+   },
+   {
+    "exponents": [
+     35,
+     0
+    ],
+    "coefficient": [
+     "3458915287374900459"
+    ]
+   },
+   {
+    "exponents": [
+     36,
+     0
+    ],
+    "coefficient": [
+     "1936395016518237384"
+    ]
+   },
+   {
+    "exponents": [
+     37,
+     0
+    ],
+    "coefficient": [
+     "11760095992706662657"
+    ]
+   },
+   {
+    "exponents": [
+     38,
+     0
+    ],
+    "coefficient": [
+     "15589605699996792939"
+    ]
+   },
+   {
+    "exponents": [
+     39,
+     0
+    ],
+    "coefficient": [
+     "14096520050466439045"
+    ]
+   },
+   {
+    "exponents": [
+     40,
+     0
+    ],
+    "coefficient": [
+     "777226243789965159"
+    ]
+   },
+   {
+    "exponents": [
+     41,
+     0
+    ],
+    "coefficient": [
+     "243126985482047818"
+    ]
+   },
+   {
+    "exponents": [
+     42,
+     0
+    ],
+    "coefficient": [
+     "8046252660874001999"
+    ]
+   },
+   {
+    "exponents": [
+     43,
+     0
+    ],
+    "coefficient": [
+     "9744523525595151882"
+    ]
+   },
+   {
+    "exponents": [
+     44,
+     0
+    ],
+    "coefficient": [
+     "13059827675400184712"
+    ]
+   },
+   {
+    "exponents": [
+     45,
+     0
+    ],
+    "coefficient": [
+     "8271929026832874850"
+    ]
+   },
+   {
+    "exponents": [
+     46,
+     0
+    ],
+    "coefficient": [
+     "5853874825475654433"
+    ]
+   },
+   {
+    "exponents": [
+     47,
+     0
+    ],
+    "coefficient": [
+     "17034260491251156257"
+    ]
+   },
+   {
+    "exponents": [
+     48,
+     0
+    ],
+    "coefficient": [
+     "13511132217387844537"
+    ]
+   },
+   {
+    "exponents": [
+     49,
+     0
+    ],
+    "coefficient": [
+     "7843598341353794876"
+    ]
+   },
+   {
+    "exponents": [
+     50,
+     0
+    ],
+    "coefficient": [
+     "16843570427617521350"
+    ]
+   },
+   {
+    "exponents": [
+     51,
+     0
+    ],
+    "coefficient": [
+     "6934788910501905602"
+    ]
+   },
+   {
+    "exponents": [
+     52,
+     0
+    ],
+    "coefficient": [
+     "9438874310585999819"
+    ]
+   },
+   {
+    "exponents": [
+     53,
+     0
+    ],
+    "coefficient": [
+     "17541761208477559938"
+    ]
+   },
+   {
+    "exponents": [
+     54,
+     0
+    ],
+    "coefficient": [
+     "14237044330822867676"
+    ]
+   },
+   {
+    "exponents": [
+     55,
+     0
+    ],
+    "coefficient": [
+     "1510384171762406092"
+    ]
+   },
+   {
+    "exponents": [
+     56,
+     0
+    ],
+    "coefficient": [
+     "11578267387676087905"
+    ]
+   },
+   {
+    "exponents": [
+     57,
+     0
+    ],
+    "coefficient": [
+     "14802394351339877784"
+    ]
+   },
+   {
+    "exponents": [
+     58,
+     0
+    ],
+    "coefficient": [
+     "2025858181176048119"
+    ]
+   },
+   {
+    "exponents": [
+     59,
+     0
+    ],
+    "coefficient": [
+     "4334127358651214780"
+    ]
+   },
+   {
+    "exponents": [
+     60,
+     0
+    ],
+    "coefficient": [
+     "10328788727621604457"
+    ]
+   },
+   {
+    "exponents": [
+     61,
+     0
+    ],
+    "coefficient": [
+     "5452777826894777168"
+    ]
+   },
+   {
+    "exponents": [
+     62,
+     0
+    ],
+    "coefficient": [
+     "1499403889361352592"
+    ]
+   },
+   {
+    "exponents": [
+     63,
+     0
+    ],
+    "coefficient": [
+     "11690179299708277698"
+    ]
+   },
+   {
+    "exponents": [
+     64,
+     0
+    ],
+    "coefficient": [
+     "16790307086345940140"
+    ]
+   },
+   {
+    "exponents": [
+     65,
+     0
+    ],
+    "coefficient": [
+     "1101629211327156950"
+    ]
+   },
+   {
+    "exponents": [
+     66,
+     0
+    ],
+    "coefficient": [
+     "14116167263194415708"
+    ]
+   },
+   {
+    "exponents": [
+     67,
+     0
+    ],
+    "coefficient": [
+     "1068563102919457829"
+    ]
+   },
+   {
+    "exponents": [
+     68,
+     0
+    ],
+    "coefficient": [
+     "7495183379690012543"
+    ]
+   },
+   {
+    "exponents": [
+     69,
+     0
+    ],
+    "coefficient": [
+     "2558554240937947015"
+    ]
+   },
+   {
+    "exponents": [
+     70,
+     0
+    ],
+    "coefficient": [
+     "11930545914780075961"
+    ]
+   },
+   {
+    "exponents": [
+     71,
+     0
+    ],
+    "coefficient": [
+     "11473230537227403132"
+    ]
+   },
+   {
+    "exponents": [
+     72,
+     0
+    ],
+    "coefficient": [
+     "8676756564318282215"
+    ]
+   },
+   {
+    "exponents": [
+     73,
+     0
+    ],
+    "coefficient": [
+     "14146558791921107765"
+    ]
+   },
+   {
+    "exponents": [
+     74,
+     0
+    ],
+    "coefficient": [
+     "15987172712724411470"
+    ]
+   },
+   {
+    "exponents": [
+     75,
+     0
+    ],
+    "coefficient": [
+     "2071167611907887193"
+    ]
+   },
+   {
+    "exponents": [
+     76,
+     0
+    ],
+    "coefficient": [
+     "3658512945570134309"
+    ]
+   },
+   {
+    "exponents": [
+     77,
+     0
+    ],
+    "coefficient": [
+     "7953498057753310430"
+    ]
+   },
+   {
+    "exponents": [
+     78,
+     0
+    ],
+    "coefficient": [
+     "13820608109724501288"
+    ]
+   },
+   {
+    "exponents": [
+     79,
+     0
+    ],
+    "coefficient": [
+     "2288878183237126077"
+    ]
+   },
+   {
+    "exponents": [
+     80,
+     0
+    ],
+    "coefficient": [
+     "2158587718798402445"
+    ]
+   },
+   {
+    "exponents": [
+     81,
+     0
+    ],
+    "coefficient": [
+     "13450812076470793285"
+    ]
+   },
+   {
+    "exponents": [
+     82,
+     0
+    ],
+    "coefficient": [
+     "8714365623057306"
+    ]
+   },
+   {
+    "exponents": [
+     83,
+     0
+    ],
+    "coefficient": [
+     "2299481601963356017"
+    ]
+   },
+   {
+    "exponents": [
+     84,
+     0
+    ],
+    "coefficient": [
+     "1556061796718341659"
+    ]
+   },
+   {
+    "exponents": [
+     85,
+     0
+    ],
+    "coefficient": [
+     "5647434612333646756"
+    ]
+   },
+   {
+    "exponents": [
+     86,
+     0
+    ],
+    "coefficient": [
+     "8884631949966728612"
+    ]
+   },
+   {
+    "exponents": [
+     87,
+     0
+    ],
+    "coefficient": [
+     "16414523658127817543"
+    ]
+   },
+   {
+    "exponents": [
+     88,
+     0
+    ],
+    "coefficient": [
+     "11926930046300806869"
+    ]
+   },
+   {
+    "exponents": [
+     89,
+     0
+    ],
+    "coefficient": [
+     "13712161971939946225"
+    ]
+   },
+   {
+    "exponents": [
+     90,
+     0
+    ],
+    "coefficient": [
+     "11214386874953671014"
+    ]
+   },
+   {
+    "exponents": [
+     91,
+     0
+    ],
+    "coefficient": [
+     "13366431916727049104"
+    ]
+   },
+   {
+    "exponents": [
+     92,
+     0
+    ],
+    "coefficient": [
+     "16287978827392645906"
+    ]
+   },
+   {
+    "exponents": [
+     93,
+     0
+    ],
+    "coefficient": [
+     "15312282503903844473"
+    ]
+   },
+   {
+    "exponents": [
+     94,
+     0
+    ],
+    "coefficient": [
+     "9850695759849209994"
+    ]
+   },
+   {
+    "exponents": [
+     95,
+     0
+    ],
+    "coefficient": [
+     "634606331122310719"
+    ]
+   },
+   {
+    "exponents": [
+     96,
+     0
+    ],
+    "coefficient": [
+     "14592043888028571231"
+    ]
+   },
+   {
+    "exponents": [
+     97,
+     0
+    ],
+    "coefficient": [
+     "5410125798164039209"
+    ]
+   },
+   {
+    "exponents": [
+     98,
+     0
+    ],
+    "coefficient": [
+     "17091676384772620809"
+    ]
+   },
+   {
+    "exponents": [
+     99,
+     0
+    ],
+    "coefficient": [
+     "1156855916117737971"
+    ]
+   },
+   {
+    "exponents": [
+     100,
+     0
+    ],
+    "coefficient": [
+     "10651385174284949222"
+    ]
+   },
+   {
+    "exponents": [
+     101,
+     0
+    ],
+    "coefficient": [
+     "1024425880110872738"
+    ]
+   },
+   {
+    "exponents": [
+     102,
+     0
+    ],
+    "coefficient": [
+     "15558609651701603433"
+    ]
+   },
+   {
+    "exponents": [
+     103,
+     0
+    ],
+    "coefficient": [
+     "15376004637997166841"
+    ]
+   },
+   {
+    "exponents": [
+     104,
+     0
+    ],
+    "coefficient": [
+     "17561820674724838680"
+    ]
+   },
+   {
+    "exponents": [
+     105,
+     0
+    ],
+    "coefficient": [
+     "13759095482497051392"
+    ]
+   },
+   {
+    "exponents": [
+     106,
+     0
+    ],
+    "coefficient": [
+     "13014706225867020274"
+    ]
+   },
+   {
+    "exponents": [
+     107,
+     0
+    ],
+    "coefficient": [
+     "5163250325320687739"
+    ]
+   },
+   {
+    "exponents": [
+     108,
+     0
+    ],
+    "coefficient": [
+     "2122176513024001691"
+    ]
+   },
+   {
+    "exponents": [
+     109,
+     0
+    ],
+    "coefficient": [
+     "4545317438169864151"
+    ]
+   },
+   {
+    "exponents": [
+     110,
+     0
+    ],
+    "coefficient": [
+     "1989078468960334401"
+    ]
+   },
+   {
+    "exponents": [
+     111,
+     0
+    ],
+    "coefficient": [
+     "6190689627767384309"
+    ]
+   },
+   {
+    "exponents": [
+     112,
+     0
+    ],
+    "coefficient": [
+     "10928089698272139663"
+    ]
+   },
+   {
+    "exponents": [
+     113,
+     0
+    ],
+    "coefficient": [
+     "10669913917405442087"
+    ]
+   },
+   {
+    "exponents": [
+     114,
+     0
+    ],
+    "coefficient": [
+     "9335974199622838234"
+    ]
+   },
+   {
+    "exponents": [
+     115,
+     0
+    ],
+    "coefficient": [
+     "2227271232475996215"
+    ]
+   },
+   {
+    "exponents": [
+     116,
+     0
+    ],
+    "coefficient": [
+     "1724482167534955812"
+    ]
+   },
+   {
+    "exponents": [
+     117,
+     0
+    ],
+    "coefficient": [
+     "14260111521189106559"
+    ]
+   },
+   {
+    "exponents": [
+     118,
+     0
+    ],
+    "coefficient": [
+     "13973588703727025534"
+    ]
+   },
+   {
+    "exponents": [
+     119,
+     0
+    ],
+    "coefficient": [
+     "10330825129739249230"
+    ]
+   },
+   {
+    "exponents": [
+     120,
+     0
+    ],
+    "coefficient": [
+     "16670889305314199376"
+    ]
+   },
+   {
+    "exponents": [
+     121,
+     0
+    ],
+    "coefficient": [
+     "11389653203609372867"
+    ]
+   },
+   {
+    "exponents": [
+     122,
+     0
+    ],
+    "coefficient": [
+     "4900606733471869293"
+    ]
+   },
+   {
+    "exponents": [
+     123,
+     0
+    ],
+    "coefficient": [
+     "3683415569111755379"
+    ]
+   },
+   {
+    "exponents": [
+     124,
+     0
+    ],
+    "coefficient": [
+     "15674817126434838349"
+    ]
+   },
+   {
+    "exponents": [
+     125,
+     0
+    ],
+    "coefficient": [
+     "10087382680278806884"
+    ]
+   },
+   {
+    "exponents": [
+     126,
+     0
+    ],
+    "coefficient": [
+     "13379605381968016646"
+    ]
+   },
+   {
+    "exponents": [
+     127,
+     0
+    ],
+    "coefficient": [
+     "13042098054717536388"
+    ]
+   },
+   {
+    "exponents": [
+     128,
+     0
+    ],
+    "coefficient": [
+     "4669787132985064018"
+    ]
+   },
+   {
+    "exponents": [
+     129,
+     0
+    ],
+    "coefficient": [
+     "13751177318146157819"
+    ]
+   },
+   {
+    "exponents": [
+     130,
+     0
+    ],
+    "coefficient": [
+     "7404666326785711497"
+    ]
+   },
+   {
+    "exponents": [
+     131,
+     0
+    ],
+    "coefficient": [
+     "7371779257677505699"
+    ]
+   },
+   {
+    "exponents": [
+     132,
+     0
+    ],
+    "coefficient": [
+     "7351079137624205908"
+    ]
+   },
+   {
+    "exponents": [
+     133,
+     0
+    ],
+    "coefficient": [
+     "9581335297520642441"
+    ]
+   },
+   {
+    "exponents": [
+     134,
+     0
+    ],
+    "coefficient": [
+     "12255358120994957625"
+    ]
+   },
+   {
+    "exponents": [
+     135,
+     0
+    ],
+    "coefficient": [
+     "11725958229814684782"
+    ]
+   },
+   {
+    "exponents": [
+     136,
+     0
+    ],
+    "coefficient": [
+     "9036410643433459721"
+    ]
+   },
+   {
+    "exponents": [
+     137,
+     0
+    ],
+    "coefficient": [
+     "18445772585549142142"
+    ]
+   },
+   {
+    "exponents": [
+     138,
+     0
+    ],
+    "coefficient": [
+     "9346727620848945036"
+    ]
+   },
+   {
+    "exponents": [
+     139,
+     0
+    ],
+    "coefficient": [
+     "10168192076200026529"
+    ]
+   },
+   {
+    "exponents": [
+     140,
+     0
+    ],
+    "coefficient": [
+     "16781454505770569774"
+    ]
+   },
+   {
+    "exponents": [
+     141,
+     0
+    ],
+    "coefficient": [
+     "9283680971918775282"
+    ]
+   },
+   {
+    "exponents": [
+     142,
+     0
+    ],
+    "coefficient": [
+     "12992850834343195458"
+    ]
+   },
+   {
+    "exponents": [
+     143,
+     0
+    ],
+    "coefficient": [
+     "6249951074744804142"
+    ]
+   },
+   {
+    "exponents": [
+     144,
+     0
+    ],
+    "coefficient": [
+     "12606611011390841055"
+    ]
+   },
+   {
+    "exponents": [
+     145,
+     0
+    ],
+    "coefficient": [
+     "1405686060266880484"
+    ]
+   },
+   {
+    "exponents": [
+     146,
+     0
+    ],
+    "coefficient": [
+     "12585785406981113792"
+    ]
+   },
+   {
+    "exponents": [
+     147,
+     0
+    ],
+    "coefficient": [
+     "11902256507308163043"
+    ]
+   },
+   {
+    "exponents": [
+     148,
+     0
+    ],
+    "coefficient": [
+     "9195470848969802124"
+    ]
+   },
+   {
+    "exponents": [
+     149,
+     0
+    ],
+    "coefficient": [
+     "10011884126057108052"
+    ]
+   },
+   {
+    "exponents": [
+     150,
+     0
+    ],
+    "coefficient": [
+     "7529213204124253219"
+    ]
+   },
+   {
+    "exponents": [
+     151,
+     0
+    ],
+    "coefficient": [
+     "12620649633981529678"
+    ]
+   },
+   {
+    "exponents": [
+     152,
+     0
+    ],
+    "coefficient": [
+     "8554560695130970123"
+    ]
+   },
+   {
+    "exponents": [
+     153,
+     0
+    ],
+    "coefficient": [
+     "3722223963278634680"
+    ]
+   },
+   {
+    "exponents": [
+     154,
+     0
+    ],
+    "coefficient": [
+     "2115382575875062862"
+    ]
+   },
+   {
+    "exponents": [
+     155,
+     0
+    ],
+    "coefficient": [
+     "16727194312602145249"
+    ]
+   },
+   {
+    "exponents": [
+     156,
+     0
+    ],
+    "coefficient": [
+     "17652438792743208001"
+    ]
+   },
+   {
+    "exponents": [
+     157,
+     0
+    ],
+    "coefficient": [
+     "14031510212378580095"
+    ]
+   },
+   {
+    "exponents": [
+     158,
+     0
+    ],
+    "coefficient": [
+     "9631353830234355820"
+    ]
+   },
+   {
+    "exponents": [
+     159,
+     0
+    ],
+    "coefficient": [
+     "5838387707222087952"
+    ]
+   },
+   {
+    "exponents": [
+     160,
+     0
+    ],
+    "coefficient": [
+     "10439400296657362591"
+    ]
+   },
+   {
+    "exponents": [
+     161,
+     0
+    ],
+    "coefficient": [
+     "17827462245246115364"
+    ]
+   },
+   {
+    "exponents": [
+     162,
+     0
+    ],
+    "coefficient": [
+     "8560698625776191639"
+    ]
+   },
+   {
+    "exponents": [
+     163,
+     0
+    ],
+    "coefficient": [
+     "9944143997272081065"
+    ]
+   },
+   {
+    "exponents": [
+     164,
+     0
+    ],
+    "coefficient": [
+     "3745640715777741492"
+    ]
+   },
+   {
+    "exponents": [
+     165,
+     0
+    ],
+    "coefficient": [
+     "6912390035003689584"
+    ]
+   },
+   {
+    "exponents": [
+     166,
+     0
+    ],
+    "coefficient": [
+     "9382356103024587635"
+    ]
+   },
+   {
+    "exponents": [
+     167,
+     0
+    ],
+    "coefficient": [
+     "12387653671014370439"
+    ]
+   },
+   {
+    "exponents": [
+     168,
+     0
+    ],
+    "coefficient": [
+     "9965059500558523411"
+    ]
+   },
+   {
+    "exponents": [
+     169,
+     0
+    ],
+    "coefficient": [
+     "8026844366914802546"
+    ]
+   },
+   {
+    "exponents": [
+     170,
+     0
+    ],
+    "coefficient": [
+     "8127677864067025425"
+    ]
+   },
+   {
+    "exponents": [
+     171,
+     0
+    ],
+    "coefficient": [
+     "1617318512355914274"
+    ]
+   },
+   {
+    "exponents": [
+     172,
+     0
+    ],
+    "coefficient": [
+     "10564830442211371025"
+    ]
+   },
+   {
+    "exponents": [
+     173,
+     0
+    ],
+    "coefficient": [
+     "6126574227509512528"
+    ]
+   },
+   {
+    "exponents": [
+     174,
+     0
+    ],
+    "coefficient": [
+     "16562331073366746603"
+    ]
+   },
+   {
+    "exponents": [
+     175,
+     0
+    ],
+    "coefficient": [
+     "6085314834593568220"
+    ]
+   },
+   {
+    "exponents": [
+     176,
+     0
+    ],
+    "coefficient": [
+     "6793093551802825262"
+    ]
+   },
+   {
+    "exponents": [
+     177,
+     0
+    ],
+    "coefficient": [
+     "14787756386584739495"
+    ]
+   },
+   {
+    "exponents": [
+     178,
+     0
+    ],
+    "coefficient": [
+     "15874094767833549428"
+    ]
+   },
+   {
+    "exponents": [
+     179,
+     0
+    ],
+    "coefficient": [
+     "16855680249277849221"
+    ]
+   },
+   {
+    "exponents": [
+     180,
+     0
+    ],
+    "coefficient": [
+     "9104983079246239969"
+    ]
+   },
+   {
+    "exponents": [
+     181,
+     0
+    ],
+    "coefficient": [
+     "7907863249722645194"
+    ]
+   },
+   {
+    "exponents": [
+     182,
+     0
+    ],
+    "coefficient": [
+     "8211515921519635954"
+    ]
+   },
+   {
+    "exponents": [
+     183,
+     0
+    ],
+    "coefficient": [
+     "7604829230689142205"
+    ]
+   },
+   {
+    "exponents": [
+     184,
+     0
+    ],
+    "coefficient": [
+     "7421971735665253863"
+    ]
+   },
+   {
+    "exponents": [
+     185,
+     0
+    ],
+    "coefficient": [
+     "3722660579719801232"
+    ]
+   },
+   {
+    "exponents": [
+     186,
+     0
+    ],
+    "coefficient": [
+     "402809610259377943"
+    ]
+   },
+   {
+    "exponents": [
+     187,
+     0
+    ],
+    "coefficient": [
+     "17468549911433895817"
+    ]
+   },
+   {
+    "exponents": [
+     188,
+     0
+    ],
+    "coefficient": [
+     "15845302757337227052"
+    ]
+   },
+   {
+    "exponents": [
+     189,
+     0
+    ],
+    "coefficient": [
+     "279570028705807881"
+    ]
+   },
+   {
+    "exponents": [
+     190,
+     0
+    ],
+    "coefficient": [
+     "15603029865521153929"
+    ]
+   },
+   {
+    "exponents": [
+     191,
+     0
+    ],
+    "coefficient": [
+     "838726094668773169"
+    ]
+   },
+   {
+    "exponents": [
+     192,
+     0
+    ],
+    "coefficient": [
+     "2724423444371225359"
+    ]
+   },
+   {
+    "exponents": [
+     193,
+     0
+    ],
+    "coefficient": [
+     "3902328272212201855"
+    ]
+   },
+   {
+    "exponents": [
+     194,
+     0
+    ],
+    "coefficient": [
+     "394175429970869002"
+    ]
+   },
+   {
+    "exponents": [
+     195,
+     0
+    ],
+    "coefficient": [
+     "11473184806772393710"
+    ]
+   },
+   {
+    "exponents": [
+     196,
+     0
+    ],
+    "coefficient": [
+     "6105990285551488226"
+    ]
+   },
+   {
+    "exponents": [
+     197,
+     0
+    ],
+    "coefficient": [
+     "1067802429671046669"
+    ]
+   },
+   {
+    "exponents": [
+     198,
+     0
+    ],
+    "coefficient": [
+     "16116381558721277207"
+    ]
+   },
+   {
+    "exponents": [
+     199,
+     0
+    ],
+    "coefficient": [
+     "8922825415752848390"
+    ]
+   },
+   {
+    "exponents": [
+     200,
+     0
+    ],
+    "coefficient": [
+     "9567567947665750918"
+    ]
+   },
+   {
+    "exponents": [
+     201,
+     0
+    ],
+    "coefficient": [
+     "11618379386178050133"
+    ]
+   },
+   {
+    "exponents": [
+     202,
+     0
+    ],
+    "coefficient": [
+     "7513194164841272807"
+    ]
+   },
+   {
+    "exponents": [
+     203,
+     0
+    ],
+    "coefficient": [
+     "10653436716380261969"
+    ]
+   },
+   {
+    "exponents": [
+     204,
+     0
+    ],
+    "coefficient": [
+     "16347258272615401923"
+    ]
+   },
+   {
+    "exponents": [
+     205,
+     0
+    ],
+    "coefficient": [
+     "1066818562287098028"
+    ]
+   },
+   {
+    "exponents": [
+     206,
+     0
+    ],
+    "coefficient": [
+     "9273296819604915417"
+    ]
+   },
+   {
+    "exponents": [
+     207,
+     0
+    ],
+    "coefficient": [
+     "12268460237559399798"
+    ]
+   },
+   {
+    "exponents": [
+     208,
+     0
+    ],
+    "coefficient": [
+     "6088142379275026387"
+    ]
+   },
+   {
+    "exponents": [
+     209,
+     0
+    ],
+    "coefficient": [
+     "8527890116466878540"
+    ]
+   },
+   {
+    "exponents": [
+     210,
+     0
+    ],
+    "coefficient": [
+     "18030431105597468168"
+    ]
+   },
+   {
+    "exponents": [
+     211,
+     0
+    ],
+    "coefficient": [
+     "7691839870067291373"
+    ]
+   },
+   {
+    "exponents": [
+     212,
+     0
+    ],
+    "coefficient": [
+     "6981955846677879894"
+    ]
+   },
+   {
+    "exponents": [
+     213,
+     0
+    ],
+    "coefficient": [
+     "6998295078270195752"
+    ]
+   },
+   {
+    "exponents": [
+     214,
+     0
+    ],
+    "coefficient": [
+     "7415416044054924332"
+    ]
+   },
+   {
+    "exponents": [
+     215,
+     0
+    ],
+    "coefficient": [
+     "15554491711194395433"
+    ]
+   },
+   {
+    "exponents": [
+     216,
+     0
+    ],
+    "coefficient": [
+     "1244505626015043713"
+    ]
+   },
+   {
+    "exponents": [
+     217,
+     0
+    ],
+    "coefficient": [
+     "15784333127767568377"
+    ]
+   },
+   {
+    "exponents": [
+     218,
+     0
+    ],
+    "coefficient": [
+     "11288088376984470850"
+    ]
+   },
+   {
+    "exponents": [
+     219,
+     0
+    ],
+    "coefficient": [
+     "1875829905821282879"
+    ]
+   },
+   {
+    "exponents": [
+     220,
+     0
+    ],
+    "coefficient": [
+     "12832363641444238748"
+    ]
+   },
+   {
+    "exponents": [
+     221,
+     0
+    ],
+    "coefficient": [
+     "10637581779920133540"
+    ]
+   },
+   {
+    "exponents": [
+     222,
+     0
+    ],
+    "coefficient": [
+     "16835510461743386058"
+    ]
+   },
+   {
+    "exponents": [
+     223,
+     0
+    ],
+    "coefficient": [
+     "9708248513805476834"
+    ]
+   },
+   {
+    "exponents": [
+     224,
+     0
+    ],
+    "coefficient": [
+     "18105891358582894310"
+    ]
+   },
+   {
+    "exponents": [
+     225,
+     0
+    ],
+    "coefficient": [
+     "12659601916302609437"
+    ]
+   },
+   {
+    "exponents": [
+     226,
+     0
+    ],
+    "coefficient": [
+     "11606860763478664978"
+    ]
+   },
+   {
+    "exponents": [
+     227,
+     0
+    ],
+    "coefficient": [
+     "9149907289246553241"
+    ]
+   },
+   {
+    "exponents": [
+     228,
+     0
+    ],
+    "coefficient": [
+     "1030941767282452163"
+    ]
+   },
+   {
+    "exponents": [
+     229,
+     0
+    ],
+    "coefficient": [
+     "10795472695156314026"
+    ]
+   },
+   {
+    "exponents": [
+     230,
+     0
+    ],
+    "coefficient": [
+     "4407683835400635147"
+    ]
+   },
+   {
+    "exponents": [
+     231,
+     0
+    ],
+    "coefficient": [
+     "2139615968566091186"
+    ]
+   },
+   {
+    "exponents": [
+     232,
+     0
+    ],
+    "coefficient": [
+     "9900193990919017535"
+    ]
+   },
+   {
+    "exponents": [
+     233,
+     0
+    ],
+    "coefficient": [
+     "5510576135938981846"
+    ]
+   },
+   {
+    "exponents": [
+     234,
+     0
+    ],
+    "coefficient": [
+     "1882406169521681638"
+    ]
+   },
+   {
+    "exponents": [
+     235,
+     0
+    ],
+    "coefficient": [
+     "13370973723786175131"
+    ]
+   },
+   {
+    "exponents": [
+     236,
+     0
+    ],
+    "coefficient": [
+     "625065268068227296"
+    ]
+   },
+   {
+    "exponents": [
+     237,
+     0
+    ],
+    "coefficient": [
+     "4996690725076951317"
+    ]
+   },
+   {
+    "exponents": [
+     238,
+     0
+    ],
+    "coefficient": [
+     "1713049756396674945"
+    ]
+   },
+   {
+    "exponents": [
+     239,
+     0
+    ],
+    "coefficient": [
+     "487874283859229420"
+    ]
+   },
+   {
+    "exponents": [
+     240,
+     0
+    ],
+    "coefficient": [
+     "12235114054489905438"
+    ]
+   },
+   {
+    "exponents": [
+     241,
+     0
+    ],
+    "coefficient": [
+     "3592703660440950538"
+    ]
+   },
+   {
+    "exponents": [
+     242,
+     0
+    ],
+    "coefficient": [
+     "5842369453191685535"
+    ]
+   },
+   {
+    "exponents": [
+     243,
+     0
+    ],
+    "coefficient": [
+     "1"
+    ]
+   }
+  ],
+  [
+   {
+    "exponents": [
+     0,
+     0
+    ],
+    "coefficient": [
+     "9764674844077905506"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     1
+    ],
+    "coefficient": [
+     "1"
+    ]
+   },
+   {
+    "exponents": [
+     1,
+     0
+    ],
+    "coefficient": [
+     "4754365872556163326"
+    ]
+   },
+   {
+    "exponents": [
+     2,
+     0
+    ],
+    "coefficient": [
+     "16394529413240877013"
+    ]
+   },
+   {
+    "exponents": [
+     3,
+     0
+    ],
+    "coefficient": [
+     "10970367471854896747"
+    ]
+   },
+   {
+    "exponents": [
+     4,
+     0
+    ],
+    "coefficient": [
+     "14058868150273155575"
+    ]
+   },
+   {
+    "exponents": [
+     5,
+     0
+    ],
+    "coefficient": [
+     "9623035850011830440"
+    ]
+   },
+   {
+    "exponents": [
+     6,
+     0
+    ],
+    "coefficient": [
+     "8320408682559050395"
+    ]
+   },
+   {
+    "exponents": [
+     7,
+     0
+    ],
+    "coefficient": [
+     "16766279399729762241"
+    ]
+   },
+   {
+    "exponents": [
+     8,
+     0
+    ],
+    "coefficient": [
+     "17354539793740680615"
+    ]
+   },
+   {
+    "exponents": [
+     9,
+     0
+    ],
+    "coefficient": [
+     "12337167010553610629"
+    ]
+   },
+   {
+    "exponents": [
+     10,
+     0
+    ],
+    "coefficient": [
+     "9917656211500431866"
+    ]
+   },
+   {
+    "exponents": [
+     11,
+     0
+    ],
+    "coefficient": [
+     "875191211405055004"
+    ]
+   },
+   {
+    "exponents": [
+     12,
+     0
+    ],
+    "coefficient": [
+     "3246059008283316592"
+    ]
+   },
+   {
+    "exponents": [
+     13,
+     0
+    ],
+    "coefficient": [
+     "1401625145720666833"
+    ]
+   },
+   {
+    "exponents": [
+     14,
+     0
+    ],
+    "coefficient": [
+     "7314658569749118355"
+    ]
+   },
+   {
+    "exponents": [
+     15,
+     0
+    ],
+    "coefficient": [
+     "8469801552215044831"
+    ]
+   },
+   {
+    "exponents": [
+     16,
+     0
+    ],
+    "coefficient": [
+     "2882907313257941986"
+    ]
+   },
+   {
+    "exponents": [
+     17,
+     0
+    ],
+    "coefficient": [
+     "11444869983426176123"
+    ]
+   },
+   {
+    "exponents": [
+     18,
+     0
+    ],
+    "coefficient": [
+     "4841142406519125909"
+    ]
+   },
+   {
+    "exponents": [
+     19,
+     0
+    ],
+    "coefficient": [
+     "17367426533606748731"
+    ]
+   },
+   {
+    "exponents": [
+     20,
+     0
+    ],
+    "coefficient": [
+     "2880438163047393106"
+    ]
+   },
+   {
+    "exponents": [
+     21,
+     0
+    ],
+    "coefficient": [
+     "6418941170776856421"
+    ]
+   },
+   {
+    "exponents": [
+     22,
+     0
+    ],
+    "coefficient": [
+     "17194298915806949942"
+    ]
+   },
+   {
+    "exponents": [
+     23,
+     0
+    ],
+    "coefficient": [
+     "5807467661787184824"
+    ]
+   },
+   {
+    "exponents": [
+     24,
+     0
+    ],
+    "coefficient": [
+     "14987600757429027259"
+    ]
+   },
+   {
+    "exponents": [
+     25,
+     0
+    ],
+    "coefficient": [
+     "7363004960726822837"
+    ]
+   },
+   {
+    "exponents": [
+     26,
+     0
+    ],
+    "coefficient": [
+     "11928149593915431"
+    ]
+   },
+   {
+    "exponents": [
+     27,
+     0
+    ],
+    "coefficient": [
+     "9453287007394181720"
+    ]
+   },
+   {
+    "exponents": [
+     28,
+     0
+    ],
+    "coefficient": [
+     "7880294626135246714"
+    ]
+   },
+   {
+    "exponents": [
+     29,
+     0
+    ],
+    "coefficient": [
+     "8648676787830926721"
+    ]
+   },
+   {
+    "exponents": [
+     30,
+     0
+    ],
+    "coefficient": [
+     "12991840893567314576"
+    ]
+   },
+   {
+    "exponents": [
+     31,
+     0
+    ],
+    "coefficient": [
+     "8949431643560796621"
+    ]
+   },
+   {
+    "exponents": [
+     32,
+     0
+    ],
+    "coefficient": [
+     "15963106453578390344"
+    ]
+   },
+   {
+    "exponents": [
+     33,
+     0
+    ],
+    "coefficient": [
+     "16444859022561969650"
+    ]
+   },
+   {
+    "exponents": [
+     34,
+     0
+    ],
+    "coefficient": [
+     "568011492048648291"
+    ]
+   },
+   {
+    "exponents": [
+     35,
+     0
+    ],
+    "coefficient": [
+     "9192949869248866972"
+    ]
+   },
+   {
+    "exponents": [
+     36,
+     0
+    ],
+    "coefficient": [
+     "3823583174502734285"
+    ]
+   },
+   {
+    "exponents": [
+     37,
+     0
+    ],
+    "coefficient": [
+     "16778759425830212695"
+    ]
+   },
+   {
+    "exponents": [
+     38,
+     0
+    ],
+    "coefficient": [
+     "17996185800832691106"
+    ]
+   },
+   {
+    "exponents": [
+     39,
+     0
+    ],
+    "coefficient": [
+     "3119326782052323393"
+    ]
+   },
+   {
+    "exponents": [
+     40,
+     0
+    ],
+    "coefficient": [
+     "7269770102648155029"
+    ]
+   },
+   {
+    "exponents": [
+     41,
+     0
+    ],
+    "coefficient": [
+     "5241356886614625197"
+    ]
+   },
+   {
+    "exponents": [
+     42,
+     0
+    ],
+    "coefficient": [
+     "6619217123650989114"
+    ]
+   },
+   {
+    "exponents": [
+     43,
+     0
+    ],
+    "coefficient": [
+     "18144983601873938892"
+    ]
+   },
+   {
+    "exponents": [
+     44,
+     0
+    ],
+    "coefficient": [
+     "7263575400629935267"
+    ]
+   },
+   {
+    "exponents": [
+     45,
+     0
+    ],
+    "coefficient": [
+     "11213988962684127632"
+    ]
+   },
+   {
+    "exponents": [
+     46,
+     0
+    ],
+    "coefficient": [
+     "7644627363594639424"
+    ]
+   },
+   {
+    "exponents": [
+     47,
+     0
+    ],
+    "coefficient": [
+     "7119687716571113075"
+    ]
+   },
+   {
+    "exponents": [
+     48,
+     0
+    ],
+    "coefficient": [
+     "11913189432518986811"
+    ]
+   },
+   {
+    "exponents": [
+     49,
+     0
+    ],
+    "coefficient": [
+     "13300012337506409885"
+    ]
+   },
+   {
+    "exponents": [
+     50,
+     0
+    ],
+    "coefficient": [
+     "12117274451019426302"
+    ]
+   },
+   {
+    "exponents": [
+     51,
+     0
+    ],
+    "coefficient": [
+     "16598208160781342745"
+    ]
+   },
+   {
+    "exponents": [
+     52,
+     0
+    ],
+    "coefficient": [
+     "2046028522678742986"
+    ]
+   },
+   {
+    "exponents": [
+     53,
+     0
+    ],
+    "coefficient": [
+     "6464651427186046766"
+    ]
+   },
+   {
+    "exponents": [
+     54,
+     0
+    ],
+    "coefficient": [
+     "13418425969752292912"
+    ]
+   },
+   {
+    "exponents": [
+     55,
+     0
+    ],
+    "coefficient": [
+     "15844109694763096479"
+    ]
+   },
+   {
+    "exponents": [
+     56,
+     0
+    ],
+    "coefficient": [
+     "17841070770247780046"
+    ]
+   },
+   {
+    "exponents": [
+     57,
+     0
+    ],
+    "coefficient": [
+     "710693507752409325"
+    ]
+   },
+   {
+    "exponents": [
+     58,
+     0
+    ],
+    "coefficient": [
+     "13418323373348391420"
+    ]
+   },
+   {
+    "exponents": [
+     59,
+     0
+    ],
+    "coefficient": [
+     "8544255439774243555"
+    ]
+   },
+   {
+    "exponents": [
+     60,
+     0
+    ],
+    "coefficient": [
+     "12899452137571191235"
+    ]
+   },
+   {
+    "exponents": [
+     61,
+     0
+    ],
+    "coefficient": [
+     "15355679559291321207"
+    ]
+   },
+   {
+    "exponents": [
+     62,
+     0
+    ],
+    "coefficient": [
+     "17817152724104720886"
+    ]
+   },
+   {
+    "exponents": [
+     63,
+     0
+    ],
+    "coefficient": [
+     "7531403010144905128"
+    ]
+   },
+   {
+    "exponents": [
+     64,
+     0
+    ],
+    "coefficient": [
+     "315064668820804196"
+    ]
+   },
+   {
+    "exponents": [
+     65,
+     0
+    ],
+    "coefficient": [
+     "17912873717939306492"
+    ]
+   },
+   {
+    "exponents": [
+     66,
+     0
+    ],
+    "coefficient": [
+     "17665494948918354038"
+    ]
+   },
+   {
+    "exponents": [
+     67,
+     0
+    ],
+    "coefficient": [
+     "13194503061245332753"
+    ]
+   },
+   {
+    "exponents": [
+     68,
+     0
+    ],
+    "coefficient": [
+     "11110823966253704639"
+    ]
+   },
+   {
+    "exponents": [
+     69,
+     0
+    ],
+    "coefficient": [
+     "15085512906809039611"
+    ]
+   },
+   {
+    "exponents": [
+     70,
+     0
+    ],
+    "coefficient": [
+     "7862037068910841404"
+    ]
+   },
+   {
+    "exponents": [
+     71,
+     0
+    ],
+    "coefficient": [
+     "12308951450309417716"
+    ]
+   },
+   {
+    "exponents": [
+     72,
+     0
+    ],
+    "coefficient": [
+     "17365068416454142700"
+    ]
+   },
+   {
+    "exponents": [
+     73,
+     0
+    ],
+    "coefficient": [
+     "14683310109465219659"
+    ]
+   },
+   {
+    "exponents": [
+     74,
+     0
+    ],
+    "coefficient": [
+     "6506076235162767238"
+    ]
+   },
+   {
+    "exponents": [
+     75,
+     0
+    ],
+    "coefficient": [
+     "7406552882621342813"
+    ]
+   },
+   {
+    "exponents": [
+     76,
+     0
+    ],
+    "coefficient": [
+     "18409929280914202192"
+    ]
+   },
+   {
+    "exponents": [
+     77,
+     0
+    ],
+    "coefficient": [
+     "14220354965558157317"
+    ]
+   },
+   {
+    "exponents": [
+     78,
+     0
+    ],
+    "coefficient": [
+     "789080674211592924"
+    ]
+   },
+   {
+    "exponents": [
+     79,
+     0
+    ],
+    "coefficient": [
+     "2602340919920731461"
+    ]
+   },
+   {
+    "exponents": [
+     80,
+     0
+    ],
+    "coefficient": [
+     "4201458206839288674"
+    ]
+   },
+   {
+    "exponents": [
+     81,
+     0
+    ],
+    "coefficient": [
+     "18446744073709551556"
+    ]
+   }
+  ]
+ ],
+ "generator": {
+  "repository": "https://github.com/mfaulk/zeebra",
+  "revision": "0fa7db16f6acd6753f4c572aa9c28fb9b47499ca",
+  "path": "tools/permutation_slice_corpus.py",
+  "call": [
+   "python3",
+   "tools/permutation_slice_corpus.py",
+   "catalog",
+   "feistel-mimc-slice-r5@w59"
+  ],
+  "seed": null,
+  "parameters": {
+   "rounds": 5,
+   "alpha": 3,
+   "t": 2,
+   "constrained": 1,
+   "slice": {
+    "variables": [
+     "x1",
+     "y1"
+    ],
+    "kept": [
+     0
+    ],
+    "fixed": {},
+    "constrained": [
+     1
+    ],
+    "free_output": 0
+   },
+   "statement": "feistel-mimc-w59-r5",
+   "frontier": "Feistel-MiMC over 2^64 - 59, exponent 3, 18 rounds (a root of a degree 3^17 polynomial)",
+   "frontier_source": "https://doi.org/10.46586/tosc.v2022.i3.73-101"
+  }
+ },
+ "source": {
+  "url": "https://extgit.isec.tugraz.at/krypto/zkfriendlyhashzoo/blob/e69d08f612f8534ef60651cb01fc326b67230ec1/bounties/src/feistel_mimc/feistel_mimc_params.rs",
+  "revision": "e69d08f612f8534ef60651cb01fc326b67230ec1",
+  "license": "MIT (Graz University of Technology); parameters regenerated, no file copied"
+ },
+ "transformations": [
+  {
+   "kind": "input-restriction",
+   "description": "the statement fixes the second input to the seed (None for a seeded row, zero for the bounty row); the slice keeps `x1` as the surviving input"
+  },
+  {
+   "kind": "substitution",
+   "description": "every S-box output is evaluated symbolically; the auxiliary variables of the S-box model are substituted away by their definitions, an exact substitution, so the slice ideal is the elimination ideal in the surviving variables (#1929: point-preserving with reconstruction)"
+  },
+  {
+   "kind": "output-parameterisation",
+   "description": "one constrained output leaves a two-input slice as a curve, so the first free output is the second unknown with the reconstruction equation y1 - out1(x1) (#1929: the reconstruction step)"
+  }
+ ],
+ "lineage": {
+  "support_id": "8bbb8f7f6bd05dbfb777f372868a947ec49462a645495679687b2252c1cfd11c",
+  "formulation_id": "zb/feistel-mimc-cico-slice/feistel-mimc-slice-r5@w59",
+  "family_id": "zb/feistel-mimc-cico-slice",
+  "source_id": "zeebra/permutation_slice_corpus/feistel-mimc",
+  "presentation_parent": null,
+  "family_parameters": {
+   "rounds": 5,
+   "alpha": 3,
+   "t": 2,
+   "constrained": 1,
+   "slice": {
+    "variables": [
+     "x1",
+     "y1"
+    ],
+    "kept": [
+     0
+    ],
+    "fixed": {},
+    "constrained": [
+     1
+    ],
+    "free_output": 0
+   }
+  }
+ },
+ "normalized_input_digest": "6d7bda8bd2cfc7c5438f0d0fd6bf3c013535f3982fc05fcf3916ceb710d56750",
+ "generator_digests": {
+  "tools/permutation_models.py": "fee145afad5195587d5cdfb49e39da59e726c407a9e0855234b364de768ca2ea",
+  "tools/permutation_slice_corpus.py": "8328839c9b3e6df0ff590ba74697d64b2426e63dbfdebc129b508c2661471312"
+ }
+}
