@@ -144,7 +144,7 @@ What the table says:
 **It does not touch root finding at all.** `roots` computes `gcd(f, x^q − x)` and splits the linear
 part; the only Frobenius power it needs is `x^q` itself, which is one `pow_mod` and which
 composition cannot produce (composition needs `x^q` as its inner argument). Equal-degree splitting
-at `d = 1` has a trivial norm. So the #84 Graeffe route ([`graeffe-root-finding.md`](graeffe-root-finding.md))
+at `d = 1` has a trivial norm. So the #84 Graeffe route ([`graeffe-root-finding-findings.md`](graeffe-root-finding-findings.md))
 and the gcd root finder are both untouched, and the question "is a composition-based root finder
 competitive with Graeffe on the CICO eliminants" has the answer that there is no composition-based
 root finder to compare: the composition speedup lives entirely in degrees `d ≥ 2` of the

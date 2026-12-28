@@ -8,7 +8,7 @@
 # concurrent measurements contaminate each other. Every ratio in `docs/` was taken while nothing
 # else ran; the log this script appends to is what makes that claim checkable after the fact, and
 # what makes two figures taken weeks apart — the pre- and post-#161 revisions in
-# `docs/research/graeffe-root-finding.md` §4.4, say — comparable with each other.
+# `docs/research/graeffe-root-finding-findings.md` §4.4, say — comparable with each other.
 #
 # Three lines go to the log per invocation: QUEUED when the caller asks for the lock, START when it
 # gets it, END with the exit status and **why the run ended**. Two records whose START..END windows

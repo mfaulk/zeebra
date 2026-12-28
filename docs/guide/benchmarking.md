@@ -27,7 +27,7 @@ outside every worktree), and exits with the command's status so a failing measur
 caller. Two records whose `START`..`END` windows overlap were not taken under this protocol —
 unless both carry `lock=ccd:` with disjoint CCDs (see *Reserved CCDs* below) — and the log is what
 says so — which is what makes figures taken weeks apart, such as the pre- and
-post-#161 revisions in [`docs/research/graeffe-root-finding.md`](../research/graeffe-root-finding.md)
+post-#161 revisions in [`docs/research/graeffe-root-finding-findings.md`](../research/graeffe-root-finding-findings.md)
 §4.4, comparable with each other.
 
 The lock handles contention and nothing else. Also needed, per invocation:

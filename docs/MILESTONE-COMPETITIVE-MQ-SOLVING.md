@@ -50,7 +50,7 @@ What has landed and is *not* recorded in M26's plan:
 | landed | the figure | where it is recorded |
 |---|---|---|
 | the Euclidean remainder sequence in `src/` | **2 094x** at order 1 458 (137x at 162, 649x at 486); fitted exponent **1.8452** against dense's 2.9431 ± 0.0183 | `structured-sylvester.md:370-392` |
-| #351's root finding at degree 59 049 | `roots` **153.2 s** — **46% below** the ~285 s extrapolation; deflation **0.50 s** | `graeffe-root-finding.md:1988-2016` |
+| #351's root finding at degree 59 049 | `roots` **153.2 s** — **46% below** the ~285 s extrapolation; deflation **0.50 s** | `graeffe-root-finding.md:1988-2016` (moved out in #2534; the `roots` curve stays in `graeffe-root-finding-findings.md` §9.7.4) |
 | #304 / #437, basis held once | `mq-random-10` **29 919 → 29 011 ms**, ~3% | commit `92a262d` |
 | #395 / #409, `max_wall_time` honored during interreduction | — | commit `e6161d6` |
 

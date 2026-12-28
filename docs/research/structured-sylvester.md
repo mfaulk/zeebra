@@ -996,7 +996,7 @@ mathematics:
   of `d^{1.585}`. `docs/research/fast-univariate.md` tracks this; it is the same missing primitive
   the Graeffe route names.
 - **`graeffe_root`** is measured at **3.11 s for one root at degree `3^13 = 1 594 323`**
-  (`graeffe-root-finding.md` §4.4, post-#161) — three times the degree of `rf6-rp0`'s resultant, in
+  (`graeffe-root-finding-findings.md` §4.4, post-#161) — three times the degree of `rf6-rp0`'s resultant, in
   seconds. **But it returns one root where the route needs all candidates**, so it is not a drop-in
   and the comparison is not like for like. Whether deflate-and-repeat over `graeffe_root` beats
   `roots()` at degree `5 × 10^5` is **an open measurement, and a cheap one.**
