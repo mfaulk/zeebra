@@ -29,9 +29,9 @@ development read. Nothing in the crate changed.
   Batches of eight are 7.6x cheaper per lane on KoalaBear R_P = 2 and 5.3x on R_P = 3.
 - **No guaranteed reuse route beats a guaranteed cold solve.** The cheapest exact check of an apply
   that Groebner.jl offers is a deterministic `isgroebner` plus the inputs' normal forms. It costs
-  1.36x a cold deterministic solve on KoalaBear R_P = 2, 1.10x on R_P = 3 and 1.06x on Goldilocks. Checking by a second
-  solve costs the cold solve itself. The reuse gain exists only for a caller who accepts the
-  apply's probabilistic `true`.
+  1.36x a cold deterministic solve on KoalaBear R_P = 2, 1.10x on R_P = 3 and 1.06x on
+  Goldilocks. Checking by a second solve costs the cold solve itself. The reuse gain exists only
+  for a caller who accepts the apply's probabilistic `true`.
 - **Batched apply is refused at both 64-bit primes** (Goldilocks and the Feistel prime 2^64 - 59):
   `MethodError: no method matching typemin(::Type{BigInt})`. It works at KoalaBear.
 
