@@ -9,12 +9,14 @@ use crate::{
     FiniteField, Polynomial, UnivariatePolynomial,
 };
 
-/// Smallest degree at which `gcd` takes half-GCD, for a field element of at most 4 bytes.
-const HALF_GCD_CROSSOVER_32_BIT: u32 = 6144;
-/// As [`HALF_GCD_CROSSOVER_32_BIT`], for 5 to 8 bytes.
-const HALF_GCD_CROSSOVER_64_BIT: u32 = 3072;
-/// As [`HALF_GCD_CROSSOVER_32_BIT`], for wider elements.
-const HALF_GCD_CROSSOVER_WIDE: u32 = 1536;
+/// Smallest degree at which `gcd` takes half-GCD, by element width: at most 4 bytes, 5 to 8, and
+/// wider. On aarch64, #2560 re-swept it after #2549 made half-GCD 1.3–1.5× faster; other targets
+/// keep #194's values until the bench host re-reads the sweep
+/// (`docs/research/2560-half-gcd-resweep.md`).
+#[cfg(target_arch = "aarch64")]
+const HALF_GCD_CROSSOVER: [u32; 3] = [1024, 2048, 1024];
+#[cfg(not(target_arch = "aarch64"))]
+const HALF_GCD_CROSSOVER: [u32; 3] = [6144, 3072, 1536];
 
 /// The degree of the smaller operand from which `gcd` takes half-GCD for `F`.
 ///
@@ -22,15 +24,12 @@ const HALF_GCD_CROSSOVER_WIDE: u32 = 1536;
 /// trading multiplications for Karatsuba products, which pay off sooner the dearer one
 /// multiplication is.
 pub(crate) fn half_gcd_crossover<F: FiniteField>() -> u32 {
-    match std::mem::size_of::<F>() {
-        0..=4 => HALF_GCD_CROSSOVER_32_BIT,
-        5..=8 => HALF_GCD_CROSSOVER_64_BIT,
-        _ => HALF_GCD_CROSSOVER_WIDE,
-    }
+    tier::<F, _>(HALF_GCD_CROSSOVER)
 }
 
 /// The monic greatest common divisor of two polynomials: classical Euclid, or half-GCD once the
-/// smaller operand reaches degree 6144, 3072 or 1536 for 4-byte, 8-byte or wider elements.
+/// smaller operand reaches a width-indexed crossover (on x86-64, degree 6144, 3072 or 1536 for
+/// 4-byte, 8-byte or wider elements; on aarch64, 1024, 2048 or 1024).
 pub fn gcd<F: FiniteField>(
     a: &UnivariatePolynomial<F>,
     b: &UnivariatePolynomial<F>,
@@ -122,7 +121,7 @@ pub fn partial_bezout_half_unstable<F: FiniteField>(
     b: &UnivariatePolynomial<F>,
     degree_bound: u32,
 ) -> (UnivariatePolynomial<F>, UnivariatePolynomial<F>) {
-    partial_bezout_half_with_base_case(a, b, degree_bound, HALF_GCD_BASE_CASE)
+    partial_bezout_half_with_base_case(a, b, degree_bound, half_gcd_base_case::<F>())
 }
 
 pub(crate) fn partial_bezout_half_with_base_case<F: FiniteField>(
@@ -140,14 +139,21 @@ pub(crate) fn partial_bezout_half_with_base_case<F: FiniteField>(
 /// The span, in degrees, from which [`partial_bezout`] takes half-GCD, by element width: at
 /// most 4 bytes, 5 to 8, and wider. Far below `gcd`'s, because the classical route this replaces
 /// carries a cofactor row through every step. `docs/research/certified-wiedemann.md`
-/// § Reconstruction has the sweep.
+/// § Reconstruction has the sweep; on aarch64, `docs/research/2560-half-gcd-resweep.md` has the
+/// re-read after #2549, where half-GCD's in-place base case wins from the smallest swept span.
+#[cfg(target_arch = "aarch64")]
+const PARTIAL_BEZOUT_HALF_CROSSOVER: [u32; 3] = [64, 64, 192];
+#[cfg(not(target_arch = "aarch64"))]
 const PARTIAL_BEZOUT_HALF_CROSSOVER: [u32; 3] = [512, 768, 256];
 /// As [`PARTIAL_BEZOUT_HALF_CROSSOVER`], for [`xgcd`], whose classical route also pays a final
 /// exact division for `u` that the matrix makes unnecessary.
+#[cfg(target_arch = "aarch64")]
+const XGCD_HALF_CROSSOVER: [u32; 3] = [64, 64, 64];
+#[cfg(not(target_arch = "aarch64"))]
 const XGCD_HALF_CROSSOVER: [u32; 3] = [384, 256, 192];
 
 /// The entry of a width-tiered crossover table for `F`, tiered as [`half_gcd_crossover`] is.
-fn tier<F: FiniteField>(table: [u32; 3]) -> u32 {
+fn tier<F: FiniteField, T: Copy>(table: [T; 3]) -> T {
     match std::mem::size_of::<F>() {
         0..=4 => table[0],
         5..=8 => table[1],
@@ -156,11 +162,11 @@ fn tier<F: FiniteField>(table: [u32; 3]) -> u32 {
 }
 
 pub(crate) fn partial_bezout_half_crossover<F: FiniteField>() -> u32 {
-    tier::<F>(PARTIAL_BEZOUT_HALF_CROSSOVER)
+    tier::<F, _>(PARTIAL_BEZOUT_HALF_CROSSOVER)
 }
 
 pub(crate) fn xgcd_half_crossover<F: FiniteField>() -> u32 {
-    tier::<F>(XGCD_HALF_CROSSOVER)
+    tier::<F, _>(XGCD_HALF_CROSSOVER)
 }
 
 /// Whether the sequence from `(a, b)` down to `degree_bound` spans `crossover`: the smaller
@@ -219,7 +225,7 @@ pub fn xgcd_half_unstable<F: FiniteField>(
     a: &UnivariatePolynomial<F>,
     b: &UnivariatePolynomial<F>,
 ) -> Xgcd<F> {
-    xgcd_half_with_base_case(a, b, HALF_GCD_BASE_CASE)
+    xgcd_half_with_base_case(a, b, half_gcd_base_case::<F>())
 }
 
 pub(crate) fn xgcd_half_with_base_case<F: FiniteField>(
@@ -463,8 +469,23 @@ fn shifted_sum<F: FiniteField>(
     UnivariatePolynomial::from_coefficients(out)
 }
 
-// Cutoff for the experimental algorithm's classical base case.
+/// Cutoff for the half-GCD recursion's classical base case where no width tier overrides it, and
+/// the value tests pin their boundary cases to.
 pub(crate) const HALF_GCD_BASE_CASE: i64 = 64;
+
+/// The base case by element width (at most 4 bytes, 5 to 8, wider). On aarch64 the narrow tiers
+/// take 256: #2549's allocation-free base case made classical steps cheap enough that recursing
+/// below 256 loses 5–15% on KoalaBear and Goldilocks, while BN254 still wants 64. Other targets
+/// keep 64 until the bench host re-reads the sweep. `docs/research/2560-half-gcd-resweep.md`.
+#[cfg(target_arch = "aarch64")]
+const HALF_GCD_BASE_CASE_BY_WIDTH: [i64; 3] = [256, 256, HALF_GCD_BASE_CASE];
+#[cfg(not(target_arch = "aarch64"))]
+const HALF_GCD_BASE_CASE_BY_WIDTH: [i64; 3] = [HALF_GCD_BASE_CASE; 3];
+
+/// The classical base case the half-GCD routes use for `F`.
+pub(crate) fn half_gcd_base_case<F: FiniteField>() -> i64 {
+    tier::<F, _>(HALF_GCD_BASE_CASE_BY_WIDTH)
+}
 
 /// A reduction's result: the pair `(c, d) = M * (a, b)` it reached, and `M` when it was asked for.
 struct Reduced<F: FiniteField> {
@@ -943,7 +964,7 @@ pub fn gcd_half_unstable<F: FiniteField>(
     a: &UnivariatePolynomial<F>,
     b: &UnivariatePolynomial<F>,
 ) -> UnivariatePolynomial<F> {
-    gcd_half_with_base_case_unstable(a, b, HALF_GCD_BASE_CASE as u32)
+    gcd_half_with_base_case_unstable(a, b, half_gcd_base_case::<F>() as u32)
 }
 
 /// [`gcd_half_unstable`] with the classical base case's budget as a parameter, for sweeping it.
