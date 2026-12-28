@@ -1,6 +1,6 @@
 # #1827: which KoalaBear Poseidon2 seeds have a base-field point
 
-Reported in [`docs/research/koalabear-point-seeds.md`](../../docs/research/koalabear-point-seeds.md).
+Reported in `docs/research/koalabear-point-seeds.md` (moved out in #2534).
 Existence only: the times in the records are not a read and are published nowhere.
 
 - **What was run:** `survey.sh` (the Zeebra arm of `tools/external/point_pipeline.py`, 8 workers,

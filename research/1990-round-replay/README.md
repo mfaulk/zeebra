@@ -1,6 +1,6 @@
 # Round-system replay (#1990)
 
-[Findings](../../docs/research/round-replay.md) · [Counts](tables.md)
+Findings (`docs/research/round-replay.md`, moved out in #2534) · [Counts](tables.md)
 
 Run from the repository root with Python 3.11+, a private `CARGO_TARGET_DIR`
 and `AIR_DIR` pointing to the [regenerated chain fixtures](../../tests/fixtures/air/README.md).

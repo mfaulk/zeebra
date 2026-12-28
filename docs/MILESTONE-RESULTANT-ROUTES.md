@@ -25,7 +25,7 @@ counters.**
 
 Zeebra solves these systems today by Gröbner bases: F4, the signature engine, FGLM and the point
 routes. The bounty instances that fix the corpus's frontier rule were not solved that way. Every
-reference attack in [`crypto-corpus-families.md`](research/crypto-corpus-families.md) §1 is a
+reference attack in `crypto-corpus-families.md` (moved out in #2534) §1 is a
 resultant or a univariate root-finding: Poseidon2 at KoalaBear and 2³¹ − 1 by a resultant-based
 attack (ePrint 2026/150), Poseidon2 at Goldilocks by univariate root finding with Graeffe
 transforms, Feistel-MiMC by a root of a degree-3¹⁷ polynomial. Zeebra has the pieces (a bivariate
@@ -200,7 +200,7 @@ has run the route on them (#2496). D was not run. No P620 hour, no CCD, no edit 
 
 | Tier | Status | Evidence |
 |---|---|---|
-| Minimum | **missed on one clause** | Met: 24 slice rows with lineage, a lift-and-verify check and a mutation test ([`crypto-corpus-families.md`](research/crypto-corpus-families.md) §8, PR #2516); the route re-costed per stage, both kernels, early termination off and on ([`2480-resultant-recost.md`](research/2480-resultant-recost.md)); 420 homogeneous MQ cells counted by degree against `N(m, d)` and the 2026/3150 bounds ([`2425-f4-matrix-growth.md`](research/2425-f4-matrix-growth.md)). Missed: a verdict note for #2430 (`cyber`, not read). #2431 and #2426 have theirs |
+| Minimum | **missed on one clause** | Met: 24 slice rows with lineage, a lift-and-verify check and a mutation test (`crypto-corpus-families.md` (moved out in #2534) §8, PR #2516); the route re-costed per stage, both kernels, early termination off and on ([`2480-resultant-recost.md`](research/2480-resultant-recost.md)); 420 homogeneous MQ cells counted by degree against `N(m, d)` and the 2026/3150 bounds ([`2425-f4-matrix-growth.md`](research/2425-f4-matrix-growth.md)). Missed: a verdict note for #2430 (`cyber`, not read). #2431 and #2426 have theirs |
 | Successful | missed | Met: early termination recorded (2480 §2.1: the determinants halve, 13 123 → 6 576 samples at `d = 81`, and with the Euclidean kernel the saving goes to the Newton tail); the three B tables published, every exceedance filed (#2497; 2425 found none, its one finding is #2511); four of six paper notes, the two missing recorded above (not for want of PDFs: #2477 is closed). Not met: a verified point from the route on an admitted two-round Poseidon2 slice, same points as the default route (#2496) |
 | Strong | missed | Met: the certificate checks the paper's nine examples ([`2426-specialization-certificates.md`](research/2426-specialization-certificates.md) §3). Not met: no admitted rung where the default route stops was attempted (D not run); no multivariate prototype (#2483, blocked by #2429 and #2430) |
 | Exceptional | missed | Its second clause is met as written: 17 `(n; degrees)` types certified outside Proposition 3.9 and the results the paper cites, with #2510 for the owner; the note says it did not survey the wider literature. Its first clause was not attempted |

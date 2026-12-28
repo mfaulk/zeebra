@@ -6,7 +6,7 @@ Release, LTO off, default features plus `research-sigf4`. Three fresh unpinned
 development processes, eight workers. The historical rows come from
 [package C](../1733-stage-table/README.md) at `8acc419b`.
 
-[Finding](../../docs/research/poseidon2-symbolic.md) · [Tables](tables.md)
+Finding (`docs/research/poseidon2-symbolic.md`, moved out in #2534) · [Tables](tables.md)
 
 From the repository root, with these scripts and the measured checkout, run
 

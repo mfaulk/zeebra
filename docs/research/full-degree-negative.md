@@ -42,7 +42,7 @@ The shortcut spends almost the same time proving their absence.
 | Feistel r3 | 27 | 0.681 | 0.683 | 1.036 |
 
 All 72 answers agreed by outcome. Every point passed substitution. The
-[KoalaBear counts](koalabear-point-seeds.md) independently confirm the
+The `koalabear-point-seeds.md` counts (moved out in #2534) independently confirm the
 three KB answers. The test driver also checked all 961 monic quadratics
 over GF(31) by enumeration, finding 496 with a point and 465 without.
 It took the negative exit on x²+1, lifted the repeated root of (x−3)²,

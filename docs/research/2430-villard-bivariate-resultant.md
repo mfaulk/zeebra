@@ -4,7 +4,7 @@
 setting where the ideal degree `DI = d^{2RF+RP}` sits far below the Bézout bound `δ²`: `DI/m`-sized
 sampling of a structured Sylvester inverse block per point, a matrix-fraction recovery, and
 `Õ(DI·δ^{1−1/ω})` time; the authors' own `ubot` mode confirms their Conjecture 2 degree profile at
-two rows. On the family S/4 row (the same pair `2429-dixon-resultants.md` §5 expands) both routes
+two rows. On the family S/4 row (the same pair `2429-dixon-resultants.md` (moved out in #2534) §5 expands) both routes
 return the paper's two points and the eliminants agree up to the unit `λ = 1718723595`; the paper's
 code takes **2.44 s** at one worker where Zeebra's route takes **24.84 s** on the same laptop, a
 10.2× gap that decomposes into a 5.2× per-sample kernel (`0.48 ms` NTL half-GCD resultant against
@@ -167,8 +167,8 @@ border-shape lemma the ToSC text actually uses.
 | Univariate resultants per sample, `O(M(δ) log δ)` | exists: the Euclidean and half-GCD determinant kernels (#350, #1207), but the half-GCD kernel engages only above order 1 536 (8-byte) / 2 048 (4-byte); the S/4 row's order is 1 458 | the kernel default, ranked first in `2480-resultant-recost.md` §5 |
 | The `DI`-sized sample count | the shipped route samples against the `2d²` Bézout bound and discovers the true degree by early termination — which lands at `DI + 15` samples on this row; `DI` itself is not read off the input's structure | the degree stop, ranked second in `2480-resultant-recost.md` §5; the point route's Bézout count is the shipped-route version of the same idea |
 | Structured Sylvester inverse block per point (PML `structured_lzz_p`) | missing; the half-GCD kernel is the quasi-linear answer, `Õ(M(δ) log δ)`-shaped but a different object | already on the board as the #1206 standing (5–21× behind FLINT/NTL at degree 2¹⁶–2¹⁷) |
-| Matrix-fraction reconstruction (interpolant basis, [BBHN26, Lem. 2]) and Popov-form denominator | missing | **the real new primitive** — the same item `2429-dixon-resultants.md` §4 maps for the Bézout–Hankel route and #2528 scopes as its prototype |
-| Polydet of the `m×m` Popov denominator | missing; overlaps #689 (polynomial-matrix determinants), which is open | already mapped there by `2429-dixon-resultants.md`; here `m = 31` and the code uses a randomized linear-solve determinant, no new technology |
+| Matrix-fraction reconstruction (interpolant basis, [BBHN26, Lem. 2]) and Popov-form denominator | missing | **the real new primitive** — the same item `2429-dixon-resultants.md` (moved out in #2534) §4 maps for the Bézout–Hankel route and #2528 scopes as its prototype |
+| Polydet of the `m×m` Popov denominator | missing; overlaps #689 (polynomial-matrix determinants), which is open | already mapped there by `2429-dixon-resultants.md` (moved out in #2534); here `m = 31` and the code uses a randomized linear-solve determinant, no new technology |
 | The symbolic permutation evaluation (never materialize `P, Q`) | the route takes the materialized pair and specializes by forward differences; the modelling is upstream of the route | outside the route's input contract; nothing to build |
 | Root finding, back-substitution, verification | exists: `poly::roots`, `resultant_points` | — |
 | Off-domain validation | Zeebra-specific: 8 dense determinants the paper's route has no analogue for (8.3 s here, a third of the wall) | ranked third in `2480-resultant-recost.md` §5 |
@@ -176,7 +176,7 @@ border-shape lemma the ToSC text actually uses.
 ## 3. The reproduced row: family S/4
 
 The smallest reported instance, Table 3's `R_P = 4` row, chosen because it is also the pair
-`2429-dixon-resultants.md` §5 expands and measured — two dense bivariate polynomials of total degree
+`2429-dixon-resultants.md` (moved out in #2534) §5 expands and measured — two dense bivariate polynomials of total degree
 729, 266 815 terms each, over `p = 2130706433`. The instance identity is established operationally:
 the authors' code, run on this laptop, returns **exactly the pair's two points**
 `(43376031, 606202941)` and `(1127778097, 592194703)`, and the eliminant degree 6 561 in both
@@ -253,7 +253,7 @@ the load-bearing new ingredient at these sizes.
 
 **A stop record, amending #2528 rather than filing a new issue.** The paper's new ingredient
 relative to Zeebra is the matrix-fraction recovery of a `DI`-sized sample set — the same primitive
-`2429-dixon-resultants.md` §4 maps as missing for the Bézout–Hankel route and #2528 already scopes
+`2429-dixon-resultants.md` (moved out in #2534) §4 maps as missing for the Bézout–Hankel route and #2528 already scopes
 as its prototype with a go rule fixed before measurement. This paper is that route in Sylvester
 form: its `DI`-up-front sample count is the Bézout count #2528's go rule already prices, its
 `npoints = 2(⌈DI/m⌉ + m + ⌊√(2DI)⌋)` and `cbrt` heuristic for `m` are now on record there, and
@@ -293,7 +293,7 @@ build fixes applied and noted in
 [`external-provenance-policy.md`](external-provenance-policy.md) §2: `NTL::set` qualification at two
 call sites (the libc++ ambiguity a Linux build does not see) and a five-line dump of the eliminant's
 values at `y = 0..4` for the §3 up-to-unit check. The `ubot` runs of §1.2 are the unmodified `ubot`
-mode. Earlier notes this one builds on: [`2429-dixon-resultants.md`](2429-dixon-resultants.md) (the
+mode. Earlier notes this one builds on: `2429-dixon-resultants.md` (moved out in #2534) (the
 same pair, the Bézout–Hankel map and #2528's go rule),
 [`2480-resultant-recost.md`](2480-resultant-recost.md) (the shipped route's stage costs and the
 ranked fix list), [`resultant-elimination.md`](resultant-elimination.md) (the route's history),

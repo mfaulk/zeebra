@@ -361,7 +361,7 @@ cheap to generate from the paper's description". The paper has no description to
 and writing a Tip or Monolith model from the specifications to guess at the authors' system would
 be a cipher model built for an attack setting, which #668 keeps out of this repository. The
 admitted corpus has no split-and-lookup family
-([`crypto-corpus-families.md`](crypto-corpus-families.md)), and this note does not propose one.
+(`crypto-corpus-families.md` (moved out in #2534)), and this note does not propose one.
 
 **Disposition.** No issue. Form 2 needs no new importer, form 3 exists, and neither is a
 workload until a full version shows which systems the authors solve (#2488).
