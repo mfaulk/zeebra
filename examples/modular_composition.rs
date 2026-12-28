@@ -1,6 +1,6 @@
 //! Brent–Kung modular composition against repeated `pow_mod`, for the Frobenius step (#271).
 //!
-//! The degrees are the resultant degrees recorded in `docs/research/resultant-elimination.md` §6.3
+//! The degrees are the resultant degrees recorded in `docs/research/resultant-elimination-findings.md` §6.3
 //! (81, 729, 6 561), not chosen for the benchmark. Two tables:
 //!
 //! - `steps`: one Frobenius application `ξ ↦ ξ^q mod h` with `ξ = x^q mod h` and `h` random monic
@@ -59,7 +59,7 @@ use zeebra::{
 /// Goldilocks, `2^64 - 2^32 + 1`.
 type Goldilocks = PrimeFieldElement64<18_446_744_069_414_584_321>;
 
-/// The resultant degrees recorded in `resultant-elimination.md` §6.3.
+/// The resultant degrees recorded in `resultant-elimination-findings.md` §6.3.
 const DEGREES: [usize; 3] = [81, 729, 6561];
 
 struct Options {

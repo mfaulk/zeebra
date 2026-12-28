@@ -151,7 +151,7 @@ algorithms in the public headers) and from the literature. No library source was
 - **`gcd`** runs inside `roots` and the equal-degree split. That is item 4, which item 1 mostly
   covers.
 - **`multieval` and `interpolate`** are the resultant route's sample and recovery stages
-  (`resultant-elimination.md` §4). That is item 5.
+  (`resultant-elimination-findings.md` §4). That is item 5.
 - **`resultant`**: the bivariate route evaluates one scalar resultant per sample. #1207 recorded
   that its operand degrees stay below the half-GCD crossover, so no follow-up is filed for it.
 

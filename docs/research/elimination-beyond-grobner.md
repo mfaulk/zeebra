@@ -6,7 +6,7 @@
 recovered from git rather than recorded at the time ([§10](external-comparison-protocol.md#10-the-commit-and-what-a-publication-bound-is)).
 The bound is unchanged by the 2026-11-08 re-scoring (§0.1, §5.1, §7.1): **nothing was measured for
 it.** Every Zeebra figure it quotes is cited to the document that took it —
-[`resultant-elimination.md`](resultant-elimination.md),
+[`resultant-elimination-findings.md`](resultant-elimination-findings.md),
 [`graeffe-root-finding.md`](graeffe-root-finding.md),
 [`fast-univariate.md`](fast-univariate.md) and
 `MILESTONE-PUBLISHED-ATTACK-REPRODUCTION.md` (moved out in #668) — each
@@ -42,7 +42,7 @@ instead of from what the implementations actually do.
 5. **This re-scoring keeps §5 and §7 and adds the scores beside them** (2026-11-08). §5 and §7 were
    written `03b419f7`…`8b343139` and not revised since, and in the three days after, every one of
    §5's four items landed and D4 took its measurement. They are not edited away, in
-   [`resultant-elimination.md`](resultant-elimination.md)'s style: what one reading supported and
+   [`resultant-elimination-findings.md`](resultant-elimination-findings.md)'s style: what one reading supported and
    what the next one changed is the useful artifact, which is what the two retractions above are
    for. §0.1, §5.1, §7.1.
 
@@ -81,7 +81,7 @@ mathematical disagreement.**
 | `D_I ≤ d^(k·R_F+R_P)` for Poseidon | **proven upper bound**, under stated genericity | eprint **2025/2040** (`[BBB+25]`, *The Algebraic CheapLunch*), Table 1 and §4.2 |
 | `D_I = d^(c·R_F+R_P)` | asserted **equality** | 2026/150 §4.3, attributed to `[BSGL20, Theorem 10]` — **the attribution does not hold, see below** |
 | `deg Res = D_I` for CICO-2 Poseidon | **experimental observation** | 2026/150 §4.3: "We also experimentally observed that…" |
-| `deg Res = d^(2R_F+R_P)`, exactly | **measured here**, three rows, three independent checks | [`resultant-elimination.md`](resultant-elimination.md) §6.3 |
+| `deg Res = d^(2R_F+R_P)`, exactly | **measured here**, three rows, three independent checks | [`resultant-elimination-findings.md`](resultant-elimination-findings.md) §6.3 |
 
 **The misattribution.** 2026/150 §4.3 states, verbatim: "It has been shown [BSGL20, Theorem 10] that
 the systems for a CICO-c problem on Poseidon have a degree of the ideal equal to `D_I = d^(c·R_F+R_P)`."
@@ -96,7 +96,7 @@ dropped in 2026/150's rendering.** At `k = 2` that is a factor of `d^3`; 2020/94
 table for `k = 2` correspondingly reads `3^(2R_F+R_P−3)`, not `3^(2R_F+R_P)`.
 
 **Which value is right for Zeebra's instances is settled by measurement, not by the citation.**
-`resultant-elimination.md` §6.3 measured the resultant degree on three registered `t = 16` rows and
+`resultant-elimination-findings.md` §6.3 measured the resultant degree on three registered `t = 16` rows and
 got `d^(2R_F+R_P)` exactly — 729 at `R_F=2, R_P=2`, where Theorem 10's formula would give
 `3^3 = 27`. The measurement is checked three ways there (uniqueness of the interpolant below a
 proven degree ceiling, agreement with a direct Sylvester determinant at points outside the

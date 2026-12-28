@@ -1343,7 +1343,7 @@ that the candidate count is set by the problem's structure rather than by the el
 ### 9.7.4 The `roots` curve, superseding the two-point fit
 
 #351's other half. `roots` by doubling, eight points rather than the two in
-`resultant-elimination.md` §6.3:
+`resultant-elimination-findings.md` §6.3:
 
 | degree | 256 | 512 | 1 024 | 2 048 | 4 096 | 8 192 | 16 384 | 32 768 | 65 536 |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|

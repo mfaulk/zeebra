@@ -15,7 +15,7 @@ One process of `examples/resultant_recost` on one (field, degree, arm). The row 
 bivariate polynomials of total degree `d` over the field, dense in that degree
 (`random_bivariate_of_total_degree`), with one common point planted by moving the constant terms;
 fields `m31` (`2^31 − 1`), `goldilocks` (`2^64 − 2^32 + 1`) and `p32003`; `d = 3, 9, 27, 81`,
-standing in for one to four rounds of the `3^rounds` ladder in `resultant-elimination.md` §3. The
+standing in for one to four rounds of the `3^rounds` ladder in `resultant-elimination-findings.md` §3. The
 corpus slices of #2478 were not available (#2496 records that the table is owed on them).
 
 - **eliminant**: `bivariate_resultant_reference_with` for each `DeterminantKernel`, early

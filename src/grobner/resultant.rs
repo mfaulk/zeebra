@@ -61,7 +61,7 @@
 //! `d^4`: the interpolation cannot dominate again. Forcing the sample count up to the next power
 //! of two therefore buys an `O(n log n)` recovery at the price of extra `O(d^3)` determinants,
 //! and at `d = 81` the padding from 13 123 to 16 384 samples costs more than the whole Lagrange
-//! solve it removes. Both are kept — see `docs/research/resultant-elimination.md` §6.
+//! solve it removes. Both are kept — see `docs/research/resultant-elimination-findings.md` §6.
 //!
 //! # Concurrency, and why the answer cannot depend on it
 //!
@@ -249,7 +249,7 @@ impl Default for ResultantOptions {
 /// **A held stop is evidence, not a certificate.** A polynomial of degree below the sample count
 /// agreeing with the determinant at `c` further points is wrong with probability at most
 /// `(bound/p)^c` over the draws, the same argument the predicted route rests on
-/// (`docs/research/resultant-elimination.md` §6.9). Over a field too small to supply the check
+/// (`docs/research/resultant-elimination-findings.md` §6.9). Over a field too small to supply the check
 /// points no stop is taken and the proven route answers.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct EarlyTermination {
@@ -969,7 +969,7 @@ pub(crate) fn consecutive_route<F: FiniteField + Send + Sync>(
 ///
 /// Samples at consecutive field elements and recovers by `lagrange_interpolate`. The predicted
 /// count is not a power of two — 730 on that row — and rounding it up to an NTT domain would give
-/// back a third of the saving to buy a recovery that `resultant-elimination.md` §6.4 shows cannot
+/// back a third of the saving to buy a recovery that `resultant-elimination-findings.md` §6.4 shows cannot
 /// matter at any round count.
 ///
 /// # Errors
@@ -1047,7 +1047,7 @@ pub fn bivariate_resultant_predicted<F: FiniteField + Send + Sync>(
 ///
 /// Distinctness is explicit rather than left to the field's size. Over KoalaBear a repeat among
 /// eight draws has probability about `8²/2^32`, so this changes no run on record — but the
-/// probability bound in `resultant-elimination.md` is an argument about `checks` *independent*
+/// probability bound in `resultant-elimination-findings.md` is an argument about `checks` *independent*
 /// points, and a silently repeated point would weaken the bound without changing the count.
 ///
 /// # Errors
@@ -1087,7 +1087,7 @@ fn off_domain_abscissae<F: FiniteField>(
 /// **This is a probabilistic consistency check and not a proof of a polynomial identity.** What it
 /// establishes is that a candidate of degree below `points` agreeing with the determinant at
 /// `checks` further points is wrong with probability at most `(2d²/p)^checks` over the draws — see
-/// `resultant-elimination.md` §6.9. The *proven*-bound routes need no such argument, because there
+/// `resultant-elimination-findings.md` §6.9. The *proven*-bound routes need no such argument, because there
 /// a polynomial of degree at most the bound agreeing on `bound + 1` points is the resultant
 /// outright; the predicted count buys its sample saving at the price of this being evidence rather
 /// than a certificate.
@@ -1132,7 +1132,7 @@ fn agrees_off_domain<F: FiniteField + Send + Sync>(
 /// smaller degree a structured input may turn out to have. That costs samples: for one measured
 /// four-round permutation slice the bound is 13 122, so 13 123 samples would do and the domain is `2^14 = 16 384`. Since a
 /// determinant costs far more than a point of interpolation at these sizes, the padding is the
-/// dominant term of the comparison between the two routes — see `resultant-elimination.md` §6.
+/// dominant term of the comparison between the two routes — see `resultant-elimination-findings.md` §6.
 ///
 /// Single-threaded. [`bivariate_resultant_ntt_with`] takes the concurrency.
 ///
@@ -1556,7 +1556,7 @@ pub fn random_bivariate<F: FiniteField, R: rand::RngCore + rand::CryptoRng>(
 /// The shape on which the proven bound is loose. Both polynomials of total degree `d` have
 /// `deg_x = deg_y = d`, so the bound is `d·d + d·d = 2d²`, while Bézout bounds the resultant's
 /// degree by `d²`, and a generic pair attains it: the observed degree is exactly half the bound,
-/// which is what `resultant-elimination.md` §3 saw on the one corpus row that finished. The
+/// which is what `resultant-elimination-findings.md` §3 saw on the one corpus row that finished. The
 /// coefficients of `x^d` and `y^d` are forced nonzero so both degrees are what the shape claims.
 /// Shared by the module's tests, the point route's (#2481, #2482) and the re-costing instrument
 /// `examples/resultant_recost.rs` (#2480), which is why it is public.
@@ -1619,7 +1619,7 @@ impl DeterminantBatch {
     /// Core-time per determinant: wall clock times workers, which is the figure that extrapolates.
     ///
     /// Comparing *this* across worker counts is what separates a parallel-efficiency loss from a
-    /// per-determinant cost that genuinely grew — see `resultant-elimination.md` §6.6.
+    /// per-determinant cost that genuinely grew — see `resultant-elimination-findings.md` §6.6.
     pub fn core_per_determinant(&self) -> f64 {
         self.wall_per_determinant() * self.concurrency as f64
     }

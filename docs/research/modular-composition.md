@@ -55,7 +55,7 @@ factor `g` of `f` is `(x^q mod f) mod g`, so the splitter needs no fresh exponen
 ## 2. One Frobenius application at the recorded degrees
 
 The degrees are the measured resultant degrees in
-[`resultant-elimination.md`](resultant-elimination.md) §6.3 — 81, 729 and 6 561 — not chosen for
+[`resultant-elimination-findings.md`](resultant-elimination-findings.md) §6.3 — 81, 729 and 6 561 — not chosen for
 this benchmark. `h` is random monic of degree `n`, `ξ = x^q mod h`, and every arm computes
 `ξ^q mod h`; the example asserts every arm returns the same polynomial. `compose_mod` is the
 one-shot call (build plus compose); the composer columns are what a loop pays per application once

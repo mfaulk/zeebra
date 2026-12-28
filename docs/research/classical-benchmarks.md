@@ -143,7 +143,7 @@ years, two machines and sixteen versions wide and is attributable to none of the
 **Two things on it are worth more than the timings.** The first is the parallel pair: Magma's F4
 gets **2.9x–3.3x from four cores** on the finite-field rows, and 2.0x on Cyclic-9 over `ℚ`. That is
 a published scaling figure for a competitor's F4 at a worker count Zeebra measures itself at, and it
-is the kind of quantity #412 and `resultant-elimination.md` §6.6 are about. The second is the dense
+is the kind of quantity #412 and `resultant-elimination-findings.md` §6.6 are about. The second is the dense
 variant, which the page dates and scopes:
 
 > A major new variant of the F4 algorithm was developed by A. Steel in 2013 and is applicable to

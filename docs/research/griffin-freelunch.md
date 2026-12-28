@@ -186,11 +186,11 @@ one does not.
 the scalar determinant, and `src/grobner/resultant.rs` (`sample_determinants`) already runs exactly this
 shape of computation — a large sweep of independent scalar determinants over an evaluation domain,
 followed by interpolation — in parallel at **92–95% efficiency to 32 cores** (measured,
-`docs/research/resultant-elimination.md` §6.6). `polyDet` and the resultant route's determinant
+`docs/research/resultant-elimination-findings.md` §6.6). `polyDet` and the resultant route's determinant
 sweep are **the same computation**.
 
 Projected from Zeebra's **measured** determinant cost of 8.5 µs at order 18 (`docs/research/`
-`resultant-elimination.md`), scaling the cubic term:
+`resultant-elimination-findings.md`), scaling the cubic term:
 
 | `r` | per-determinant (extrapolated) | sweep, one core (extrapolated) | FreeLunch's `polyDet` (their measurement) |
 |---|---|---|---|

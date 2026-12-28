@@ -851,7 +851,7 @@ header:
 
 `Frozen at:` is the same declaration under another name, which `m27-baseline.md` already uses. A
 section stating its own commit overrides the document's header for that section, and is what
-`resultant-elimination.md` §6.13 does when it names both ends of an A/B by SHA rather than by
+`resultant-elimination-findings.md` §6.13 does when it names both ends of an A/B by SHA rather than by
 branch — `origin/main today` stops identifying a binary the moment `main` moves.
 
 `tools/check-measurement-provenance.sh` enforces the declaration's presence, over
@@ -865,10 +865,10 @@ A figure already in a document whose commit nobody wrote down can still be dated
 commit that *wrote the figure into the document* is in git:
 
 ```sh
-git log -S "37 634.3" --format='%h %ad' --date=short -- docs/research/resultant-elimination.md | tail -1
+git log -S "37 634.3" --format='%h %ad' --date=short -- docs/research/resultant-elimination-findings.md | tail -1
 ```
 
-That returns `93bb1c25`, which is independently the commit `resultant-elimination.md` §6.5's table
+That returns `93bb1c25`, which is independently the commit `resultant-elimination-findings.md` §6.5's table
 was taken at. The recovery is cheap and it is an **upper bound**: the run happened at or before the
 commit that published it, on a tree that was that branch's head and need not be the published
 commit's tree. Dates do not substitute — this repository has run at ~200 commits a day, so a date

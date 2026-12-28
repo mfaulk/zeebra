@@ -724,7 +724,7 @@ piecewise: above the L2 footprint the exponent is **2.9953 ± 0.0285** with a wo
 — cubic to within the measurement, including at order 4 374 whose 153 MB matrix exceeds a CCX's L3,
 so there is no cache cliff to model — and below it 2.79, which is fixed per-determinant overhead the
 small orders cannot amortize. `fit_power_law` and `time_sylvester_determinants` are the public
-instruments. See [`docs/research/resultant-elimination.md`](../research/resultant-elimination.md)
+instruments. See [`docs/research/resultant-elimination-findings.md`](../research/resultant-elimination-findings.md)
 §6.9.
 
 #### From the eliminant to a verified point

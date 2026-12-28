@@ -2059,7 +2059,7 @@ A figure already published without its commit can usually be dated from git, whi
 existing `publication bound` declarations came from:
 
 ```sh
-git log -S "37 634.3" --format='%h %ad' --date=short -- docs/research/resultant-elimination.md | tail -1
+git log -S "37 634.3" --format='%h %ad' --date=short -- docs/research/resultant-elimination-findings.md | tail -1
 ```
 
 That is an upper bound, not the measured tree, and it is labelled as one — never written into

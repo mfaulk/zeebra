@@ -1209,7 +1209,7 @@ fields and exhaustively over GF(7) — and which the subproduct tree of stage 2 
 
 #### 4.3.2 At the point counts the resultant actually needs
 
-`resultant-elimination.md` §4.1 measures this function at 250 / 500 / 1 000 / 2 000 points over
+`resultant-elimination-findings.md` §4.1 measures this function at 250 / 500 / 1 000 / 2 000 points over
 KoalaBear and finds the four-round CICO row needs **13 123**. Those counts are not powers of two,
 so they are measured directly:
 
@@ -2190,7 +2190,7 @@ wider elements, and the Euclidean kernel below. `DeterminantKernel::HalfGcd` is 
 
 **Gate.** #1207 asks for at least 1.3x over Euclidean at an operand degree a current caller
 reaches, on two fields. Half-GCD reaches 1.3x at n = 3 072 on Goldilocks and BN254. The resultant
-route's in-scope Sylvester order is 1 458 (`resultant-elimination.md` §6.9). At that order the
+route's in-scope Sylvester order is 1 458 (`resultant-elimination-findings.md` §6.9). At that order the
 smaller operand has degree at most 729, and between n = 512 and 768 half-GCD measures 0.75–0.98x. So the crossover lies
 above every reachable degree. The kernel stays opt-in, `Dense` stays the default, and the
 Euclidean kernel's #412 wide-field penalty was not re-measured, because no default changed.
@@ -2287,7 +2287,7 @@ plus a reduction, and a Newton-iteration reduction is a few multiplies — so on
 The claim this section used to carry — that the degrees D1's evaluation–interpolation resultant
 would produce are out of reach — stands, but **the interpolation is no longer the reason**. The
 sample count a resultant of two degree-d bivariates needs is `O(d^2)`; the four-round `t = 16` CICO
-row needs 13 123 of them, which was an hour of interpolation (`resultant-elimination.md` §4.1) and
+row needs 13 123 of them, which was an hour of interpolation (`resultant-elimination-findings.md` §4.1) and
 is now **1.37 s** over KoalaBear and **13.2 s** over BN254, measured (§4.3.2). Extrapolating that
 quadratically:
 

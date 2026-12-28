@@ -35,7 +35,7 @@ slices) and no route that puts them together, and its resultant module says so o
 
 | What is known | Decision for M47 |
 |---|---|
-| The resultant route costs 578× F4 at the two-round frontier both routes share, and §3 of [`resultant-elimination.md`](research/resultant-elimination.md) names two loose constants: a degree bound 2× the observed degree, and a dense determinant since replaced by the Euclidean kernel (1 692× at order 1 458, [`structured-sylvester.md`](research/structured-sylvester.md) §5.5). The interpolation that dominated has been made quadratic. | Re-cost the route on today's kernels before building anything (package R, first step). |
+| The resultant route costs 578× F4 at the two-round frontier both routes share, and §3 of [`resultant-elimination-findings.md`](research/resultant-elimination-findings.md) names two loose constants: a degree bound 2× the observed degree, and a dense determinant since replaced by the Euclidean kernel (1 692× at order 1 458, [`structured-sylvester.md`](research/structured-sylvester.md) §5.5). The interpolation that dominated has been made quadratic. | Re-cost the route on today's kernels before building anything (package R, first step). |
 | The CICO slice formulation and the cipher models left the crate in #668; the admitted Poseidon2 and Feistel-MiMC models are regenerated from `tools/permutation_corpus.py` strictly below a published attack. | Slices are re-derived from the admitted models under the frontier rule (package C). No cipher code and no attack code enters `src/`. |
 | Four 2026 papers replace Gröbner elimination on Poseidon with a resultant (2026/3174, 2026/1905) or bound what F4 must do (2026/3150, 2026/3007); a fifth gives a checkable specialization criterion (2026/3151); a sixth reports 104 practical results on split-and-lookup hashes (2026/3327). Three are retrievable today; three need a PDF from the owner. | Package P: one `**Verdict:**` note each. An `owner-action` issue asks for the three PDFs and blocks nothing else. |
 | #689 (polynomial-matrix determinants) is deferred "until a target is named", behind the owner gate #1811. | If the Dixon evaluation names a matrix-order to entry-degree ratio the Euclidean route does not serve, that is the named target: M47 records it on #689 and asks; it does not build it. |
@@ -93,7 +93,7 @@ n = 6..12, three primes, 20 seeds a cell, after a search for an existing one.
 
 1. **Re-cost first.** Run the existing bivariate route on the admitted two-round slices with the
    Euclidean and half-GCD kernels and the quadratic interpolation, and refit the cost model of
-   `resultant-elimination.md` §3 on today's tree. Record the field operations per stage. This
+   `resultant-elimination-findings.md` §3 on today's tree. Record the field operations per stage. This
    decides whether the two loose constants still matter and which stage dominates now.
 2. **Early-terminating interpolation.** The bound `n·deg_x f + m·deg_x g` is 2× the observed
    degree on the row that finished. Interpolate to the observed degree with a stopping test
@@ -232,7 +232,7 @@ has run the route on them (#2496). D was not run. No P620 hour, no CCD, no edit 
   products and 99 % of the eliminant's laptop wall at `d = 81`; with the Euclidean kernel it is
   still the largest stage of the eliminant (74 %, `≈ 2 d^4`) and the route to a point has a new
   largest stage, root finding, which at `d = 81` on `m31` and Goldilocks costs more wall than the
-  whole eliminant (§3, §5). *The refit:* §3 of `resultant-elimination.md` had the exponent right
+  whole eliminant (§3, §5). *The refit:* §3 of `resultant-elimination-findings.md` had the exponent right
   and the constant 3× high (`16` for `16/3`); the structural model handed to package R is
   eliminant products `≈ 2 d^4` (Euclidean, proven bound), `d^4` plus `d^4/2` tail subtractions
   (Euclidean, early termination), `(16/3) d^5` (dense), within 5 % at `d = 243` on both arms

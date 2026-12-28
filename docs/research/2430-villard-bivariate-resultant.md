@@ -296,5 +296,5 @@ values at `y = 0..4` for the §3 up-to-unit check. The `ubot` runs of §1.2 are 
 mode. Earlier notes this one builds on: `2429-dixon-resultants.md` (moved out in #2534) (the
 same pair, the Bézout–Hankel map and #2528's go rule),
 [`2480-resultant-recost.md`](2480-resultant-recost.md) (the shipped route's stage costs and the
-ranked fix list), [`resultant-elimination.md`](resultant-elimination.md) (the route's history),
+ranked fix list), [`resultant-elimination-findings.md`](resultant-elimination-findings.md) (the route's history),
 [`univariate-primitives-comparison.md`](univariate-primitives-comparison.md) §4 (#1206's standing).

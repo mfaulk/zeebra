@@ -376,7 +376,7 @@ figure is a solver speedup rather than a verdict, it needed the recording discip
 above said `tools/scoreboard.sh` would: `Environment::concurrency` on every run,
 `Comparison::of` refusing a cross-concurrency ratio, and `Scoreboard::best` quoting uncontended
 runs only. The scoreboard *runner* is still sequential and every row it writes still carries
-concurrency 1. See [`docs/research/resultant-elimination.md`](research/resultant-elimination.md)
+concurrency 1. See [`docs/research/resultant-elimination-findings.md`](research/resultant-elimination-findings.md)
 §6.6, which also records the granularity rule biting from the other side: the two-round row's
 order-18 determinants are 8.6 µs each and get **slower** at 32 workers.
 
