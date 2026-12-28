@@ -38,7 +38,7 @@ use std::{
     sync::Mutex,
 };
 
-use rand::{CryptoRng, RngCore};
+use rand::{prelude::StdRng, CryptoRng, RngCore, SeedableRng};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use super::{
@@ -58,6 +58,9 @@ const SMALL_DEGREE: usize = 8;
 
 /// The good univariate images [`conjugate_count_multiple`] reads per main variable.
 const FILTER_POINTS: usize = 4;
+
+/// The points [`coprime_over_extension`] tries at each degree.
+const COPRIME_POINTS: usize = 8;
 
 /// `F[t]/(m)` for the modulus of the [`Context`] in force: the coefficients of `1, t, t^2, ...`,
 /// zero from the context's degree on. `C` is the capacity, and the degree is at most `C`.
@@ -177,8 +180,8 @@ fn in_force<F: KnownOrder, T>(capacity: usize, read: impl FnOnce(&Context<F>) ->
     );
     // SAFETY: the slot is written by `install` alone, with a `Context` the guard borrows, so the
     // pointer is live until the guard restores the previous slot. Guards are locals of
-    // `factor_separable_at` and `separable_variable_at`, so they nest, and the slot is the
-    // innermost one. An `Extension<F, C>` exists only inside the call of one of the two, over
+    // `factor_separable_at`, `separable_variable_at` and `coprime_at`, so they nest, and the slot
+    // is the innermost one. An `Extension<F, C>` exists only inside the call of one of them, over
     // `F`, that made it, whose own context is the innermost one whenever its code runs:
     // anything nested inside that call, such as a caller's rng that factors over another field,
     // has restored the slot before it returns.
@@ -612,6 +615,70 @@ fn separable_variable_at<const N: usize, F: KnownOrder, R: RngCore + CryptoRng, 
     let context = Context::<F>::new(degree, rng);
     let _installed = install(&context);
     super::separable_variable(&lift::<N, F, C>(f), budget, rng)
+}
+
+/// Whether an image at a point of an extension `GF(q^k)` shows `a` and `b`, primitive in
+/// `variable`, coprime (`SparseMultiPoly::coprime_by_images`), for a field too small to have
+/// such a point of its own (#2552).
+///
+/// The degrees are tried from two up, with [`COPRIME_POINTS`] points each, and none once a field
+/// of at least `2 D` elements has failed, `D = d_a d_b + d_a + d_b` for the total degrees `d_a`
+/// and `d_b`: the points at which coprime polynomials have no certificate are zeros of the
+/// leading coefficients and the resultant in `variable`, whose product has degree at most `D`,
+/// so in such a field at least half the points are good, and a failure there says the
+/// polynomials most likely have a common factor, which the remainder sequence finds. A large
+/// field is never extended, as in [`separable_variable`].
+///
+/// `false`, without a try, while another extension's context is in force: an element of an
+/// extension of that extension would need both contexts at once.
+pub(super) fn coprime_over_extension<const N: usize, F: KnownOrder>(
+    a: &Poly<N, F>,
+    b: &Poly<N, F>,
+    variable: usize,
+) -> bool {
+    if !IN_FORCE.with(Cell::get).context.is_null() {
+        return false;
+    }
+    let (da, db) = (a.degree(), b.degree());
+    let zeros = da.saturating_mul(db).saturating_add(da).saturating_add(db);
+    let enough = BigUInt::new_from_u64(zeros.saturating_mul(2));
+    let base = BigUInt::new(F::order_limbs());
+    let mut order = base.clone();
+    let mut rng = StdRng::seed_from_u64(0x2552);
+    for degree in 2..=MAX_DEGREE {
+        if order >= enough {
+            return false;
+        }
+        order = &order * &base;
+        let coprime = if degree <= SMALL_DEGREE {
+            coprime_at::<N, F, SMALL_DEGREE>(a, b, variable, degree, &mut rng)
+        } else {
+            coprime_at::<N, F, MAX_DEGREE>(a, b, variable, degree, &mut rng)
+        };
+        if coprime {
+            return true;
+        }
+    }
+    false
+}
+
+/// [`coprime_over_extension`] at one degree, with elements of capacity `C`.
+fn coprime_at<const N: usize, F: KnownOrder, const C: usize>(
+    a: &Poly<N, F>,
+    b: &Poly<N, F>,
+    variable: usize,
+    degree: usize,
+    rng: &mut StdRng,
+) -> bool {
+    let context = Context::<F>::new(degree, rng);
+    let _installed = install(&context);
+    Poly::coprime_by_images(
+        &lift::<N, F, C>(a),
+        &lift::<N, F, C>(b),
+        variable,
+        COPRIME_POINTS,
+        rng,
+    )
 }
 
 /// `g` with its coefficients in the extension.

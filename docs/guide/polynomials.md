@@ -326,6 +326,19 @@ cleanup and fallback can still invoke PRS.
 | `SubresultantPrs` (default) | divide by `g * h^delta`, one exact division | by a theorem: the entries are subresultants | no |
 | `Brown` | evaluate, solve image GCDs, interpolate; PRS cleanup/fallback | image/interpolant degrees depend on the input | **yes** |
 
+**Before the subresultant PRS, a test by images (#2552).** With primitive parts of 32 terms or
+more, `gcd` first evaluates them at three random points in every variable but the main one. If
+the univariate images keep their degrees and are coprime, the primitive parts are coprime and the
+GCD is the GCD of the contents: a common factor of positive degree would keep its degree at such
+a point and divide both images. Images prove only coprimality, so on any other outcome the PRS
+runs as before. On #2501's degree-32 shape, where the PRS grows its operands to hundreds of
+thousands of terms on an answer of one, this is the difference between minutes and milliseconds
+([note](../research/2552-gcd-coprime-images.md)). The squarefree decomposition, the squarefree
+part and the factorization go one step further: where the field is too small to have a good point
+(GF(3) has none on that shape), they also try points of an extension `GF(q^k)`, under the guard
+#2501's certificate uses, so a large field is never extended. `PrimitivePrs` and `Brown` do not
+take the test.
+
 `Brown` is reached through `try_gcd_by`, not `gcd_by`. This implementation generates points by
 repeated addition of one and therefore enumerates only a prime field, not all elements of an
 extension. It also needs **more elements than the degree it interpolates over**, which GF(2)
