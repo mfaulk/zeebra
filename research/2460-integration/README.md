@@ -65,7 +65,7 @@ jobs; every manifest of both sessions was committed and pushed before its first 
 
 ## What ran, session 1
 
-2026-12-27 20:24Z to ⟨END⟩, unattended under the drain, which reserved CCDs 1–4 for each job.
+2026-12-27 20:24Z to 2026-12-28 06:51Z, unattended under the drain, which reserved CCDs 1–4 for each job.
 `tables.md` §0 is the ledger; `jobs/<label>-<job id>.json` is each manifest as submitted.
 
 | Job | Id | Attempts | Flagged | Child wall (s) |
@@ -80,7 +80,7 @@ jobs; every manifest of both sessions was committed and pushed before its first 
 | `guards-reread` | `c319bae5e3f2` | 30 | 5 | 182 |
 | `guards-near` | `d5d74115efc0` | 48 | 0 | 151 |
 | K's re-read, development mode | – | 2 | – | 971 |
-| `scored-b8gl-s1` | `3c0e7bc6fa35` | ⟨GL-ATT⟩ | ⟨GL-FLAG⟩ | ⟨GL-WALL⟩ |
+| `scored-b8gl-s1` | `3c0e7bc6fa35` | 10 | 0 | 19,369 |
 
 ## Changed after staging
 
@@ -92,6 +92,9 @@ jobs; every manifest of both sessions was committed and pushed before its first 
 - **`guards-near`**, added after `guards` was scored: the four cells above 1.015 of Z0 on three
   pairs, six more pairs each.
 - The estimates of `guards` and `guards-s2` were raised to 3,000 s and 1,100 s before submission.
+- `scored-b8gl-s1` ran from 01:27Z to 06:51Z on 2026-12-28, which is 20:27 on 2026-12-27 to 01:51
+  on 2026-12-28 local: the second attempt of its fourth pair and its fifth pair fall on the next
+  local day.
 - The re-reads' arms are `guard<N>-z0` and `guard<N>-final`, one group a worker count, because a
   job cannot give a row two worker sets; `tables.py` pools them with `guards`' cells. A pair is
   always two attempts of one repetition of one job.
