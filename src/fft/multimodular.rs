@@ -211,19 +211,59 @@ fn multiply_with_prime_count<F: FiniteField>(
     };
     let (a, b) = (lift(a)?, lift(b)?);
     let log_size = transform_log_size(a.len() + b.len() - 1)?;
+    let (r1, r2, r3) = residues(&a, &b, log_size, count, workers, false);
+    Ok(garner(&r1, r2.as_deref(), r3.as_deref()))
+}
 
-    // Garner's mixed radix: the integer is `v1 + v2 Q1 + v3 Q1 Q2` with `v_i` in `[0, Q_i)`, and
-    // each `v_i` is fixed by the residue modulo `Q_i` and the digits before it. Reduced into F term
-    // by term, which is where `Q1 mod p` and `Q1 Q2 mod p` come from; `new` reduces mod p.
+/// `a * b mod (x^(2^log_size) - 1)` through the auxiliary primes, as `2^log_size` coefficients, on
+/// up to `workers` threads, or `None` for a field without a word residue or a transform too long
+/// for them (#2567).
+///
+/// No top coefficients are computed or taken back off: the wrap is the point. The operands are
+/// folded modulo `x^(2^log_size) - 1` in `F` first, so each cyclic coefficient is a sum of at most
+/// `2^log_size` products and the bound is the one [`auxiliary_prime_count`] checks for that many
+/// terms.
+pub(crate) fn cyclic_multimodular<F: FiniteField>(
+    a: &[F],
+    b: &[F],
+    log_size: u32,
+    workers: usize,
+) -> Option<Vec<F>> {
+    let p_minus_one = (-F::one()).word_residue()?;
+    if log_size > MAX_LOG_POINTS {
+        return None;
+    }
+    let size = 1usize << log_size;
+    let count = auxiliary_prime_count(p_minus_one, size)?;
+    let lift = |c: &[F]| -> Option<Vec<u64>> {
+        let mut folded = vec![F::zero(); size.min(c.len())];
+        for (i, x) in c.iter().enumerate() {
+            folded[i % size] += *x;
+        }
+        folded.iter().map(FiniteField::word_residue).collect()
+    };
+    let (a, b) = (lift(a)?, lift(b)?);
+    if a.is_empty() || b.is_empty() {
+        return Some(vec![F::zero(); size]);
+    }
+    let (r1, r2, r3) = residues(&a, &b, log_size, count, workers, true);
+    Some(garner(&r1, r2.as_deref(), r3.as_deref()))
+}
+
+/// The residues modulo the first one, two or three auxiliary primes recombined into `F`.
+///
+/// Garner's mixed radix: the integer is `v1 + v2 Q1 + v3 Q1 Q2` with `v_i` in `[0, Q_i)`, and each
+/// `v_i` is fixed by the residue modulo `Q_i` and the digits before it. Reduced into F term by
+/// term, which is where `Q1 mod p` and `Q1 Q2 mod p` come from; `new` reduces mod p.
+fn garner<F: FiniteField>(r1: &[F1], r2: Option<&[F2]>, r3: Option<&[F3]>) -> Vec<F> {
     let q1 = F::new(Q1);
     let q12 = q1 * F::new(Q2);
-    let (r1, r2, r3) = residues(&a, &b, log_size, count, workers);
-    let out = match (r2, r3) {
+    match (r2, r3) {
         (None, _) => r1.iter().map(|x| F::new(x.value())).collect(),
         (Some(r2), None) => {
             let inv_q1_mod_q2 = F2::new(Q1).inverse();
             r1.iter()
-                .zip(&r2)
+                .zip(r2)
                 .map(|(x1, x2)| {
                     let v1 = x1.value();
                     let v2 = ((*x2 - F2::new(v1)) * inv_q1_mod_q2).value();
@@ -236,8 +276,8 @@ fn multiply_with_prime_count<F: FiniteField>(
             let inv_q1_mod_q3 = F3::new(Q1).inverse();
             let inv_q2_mod_q3 = F3::new(Q2).inverse();
             r1.iter()
-                .zip(&r2)
-                .zip(&r3)
+                .zip(r2)
+                .zip(r3)
                 .map(|((x1, x2), x3)| {
                     let v1 = x1.value();
                     let v2 = ((*x2 - F2::new(v1)) * inv_q1_mod_q2).value();
@@ -247,8 +287,7 @@ fn multiply_with_prime_count<F: FiniteField>(
                 })
                 .collect()
         }
-    };
-    Ok(out)
+    }
 }
 
 /// One residue product of [`residues`], whichever prime it is modulo.
@@ -260,7 +299,8 @@ enum Residue {
 
 /// The products of `a` and `b` modulo the first `count` auxiliary primes, on up to `workers`
 /// threads: one member per prime while the workers last, and the rest of the workers shared out to
-/// each product's transforms. One worker computes them in turn on the calling thread.
+/// each product's transforms. One worker computes them in turn on the calling thread. `cyclic`
+/// keeps each product modulo `x^(2^log_size) - 1`, as [`cyclic_product`] does.
 #[allow(clippy::type_complexity)]
 fn residues(
     a: &[u64],
@@ -268,6 +308,7 @@ fn residues(
     log_size: u32,
     count: usize,
     workers: usize,
+    cyclic: bool,
 ) -> (Vec<F1>, Option<Vec<F2>>, Option<Vec<F3>>) {
     assert!((1..=AUXILIARY_PRIMES.len()).contains(&count));
     let members = workers.clamp(1, count);
@@ -277,9 +318,9 @@ fn residues(
         (workers / members + usize::from(prime % members < workers % members)).max(1)
     };
     let product = |prime: usize| match prime {
-        0 => Residue::Q1(cyclic_product::<F1>(a, b, log_size, share(0))),
-        1 => Residue::Q2(cyclic_product::<F2>(a, b, log_size, share(1))),
-        _ => Residue::Q3(cyclic_product::<F3>(a, b, log_size, share(2))),
+        0 => Residue::Q1(cyclic_product::<F1>(a, b, log_size, share(0), cyclic)),
+        1 => Residue::Q2(cyclic_product::<F2>(a, b, log_size, share(1), cyclic)),
+        _ => Residue::Q3(cyclic_product::<F3>(a, b, log_size, share(2), cyclic)),
     };
     let products = if members == 1 {
         (0..count).map(product).collect()
@@ -302,7 +343,14 @@ fn residues(
 ///
 /// Where the product is longer than the transform, the cyclic product wraps its top few
 /// coefficients onto its bottom ones, and they are computed directly and taken back off (#2547).
-fn cyclic_product<Q: FiniteField>(a: &[u64], b: &[u64], log_size: u32, workers: usize) -> Vec<Q> {
+/// With `cyclic` they are left wrapped and all `2^log_size` values come back (#2567).
+fn cyclic_product<Q: FiniteField>(
+    a: &[u64],
+    b: &[u64],
+    log_size: u32,
+    workers: usize,
+    cyclic: bool,
+) -> Vec<Q> {
     let size = 1usize << log_size;
     let points = a.len() + b.len() - 1;
     let root = Q::transform_root_of_unity(log_size)
@@ -332,11 +380,16 @@ fn cyclic_product<Q: FiniteField>(a: &[u64], b: &[u64], log_size: u32, workers: 
     transform_in_place_with(&mut values, &domain, workers);
     drop(domain);
     values[1..].reverse();
-    values.truncate(points);
+    if !cyclic {
+        values.truncate(points);
+    }
     // Odd modulus, so the power of two is invertible.
     let scale = Q::new(size as u64).inverse();
     for v in values.iter_mut() {
         *v *= scale;
+    }
+    if cyclic {
+        return values;
     }
     let top = top_coefficients(a, b, size, Q::new);
     unwrap_cyclic(&mut values, size, &top);

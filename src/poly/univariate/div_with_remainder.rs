@@ -85,11 +85,26 @@
 //! paying for the recursion. Its 48 / 16 / 4 brackets every measured floor without regressing any
 //! field — 48 excludes `k = 32`, where the 4-byte field measures 0.99x, and admits `k = 64` at
 //! 1.25x; 4 excludes BN254's 1.01x tie at `k = 4` and admits its 1.21x at 8.
+//!
+//! # Cyclic products above the transform's crossover (#2567)
+//!
+//! Every product of the Newton route needs only some of its coefficients, so above the
+//! transform's crossover each is a cyclic product ([`Cyclic`]) on the fewest points that keep the
+//! wanted coefficients clear of the wrap. An inversion step to precision `n` takes two on
+//! `N >= n - 1` points and transforms `h` once for both. The quotient's top half is a Newton step
+//! on the quotient (Karp–Markstein), so the inverse is needed only to precision `k/2`. The
+//! remainder is a cyclic product on `deg g` points. Over Goldilocks at a balanced `2^16` this is
+//! about 16 transforms of `2^16` points, where the linear products took about 48. Below the
+//! crossover the same steps run on truncated linear products.
 
 use crate::{
+    fft::{cyclic::Cyclic, wrap::top_coefficients},
     poly::univariate::{
-        karatsuba::karatsuba_base_case, product::multiply_coefficients_with, Polynomial,
-        UnivariatePolynomial,
+        karatsuba::karatsuba_base_case,
+        product::{
+            count_transform, linear_transform_cost, multiply_coefficients_with, transforms_allowed,
+        },
+        Polynomial, UnivariatePolynomial,
     },
     FiniteField, ProductOptions,
 };
@@ -239,8 +254,8 @@ pub fn div_with_remainder_with<F: FiniteField>(
 /// This is not the same saving on both routes, which is why it is a separate entry point rather
 /// than a projection of [`div_with_remainder`]. Long division produces the remainder *in* its
 /// working array, so dropping it saves nothing. Newton produces the quotient first and recovers
-/// `r = f - q*g` with a **full multiplication**, so dropping it saves an `M(deg f)` — which is a
-/// third of the route's cost at the balanced shape. `Div` takes this; `Rem` cannot.
+/// `r = f - q*g` with one more product, a cyclic one on `deg g` points above the transform's
+/// crossover (#2567), so dropping it saves that product. `Div` takes this; `Rem` cannot.
 pub fn quotient<F: FiniteField>(
     dividend: &UnivariatePolynomial<F>,
     divisor: &UnivariatePolynomial<F>,
@@ -369,7 +384,7 @@ pub(crate) fn divide_long<F: FiniteField>(dividend: &[F], divisor: &[F]) -> (Vec
     (quotient, remainder)
 }
 
-/// Division by Newton inversion of the reversed divisor, then one multiplication to recover the
+/// Division by Newton inversion of the reversed divisor, then one product to recover the
 /// remainder.
 fn divide_newton<F: FiniteField>(
     dividend: &[F],
@@ -377,14 +392,75 @@ fn divide_newton<F: FiniteField>(
     options: ProductOptions,
 ) -> (Vec<F>, Vec<F>) {
     let q = quotient_newton(dividend, divisor, options);
-    // r = f - q*g. The product has length exactly `dividend.len()`, and its top `deg g + 1`
-    // coefficients cancel the dividend's, so the result is left untrimmed for the caller's `new`.
-    let mut remainder = dividend.to_vec();
-    let product = multiply_coefficients_with(&q, divisor, options);
-    for (slot, c) in remainder.iter_mut().zip(product) {
-        *slot -= c;
-    }
+    let remainder = remainder_of(dividend, divisor, &q, options);
     (q, remainder)
+}
+
+/// `f - q*g` for the quotient `q` of `f` by `g`, as `deg g` coefficients, untrimmed for the
+/// caller's `new`.
+///
+/// The remainder has degree below `deg g`, so it survives reduction modulo `x^n - 1` intact for any
+/// `n >= deg g`: it is `(f mod (x^n - 1)) - (q g mod (x^n - 1))`, read off a cyclic product of `n`
+/// points rather than the `len f` the whole product needs (#2567). Taken where that is cheaper than
+/// the linear product's transform, which keeps a long divisor against a short quotient on the
+/// blocked product, and where the linear product would take a transform at all.
+fn remainder_of<F: FiniteField>(f: &[F], g: &[F], q: &[F], options: ProductOptions) -> Vec<F> {
+    let low = g.len() - 1;
+    let size = low.next_power_of_two();
+    let (short, long) = (q.len().min(g.len()), q.len().max(g.len()));
+    let cyclic_is_cheaper = linear_transform_cost::<F>(short, long)
+        .is_some_and(|linear| (size * size.trailing_zeros() as usize) as f64 <= linear);
+    if let Some(cyclic) = cyclic_is_cheaper
+        .then(|| cyclic_products(size, options))
+        .flatten()
+    {
+        let product = cyclic.multiply(q, g);
+        let mut remainder = f[..low].to_vec();
+        for (i, c) in f.iter().enumerate().skip(size) {
+            if i % size < low {
+                remainder[i % size] += *c;
+            }
+        }
+        for (slot, c) in remainder.iter_mut().zip(product) {
+            *slot -= c;
+        }
+        return remainder;
+    }
+    // Only the coefficients below deg g survive; the rest cancel against the dividend.
+    let product = multiply_coefficients_with(q, g, options);
+    f[..low].iter().zip(product).map(|(a, b)| *a - b).collect()
+}
+
+/// Cyclic products of `size` points for the Newton route, or `None` to take the truncated linear
+/// product: below the transform's crossover, over a field no transform serves, and on a test
+/// thread inside `karatsuba_only`.
+fn cyclic_products<F: FiniteField>(size: usize, options: ProductOptions) -> Option<Cyclic<F>> {
+    if !transforms_allowed() {
+        return None;
+    }
+    let cyclic = Cyclic::past_crossover(size, options.workers())?;
+    count_transform(cyclic.is_multimodular());
+    Some(cyclic)
+}
+
+/// Coefficients `[p, n)` of a product of linear length at most `n + p - 1`, read off its cyclic
+/// product on `N >= n - 1` points, given its low coefficients `known`.
+///
+/// Coefficient `i < N` is not wrapped onto: what folds onto it is coefficient `i + N >= p + n - 1`,
+/// past the product. Only `i = N`, when `n = N + 1`, is itself folded, onto coefficient 0, and is
+/// recovered by subtracting the known coefficient 0.
+fn unwrapped_high<F: FiniteField>(cyclic: &[F], known: &[F], p: usize, n: usize) -> Vec<F> {
+    let size = cyclic.len();
+    debug_assert!(size + 1 >= n && p >= 1);
+    (p..n)
+        .map(|i| {
+            if i < size {
+                cyclic[i]
+            } else {
+                cyclic[i - size] - known[i - size]
+            }
+        })
+        .collect()
 }
 
 /// The quotient by Newton inversion, with no remainder recovery.
@@ -399,6 +475,17 @@ fn divide_newton<F: FiniteField>(
 /// truncation rather than computed. `rev(g)`'s constant term is `g`'s leading coefficient, which is
 /// non-zero for every non-zero `g`, so the inverse always exists — the same quantity long division
 /// inverts.
+///
+/// The inverse is taken only to precision `p = ceil(k/2)`, and the quotient's top half is a Newton
+/// step on the quotient itself (Karp and Markstein): with `h = rev(g)^-1 mod x^p` and
+/// `q0 = rev(f) h mod x^p`, the error `rev(f) - rev(g) q0` vanishes below `x^p`, and
+///
+/// ```text
+///   rev(q) = q0 + x^p (h * (rev(f) - rev(g) q0) / x^p  mod x^(k - p))
+/// ```
+///
+/// Three products on `k` points, where a last inversion step and a full product cost two on `k`
+/// points and one on `2k` (#2567).
 fn quotient_newton<F: FiniteField>(
     dividend: &[F],
     divisor: &[F],
@@ -406,21 +493,68 @@ fn quotient_newton<F: FiniteField>(
 ) -> Vec<F> {
     let k = dividend.len() - divisor.len() + 1;
 
-    let reversed_divisor: Vec<F> = divisor.iter().rev().copied().collect();
-    let inverse = invert_mod_xk(&reversed_divisor, k, options);
-
-    // Only the leading `k` coefficients of the dividend survive the truncation, which is the whole
-    // saving when the divisor is long: the product is `M(k)`, not `M(deg f)`.
+    // Only the leading `k` coefficients of either operand survive the truncation, which is the
+    // whole saving when the divisor is long: the products are on `k` points, not `deg f`.
+    let reversed_divisor: Vec<F> = divisor.iter().rev().take(k).copied().collect();
     let reversed_dividend: Vec<F> = dividend.iter().rev().take(k).copied().collect();
-    let mut quotient = multiply_truncated(&reversed_dividend, &inverse, k, options);
+    if k == 1 {
+        return vec![reversed_dividend[0] * reversed_divisor[0].inverse()];
+    }
+    let p = k.div_ceil(2);
+    let inverse = invert_mod_xk(&reversed_divisor, p, options);
+
+    let mut quotient = match cyclic_products::<F>((k - 1).next_power_of_two(), options) {
+        Some(cyclic) => {
+            let size = cyclic.size();
+            let inverse_values = cyclic.prepare(&inverse);
+            // `2p - 1 <= k <= size + 1` points, so at most the top one wraps, onto coefficient 0.
+            let mut low = cyclic.product(&cyclic.prepare(&reversed_dividend[..p]), &inverse_values);
+            low.truncate(p);
+            let top = top_coefficients(&reversed_dividend[..p], &inverse, size, |x| x);
+            for (slot, t) in low.iter_mut().zip(top) {
+                *slot -= t;
+            }
+            let product = cyclic.product(&cyclic.prepare(&reversed_divisor), &cyclic.prepare(&low));
+            let error = high_error(&reversed_dividend, &product, p, k);
+            let mut correction = cyclic.product(&cyclic.prepare(&error), &inverse_values);
+            correction.truncate(k - p);
+            low.extend(correction);
+            low
+        }
+        None => {
+            let mut low = multiply_truncated(&reversed_dividend, &inverse, p, options);
+            let product = multiply_truncated(&reversed_divisor, &low, k, options);
+            let error: Vec<F> = (p..k).map(|i| reversed_dividend[i] - product[i]).collect();
+            low.extend(multiply_truncated(&inverse, &error, k - p, options));
+            low
+        }
+    };
     quotient.reverse();
     quotient
 }
 
-/// `1/g mod x^k` by Newton iteration, doubling the precision each step.
+/// Coefficients `[p, k)` of `target - product`, with `product` a cyclic product that agrees with
+/// `target` below `x^p` (see [`unwrapped_high`]).
+fn high_error<F: FiniteField>(target: &[F], product: &[F], p: usize, k: usize) -> Vec<F> {
+    unwrapped_high(product, target, p, k)
+        .into_iter()
+        .zip(&target[p..k])
+        .map(|(c, t)| *t - c)
+        .collect()
+}
+
+/// `1/g mod x^k` by Newton iteration, roughly doubling the precision each step.
 ///
-/// `h <- h * (2 - g*h) mod x^(2^i)` from `h = 1/g(0)`. Each step is two truncated products at the
-/// new precision, so the cost telescopes to a constant multiple of `M(k)`.
+/// `h <- h - x^p (h * ((g*h - 1) / x^p) mod x^(n - p))` from `h = 1/g(0)`, taking precision `p`
+/// to `n <= 2p`. The precisions are `k`, `ceil(k/2)`, ... read from the bottom, so that no step
+/// overshoots: a precision one past a power of two would otherwise pay a whole doubling for one
+/// coefficient. Each step is two products and the cost telescopes to a constant multiple of
+/// `M(k)`.
+///
+/// Above the transform's crossover both products are cyclic on `N >= n - 1` points (#2567). The
+/// first, `g*h`, is known to be 1 below `x^p`, so only `[p, n)` is computed and the wrap lands on
+/// the known part (the middle product). The second has `n - 1` points and does not wrap. `h` is
+/// transformed once for both.
 ///
 /// # Panics
 /// Panics if `k` is zero, or if `g`'s constant term is zero.
@@ -434,19 +568,34 @@ fn invert_mod_xk<F: FiniteField>(g: &[F], k: usize, options: ProductOptions) -> 
         "a power series is invertible only when its constant term is not"
     );
 
-    let mut h = vec![g[0].inverse()];
-    let mut precision = 1;
-    for _ in 0..newton_steps(k) {
-        let next = (2 * precision).min(k);
-        // `g*h` is 1 mod x^precision, so negating and adding two leaves `2 - g*h` with the right
-        // constant term without a special case for it.
-        let mut error = multiply_truncated(g, &h, next, options);
-        for c in error.iter_mut() {
-            *c = c.neg();
-        }
-        error[0] += F::one() + F::one();
-        h = multiply_truncated(&h, &error, next, options);
-        precision = next;
+    let mut precisions = Vec::new();
+    let mut n = k;
+    while n > 1 {
+        precisions.push(n);
+        n = n.div_ceil(2);
+    }
+    let mut h = Vec::with_capacity(k);
+    h.push(g[0].inverse());
+    let one = [F::one()];
+    for &n in precisions.iter().rev() {
+        let p = h.len();
+        let g = &g[..g.len().min(n)];
+        let correction = match cyclic_products::<F>((n - 1).next_power_of_two(), options) {
+            Some(cyclic) => {
+                let h_values = cyclic.prepare(&h);
+                let product = cyclic.product(&cyclic.prepare(g), &h_values);
+                // The known low part of `g*h` is 1: only its constant term is ever read.
+                let error = unwrapped_high(&product, &one, p, n);
+                let mut correction = cyclic.product(&cyclic.prepare(&error), &h_values);
+                correction.truncate(n - p);
+                correction
+            }
+            None => {
+                let product = multiply_truncated(g, &h, n, options);
+                multiply_truncated(&h, &product[p..], n - p, options)
+            }
+        };
+        h.extend(correction.into_iter().map(|c| c.neg()));
     }
     h
 }
@@ -746,6 +895,137 @@ mod tests {
                 assert_eq!(product, expected, "length {} k {}", length, k);
             }
         }
+    }
+
+    /// A random polynomial of exactly `len` coefficients, so degree `len - 1`.
+    fn exact<F: FiniteField>(len: usize, rng: &mut rand::rngs::StdRng) -> UnivariatePolynomial<F> {
+        let mut c: Vec<F> = (0..len).map(|_| F::random(rng)).collect();
+        if c[len - 1].is_zero() {
+            c[len - 1] = F::one();
+        }
+        UnivariatePolynomial::new(&c)
+    }
+
+    /// Division by the cyclic Newton route (#2567) on quotients of `N - 1`, `N` and `N + 1`
+    /// coefficients for cyclic size `N`, against divisors as long as the quotient, a third of it and
+    /// twice it, on 1 and 3 workers. The dividend is built as `q g + r`, so the answer is known
+    /// without long division at these sizes, and the route is shown to be taken wherever the
+    /// dispatcher chooses Newton.
+    fn cyclic_route_recovers<F: FiniteField>(size: usize, seed: u64) {
+        use crate::poly::univariate::product::{multimodular_products, transform_products};
+        let mut rng = rand::rngs::StdRng::seed_from_u64(seed);
+        let mut newton_cases = 0;
+        let cyclic = crate::fft::cyclic::Cyclic::<F>::past_crossover(size, 1).is_some();
+        for k in [size - 1, size, size + 1] {
+            for m in [k, k / 3 + 2, 2 * k + 5] {
+                let (q, g) = (exact::<F>(k, &mut rng), exact::<F>(m, &mut rng));
+                let r = exact::<F>(m - 1, &mut rng);
+                let f = &(&q * &g) + &r;
+                let (transforms, multimodular) = (transform_products(), multimodular_products());
+                for workers in [1, 3] {
+                    let options = ProductOptions::default().with_workers(workers);
+                    let got = div_with_remainder_with(&f, &g, options);
+                    assert!(
+                        got == (q.clone(), r.clone()),
+                        "k {k}, m {m}, {workers} workers"
+                    );
+                }
+                assert_eq!(quotient(&f, &g), q, "quotient alone, k {k}, m {m}");
+                if !newton_is_cheaper::<F>(k, m) || !cyclic {
+                    continue;
+                }
+                newton_cases += 1;
+                assert!(
+                    transform_products() > transforms,
+                    "k {k}, m {m}: no transform"
+                );
+                if F::transform_root_of_unity(size.trailing_zeros()).is_none() {
+                    assert!(
+                        multimodular_products() > multimodular,
+                        "k {k}, m {m}: no CRT"
+                    );
+                }
+            }
+        }
+        assert!(
+            !cyclic || newton_cases >= 3,
+            "{newton_cases} shapes at {size} took Newton"
+        );
+    }
+
+    #[test]
+    fn test_the_cyclic_newton_route_recovers_the_quotient_and_remainder() {
+        use crate::fft::fft_multiplication_crossover;
+        use crate::fields::{KoalaBear, Zp18446744069414584321 as Goldilocks};
+        let at = |c: u32| (c as usize).next_power_of_two();
+        let c = at(fft_multiplication_crossover::<Goldilocks>());
+        cyclic_route_recovers::<Goldilocks>(c, 1);
+        cyclic_route_recovers::<Goldilocks>(4 * c, 2);
+        cyclic_route_recovers::<KoalaBear>(2 * at(fft_multiplication_crossover::<KoalaBear>()), 3);
+        // Two-adicity 2: the auxiliary primes serve it, from their own crossover.
+        cyclic_route_recovers::<crate::fields::Zp18446744073709551557>(4096, 4);
+        // Two-adicity 9: in the field at 512 points, the linear product at 1024 and 2048, where
+        // neither cyclic route serves, and the auxiliary primes from 4096.
+        type Short = PrimeFieldElement64<7681>;
+        for (size, seed, cyclic) in [(512, 5, true), (1024, 6, false), (4096, 7, true)] {
+            let route = crate::fft::cyclic::Cyclic::<Short>::past_crossover(size, 1);
+            assert_eq!(route.is_some(), cyclic, "{size}");
+            cyclic_route_recovers::<Short>(size, seed);
+        }
+    }
+
+    /// The cyclic route agrees with long division and with the linear products alone
+    /// (`karatsuba_only`, which also keeps the cyclic products off), either side of the
+    /// transform's crossover.
+    #[test]
+    fn test_the_cyclic_newton_route_agrees_with_long_division_and_the_linear_route() {
+        use crate::fft::fft_multiplication_crossover;
+        use crate::fields::Zp18446744069414584321 as Goldilocks;
+        use crate::poly::univariate::product::{karatsuba_only, transform_products};
+        let c = fft_multiplication_crossover::<Goldilocks>() as usize;
+        let mut rng = rand::rngs::StdRng::seed_from_u64(2_567);
+        for (k, m) in [
+            (c - 1, c),
+            (c, c + 1),
+            (c + 1, c - 3),
+            (2 * c + 1, c),
+            (c + 1, 3 * c),
+        ] {
+            let (f, g) = (exact::<Goldilocks>(k + m - 1, &mut rng), exact(m, &mut rng));
+            assert_routes_agree(&f, &g, &format!("k {k}, m {m}"));
+            let before = transform_products();
+            let linear = karatsuba_only(|| div_with_remainder_newton_unstable(&f, &g));
+            assert_eq!(transform_products(), before, "the control took a transform");
+            assert_eq!(
+                div_with_remainder_newton_unstable(&f, &g),
+                linear,
+                "k {k}, m {m}"
+            );
+        }
+    }
+
+    /// The inverse holds to precisions either side of the powers of two the cyclic products use,
+    /// in the field and through the auxiliary primes.
+    #[test]
+    fn test_invert_mod_xk_is_the_inverse_across_the_cyclic_sizes() {
+        fn check<F: FiniteField>(size: usize, seed: u64) {
+            let mut rng = rand::rngs::StdRng::seed_from_u64(seed);
+            let g = exact::<F>(3 * size, &mut rng);
+            let mut g = g.coefficients().to_vec();
+            g[0] = F::one();
+            for k in [size - 1, size, size + 1, 2 * size + 1] {
+                let h = invert_mod_xk(&g, k, ProductOptions::default().with_workers(2));
+                assert_eq!(h.len(), k);
+                let product = multiply_truncated(&g, &h, k, ProductOptions::default());
+                assert!(
+                    product[0].is_one() && product[1..].iter().all(Zero::is_zero),
+                    "k {k}"
+                );
+            }
+        }
+        let c = crate::fft::fft_multiplication_crossover::<crate::fields::Zp18446744069414584321>();
+        check::<crate::fields::Zp18446744069414584321>(c as usize, 8);
+        check::<crate::fields::Zp18446744073709551557>(4096, 9);
     }
 
     /// The doubling count is `ceil(log2 k)`, and the iteration lands exactly on `k`.
