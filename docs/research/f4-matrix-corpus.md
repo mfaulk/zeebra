@@ -288,6 +288,35 @@ that.
 
 Its tile density is in `docs/research/gpu-f4.md` §3.3.
 
+### 2.4 Re-pinned after #2511
+
+#2511 changed which new pair Gebauer–Möller's criterion M keeps when several share one lcm: the
+one with the oldest partner, where the published order kept the newest
+([`2511-equal-lcm-partner.md`](2511-equal-lcm-partner.md)). A kept pair's rows are multiples of a
+different basis element, so fourteen entries moved: every `default` and `default-raised-budget`
+entry. The five `baseline` entries do not run Gebauer–Möller and are unchanged. Counters from
+`f4_matrix_corpus pin` and `pin-large` at the PR's head:
+
+| label | batch | rows × columns before | rows × columns after | nonzeros before | nonzeros after |
+|---|---:|---|---|---:|---:|
+| `katsura-7/grevlex/{m31,p64}/default` | 4 | 350 × 369 | 350 × 369 | 9 855 | 9 933 |
+| `cyclic-6/grevlex/{m31,p64}/default` | 7 | 146 × 175 | 144 × 173 | 5 872 | 5 753 |
+| `cyclic-6/lex/m31/default` | 56 → 61 | 1 026 × 1 048 | 1 055 × 1 076 | 29 696 | 30 867 |
+| `katsura-6/grevlex/bn254/default` | 3 | 140 × 152 | 142 × 154 | 2 337 | 2 361 |
+| `mq-random-6/grevlex/p31x64/default` | 5 | 745 × 756 | 742 × 753 | 15 378 | 15 253 |
+| `mq-random-10/grevlex/p31x64/default` | 7 | 12 391 × 12 020 | 11 615 × 11 245 | 726 357 | 692 870 |
+| `cyclic-6/grevlex/{gf2,gf256}/default` | 6 | 124 × 163 | 119 × 158 | 2 218 | 2 132 |
+| `cyclic-7/grevlex/gf2/default` | 16 | 977 × 795 | 977 × 795 | 71 090 | 72 256 |
+| `cyclic-5/lex/gf256/default` | 14 → 18 | 61 × 72 | 50 × 62 | 438 | 332 |
+| `mq-random-8/grevlex/gf256/default` | 8 | 8 114 × 8 236 | 8 117 × 8 237 | 337 009 | 337 480 |
+| `mq-random-14/grevlex/p31x64/default-64m` | 6 | 74 151 × 76 194 | 72 845 × 74 885 | 21 959 918 | 21 567 529 |
+
+`src/grobner/external/matrix_corpus.rs` is authoritative for every digest. cyclic-6 over GF(2) and
+over GF(256) keep 45 reducer rows of 119, a share of 0.378, so both return to `pair-heavy` (§2.2
+had moved them to `mixed` at 0.403); `mixed` remains covered by both Katsura-7 entries, the two
+Katsura-6 lex baselines, Katsura-6 over BN254 and Cyclic-5 over BN254. The largest matrix of MQ10's
+capture lost 6.3 % of its rows and columns.
+
 ## 3. GBLA's published matrices: the catalogue survives, the data does not
 
 #262 asks whether GBLA's collection of real F4 matrices is still retrievable and whether its format
