@@ -29,7 +29,8 @@ impl<F: FiniteField> ops::Add<&DensePolynomial<F>> for &DensePolynomial<F> {
             sum[i] += shorter.coefficients[i];
         }
 
-        DensePolynomial::<F>::new(&sum)
+        // Trimmed in place: `new` would copy the sum into a second vector (#2549).
+        DensePolynomial::<F>::from_coefficients(sum)
     }
 }
 
@@ -47,7 +48,7 @@ impl<F: FiniteField> ops::Sub<&DensePolynomial<F>> for &DensePolynomial<F> {
                 - *rhs.coefficients.get(i).unwrap_or(&F::zero());
         }
 
-        Self::Output::new(&result)
+        Self::Output::from_coefficients(result)
     }
 }
 

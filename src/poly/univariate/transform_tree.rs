@@ -28,7 +28,7 @@ use crate::{
     fields::{batch_invert, RootOfUnityError},
     poly::univariate::{
         div_with_remainder::{divide_long, newton_is_cheaper},
-        karatsuba::multiply_karatsuba,
+        karatsuba::{multiply_karatsuba, multiply_karatsuba_into},
         subproduct_tree::derivative,
         Polynomial, UnivariatePolynomial,
     },
@@ -324,11 +324,122 @@ impl<F: FiniteField> TransformKernel<F> {
     }
 }
 
+/// Reusable buffers for a tree's per-node products and remainders.
+///
+/// One per sweep, so that a node below the transform threshold allocates nothing: a fresh product,
+/// Karatsuba arena and division buffer per node were most of the tree's allocations (#2549).
+#[derive(Default)]
+struct Scratch<F> {
+    arena: Vec<F>,
+    product: Vec<F>,
+    work: Vec<F>,
+}
+
+impl<F: FiniteField> TransformKernel<F> {
+    /// [`Self::mul_monic`] written into `out`, which is `a.len() + b.len() - 1` long.
+    fn mul_monic_into(&self, a: &[F], b: &[F], out: &mut [F], scratch: &mut Scratch<F>) {
+        if self.uses_transform(out.len()) {
+            out.copy_from_slice(&self.mul_monic(a, b));
+        } else {
+            multiply_karatsuba_into(a, b, out, &mut scratch.arena);
+        }
+    }
+
+    /// [`Self::mul_add`] written into `out`, which is as long as the longer product.
+    fn mul_add_into(&self, [a1, b1, a2, b2]: [&[F]; 4], out: &mut [F], scratch: &mut Scratch<F>) {
+        if self.uses_transform(out.len()) {
+            out.copy_from_slice(&self.mul_add(a1, b1, a2, b2));
+            return;
+        }
+        let first = a1.len() + b1.len() - 1;
+        let second = a2.len() + b2.len() - 1;
+        multiply_karatsuba_into(a1, b1, &mut out[..first], &mut scratch.arena);
+        out[first..].fill(F::zero());
+        scratch.product.resize(second, F::zero());
+        multiply_karatsuba_into(a2, b2, &mut scratch.product, &mut scratch.arena);
+        for (slot, value) in out.iter_mut().zip(&scratch.product) {
+            *slot += *value;
+        }
+    }
+
+    /// [`Self::rem`] by a monic `g`, written into `out`, which is `deg g` long.
+    ///
+    /// Every tree node is monic, so long division needs no inverse here.
+    fn rem_monic_into(&self, f: &[F], g: &[F], out: &mut [F], scratch: &mut Scratch<F>) {
+        debug_assert!(g.last().is_some_and(|lead| lead.is_one()));
+        if f.len() < g.len() {
+            out[..f.len()].copy_from_slice(f);
+            out[f.len()..].fill(F::zero());
+            return;
+        }
+        let k = f.len() - g.len() + 1;
+        if newton_is_cheaper::<F>(k, g.len()) {
+            out.copy_from_slice(&self.rem(f, g));
+            return;
+        }
+        let work = &mut scratch.work;
+        work.clear();
+        work.extend_from_slice(f);
+        let divisor_degree = g.len() - 1;
+        for exponent in (0..k).rev() {
+            let c = work[exponent + divisor_degree];
+            if c.is_zero() {
+                continue;
+            }
+            for (slot, value) in work[exponent..].iter_mut().zip(g) {
+                *slot -= c * *value;
+            }
+        }
+        out.copy_from_slice(&work[..divisor_degree]);
+    }
+}
+
+/// One level of a tree: its nodes' coefficient vectors laid end to end, node `j` at
+/// `coefficients[starts[j]..starts[j + 1]]`.
+///
+/// Two allocations per level where a `Vec` per node made one per node (#2549).
+struct Level<F> {
+    coefficients: Vec<F>,
+    starts: Vec<usize>,
+}
+
+impl<F: FiniteField> Level<F> {
+    /// A level of nodes of the given lengths, zero-filled.
+    fn zeroed(lengths: impl Iterator<Item = usize>) -> Self {
+        let mut starts = vec![0];
+        let mut total = 0;
+        for length in lengths {
+            total += length;
+            starts.push(total);
+        }
+        Self {
+            coefficients: vec![F::zero(); total],
+            starts,
+        }
+    }
+
+    fn nodes(&self) -> usize {
+        self.starts.len() - 1
+    }
+
+    fn node(&self, j: usize) -> &[F] {
+        &self.coefficients[self.starts[j]..self.starts[j + 1]]
+    }
+
+    fn node_len(&self, j: usize) -> usize {
+        self.starts[j + 1] - self.starts[j]
+    }
+
+    fn node_mut(&mut self, j: usize) -> &mut [F] {
+        &mut self.coefficients[self.starts[j]..self.starts[j + 1]]
+    }
+}
+
 /// The subproduct tree of [`super::subproduct_tree`], over coefficient vectors and a kernel.
 #[doc(hidden)]
 pub struct TransformTree<'k, F> {
     kernel: &'k TransformKernel<F>,
-    levels: Vec<Vec<Vec<F>>>,
+    levels: Vec<Level<F>>,
 }
 
 impl<'k, F: FiniteField> TransformTree<'k, F> {
@@ -338,20 +449,33 @@ impl<'k, F: FiniteField> TransformTree<'k, F> {
             !points.is_empty(),
             "a subproduct tree needs at least one point"
         );
-        let mut levels = vec![points
-            .iter()
-            .map(|x| vec![x.neg(), F::one()])
-            .collect::<Vec<_>>()];
-        while levels.last().expect("pushed above").len() > 1 {
+        let mut leaves = Level::zeroed(std::iter::repeat_n(2, points.len()));
+        for (slot, x) in leaves.coefficients.chunks_exact_mut(2).zip(points) {
+            slot[0] = x.neg();
+            slot[1] = F::one();
+        }
+        let mut levels = vec![leaves];
+        let mut scratch = Scratch::default();
+        while levels.last().expect("pushed above").nodes() > 1 {
             let below = levels.last().expect("pushed above");
-            let above = below
-                .chunks(2)
-                .map(|pair| match pair {
-                    [left, right] => kernel.mul_monic(left, right),
-                    [only] => only.clone(),
-                    _ => unreachable!("chunks(2)"),
-                })
-                .collect();
+            let pairs = below.nodes().div_ceil(2);
+            let mut above = Level::zeroed((0..pairs).map(|j| match 2 * j + 1 < below.nodes() {
+                true => below.node_len(2 * j) + below.node_len(2 * j + 1) - 1,
+                false => below.node_len(2 * j),
+            }));
+            for j in 0..pairs {
+                let out = above.node_mut(j);
+                if 2 * j + 1 < below.nodes() {
+                    kernel.mul_monic_into(
+                        below.node(2 * j),
+                        below.node(2 * j + 1),
+                        out,
+                        &mut scratch,
+                    );
+                } else {
+                    out.copy_from_slice(below.node(2 * j));
+                }
+            }
             levels.push(above);
         }
         Self { kernel, levels }
@@ -359,50 +483,74 @@ impl<'k, F: FiniteField> TransformTree<'k, F> {
 
     /// `M = prod (x - x_i)`.
     pub fn root(&self) -> &[F] {
-        &self.levels.last().expect("a tree has a leaf level")[0]
+        self.levels.last().expect("a tree has a leaf level").node(0)
     }
 
     /// `f` at every abscissa, for `deg f < n`.
     pub fn evaluate(&self, f: &[F]) -> Vec<F> {
         let top = self.levels.len() - 1;
-        let mut current = vec![self.kernel.rem(f, self.root())];
+        let root = self.kernel.rem(f, self.root());
+        let mut current = Level {
+            starts: vec![0, root.len()],
+            coefficients: root,
+        };
+        let mut scratch = Scratch::default();
         for level in (0..top).rev() {
             let below = &self.levels[level];
-            let mut next = Vec::with_capacity(below.len());
-            for (node, remainder) in current.iter().enumerate() {
-                let left = 2 * node;
-                next.push(self.kernel.rem(remainder, &below[left]));
-                if let Some(right) = below.get(left + 1) {
-                    next.push(self.kernel.rem(remainder, right));
+            // A remainder modulo a node has one coefficient fewer than the node.
+            let mut next = Level::zeroed((0..below.nodes()).map(|j| below.node_len(j) - 1));
+            for node in 0..current.nodes() {
+                let remainder = current.node(node);
+                for child in (2 * node..2 * node + 2).take_while(|&c| c < below.nodes()) {
+                    self.kernel.rem_monic_into(
+                        remainder,
+                        below.node(child),
+                        next.node_mut(child),
+                        &mut scratch,
+                    );
                 }
             }
             current = next;
         }
-        current.iter().map(|r| r[0]).collect()
+        // Every leaf remainder is the single coefficient `f(x_i)`, so the level is the values.
+        current.coefficients
     }
 
     /// `sum_i c_i * M/(x - x_i)`.
     pub fn combine(&self, scaled: &[F]) -> Vec<F> {
-        assert_eq!(scaled.len(), self.levels[0].len());
-        let mut current: Vec<Vec<F>> = scaled.iter().map(|c| vec![*c]).collect();
+        assert_eq!(scaled.len(), self.levels[0].nodes());
+        let mut current = Level {
+            coefficients: scaled.to_vec(),
+            starts: (0..=scaled.len()).collect(),
+        };
+        let mut scratch = Scratch::default();
         for below in &self.levels[..self.levels.len() - 1] {
-            let mut above = Vec::with_capacity(current.len().div_ceil(2));
-            let mut index = 0;
-            while index < current.len() {
-                match current.get(index + 1) {
-                    Some(right) => above.push(self.kernel.mul_add(
-                        &current[index],
-                        &below[index + 1],
-                        right,
-                        &below[index],
-                    )),
-                    None => above.push(current[index].clone()),
+            let pairs = current.nodes().div_ceil(2);
+            let mut above = Level::zeroed((0..pairs).map(|j| match 2 * j + 1 < current.nodes() {
+                true => below.node_len(2 * j) + below.node_len(2 * j + 1) - 2,
+                false => current.node_len(2 * j),
+            }));
+            for j in 0..pairs {
+                let (left, right) = (2 * j, 2 * j + 1);
+                let out = above.node_mut(j);
+                if right < current.nodes() {
+                    self.kernel.mul_add_into(
+                        [
+                            current.node(left),
+                            below.node(right),
+                            current.node(right),
+                            below.node(left),
+                        ],
+                        out,
+                        &mut scratch,
+                    );
+                } else {
+                    out.copy_from_slice(current.node(left));
                 }
-                index += 2;
             }
             current = above;
         }
-        current.pop().expect("the root's single node")
+        current.coefficients
     }
 
     /// `M'(x_i)` for every abscissa.
@@ -428,7 +576,7 @@ pub fn transform_tree_interpolate_unstable<F: FiniteField>(
         .zip(&denominators)
         .map(|((_, y), inverse)| *y * *inverse)
         .collect();
-    UnivariatePolynomial::new(&tree.combine(&scaled))
+    UnivariatePolynomial::from_coefficients(tree.combine(&scaled))
 }
 
 #[cfg(test)]
