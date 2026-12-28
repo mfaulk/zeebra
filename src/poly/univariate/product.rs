@@ -29,7 +29,10 @@ use crate::{
         wrap::{wrap_allowance, wrapped_size},
         FFTDomain,
     },
-    poly::univariate::{karatsuba::multiply_karatsuba, Polynomial, UnivariatePolynomial},
+    poly::univariate::{
+        karatsuba::{multiply_karatsuba, multiply_karatsuba_into},
+        Polynomial, UnivariatePolynomial,
+    },
     FiniteField,
 };
 
@@ -69,16 +72,54 @@ pub(crate) fn multimodular_products() -> usize {
 }
 
 /// Which transform a block product goes through.
-enum Route<F: FiniteField> {
-    InField(FFTDomain<F>),
+enum Route<'d, F: FiniteField> {
+    InField(&'d FFTDomain<F>),
     Multimodular,
 }
 
 /// How a product goes through a transform: the route, and the block length the longer operand is
 /// cut into so that every block's product with the shorter one fits one transform size.
-struct Plan<F: FiniteField> {
-    route: Route<F>,
+struct Plan<'d, F: FiniteField> {
+    route: Route<'d, F>,
     block: usize,
+}
+
+/// What one computation's products keep between them: the transform domains, so that a caller
+/// forming many products, half-GCD's matrices for one, finds a domain's root and twiddles once
+/// rather than once per product, and the Karatsuba arena (#2549). [`multiply_polynomials`]
+/// starts an empty one per product.
+#[derive(Default)]
+pub(crate) struct ProductCache<F: FiniteField> {
+    /// Entry `j` serves size `2^j`: the field's root of that order, once asked for, and its domain,
+    /// once a product is planned on it.
+    by_log: Vec<(Option<Option<F>>, Option<FFTDomain<F>>)>,
+    arena: Vec<F>,
+}
+
+impl<F: FiniteField> ProductCache<F> {
+    fn entry(&mut self, size: usize) -> &mut (Option<Option<F>>, Option<FFTDomain<F>>) {
+        let log = size.trailing_zeros() as usize;
+        if self.by_log.len() <= log {
+            self.by_log.resize_with(log + 1, || (None, None));
+        }
+        &mut self.by_log[log]
+    }
+
+    /// Whether [`FiniteField::transform_root_of_unity`] serves a domain of `size` points.
+    fn has_root(&mut self, size: usize) -> bool {
+        self.entry(size)
+            .0
+            .get_or_insert_with(|| F::transform_root_of_unity(size.trailing_zeros()))
+            .is_some()
+    }
+
+    /// The domain of `size` points, for a size [`Self::has_root`] answered yes to.
+    fn domain(&mut self, size: usize) -> &FFTDomain<F> {
+        let (root, domain) = self.entry(size);
+        let root = root.flatten().expect("asked only after has_root");
+        // The hook promises a root of order exactly `size`, which is all the domain checks.
+        domain.get_or_insert_with(|| FFTDomain::from_generator(root, size))
+    }
 }
 
 /// `log2 3`, Karatsuba's exponent.
@@ -150,7 +191,11 @@ fn cheapest_size(short_len: usize, long_len: usize) -> usize {
 /// [`smallest_size`] is the multi-modular product considered, as in `fft::multiply`. Below `c`, and
 /// while the short operand's own square is below it, nothing is costed, which keeps `from_zeros`'s
 /// `n x 2` fold and every small product on exactly the route they had.
-fn plan<F: FiniteField>(short_len: usize, long_len: usize) -> Option<Plan<F>> {
+fn plan<F: FiniteField>(
+    short_len: usize,
+    long_len: usize,
+    cache: &mut ProductCache<F>,
+) -> Option<Plan<'_, F>> {
     if short_len == 0 {
         return None;
     }
@@ -168,27 +213,26 @@ fn plan<F: FiniteField>(short_len: usize, long_len: usize) -> Option<Plan<F>> {
     let smallest = smallest_size(short_len);
     let mut size = cheapest_size(short_len, long_len);
     let root = loop {
-        if let Some(root) = F::transform_root_of_unity(size.trailing_zeros()) {
-            break Some(root);
+        if cache.has_root(size) {
+            break true;
         }
         if size == smallest {
-            break None;
+            break false;
         }
         size /= 2;
     };
     let plan = match root {
-        Some(root) => {
+        true => {
             let karatsuba = karatsuba_cost(short_len, long_len, in_field);
             if transform_cost(short_len, long_len, size) > karatsuba {
                 return None;
             }
             Plan {
-                // The hook promises a root of order exactly `size`, which is all the domain checks.
-                route: Route::InField(FFTDomain::from_generator(root, size)),
+                route: Route::InField(cache.domain(size)),
                 block: block_len(short_len, size),
             }
         }
-        None => {
+        false => {
             let crossover = multimodular_multiplication_crossover::<F>() as usize;
             if (-F::one()).word_residue().is_none() || !past(short_len, long_len, crossover) {
                 return None;
@@ -215,7 +259,7 @@ fn plan<F: FiniteField>(short_len: usize, long_len: usize) -> Option<Plan<F>> {
 fn multiply_routed<F: FiniteField>(
     a: &UnivariatePolynomial<F>,
     b: &UnivariatePolynomial<F>,
-    route: &Route<F>,
+    route: &Route<'_, F>,
 ) -> UnivariatePolynomial<F> {
     match route {
         Route::InField(domain) => multiply_over_domain(a, b, domain),
@@ -231,7 +275,7 @@ fn multiply_routed<F: FiniteField>(
 }
 
 /// `short * long` block by block through `plan`, as `a.len() + b.len() - 1` coefficients.
-fn multiply_blocked<F: FiniteField>(short: &[F], long: &[F], plan: &Plan<F>) -> Vec<F> {
+fn multiply_blocked<F: FiniteField>(short: &[F], long: &[F], plan: &Plan<'_, F>) -> Vec<F> {
     let mut product = vec![F::zero(); short.len() + long.len() - 1];
     let short = UnivariatePolynomial::new(short);
     if short.is_zero() {
@@ -267,16 +311,30 @@ pub(crate) fn multiply_polynomials<F: FiniteField>(
     a: &UnivariatePolynomial<F>,
     b: &UnivariatePolynomial<F>,
 ) -> UnivariatePolynomial<F> {
+    multiply_polynomials_in(a, b, &mut ProductCache::default())
+}
+
+/// [`multiply_polynomials`], keeping what the next product can reuse in `cache`.
+pub(crate) fn multiply_polynomials_in<F: FiniteField>(
+    a: &UnivariatePolynomial<F>,
+    b: &UnivariatePolynomial<F>,
+    cache: &mut ProductCache<F>,
+) -> UnivariatePolynomial<F> {
     let (short, long) = by_length(a.coefficients(), b.coefficients());
     if !a.is_zero() && !b.is_zero() {
-        if let Some(plan) = plan::<F>(short.len(), long.len()) {
+        if let Some(plan) = plan::<F>(short.len(), long.len(), cache) {
             if long.len() <= plan.block {
                 return multiply_routed(a, b, &plan.route);
             }
             return UnivariatePolynomial::from_coefficients(multiply_blocked(short, long, &plan));
         }
     }
-    UnivariatePolynomial::from_coefficients(multiply_karatsuba(short, long))
+    if short.is_empty() {
+        return UnivariatePolynomial::zero();
+    }
+    let mut product = vec![F::zero(); short.len() + long.len() - 1];
+    multiply_karatsuba_into(short, long, &mut product, &mut cache.arena);
+    UnivariatePolynomial::from_coefficients(product)
 }
 
 /// [`multiply_polynomials`] on coefficient slices, under [`multiply_karatsuba`]'s contract: exactly
@@ -284,7 +342,7 @@ pub(crate) fn multiply_polynomials<F: FiniteField>(
 /// `Vec` for an empty operand.
 pub(crate) fn multiply_coefficients<F: FiniteField>(a: &[F], b: &[F]) -> Vec<F> {
     let (short, long) = by_length(a, b);
-    match plan::<F>(short.len(), long.len()) {
+    match plan::<F>(short.len(), long.len(), &mut ProductCache::default()) {
         Some(plan) => multiply_blocked(short, long, &plan),
         None => multiply_karatsuba(a, b),
     }

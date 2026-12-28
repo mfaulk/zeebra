@@ -109,37 +109,69 @@ fn multiply_with_base_case<F: FiniteField>(a: &[F], b: &[F], base_case: usize) -
         return Vec::new();
     }
     let mut product = vec![F::zero(); a.len() + b.len() - 1];
+    multiply_into_with_base_case(a, b, &mut product, &mut Vec::new(), base_case);
+    product
+}
+
+/// [`multiply_karatsuba`] written into `out`, which must be exactly `a.len() + b.len() - 1` long,
+/// with the recursion's arena carved from `scratch`, grown as needed and left for the next call.
+///
+/// For a caller forming many products in a loop, where a fresh product and arena per call are
+/// the allocations that dominate (#2549). Overwrites `out`; both operands must be non-empty.
+pub(crate) fn multiply_karatsuba_into<F: FiniteField>(
+    a: &[F],
+    b: &[F],
+    out: &mut [F],
+    scratch: &mut Vec<F>,
+) {
+    multiply_into_with_base_case(a, b, out, scratch, karatsuba_base_case::<F>());
+}
+
+fn multiply_into_with_base_case<F: FiniteField>(
+    a: &[F],
+    b: &[F],
+    out: &mut [F],
+    scratch: &mut Vec<F>,
+    base_case: usize,
+) {
+    debug_assert!(!a.is_empty() && !b.is_empty());
+    debug_assert_eq!(out.len(), a.len() + b.len() - 1);
+    out.fill(F::zero());
     let (long, short) = if a.len() >= b.len() { (a, b) } else { (b, a) };
 
     if short.len() < effective_base_case(base_case) {
-        schoolbook_into(long, short, &mut product);
-        return product;
+        schoolbook_into(long, short, out);
+        return;
     }
 
     // One arena for the whole recursion, sized from a closed form and then carved by slicing.
-    // Balanced, the deepest operand is the long one; chunked below, it is the short one.
+    // Balanced, the deepest operand is the long one; chunked below, it is the short one, and the
+    // arena also holds the block each chunk's product lands in.
     let balanced = long.len() <= 2 * short.len();
     let longest = if balanced { long.len() } else { short.len() };
-    let mut scratch = vec![F::zero(); scratch_len(longest, base_case)];
+    let arena = scratch_len(longest, base_case);
+    let block_len = if balanced { 0 } else { 2 * short.len() - 1 };
+    if scratch.len() < arena + block_len {
+        scratch.resize(arena + block_len, F::zero());
+    }
+    let (arena, block) = scratch.split_at_mut(arena);
 
     if balanced {
-        karatsuba_into(long, short, &mut product, &mut scratch, base_case);
-        return product;
+        karatsuba_into(long, short, out, arena, base_case);
+        return;
     }
 
     // Unbalanced operands: cut the long one into blocks the short one's length, so every
     // recursive product is balanced. Letting the split-at-the-half recursion handle a 1:k ratio
     // instead computes two half-length products where one would do, at every level, for no gain.
-    let mut block = vec![F::zero(); 2 * short.len() - 1];
     for (index, chunk) in long.chunks(short.len()).enumerate() {
         let partial = &mut block[..chunk.len() + short.len() - 1];
-        karatsuba_into(chunk, short, partial, &mut scratch, base_case);
+        karatsuba_into(chunk, short, partial, arena, base_case);
         let offset = index * short.len();
-        for (slot, value) in product[offset..].iter_mut().zip(partial.iter()) {
+        for (slot, value) in out[offset..].iter_mut().zip(partial.iter()) {
             *slot += *value;
         }
     }
-    product
 }
 
 /// An upper bound on the scratch the recursion carves for an operand of `m` coefficients.
