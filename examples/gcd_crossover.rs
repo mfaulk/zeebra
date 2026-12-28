@@ -10,18 +10,20 @@ use rand::{rngs::StdRng, SeedableRng};
 use zeebra::{
     factorize,
     fields::{Bn254Fr, KoalaBear, Zp18446744069414584321},
-    gcd_classical_unstable, gcd_half_with_base_case_unstable, is_irreducible,
+    gcd_classical_unstable, gcd_half_unstable, gcd_half_with_base_case_unstable, is_irreducible,
     pow_mod_limbs_unstable, roots, FiniteField, KnownOrder, Polynomial, UnivariatePolynomial,
 };
 
-const DEGREES: [u64; 20] = [
-    32, 48, 64, 65, 96, 128, 129, 256, 257, 512, 1024, 1025, 1536, 2048, 3072, 4096, 6144, 8192,
-    12288, 16384,
+const DEGREES: [u64; 25] = [
+    32, 48, 64, 65, 96, 128, 129, 256, 257, 512, 768, 1024, 1025, 1280, 1536, 2048, 2560, 3072,
+    3584, 4096, 5120, 6144, 8192, 12288, 16384,
 ];
 const BASE_CASES: [u32; 7] = [16, 24, 32, 48, 64, 96, 128];
 const BASE_CASE_DEGREES: [u64; 3] = [1024, 4096, 16384];
-/// The half-GCD base case `gcd_half_unstable` ships with; `field` sweeps use it.
-const SHIPPED_BASE_CASE: u32 = 64;
+const BASE_CASES_HALF: [u32; 9] = [32, 64, 128, 192, 256, 384, 512, 768, 1024];
+/// The reference column of the base-case sweeps: the base case before #2560, and still the one
+/// BN254 and non-aarch64 targets ship. Field sweeps take `gcd_half_unstable`'s own base case.
+const REFERENCE_BASE_CASE: u32 = 64;
 const MAX_REPETITIONS: usize = 5;
 const DEGREE_BUDGET: Duration = Duration::from_millis(900);
 
@@ -37,11 +39,14 @@ fn compare<F: FiniteField>(
     name: &str,
     a: &UnivariatePolynomial<F>,
     b: &UnivariatePolynomial<F>,
-    base_case: u32,
+    base_case: Option<u32>,
     expected: &UnivariatePolynomial<F>,
 ) -> (f64, f64, usize) {
     let classical = || gcd_classical_unstable(black_box(a), black_box(b));
-    let half = || gcd_half_with_base_case_unstable(black_box(a), black_box(b), base_case);
+    let half = || match base_case {
+        Some(base_case) => gcd_half_with_base_case_unstable(black_box(a), black_box(b), base_case),
+        None => gcd_half_unstable(black_box(a), black_box(b)),
+    };
     assert_eq!(&classical(), expected, "{name}: classical Euclid disagrees");
     assert_eq!(&half(), expected, "{name}: half-GCD disagrees");
 
@@ -74,7 +79,7 @@ fn measure_field<F: FiniteField>(name: &str, seed: u64) {
         let a = UnivariatePolynomial::<F>::rand(degree, &mut rng);
         let b = UnivariatePolynomial::<F>::rand(degree - 1, &mut rng);
         let label = format!("{name}, degree {degree}");
-        let (classical, half, repetitions) = compare(&label, &a, &b, SHIPPED_BASE_CASE, &one);
+        let (classical, half, repetitions) = compare(&label, &a, &b, None, &one);
         println!(
             "| {degree} | {classical:.8} | {half:.8} | {:.3} | {repetitions} |",
             classical / half
@@ -103,8 +108,66 @@ fn measure_base_cases<F: FiniteField>(name: &str, seed: u64) {
         print!("| {degree} |");
         for base_case in BASE_CASES {
             let label = format!("{name}, degree {degree}, base case {base_case}");
-            let (classical, half, _) = compare(&label, &a, &b, base_case, &one);
+            let (classical, half, _) = compare(&label, &a, &b, Some(base_case), &one);
             print!(" {:.3} |", classical / half);
+        }
+        println!();
+    }
+}
+
+/// Half-GCD alone at each base case on one pair per degree, the base cases taken round-robin per
+/// repetition so drift spreads over all of them. Prints best-of seconds and each one's time over
+/// the shipped base case's. Classical Euclid is left out: it is the same at every base case, and
+/// at 16 384 over BN254 one call takes tens of seconds.
+fn measure_base_cases_half<F: FiniteField>(name: &str, seed: u64, degrees: &[u64]) {
+    println!("\n## {name}: half-GCD seconds by base case (ratio to {REFERENCE_BASE_CASE})\n");
+    print!("| Degree |");
+    for base_case in BASE_CASES_HALF {
+        print!(" {base_case} |");
+    }
+    println!();
+    print!("|-------:|");
+    for _ in BASE_CASES_HALF {
+        print!("----:|");
+    }
+    println!();
+
+    let one = UnivariatePolynomial::one();
+    let mut rng = StdRng::seed_from_u64(seed);
+    for &degree in degrees {
+        let a = UnivariatePolynomial::<F>::rand(degree, &mut rng);
+        let b = UnivariatePolynomial::<F>::rand(degree - 1, &mut rng);
+        for base_case in BASE_CASES_HALF {
+            let got = gcd_half_with_base_case_unstable(&a, &b, base_case);
+            assert_eq!(
+                got, one,
+                "{name}, degree {degree}, base case {base_case}: disagrees"
+            );
+        }
+        let mut best = [Duration::MAX; BASE_CASES_HALF.len()];
+        let mut spent = Duration::ZERO;
+        let mut repetitions = 0;
+        while repetitions < MAX_REPETITIONS + 2 && spent < 4 * DEGREE_BUDGET {
+            for offset in 0..BASE_CASES_HALF.len() {
+                let slot = (offset + repetitions) % BASE_CASES_HALF.len();
+                let base_case = BASE_CASES_HALF[slot];
+                let (_, elapsed) = timed(|| {
+                    gcd_half_with_base_case_unstable(black_box(&a), black_box(&b), base_case)
+                });
+                best[slot] = best[slot].min(elapsed);
+                spent += elapsed;
+            }
+            repetitions += 1;
+        }
+        let shipped = BASE_CASES_HALF
+            .iter()
+            .position(|&base_case| base_case == REFERENCE_BASE_CASE)
+            .map(|slot| best[slot].as_secs_f64())
+            .expect("the shipped base case is swept");
+        print!("| {degree} |");
+        for time in best {
+            let time = time.as_secs_f64();
+            print!(" {time:.6} ({:.3}) |", time / shipped);
         }
         println!();
     }
@@ -129,7 +192,7 @@ fn measure_planted<F: FiniteField>(name: &str, seed: u64, degrees: &[u64]) {
             let label = format!("{name}, degree {degree}, shared {shared_degree}");
             // Random cofactors are coprime with overwhelming probability over these fields, and
             // the assertion inside `compare` says so if not.
-            let (classical, half, _) = compare(&label, &a, &b, SHIPPED_BASE_CASE, &shared);
+            let (classical, half, _) = compare(&label, &a, &b, None, &shared);
             print!(" {:.3} |", classical / half);
         }
         println!();
@@ -166,7 +229,7 @@ fn measure_roots_shapes<F: KnownOrder>(name: &str, degree: u64, seed: u64) {
     let x_to_the_q = pow_mod_limbs_unstable(&x, F::order_limbs(), &f);
     let label = format!("{name}, degree {degree}, gcd(f, x^q - x)");
     let image = &x_to_the_q - &x;
-    let (classical, half, _) = compare(&label, &f, &image, SHIPPED_BASE_CASE, &linears);
+    let (classical, half, _) = compare(&label, &f, &image, None, &linears);
     println!(
         "| {name} | {degree} | x^q - x | {} | {classical:.6} | {half:.6} | {:.3} |",
         linears.degree(),
@@ -184,7 +247,7 @@ fn measure_roots_shapes<F: KnownOrder>(name: &str, degree: u64, seed: u64) {
     let candidate = &pow_mod_limbs_unstable(&h, &half_order, g) - &UnivariatePolynomial::one();
     let expected = gcd_classical_unstable(g, &candidate);
     let label = format!("{name}, degree {degree}, first split");
-    let (classical, half, _) = compare(&label, g, &candidate, SHIPPED_BASE_CASE, &expected);
+    let (classical, half, _) = compare(&label, g, &candidate, None, &expected);
     println!(
         "| {name} | {} | first split | {} | {classical:.6} | {half:.6} | {:.3} |",
         g.degree(),
@@ -216,7 +279,7 @@ fn measure_callers<F: KnownOrder>(name: &str, degree: u64) {
 }
 
 const USAGE: &str =
-    "usage: gcd_crossover [all|koalabear|goldilocks|bn254|base|planted|roots-shapes|callers|callers-high]";
+    "usage: gcd_crossover [all|koalabear|goldilocks|bn254|base|base-half|planted|roots-shapes|callers|callers-high]";
 
 fn main() -> ExitCode {
     let mut args = std::env::args().skip(1);
@@ -238,6 +301,12 @@ fn main() -> ExitCode {
             measure_base_cases::<KoalaBear>("KoalaBear", 0x0194_2001);
             measure_base_cases::<Zp18446744069414584321>("Goldilocks", 0x0194_2002);
             measure_base_cases::<Bn254Fr>("BN254 Fr", 0x0194_2003);
+        }
+        "base-half" => {
+            let degrees = [1024, 2048, 4096, 8192, 16384];
+            measure_base_cases_half::<KoalaBear>("KoalaBear", 0x0194_2101, &degrees);
+            measure_base_cases_half::<Zp18446744069414584321>("Goldilocks", 0x0194_2102, &degrees);
+            measure_base_cases_half::<Bn254Fr>("BN254 Fr", 0x0194_2103, &degrees[..4]);
         }
         "planted" => {
             measure_planted::<KoalaBear>("KoalaBear", 0x0194_3001, &[4096, 8192, 16384]);
