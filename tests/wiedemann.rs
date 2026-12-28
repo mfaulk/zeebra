@@ -146,3 +146,41 @@ fn recommended_options_select_wiedemann_on_a_sparse_shape_quotient() {
     assert_eq!(converted, source);
     assert_eq!(stats.conversion_route, ConversionRoute::Wiedemann);
 }
+
+// Fast conversion and classical FGLM agree across prime, binary, extension and wide fields.
+//
+// One test per field of the registry, as `for_each_field!` gives the library's own tests. It was
+// a unit test of `src/grobner/fglm/wiedemann.rs`; here the 22 fields' bases and conversions are
+// compiled into this binary and not into the library's test binary (#2167).
+mod conversion_agrees_in_every_field {
+    use zeebra::{
+        grobner::{f4, fglm::FglmOptions},
+        MonomialOrder, MultivariatePolynomial,
+    };
+
+    fn body<K: zeebra::KnownOrder>() {
+        use zeebra::grobner::fglm::{
+            fglm_to_lex_with_options, ConversionRoute, ConversionStrategy,
+        };
+        let order = MonomialOrder::GradedReverseLexicographic;
+        let input: Vec<MultivariatePolynomial<2, K>> = ["x-y^2", "y^7-y-1"]
+            .iter()
+            .map(|s| MultivariatePolynomial::parse(s, ["x", "y"]).unwrap())
+            .collect();
+        let source = f4(&input, order).unwrap();
+        let options = FglmOptions {
+            conversion_strategy: ConversionStrategy::Wiedemann,
+            ..FglmOptions::recommended()
+        };
+        let (fast, stats) = fglm_to_lex_with_options(&source, order, &options).unwrap();
+        let (classical, _) =
+            fglm_to_lex_with_options(&source, order, &FglmOptions::recommended()).unwrap();
+        assert_eq!(fast, classical);
+        assert_eq!(stats.conversion_route, ConversionRoute::Wiedemann);
+        for relation in fast {
+            assert!(relation.normal_form(&source, order).is_zero());
+        }
+    }
+
+    zeebra::field_types!(zeebra::field_type_tests, body);
+}
