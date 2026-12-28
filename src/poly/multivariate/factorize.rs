@@ -702,6 +702,16 @@ fn separable_variable<const N: usize, F: KnownOrder, R: RngCore + CryptoRng>(
         .map(|(_, x)| x)
 }
 
+/// Whether an image at a point of an extension of `F` shows `a` and `b`, primitive in
+/// `variable`, coprime, for [`SparseMultiPoly::gcd_extending`](super::SparseMultiPoly).
+pub(super) fn coprime_over_extension<const N: usize, F: KnownOrder>(
+    a: &Poly<N, F>,
+    b: &Poly<N, F>,
+    variable: usize,
+) -> bool {
+    extension::coprime_over_extension(a, b, variable)
+}
+
 /// The variables `f` has a nonzero derivative in, those with a constant leading coefficient
 /// first and then by degree: the order in which a lift in them is cheaper.
 fn main_variables<const N: usize, F: FiniteField>(f: &Poly<N, F>) -> Vec<usize> {
@@ -747,7 +757,7 @@ fn factor_squarefree<const N: usize, F: KnownOrder, R: RngCore + CryptoRng>(
             let inseparable = if characteristic_exceeds::<F>(degree) {
                 pending.content(x)
             } else {
-                pending.gcd(&pending.derivative(x))
+                pending.gcd_extending(&pending.derivative(x))
             };
             let separable = pending
                 .exact_div(&inseparable)

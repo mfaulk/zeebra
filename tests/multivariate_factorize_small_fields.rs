@@ -1408,3 +1408,135 @@ fn test_factorize_certifies_separability_over_an_extension_in_a_small_characteri
     check::<Zp5>("GF(5)");
     check::<Zp3>("GF(3)");
 }
+
+/// `f` scaled to a leading coefficient of one under the lexicographic order, as the squarefree
+/// decomposition and the GCD return their factors.
+fn lex_normalized<const N: usize, F: KnownOrder>(
+    f: &MultivariatePolynomial<N, F>,
+) -> MultivariatePolynomial<N, F> {
+    f.scale(
+        &f.leading_coefficient(MonomialOrder::Lexicographic)
+            .inverse(),
+    )
+}
+
+/// Run `work` on a detached thread and wait at most `seconds` for it: a computation that does
+/// not return fails the test in bounded time, and its thread dies with the test binary.
+fn within<T: Send + 'static>(
+    seconds: u64,
+    what: &str,
+    work: impl FnOnce() -> T + Send + 'static,
+) -> T {
+    let (sender, receiver) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = sender.send(work());
+    });
+    receiver
+        .recv_timeout(std::time::Duration::from_secs(seconds))
+        .unwrap_or_else(|_| panic!("{what} did not return within {seconds} s"))
+}
+
+/// The squarefree decomposition and the squarefree part of #2501's degree-32 shape, which is
+/// squarefree. Their GCD of the shape and its derivative ran the subresultant PRS to operands of
+/// hundreds of thousands of terms on an answer of one; images at points of the field, or of an
+/// extension of it where the field has too few (GF(3) has none), now show the two coprime
+/// (#2552).
+#[test]
+fn test_the_squarefree_decomposition_of_the_degree_32_shape_is_certified_by_images() {
+    fn check<F: KnownOrder + Send + 'static>(field: &str) {
+        let f: MultivariatePolynomial<3, F> = shapes::sum_of_square_roots(radicands(32));
+        let monic = lex_normalized(&f);
+        let (decomposition, part) = within(120, field, move || {
+            (
+                f.squarefree_decomposition().unwrap(),
+                f.squarefree_part().unwrap(),
+            )
+        });
+        assert_eq!(decomposition, vec![(monic.clone(), 1)], "{field}");
+        assert_eq!(part, monic, "{field}");
+    }
+    check::<Zp3>("GF(3)");
+    check::<Zp5>("GF(5)");
+    check::<Zp7>("GF(7)");
+    check::<Zp32003>("GF(32003)");
+}
+
+/// In a field with enough points the plain `gcd` takes the images too (#2552).
+#[test]
+fn test_the_gcd_of_the_degree_32_shape_and_its_derivative_is_certified_by_images() {
+    let f: MultivariatePolynomial<3, Zp32003> = shapes::sum_of_square_roots(radicands(32));
+    let gcd = within(120, "gcd over GF(32003)", move || f.gcd(&f.derivative(0)));
+    assert!(gcd.is_one(), "{gcd}");
+}
+
+/// Images prove only coprimality: where the operands share a factor they prove nothing, and the
+/// remainder sequence still finds it. A degree-8 shape of a few dozen terms, with a square and a
+/// cube planted, decomposes as it did before #2552, over the coefficient field and over fields
+/// small enough that the images are tried over an extension.
+#[test]
+fn test_a_planted_square_and_cube_are_still_found_past_the_images() {
+    fn check<F: KnownOrder>(field: &str) {
+        let f: MultivariatePolynomial<3, F> = shapes::sum_of_square_roots(radicands(8));
+        let g: MultivariatePolynomial<3, F> = shapes::p("x + y*z + 2");
+        let h: MultivariatePolynomial<3, F> = shapes::p("x^2 + z + 1");
+        let product = &(&f * &(&g * &g)) * &(&h * &(&h * &h));
+        let mut decomposition = product.squarefree_decomposition().unwrap();
+        decomposition.sort_by_key(|(_, multiplicity)| *multiplicity);
+        let mut expected = vec![
+            (lex_normalized(&f), 1),
+            (lex_normalized(&g), 2),
+            (lex_normalized(&h), 3),
+        ];
+        // Over GF(3) the cube is a p-th power, found by the root and not the ladder.
+        expected.sort_by_key(|(_, multiplicity)| *multiplicity);
+        assert_eq!(decomposition, expected, "{field}");
+        let gcd = product.gcd(&(&f * &h));
+        assert_eq!(gcd, lex_normalized(&(&f * &h)), "{field}");
+    }
+    check::<Zp3>("GF(3)");
+    check::<Zp5>("GF(5)");
+    check::<Zp32003>("GF(32003)");
+}
+
+/// The before and after table of `docs/research/2552-gcd-coprime-images.md`: one operation on
+/// #2501's degree-32 shape, named by `ZB_2552_CASE` as `<field>:<operation>`, with the field
+/// one of `3`, `5`, `7`, `32003` and the operation one of `gcd`, `decomposition`, `part`,
+/// `univariate-image`. One case per process, so that a caller can stop a case that does not
+/// return with a timeout.
+#[test]
+#[ignore = "a probe for the research note of #2552, not a check"]
+fn gcd_coprime_images_probe() {
+    fn run<F: KnownOrder>(field: &str, operation: &str) {
+        use std::time::Instant;
+        let f: MultivariatePolynomial<3, F> = shapes::sum_of_square_roots(radicands(32));
+        let start = Instant::now();
+        let answer = match operation {
+            "gcd" => format!("{} terms", f.gcd(&f.derivative(0)).terms().len()),
+            "decomposition" => format!("{} factors", f.squarefree_decomposition().unwrap().len()),
+            "part" => format!("{} terms", f.squarefree_part().unwrap().terms().len()),
+            "univariate-image" => {
+                let budget = FactorizeBudget::default().with_route(FactorizeRoute::UnivariateImage);
+                let mut rng = StdRng::seed_from_u64(0x2552);
+                let found = f.factorize_with_budget(&budget, &mut rng).unwrap();
+                format!("{} factors", found.factors().len())
+            }
+            _ => panic!("no operation {operation}"),
+        };
+        println!(
+            "| GF({field}) | {} | {operation} | {:.4} | {answer} |",
+            f.terms().len(),
+            start.elapsed().as_secs_f64()
+        );
+    }
+    let case = std::env::var("ZB_2552_CASE").expect("ZB_2552_CASE=<field>:<operation>");
+    let (field, operation) = case
+        .split_once(':')
+        .expect("ZB_2552_CASE=<field>:<operation>");
+    match field {
+        "3" => run::<Zp3>(field, operation),
+        "5" => run::<Zp5>(field, operation),
+        "7" => run::<Zp7>(field, operation),
+        "32003" => run::<Zp32003>(field, operation),
+        _ => panic!("no field {field}"),
+    }
+}
