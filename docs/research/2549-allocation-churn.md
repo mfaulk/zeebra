@@ -15,7 +15,9 @@ per product. Development figures.
 unpinned and unreserved, load average 4–9, 2026-12-27. These are **development figures**: two
 binaries of `examples/univariate_primitives` run on #1206's jobs, arm order alternating by round,
 7 rounds of 5 timed calls each, plus one call counted by the example's allocator. Records:
-[`research/2549-alloc-churn/`](../../research/2549-alloc-churn/README.md).
+[`research/2549-alloc-churn/`](../../research/2549-alloc-churn/README.md). The branch was then
+rebased onto `b9a2a7f6` (#2545–#2547's transform changes), and `52a1a9c7` was re-read against
+that base on the four gate jobs (§2, last table).
 
 **Issue:** #2549, from #2428's allocation axis ([`2428-primitive-axes.md`](2428-primitive-axes.md)).
 **Follow-ups:** #2560 (re-sweep the half-GCD crossovers and base case, now that half-GCD is
@@ -74,6 +76,18 @@ commit halves the transforms in the matrix products rather than removing more al
 **Peak heap rises slightly on `gcd`** (5.8 → 7.4 MiB over Goldilocks at 2^16): a shared matrix
 product holds the eight transformed entries at once, where separate products held two. It falls
 on `interpolate` (28.2 → 21.0 MiB), where the per-node `Vec` headers and slack are gone.
+
+**After the rebase.** On `b9a2a7f6`, whose transforms now wrap products a few coefficients past a
+power of two and run the blocked 64-bit driver on aarch64, the same change reads as follows: 5 rounds,
+load average 3–4, `records/summary-52a1a9c7.md`. The new transform code allocates more per call
+on both arms, so the allocation ratio is lower than above, but every row still clears the gate.
+
+| job | base ms | new ms | speed-up | base allocs | new allocs | fewer |
+|---|--:|--:|--:|--:|--:|--:|
+| koalabear-gcd-65536 | 163.2 | 114.4 | 1.42× | 771,851 | 74,894 | 10.3× |
+| koalabear-interpolate-65536 | 180.6 | 160.3 | 1.13× | 599,249 | 7,041 | 85.1× |
+| goldilocks-gcd-65536 | 311.7 | 247.1 | 1.26× | 746,071 | 59,894 | 12.5× |
+| goldilocks-interpolate-65536 | 235.1 | 203.7 | 1.16× | 638,495 | 36,891 | 17.3× |
 
 **2^64 − 59.** `gcd` gains only 1.03×. Its products take the multi-modular transform, which
 `sums_of_products_in` does not share, so only the allocation savings apply. `interpolate` over
