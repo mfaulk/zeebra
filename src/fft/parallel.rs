@@ -3,6 +3,7 @@ use crate::{
     fft::{
         blocked::{transform_blocked, Finish, Packed, Plan},
         domain::FFTDomain,
+        transform::transform_in_place,
     },
     try_interpolate, FiniteField, InterpolateError, Polynomial, UnivariatePolynomial,
 };
@@ -42,6 +43,34 @@ fn parallel<F: FiniteField>(w: &FFTDomain<F>, workers: usize) -> usize {
         team::<F>(n, workers)
     } else {
         1
+    }
+}
+
+/// `values` transformed in place over the `n` powers in `domain`, a primitive `n`th root's, on
+/// up to `workers` threads: the blocked driver on the field's own row on a team of [`team`], and
+/// the serial `transform_in_place` when that team is one or `n` is not a power of two. The
+/// transform products' forward and inverse transforms (#2550).
+pub(crate) fn transform_in_place_with<F: FiniteField>(
+    values: &mut [F],
+    domain: &[F],
+    workers: usize,
+) {
+    let n = values.len();
+    let team = if n.is_power_of_two() && n == domain.len() {
+        team::<F>(n, workers)
+    } else {
+        1
+    };
+    if team == 1 {
+        transform_in_place(values, domain);
+    } else {
+        transform_blocked(
+            values,
+            domain,
+            Plan::new::<F>(n, team),
+            &Packed,
+            Finish::None,
+        );
     }
 }
 

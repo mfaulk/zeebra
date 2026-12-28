@@ -22,13 +22,14 @@ pub use multivariate::{
 pub(crate) use univariate::multiply_dense;
 pub(crate) use univariate::PreparedDivisor;
 pub use univariate::{
-    berlekamp_massey, compose_mod, compose_mod_horner, factorize, gcd, graeffe_2,
-    graeffe_2_over_domain, graeffe_all_roots, graeffe_l, graeffe_root, graeffe_root_with_stats,
-    inverse_exponent, is_irreducible, is_permutation_exponent, is_permutation_polynomial,
-    lagrange_interpolate, lcm, multipoint_evaluate, partial_bezout, permutation_exponents, pow_mod,
-    resultant, resultant_at_formal_degrees, resultant_from_coefficients, roots, xgcd, GraeffeError,
-    GraeffeStats, ModularComposer, Polynomial, PolynomialParams, PowerPermutation, RootStream,
-    RootStreamCounters, RootStreamError, SubgroupRoute, UnivariatePolynomial, Xgcd,
+    berlekamp_massey, compose_mod, compose_mod_horner, div_with_remainder_with, factorize, gcd,
+    graeffe_2, graeffe_2_over_domain, graeffe_all_roots, graeffe_l, graeffe_root,
+    graeffe_root_with_stats, inverse_exponent, is_irreducible, is_permutation_exponent,
+    is_permutation_polynomial, lagrange_interpolate, lcm, multipoint_evaluate, partial_bezout,
+    permutation_exponents, pow_mod, resultant, resultant_at_formal_degrees,
+    resultant_from_coefficients, roots, xgcd, GraeffeError, GraeffeStats, ModularComposer,
+    Polynomial, PolynomialParams, PowerPermutation, RootStream, RootStreamCounters,
+    RootStreamError, SubgroupRoute, UnivariatePolynomial, Xgcd,
 };
 pub use univariate::{
     conway_polynomial, conway_polynomial_coefficients, count_irreducibles,
