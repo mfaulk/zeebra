@@ -42,8 +42,9 @@ JOBS = {
     'h412': ({1: 9, 2: 9}, 100, 270, ('wide', C.WIDE, [8, 32], ARMS, lambda: [C.BB])),
     # 817 s at Z0 and about 510 s on the lane.
     'b8bb': ({1: 5, 2: 5}, 1350, 3630, ('b8', C.walled(C.SIG.WIDE_ARGV, 3600), [32], ARMS, lambda: [C.B8])),
-    # 2,674 s at Z0 and, at the BabyBear ratio, about 1,700 s on the lane.
-    'b8gl': ({1: 5, 2: 3}, 4500, 14400, ('g8', SELECTED, [32], ARMS, lambda: [GL8])),
+    # 2,674 s at Z0 and, at the BabyBear ratio, about 1,700 s on the lane. Three pairs a session
+    # on the refrozen tree (#2460): six in all, the five-pair rule's count with one to spare.
+    'b8gl': ({1: 3, 2: 3}, 4500, 14400, ('g8', SELECTED, [32], ARMS, lambda: [GL8])),
 }
 ORDER = ['h412', 'b8bb', 'b8gl']
 
