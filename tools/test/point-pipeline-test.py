@@ -197,8 +197,8 @@ class Extraction(unittest.TestCase):
 class Verifiers(unittest.TestCase):
     def test_the_equation_verifier_accepts_a_frozen_permutation_row_point(self):
         # #2532: point verification for a frozen row is evaluation of the catalog's own equations.
-        # The point is the committed one of tools/test/fixtures/permutation-slice-points.json
-        # (feistel-mimc-slice-r3@w59), in the row's model coordinates.
+        # The point is the committed one recorded with the slice verifier before it moved out
+        # (#2533, `permutation-slice-points.json`, feistel-mimc-slice-r3@w59), in model coordinates.
         catalog = ROOT / 'research/1442-campaign/catalog'
         record = json.loads((catalog / 'feistel-mimc-slice-r3@w59.json').read_text())
         point = [1193016076841983358, 17772803192855824721]
