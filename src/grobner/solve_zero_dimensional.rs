@@ -420,7 +420,7 @@ impl SolveStatistics {
     /// monomial-to-column map, the basis's term vectors, the backend's dense buffer, allocator
     /// overhead — and it omits the back-substitution search entirely. For the measured figure use
     /// [`peak_resident_bytes`]; on katsura-7 under lex the two
-    /// differ by 4.1x, and §1.2 of `docs/MILESTONE-RESOURCE-AWARE-CRYPTANALYSIS.md` is why.
+    /// differ by 4.1x, and §1.2 of `docs/research/resource-aware-solving-findings.md` is why.
     ///
     /// [`F4Limits::max_live_bytes`]: crate::grobner::F4Limits::max_live_bytes
     /// [`peak_resident_bytes`]: crate::util::peak_resident_bytes

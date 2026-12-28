@@ -2318,7 +2318,7 @@ timeout 900 cargo run --release --example buchberger_reach -- katsura-6 lex all
 *cost* and which of the mathematically distinct outcomes it reached — a verified point, no
 base-field point, an inconsistent ideal, a positive-dimensional ideal, or a crossed budget. It
 takes about 30 seconds, nearly all of it katsura-7's direct-lex attempt failing. See
-[`docs/MILESTONE-RESOURCE-AWARE-CRYPTANALYSIS.md`](../MILESTONE-RESOURCE-AWARE-CRYPTANALYSIS.md)
+[`docs/research/resource-aware-solving-findings.md`](research/resource-aware-solving-findings.md)
 §4 for the table and what it decided.
 
 `f4_statistics` prints matrix dimensions, how many reductions each matrix absorbed, how much of
@@ -2740,7 +2740,7 @@ Recorded baselines, before/after measurements, and the reasoning behind each opt
 [`docs/MILESTONE-FGLM-SCALABILITY.md`](../MILESTONE-FGLM-SCALABILITY.md),
 [`docs/MILESTONE-SIMD-PARALLELISM.md`](../MILESTONE-SIMD-PARALLELISM.md),
 [`docs/MILESTONE-LARGE-PRIME-FIELDS.md`](../MILESTONE-LARGE-PRIME-FIELDS.md),
-[`docs/MILESTONE-RESOURCE-AWARE-CRYPTANALYSIS.md`](../MILESTONE-RESOURCE-AWARE-CRYPTANALYSIS.md),
+[`docs/research/resource-aware-solving-findings.md`](research/resource-aware-solving-findings.md),
 [`docs/MILESTONE-DEGREE-AWARE-F4.md`](../MILESTONE-DEGREE-AWARE-F4.md),
 and
 [`docs/MILESTONE-COMPETITIVE-ALGEBRA.md`](../MILESTONE-COMPETITIVE-ALGEBRA.md).

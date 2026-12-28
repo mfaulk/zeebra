@@ -14,7 +14,6 @@ pending | superseded by <note> | reference`, and the index is regenerated with
 
 | | Document | Status |
 |---|---|---|
-| M47 | [Resultant Routes: Elimination Beyond Gröbner Bases, to a Verified Point](../MILESTONE-RESULTANT-ROUTES.md) | integrated 2026-12-27; scored below Minimum, three of its four clauses met and #2430's verdict note missing (§6). |
 | M46 | [Working Cores](../MILESTONE-WORKING-CORES.md) | planned 2026-12-26. |
 | M45 | [Defaults and Leads](../MILESTONE-DEFAULTS-AND-LEADS.md) | integrated 2026-12-26 at `5eb4e3a7`; scored Minimum (§6). |
 | M44 | [Breaking the Four-Hour Barrier](../MILESTONE-FOUR-HOUR-BARRIER.md) | integrated 2026-12-23 at `7c194615`; scored Minimum (§6). |
@@ -38,7 +37,6 @@ pending | superseded by <note> | reference`, and the index is regenerated with
 | M26 | [Algorithmic Elimination and Competitive Solver Performance](../MILESTONE-ALGORITHMIC-ELIMINATION.md) | integration report published, 2026-11-11; minimum and strong criteria not fully met. |
 | M25 | [Competitive Algebra Baselines and Verified Frontier Improvements](../MILESTONE-COMPETITIVE-ALGEBRA.md) | closed; the final measurements and conclusions are §13. |
 | M22 | [Degree-Aware F4 and Matrix-Growth Control](../MILESTONE-DEGREE-AWARE-F4.md) | complete |
-| M21 | [Resource-Aware Solving and Experiment Infrastructure](../MILESTONE-RESOURCE-AWARE-CRYPTANALYSIS.md) | M21-0, M21-A, M21-B, M21-C, M21-D, M21-E and M21-I landed. |
 | M20 | [Large Prime Fields and Cryptographic Algebra Readiness](../MILESTONE-LARGE-PRIME-FIELDS.md) | M20-0, M20-A, M20-B, M20-C and M20-D landed. |
 | M19 | [Hardware-Efficient Arithmetic — SIMD and Parallelism](../MILESTONE-SIMD-PARALLELISM.md) | complete — M19-0 through M19-D landed; M19-E, M19-F and M19-G closed won't-do on measurements recorded in §6; #62 landed afterwards and is recorded… |
 | M18 | [Quotient-Algebra and FGLM Scalability](../MILESTONE-FGLM-SCALABILITY.md) | complete — M18-0 through M18-5 |
@@ -480,6 +478,7 @@ pending | superseded by <note> | reference`, and the index is regenerated with
 | [Release profiles: build time against runtime (#1171)](release-profile.md) | #1171 | adopted — thin LTO and 16 codegen units for the release profile |  |
 | [Residual backward parallelism after candidate selection (#730)](residual-backward.md) | #730 | rejected — no full-RREF scheduler for ordinary F4 |  |
 | [The residual split: where an F4 batch's time goes, and a reordering that halves it](residual-split.md) |  | adopted — opt-in Faugère–Lachartre ordering after correction |  |
+| [Resource-aware solving: the memory-labeling rule, the planner's knowledge boundary, and why grevlex-first](resource-aware-solving-findings.md) | #2534 | adopted. The findings the planner and solver doc comments cite, kept here when the M21 |  |
 | [The resultant route's kernel history: what the determinant stage costs, and how it was fixed](resultant-elimination-findings.md) | #10 | reference — historical resultant experiments and their corrections |  |
 | [One elimination block per permutation round (#1976)](round-block-orders.md) | #1976 | rejected. Round blocks cost 21× the grevlex point task on Poseidon2 and hit the row limit on Feistel-MiMC. The existing two-block order saved 13% on the latter fixture. |  |
 | [Run-test census: what a signature zero test would skip in Zeebra's engine (#1296)](run-test-census.md) | #1296 | rejected — signature run test missed its two-family gate | counted 2026-11-29. |

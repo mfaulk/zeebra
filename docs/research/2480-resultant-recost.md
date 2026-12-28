@@ -8,7 +8,7 @@
 result.** Every wall in this note is a development figure from that laptop, given so a reader can
 see which stage a count did not explain; the bench host owes the pinned read.
 
-M47 package R, first step (`docs/MILESTONE-RESULTANT-ROUTES.md` §3). Records, the runner and the
+M47 package R, first step (`docs/MILESTONE-RESULTANT-ROUTES.md` (moved out in #2534) §3). Records, the runner and the
 table script are in [`research/2480-resultant-recost/`](../../research/2480-resultant-recost/);
 every table below is cut from its `tables.md`, which `tools/ci-research.sh research-work`
 regenerates from the records and diffs.
