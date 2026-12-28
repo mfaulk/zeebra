@@ -1,17 +1,20 @@
 # #2561: allocation churn in the Karatsuba subproduct tree
 
-**Verdict:** adopted. At 2^16 points over 2^64 − 59, `interpolate` allocates 27× less
-(965 272 → 35 741 per call) and runs 1.09× faster; `multipoint_evaluate` allocates 20× less and
-runs 1.10× faster. Over Mersenne-31 the same calls allocate 125× and 93× less and run 1.07× and
-1.08× faster. The issue's gate (10× fewer allocations per `interpolate` at 2^16 over 2^64 − 59,
-and no slower) is met. Every size measured is faster, by 1.15–1.20× at 8192 and 1.5–1.6× at 1024.
-Every output is byte-identical to the base. Development figures.
+**Verdict:** adopted. At 2^16 points over 2^64 − 59, `interpolate` allocates 27× less (965,272 →
+35,741 per call) and runs 1.09× faster; `multipoint_evaluate` allocates 20× less and runs 1.10×
+faster. Over Mersenne-31 the same calls allocate 125× and 93× less and run 1.07× and 1.08× faster.
+Re-read after rebasing onto #2570's multi-modular product, 2^64 − 59 `interpolate` allocates 23×
+less and runs 1.11× faster. The issue's gate (10× fewer allocations per `interpolate` at 2^16 over
+2^64 − 59, and no slower) is met on both reads. Every size measured is faster, by 1.15–1.21× at 8192
+and 1.45–1.7× at 1024. Every output is byte-identical to the base. Development figures.
 
 **Measured at:** Zeebra `2ac041cc` against its base `0522c732` (origin/main). Apple M4 Pro
 (aarch64), macOS 15.7.3, rustc 1.95.0, `--release` (thin LTO, 16 codegen units) on both arms, one
 worker, unpinned and unreserved, load average 3–4, 2026-12-28. These are **development figures**:
 two binaries of `examples/univariate_primitives` run on #1206's jobs, arm order alternating by
-round, 7 rounds of 5 timed calls each, plus one call counted by the example's allocator. Records:
+round, 7 rounds of 5 timed calls each, plus one call counted by the example's allocator. The
+branch was then rebased onto `0ffe5031` (#2570's multi-modular product), and `3f640a68` was re-read
+against that base on the same jobs, 5 rounds, load average 5–7 (§2, last table). Records:
 [`research/2561-karatsuba-tree/`](../../research/2561-karatsuba-tree/README.md).
 
 **Issue:** #2561, from #2549 ([`2549-allocation-churn.md`](2549-allocation-churn.md)).
@@ -63,12 +66,23 @@ The per-round ratios are tight: 1.08–1.09× on every round of `p64m59-interpol
 1.06–1.08× on the Mersenne-31 rows at 65 536. One round of `p64m59-multieval-65536` read 0.94×
 against six at 1.09–1.11×.
 
+**After the rebase.** On `0ffe5031`, whose multi-modular product runs over five 31-bit primes
+(#2570), both arms are faster at 2^16 over 2^64 − 59 and the change still clears the gate.
+`records/summary-3f640a68.md` has every row; the 65 536 rows:
+
+| job | base ms | new ms | speed-up | base allocs | new allocs | fewer |
+|---|--:|--:|--:|--:|--:|--:|
+| p64m59-interpolate-65536 | 422.7 | 380.3 | 1.11× | 972,096 | 42,565 | 22.8× |
+| p64m59-multieval-65536 | 330.5 | 292.3 | 1.13× | 698,684 | 39,948 | 17.5× |
+| m31-interpolate-65536 | 271.5 | 252.5 | 1.08× | 927,470 | 7,497 | 123.7× |
+| m31-multieval-65536 | 210.0 | 193.8 | 1.08× | 663,014 | 7,137 | 92.9× |
+
 **Why the large sizes gain least.** At 2^16 the time is in the top levels' products and Newton
-divisions, which go through the multi-modular product and allocate inside `src/fft`; the
-allocations left over 2^64 − 59 (about 34 000) are mostly there. Over Mersenne-31, a 4-byte
-element whose multi-modular crossover is 32 768 rather than 4096, fewer products reach it and the count falls to about 7 000.
-The small nodes, where allocation was a large share of the work, are what the 1024 and 8192 rows
-measure.
+divisions, which go through the multi-modular product and allocate inside `src/fft`; the allocations
+left over 2^64 − 59 (about 34,000) are mostly there. Over Mersenne-31, a 4-byte element whose
+multi-modular crossover is 32,768 rather than 4096, fewer products reach it and the count falls to
+about 7,000. The small nodes, where allocation was a large share of the work, are what the 1024 and
+8192 rows measure.
 
 ## 3. What did not change
 
@@ -77,7 +91,7 @@ measure.
   are probably now too high (#2583).
 - The transform tree's routes, the product dispatcher's plans, Newton division and `src/fft`.
 - Every route computes the same polynomial: the harness compared all 13 jobs' outputs with the
-  base's byte for byte, and the lib's tests pass (the subproduct tree against the quadratic form
-  and Horner, the transform tree against the Karatsuba tree at every threshold, and new tests of
-  `multiply_into_in` on padded and zero operands across the Karatsuba, multi-modular and blocked
-  routes, and of `rem_monic_into` either side of the Newton crossover).
+  base's byte for byte on both reads, and the lib's tests pass (the subproduct tree against the
+  quadratic form and Horner, the transform tree against the Karatsuba tree at every threshold, and
+  new tests of `multiply_into_in` on padded and zero operands across the Karatsuba, multi-modular
+  and blocked routes, and of `rem_monic_into` either side of the Newton crossover).

@@ -1,10 +1,12 @@
 # #2561: allocation churn in the Karatsuba subproduct tree
 
-**Measured at:** `2ac041cc` against its base `0522c732` (origin/main). Apple M4 Pro (aarch64, 14
+**Measured at:** `2ac041cc` against its base `0522c732` (origin/main), and after a rebase onto
+#2570's multi-modular product, `3f640a68` against `0ffe5031`. Apple M4 Pro (aarch64, 14
 cores, 48 GB), macOS 15.7.3, rustc 1.95.0, 2026-12-28, `--release` (the repository's profile:
 thin LTO, 16 codegen units) on both arms, one worker. Unpinned and unreserved, load average 3–4
-(`records/load.txt`), so these are development figures. The tag `measured/2561-karatsuba-tree`
-keeps `2ac041cc` reachable after a squash merge. The write-up is
+(`records/load.txt`; 5–7 for the rebased read, `records/load-3f640a68.txt`), so these are development figures. The tags `measured/2561-karatsuba-tree`
+(`2ac041cc`) and `measured/2561-karatsuba-tree-rebased` (`3f640a68`) keep the measured commits
+reachable after a squash merge. The write-up is
 [`docs/research/2561-karatsuba-tree-allocations.md`](../../docs/research/2561-karatsuba-tree-allocations.md).
 
 | File | What |
@@ -12,6 +14,8 @@ keeps `2ac041cc` reachable after a squash merge. The write-up is
 | `records/ab.tsv` | `0522c732` against `2ac041cc`, 7 rounds of 5 timed calls, 13 jobs, arm order alternating by round |
 | `records/summary.md` | the table, from `research/2549-alloc-churn/summarize.py records/ab.tsv` |
 | `records/load.txt` | load averages before and after the run |
+| `records/ab-3f640a68.tsv` | `0ffe5031` against `3f640a68` (after the rebase), 5 rounds, the same 13 jobs |
+| `records/summary-3f640a68.md`, `records/load-3f640a68.txt` | its table and load averages |
 
 The A/B script and the summary are #2549's (`research/2549-alloc-churn/ab.sh`, `summarize.py`),
 unchanged. The jobs are the #1206 harness's dense operands (`export field=<f> primitive=<p>

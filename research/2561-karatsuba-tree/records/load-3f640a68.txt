@@ -1,0 +1,2 @@
+ 0:34  up 3 days,  3:36, 6 users, load averages: 5.48 7.62 8.37
+ 0:36  up 3 days,  3:37, 6 users, load averages: 4.91 6.96 8.05
