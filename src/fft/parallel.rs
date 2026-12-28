@@ -29,7 +29,7 @@ fn grain<F: FiniteField>() -> usize {
 /// The team a transform of `n` elements of `F` runs on when the caller offers `workers`: one
 /// member per [`grain`] of elements, at most `workers`, and the calling thread alone below
 /// `PARALLEL_MIN_SIZE`.
-fn team<F: FiniteField>(n: usize, workers: usize) -> usize {
+pub(crate) fn team<F: FiniteField>(n: usize, workers: usize) -> usize {
     if n < PARALLEL_MIN_SIZE {
         return 1;
     }
