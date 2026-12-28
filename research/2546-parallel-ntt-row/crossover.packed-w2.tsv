@@ -1,0 +1,24 @@
+# build profile=release; opt-level=3; lto=thin; codegen-units=16; debug-assertions=false; incremental=false; rustflags=none; ratio = blocked / reference; blocked arm: the field's own row, 2 worker(s); reference arm: blocked with the field's own row (1 worker(s) if blocked)
+field	size	block	reference_us	blocked_us	median_round_ratio
+babybear	2^10	0	1.8	18.2	9.711
+babybear	2^11	0	4.0	19.0	4.844
+babybear	2^12	0	8.4	26.8	3.159
+babybear	2^13	0	17.9	28.8	1.234
+babybear	2^14	0	38.0	44.1	1.238
+babybear	2^15	0	78.3	70.8	0.911
+babybear	2^16	0	145.9	110.0	0.761
+babybear	2^17	0	306.9	202.3	0.636
+babybear	2^18	0	647.6	393.7	0.579
+babybear	2^19	0	1366.6	776.6	0.543
+babybear	2^20	0	3052.9	1555.2	0.507
+koalabear	2^10	0	2.0	18.0	9.385
+koalabear	2^11	0	4.2	18.3	4.356
+koalabear	2^12	0	8.5	21.5	3.220
+koalabear	2^13	0	17.9	34.5	1.926
+koalabear	2^14	0	38.2	46.9	1.242
+koalabear	2^15	0	79.2	71.7	0.912
+koalabear	2^16	0	146.1	107.9	0.759
+koalabear	2^17	0	306.8	202.3	0.648
+koalabear	2^18	0	697.8	375.8	0.534
+koalabear	2^19	0	1463.5	778.7	0.562
+koalabear	2^20	0	3144.0	1639.0	0.522

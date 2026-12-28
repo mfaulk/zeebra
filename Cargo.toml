@@ -225,6 +225,10 @@ name = "ntt_layout"
 test = true
 
 [[example]]
+name = "ntt_workers"
+test = true
+
+[[example]]
 name = "f4_matrix_files"
 test = true
 
