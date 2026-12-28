@@ -1008,7 +1008,7 @@ mod tests {
         use crate::poly::univariate::product::{multimodular_products, transform_products};
         let mut rng = rand::rngs::StdRng::seed_from_u64(seed);
         let mut newton_cases = 0;
-        let cyclic = crate::fft::cyclic::Cyclic::<F>::past_crossover(size, 1).is_some();
+        let cyclic = crate::fft::cyclic::Cyclic::<F>::for_points(size, 1).is_some();
         for k in [size - 1, size, size + 1] {
             for m in [k, k / 3 + 2, 2 * k + 5] {
                 let (q, g) = (exact::<F>(k, &mut rng), exact::<F>(m, &mut rng));
@@ -1063,7 +1063,7 @@ mod tests {
         type Short = PrimeFieldElement64<7681>;
         let small = crate::fft::multimodular::small_primes_are_packed();
         for (size, seed, cyclic) in [(512, 5, true), (1024, 6, small), (4096, 7, true)] {
-            let route = crate::fft::cyclic::Cyclic::<Short>::past_crossover(size, 1);
+            let route = crate::fft::cyclic::Cyclic::<Short>::for_points(size, 1);
             assert_eq!(route.is_some(), cyclic, "{size}");
             cyclic_route_recovers::<Short>(size, seed);
         }

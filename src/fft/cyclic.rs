@@ -43,19 +43,12 @@ pub(crate) struct Cyclic<F: FiniteField> {
 pub(crate) struct Prepared<F>(Vec<F>);
 
 impl<F: FiniteField> Cyclic<F> {
-    /// Cyclic products of `size` points, a power of two, where a transform beats Karatsuba on a
-    /// product of that many points: from [`fft_multiplication_crossover`] in the field, and from
-    /// [`word_primes_crossover`] through the auxiliary primes for a word-size prime field whose
-    /// two-adicity is too low. `None` below those, and for a field with neither route.
-    pub(crate) fn past_crossover(size: usize, workers: usize) -> Option<Self> {
-        assert!(size.is_power_of_two(), "a cyclic product of {size} points");
-        Self::for_points(size, workers)
-    }
-
     /// Cyclic products on `points.next_power_of_two()` points for a product that needs `points` of
-    /// them, where a transform beats the truncated product: [`Self::past_crossover`]'s rule, and
-    /// below the 64-bit primes' crossover the 31-bit primes' where they run and `points` fills
-    /// enough of the size ([`small_primes_fill`], #2578).
+    /// them, where a transform beats Karatsuba on it: from [`fft_multiplication_crossover`] in the
+    /// field, and through the auxiliary primes for a word-size prime field whose two-adicity is
+    /// too low, from [`word_primes_crossover`], or below it where the 31-bit primes run and
+    /// `points` fills enough of the size ([`small_primes_fill`], #2578). `None` below those, and
+    /// for a field with neither route.
     pub(crate) fn for_points(points: usize, workers: usize) -> Option<Self> {
         let size = points.next_power_of_two();
         if size < fft_multiplication_crossover::<F>() as usize {
@@ -178,7 +171,7 @@ mod tests {
             })
             .collect();
         for workers in [1, 4] {
-            let cyclic = Cyclic::<F>::past_crossover(size, workers)
+            let cyclic = Cyclic::<F>::for_points(size, workers)
                 .unwrap_or_else(|| panic!("a route at {size} points"));
             assert_eq!(cyclic.size(), size);
             let prepared = cyclic.prepare(&a);
@@ -202,10 +195,10 @@ mod tests {
     #[test]
     fn test_no_route_below_the_crossover_or_without_a_transform() {
         let below = (fft_multiplication_crossover::<Goldilocks>() as usize / 2).next_power_of_two();
-        assert!(Cyclic::<Goldilocks>::past_crossover(below, 1).is_none());
+        assert!(Cyclic::<Goldilocks>::for_points(below, 1).is_none());
         let below =
             (multimodular_multiplication_crossover::<P64m59>() as usize / 2).next_power_of_two();
-        assert!(Cyclic::<P64m59>::past_crossover(below, 1).is_none());
-        assert!(Cyclic::<Gf256>::past_crossover(1 << 12, 1).is_none());
+        assert!(Cyclic::<P64m59>::for_points(below, 1).is_none());
+        assert!(Cyclic::<Gf256>::for_points(1 << 12, 1).is_none());
     }
 }
