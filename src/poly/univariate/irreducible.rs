@@ -32,6 +32,14 @@ pub enum PolynomialSearchError {
     /// The field does not enumerate its elements through [`KnownOrder::element_at`], so it has no
     /// order to be least in. No field in this crate reports it.
     FieldNotEnumerable,
+    /// [`first_irreducible`] tested its budget of `2^17` candidates and none was irreducible. The
+    /// least one exists but is far along the order, as for degree 2 over the binary tower
+    /// `GF(2^128)`, where every constant term below `2^64` lies in the subfield `GF(2^64)`
+    /// (#2551). [`random_irreducible`] finds one.
+    CandidateBudgetExhausted {
+        /// The candidates tested.
+        tested: u64,
+    },
     /// The budget ran out before `q^n - 1` was fully factored, so no polynomial can be certified
     /// primitive: these are the composite cofactors a larger budget would have to split.
     IncompleteFactorization {
@@ -47,6 +55,10 @@ impl Display for PolynomialSearchError {
             Self::FieldNotEnumerable => write!(
                 formatter,
                 "the field does not enumerate its elements, so no polynomial is the least"
+            ),
+            Self::CandidateBudgetExhausted { tested } => write!(
+                formatter,
+                "none of the first {tested} candidates is irreducible; the least one is further on"
             ),
             Self::IncompleteFactorization { unfactored } => {
                 let cofactors: Vec<String> = unfactored.iter().map(BigUInt::to_dec_str).collect();
@@ -88,6 +100,15 @@ pub fn random_irreducible<F: KnownOrder, R: RngCore + CryptoRng>(
     }
 }
 
+/// How many candidates [`first_irreducible`] tests before it refuses.
+///
+/// About `n` candidates are often enough at degree `n`, but a field with subfields can need
+/// tens of thousands: `GF(2^8)` tests 66,056 at degree 4 and 65,841 at degree 6, and the binary
+/// tower `GF(2^32)` 65,537 at degree 2. This is twice that. A refusal costs what the tests cost:
+/// in a release build 2.4 s over the tower `GF(2^64)` and 11 s over `GF(2^128)`, where a
+/// candidate's test takes 80 µs.
+const FIRST_IRREDUCIBLE_CANDIDATES: u64 = 1 << 17;
+
 /// The lexicographically least monic irreducible polynomial of degree `degree` over `F`.
 ///
 /// Deterministic. Two polynomials are compared at the highest power of `x` where they differ, and
@@ -100,13 +121,18 @@ pub fn random_irreducible<F: KnownOrder, R: RngCore + CryptoRng>(
 /// The candidates are tested in order with [`is_irreducible`], with one shortcut that keeps the
 /// search finite in practice over a large field: `x^n - a` is irreducible for some `a` only if
 /// every prime factor of `n` divides `q - 1`, and 4 divides `q - 1` when it divides `n` (Lidl and
-/// Niederreiter, Theorem 3.75). When that fails all `q` binomials are skipped untested. The
-/// number of candidates tested is not bounded by a theorem, but an irreducible polynomial turns
-/// up among about `n` candidates.
+/// Niederreiter, Theorem 3.75). When that fails all `q` binomials are skipped untested. An
+/// irreducible polynomial often turns up among about `n` candidates, but no theorem bounds the
+/// count, and a field whose enumeration starts with a subfield can put the least one out of
+/// reach: over the binary tower `GF(2^128)` every polynomial of even degree with coefficients in
+/// `GF(2^64)` is reducible, and those come first. So the search stops after `2^17` candidates
+/// (#2551).
 ///
 /// # Errors
-/// [`PolynomialSearchError::ZeroDegree`] for degree zero, and
-/// [`PolynomialSearchError::FieldNotEnumerable`] over a field with no enumeration.
+/// [`PolynomialSearchError::ZeroDegree`] for degree zero,
+/// [`PolynomialSearchError::FieldNotEnumerable`] over a field with no enumeration, and
+/// [`PolynomialSearchError::CandidateBudgetExhausted`] past the budget, where
+/// [`random_irreducible`] is the way to an irreducible polynomial.
 pub fn first_irreducible<F: KnownOrder>(
     degree: u32,
 ) -> Result<UnivariatePolynomial<F>, PolynomialSearchError> {
@@ -123,7 +149,7 @@ pub fn first_irreducible<F: KnownOrder>(
         coefficients[1] = F::one();
     }
 
-    loop {
+    for _ in 0..FIRST_IRREDUCIBLE_CANDIDATES {
         let candidate = UnivariatePolynomial::new(&coefficients);
         if is_irreducible(&candidate) {
             return Ok(candidate);
@@ -144,6 +170,9 @@ pub fn first_irreducible<F: KnownOrder>(
             i += 1;
         }
     }
+    Err(PolynomialSearchError::CandidateBudgetExhausted {
+        tested: FIRST_IRREDUCIBLE_CANDIDATES,
+    })
 }
 
 /// Whether some `x^n - a` is irreducible over `F`.
