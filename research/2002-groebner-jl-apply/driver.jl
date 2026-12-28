@@ -251,7 +251,9 @@ function main()
          "maxrss" => Sys.maxrss())
 
     # Single apply, one destination at a time, each checked against its own cold bases.
-    refs = Dict{String, Any}()
+    # Keep each reference as its digest: a basis held as exponent vectors is ~17 MB on KoalaBear RP2,
+    # and keeping 999 of them made the process's peak RSS the harness's, not Groebner.jl's.
+    refs = Dict{String, String}()
     failures = 0
     certified = 0
     for (label, m, c) in systems[2:end]
@@ -263,14 +265,14 @@ function main()
         want = ok && certified < certificates
         cert, cert_ns = want ? timed(() -> certificate(ring, agb, m, c)) : (nothing, nothing)
         certified += want
-        refs[label] = dgb
+        refs[label] = digest(dgb, p, nvars)
         failures += !ok
         emit("event" => "apply", "label" => label, "ns" => apply_ns, "success" => ok,
              "match" => match, "wrong" => ok && !match, "cold_deterministic_ns" => det_ns,
              "cold_randomized_ns" => rand_ns, "randomized_match" => same(rgb, dgb),
              "validation_ns" => det_ns + cmp_ns, "certificate" => cert, "certificate_ns" => cert_ns,
              "elements" => length(dgb[1]),
-             "m33" => digest(dgb, p, nvars), "apply_m33" => ok ? digest(agb, p, nvars) : nothing)
+             "m33" => refs[label], "apply_m33" => ok ? digest(agb, p, nvars) : nothing)
     end
     emit("event" => "rss", "phase" => "apply", "maxrss" => Sys.maxrss(),
          "trace_bytes" => Base.summarysize(trace))
@@ -289,7 +291,7 @@ function main()
             end
             ok, cs = r
             gbs = [(trace.gb_support, cs[i]) for i in 1:b]
-            matches = [ok && same(gbs[i], refs[group[i][1]]) for i in 1:b]
+            matches = [ok && digest(gbs[i], p, nvars) == refs[group[i][1]] for i in 1:b]
             emit("event" => "batch", "size" => b, "first" => group[1][1], "ns" => ns,
                  "success" => ok, "matched" => count(matches), "wrong" => ok ? b - count(matches) : 0)
         end
