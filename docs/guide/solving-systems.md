@@ -791,8 +791,8 @@ Unlimited unless set. `ResultantPointOptions::resultant` is the eliminant's `Res
 (kernel, concurrency, off-domain checks, early termination), and `eliminate` names which of the
 pair's two variables the resultant removes. The route was built and tested on random pairs with
 planted points and on random systems reduced or sliced to two variables, differentially against
-`solve_zero_dimensional`; the admitted two-variable slices of the permutation corpus (#2478,
-`tools/permutation_slice_corpus.py`) landed after it was written and have not yet been run through
+`solve_zero_dimensional`; the admitted two-variable slices of the permutation corpus (#2478, the
+frozen records of `research/1442-campaign/catalog/`) landed after it was written and have not yet been run through
 it (#2496). What the route costs per stage on synthetic rows of that shape, beside the default
 route's counters, is [`docs/research/2480-resultant-recost.md`](../research/2480-resultant-recost.md):
 the sampling stage dominates the eliminant, root finding dominates the route to a point at the

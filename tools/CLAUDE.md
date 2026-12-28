@@ -20,7 +20,7 @@ a new script: most needs already have one.
 | Audit saved frontier coverage | `frontier-audit.py JOB_DIR [--json]` or `frontier-audit.py jobs/JOB.json --records records.jsonl.gz` |
 | Keep the split of an attempt killed at its wall | `{heartbeat}` in an arm's argv (`campaign_manifest.py arms --stages --heartbeat`); `bench-job` copies the last beat into the exit metadata |
 | Statistics over attempts; campaign manifests and records | `bench_stats.py`, `campaign_manifest.py`, `campaign_record.py`, `bench_campaign.py` |
-| A reduced-round permutation model: equations, a two-variable slice of it, or checking a point | `permutation_corpus.py` (it refuses a rung past the recorded published attack), `permutation_slice_corpus.py`, `permutation_models.py verify` |
+| A frozen permutation row: its committed record, its point rows, or verifying a point | `research/1442-campaign/catalog/` (`campaign_manifest.py check`), `point_pipeline.py run`; the generators that wrote the rows moved out (#2533) |
 | A planted MinRank pencil: Kipnis–Shamir, minors or support-minors equations, or checking a point | `minrank_corpus.py` (catalog, msolve input, planted assignment), `minrank_pencil.py verify` |
 | Install or drive another engine | `external/provision*.sh`, `external/env.sh`, the `external/*-driver` crates |
 | What a diff makes CI run | `ci-scope.sh`; research feature sets are in `ci-research.sh` |

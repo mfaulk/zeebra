@@ -7,7 +7,8 @@
 //!     [--map FILE] [--batches] [--gate-run] [--shapes]
 //!     [--arms --arm-workers 1,8,16 --min-columns C [--arm-labels forward-fit,fl-fit]]
 //!
-//! `FILE` is a `corpus-instance-v1` catalog (`tools/permutation_corpus.py catalog ...`). The run is
+//! `FILE` is a `corpus-instance-v1` catalog (the frozen permutation catalog of
+//! `research/1442-campaign/catalog/`). The run is
 //! exact conventional F4 as the dispatcher's conventional route configures it, at one worker, so
 //! every batch's forward pass is `eliminate_rows` under `reduce_rows_against_pivots_tuned`, the
 //! path M43's Poseidon2 R_P = 4 stop sat in (#2136). At each batch matrix the observer sees, a copy

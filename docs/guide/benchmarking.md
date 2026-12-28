@@ -1167,7 +1167,7 @@ tools/minrank_pencil.py verify --pencil m5-n5-k4-r2-s1@gf31 --point X1,...,XK
 ```
 
 `verify` checks rank M(x) ≤ r by elimination on the matrices, sharing no code with the equations;
-it exits 0, 1 or 2 as the permutation verifier does. A point of any modelling is checked by its
+it exits 0 for a point, 1 for any other and 2 for a request it cannot read. A point of any modelling is checked by its
 first K coordinates. `research/1789-minrank/smoke.py` runs the small rungs against msolve and
 Singular.
 
