@@ -24,10 +24,10 @@
 
 use crate::{
     fft::{
-        fft_multiplication_crossover, multimodular_multiplication_crossover, multiply_over_domain,
-        try_multiply_multimodular,
+        fft_multiplication_crossover, multimodular_multiplication_crossover,
+        multiply_over_domain_with, try_multiply_multimodular_with,
         wrap::{wrap_allowance, wrapped_size},
-        FFTDomain,
+        FFTDomain, ProductOptions,
     },
     poly::univariate::{karatsuba::multiply_karatsuba, Polynomial, UnivariatePolynomial},
     FiniteField,
@@ -211,17 +211,19 @@ fn plan<F: FiniteField>(short_len: usize, long_len: usize) -> Option<Plan<F>> {
     Some(plan)
 }
 
-/// One block product through `route`, both operands nonzero.
+/// One block product through `route`, both operands nonzero, its transforms on up to `options`'
+/// workers.
 fn multiply_routed<F: FiniteField>(
     a: &UnivariatePolynomial<F>,
     b: &UnivariatePolynomial<F>,
     route: &Route<F>,
+    options: ProductOptions,
 ) -> UnivariatePolynomial<F> {
     match route {
-        Route::InField(domain) => multiply_over_domain(a, b, domain),
+        Route::InField(domain) => multiply_over_domain_with(a, b, domain, options),
         // `Err` only past the auxiliary primes' transform length or coefficient bound, which no
         // block reaches; Karatsuba is the same answer if one ever does.
-        Route::Multimodular => try_multiply_multimodular(a, b).unwrap_or_else(|_| {
+        Route::Multimodular => try_multiply_multimodular_with(a, b, options).unwrap_or_else(|_| {
             UnivariatePolynomial::from_coefficients(multiply_karatsuba(
                 a.coefficients(),
                 b.coefficients(),
@@ -231,7 +233,12 @@ fn multiply_routed<F: FiniteField>(
 }
 
 /// `short * long` block by block through `plan`, as `a.len() + b.len() - 1` coefficients.
-fn multiply_blocked<F: FiniteField>(short: &[F], long: &[F], plan: &Plan<F>) -> Vec<F> {
+fn multiply_blocked<F: FiniteField>(
+    short: &[F],
+    long: &[F],
+    plan: &Plan<F>,
+    options: ProductOptions,
+) -> Vec<F> {
     let mut product = vec![F::zero(); short.len() + long.len() - 1];
     let short = UnivariatePolynomial::new(short);
     if short.is_zero() {
@@ -242,7 +249,7 @@ fn multiply_blocked<F: FiniteField>(short: &[F], long: &[F], plan: &Plan<F>) -> 
         if block.is_zero() {
             continue;
         }
-        let piece = multiply_routed(&short, &block, &plan.route);
+        let piece = multiply_routed(&short, &block, &plan.route, options);
         for (slot, c) in product[i * plan.block..]
             .iter_mut()
             .zip(piece.coefficients())
@@ -270,10 +277,12 @@ pub(crate) fn multiply_polynomials<F: FiniteField>(
     let (short, long) = by_length(a.coefficients(), b.coefficients());
     if !a.is_zero() && !b.is_zero() {
         if let Some(plan) = plan::<F>(short.len(), long.len()) {
+            let options = ProductOptions::default();
             if long.len() <= plan.block {
-                return multiply_routed(a, b, &plan.route);
+                return multiply_routed(a, b, &plan.route, options);
             }
-            return UnivariatePolynomial::from_coefficients(multiply_blocked(short, long, &plan));
+            let product = multiply_blocked(short, long, &plan, options);
+            return UnivariatePolynomial::from_coefficients(product);
         }
     }
     UnivariatePolynomial::from_coefficients(multiply_karatsuba(short, long))
@@ -281,11 +290,22 @@ pub(crate) fn multiply_polynomials<F: FiniteField>(
 
 /// [`multiply_polynomials`] on coefficient slices, under [`multiply_karatsuba`]'s contract: exactly
 /// `a.len() + b.len() - 1` coefficients, high-order zeros carried rather than trimmed, and an empty
-/// `Vec` for an empty operand.
+/// `Vec` for an empty operand. The tests' entry; the crate calls [`multiply_coefficients_with`].
+#[cfg(test)]
 pub(crate) fn multiply_coefficients<F: FiniteField>(a: &[F], b: &[F]) -> Vec<F> {
+    multiply_coefficients_with(a, b, ProductOptions::default())
+}
+
+/// [`multiply_coefficients`] with a transform product's transforms on up to `options`' workers
+/// (#2550). The route is chosen as for one worker, so the work and the answer are the same.
+pub(crate) fn multiply_coefficients_with<F: FiniteField>(
+    a: &[F],
+    b: &[F],
+    options: ProductOptions,
+) -> Vec<F> {
     let (short, long) = by_length(a, b);
     match plan::<F>(short.len(), long.len()) {
-        Some(plan) => multiply_blocked(short, long, &plan),
+        Some(plan) => multiply_blocked(short, long, &plan, options),
         None => multiply_karatsuba(a, b),
     }
 }
