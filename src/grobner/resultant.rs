@@ -1484,9 +1484,9 @@ pub enum DeterminantKernel {
     Euclidean,
 
     /// `Res(f, g)` from the remainder sequence's degrees and leading coefficients, by half-GCD,
-    /// once both true degrees reach `half_gcd_resultant_crossover_unstable` (3 072, 3 584 or
-    /// 1 024 for 4-byte, 8-byte or wider elements), and as [`DeterminantKernel::Euclidean`] below
-    /// it. `O(M(n) log n)` per evaluation above the crossover, `M(n)` being the cost of a
+    /// once both true degrees reach `half_gcd_resultant_crossover_unstable` (on x86-64, 3 072,
+    /// 3 584 or 1 024 for 4-byte, 8-byte or wider elements; on aarch64, 1 024, 1 792 or 1 024),
+    /// and as [`DeterminantKernel::Euclidean`] below it. `O(M(n) log n)` per evaluation above the crossover, `M(n)` being the cost of a
     /// degree-`n` product (#1207).
     ///
     /// The degree corrections are the Euclidean kernel's own code, so the specialization trap is

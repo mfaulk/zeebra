@@ -410,7 +410,7 @@ fn test_reconstruction_round_trips() {
 }
 
 /// A reconstruction through the half-GCD route of `partial_bezout`, whose crossover is a span
-/// of 768 degrees at this width.
+/// of at most 768 degrees at this width.
 #[test]
 fn test_reconstruction_at_a_degree_past_the_half_gcd_crossover() {
     let mut rng = StdRng::seed_from_u64(2351);

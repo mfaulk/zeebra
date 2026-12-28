@@ -14,7 +14,7 @@
 //! coefficients vanish. So the asymptotic win is available without the case analysis being left to
 //! the caller. See `docs/research/structured-sylvester.md`.
 
-use super::gcd::{remainder_degrees_and_leads, HALF_GCD_BASE_CASE};
+use super::gcd::{half_gcd_base_case, remainder_degrees_and_leads};
 use crate::{FiniteField, Polynomial, UnivariatePolynomial};
 
 /// `Res(f, g)` by half-GCD at every degree: the remainder sequence's degrees and leading
@@ -27,7 +27,7 @@ pub fn resultant_half_gcd_unstable<F: FiniteField>(
     f: &UnivariatePolynomial<F>,
     g: &UnivariatePolynomial<F>,
 ) -> F {
-    resultant_half_gcd_with_base_case_unstable(f, g, HALF_GCD_BASE_CASE as u32)
+    resultant_half_gcd_with_base_case_unstable(f, g, half_gcd_base_case::<F>() as u32)
 }
 
 /// [`resultant_half_gcd_unstable`] with the classical base case's budget as a parameter, so tests
@@ -96,7 +96,12 @@ pub fn resultant_from_coefficients_half_gcd_unstable<F: FiniteField>(a: &[F], b:
 /// unpinned M4 Pro (#1207), and raised for the two narrow widths by #2548, whose vectorized
 /// Euclidean step ties half-GCD at 2 560 (KoalaBear) and 3 072 (Goldilocks) and loses from the
 /// next swept degree; over BN254 `Fr` half-GCD still wins from 1 024. See
-/// `docs/research/2548-resultant-half-gcd-dispatch.md`.
+/// `docs/research/2548-resultant-half-gcd-dispatch.md`. On aarch64, lowered again by #2560 after
+/// #2549 made half-GCD 1.3–1.5× faster (`docs/research/2560-half-gcd-resweep.md`); other targets
+/// keep #2548's values until the bench host re-reads the sweep.
+#[cfg(target_arch = "aarch64")]
+const HALF_GCD_RESULTANT_CROSSOVER: [usize; 3] = [1024, 1792, 1024];
+#[cfg(not(target_arch = "aarch64"))]
 const HALF_GCD_RESULTANT_CROSSOVER: [usize; 3] = [3072, 3584, 1024];
 
 /// The smaller-operand degree from which [`resultant_from_coefficients_auto_unstable`] takes

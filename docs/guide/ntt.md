@@ -659,7 +659,8 @@ the linear-product route. These are development figures at `a0bda3bc`
 **`gcd` is subquadratic above a crossover.** Half-GCD is `O(M(d) log d)`, which against Euclid's
 `d^2` is a real crossing under Karatsuba rather than the `d^2 log d`-against-`d^2` non-crossing it
 was under a schoolbook `M`. `gcd` takes it once the smaller operand reaches degree 6144, 3072 or
-1536 for 4-byte, 8-byte or wider elements (#194), and classical Euclid below. §4.5 of
+1536 for 4-byte, 8-byte or wider elements on x86-64 (#194), and 1024, 2048 or 1024 on aarch64
+(#2560, after #2549 sped half-GCD up), and classical Euclid below. §4.5 of
 [`docs/research/fast-univariate.md`](../research/fast-univariate.md) has the sweep.
 
 The two transforms are the only quasi-linear stages, and they now cost the same: at a matched

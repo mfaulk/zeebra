@@ -2,12 +2,17 @@
 //! (Dornstetter 1987), so above a measured crossover it runs as [`partial_bezout`]'s half-GCD
 //! route. `docs/research/certified-wiedemann.md` § Reconstruction has the measurement.
 
-use super::gcd::{partial_bezout_half_with_base_case, HALF_GCD_BASE_CASE};
+use super::gcd::{half_gcd_base_case, partial_bezout_half_with_base_case};
 use crate::{FiniteField, Polynomial, UnivariatePolynomial};
 
 /// Smallest `n` (half the sequence length) from which [`berlekamp_massey`] takes half-GCD, by
 /// element width: at most 4 bytes, 5 to 8, and wider. The classical recurrence is a dot product
-/// and an axpy per term, so it holds out far longer than classical `partial_bezout` does.
+/// and an axpy per term, so it holds out far longer than classical `partial_bezout` does. On
+/// aarch64, re-swept by #2560 after #2549 (`docs/research/2560-half-gcd-resweep.md`); other
+/// targets keep the earlier values until the bench host re-reads the sweep.
+#[cfg(target_arch = "aarch64")]
+const EUCLID_CROSSOVER: [usize; 3] = [512, 1024, 1024];
+#[cfg(not(target_arch = "aarch64"))]
 const EUCLID_CROSSOVER: [usize; 3] = [384, 3072, 1536];
 
 /// The `n` from which [`berlekamp_massey`] takes half-GCD for `F`.
@@ -77,7 +82,7 @@ pub fn berlekamp_massey_classical_unstable<F: FiniteField>(sequence: &[F]) -> Ve
 /// # Panics
 /// Panics if `sequence` has odd length.
 pub fn berlekamp_massey_euclid_unstable<F: FiniteField>(sequence: &[F]) -> Option<Vec<F>> {
-    berlekamp_massey_euclid_with_base_case(sequence, HALF_GCD_BASE_CASE)
+    berlekamp_massey_euclid_with_base_case(sequence, half_gcd_base_case::<F>())
 }
 
 pub(crate) fn berlekamp_massey_euclid_with_base_case<F: FiniteField>(
