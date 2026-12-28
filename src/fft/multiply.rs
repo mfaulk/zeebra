@@ -28,13 +28,14 @@ use crate::{
     fft::{
         domain::FFTDomain,
         multimodular::try_multiply_multimodular_with,
-        parallel::transform_in_place_with,
+        parallel::{team as transform_team, transform_in_place_with},
         prime_factor::transform_any,
         wrap::{top_coefficients, unwrap_cyclic, wrap_allowance, wrapped_size},
     },
-    fields::RootOfUnityError,
-    interpolate_parallel,
+    fields::{ConcurrentJob, RootOfUnityError},
+    interpolate, interpolate_parallel,
     poly::multiply_dense,
+    util::team,
     FiniteField, KnownOrder, Polynomial, UnivariatePolynomial,
 };
 
@@ -240,15 +241,29 @@ pub fn multiply_over_domain_with<F: FiniteField>(
     );
 
     let workers = options.workers();
-    let a_values = evaluate_cyclic(a.coefficients(), domain, workers);
-    let b_values = evaluate_cyclic(b.coefficients(), domain, workers);
-    let products: Vec<F> = a_values
-        .iter()
-        .zip(b_values.iter())
-        .map(|(x, y)| *x * *y)
-        .collect();
-
-    let product = interpolate_parallel(&products, domain, workers);
+    let product = if workers == 1 {
+        let a_values = evaluate_cyclic(a.coefficients(), domain);
+        let b_values = evaluate_cyclic(b.coefficients(), domain);
+        let products: Vec<F> = a_values
+            .iter()
+            .zip(b_values.iter())
+            .map(|(x, y)| *x * *y)
+            .collect();
+        interpolate(&products, domain)
+    } else {
+        let forward = Forward {
+            a: a.coefficients(),
+            b: b.coefficients(),
+            domain,
+            workers,
+        };
+        let products = if forward.is_concurrent() {
+            F::run_concurrent(forward).unwrap_or_else(Forward::serial)
+        } else {
+            forward.serial()
+        };
+        interpolate_parallel(&products, domain, workers)
+    };
     if points <= size {
         return product;
     }
@@ -258,22 +273,103 @@ pub fn multiply_over_domain_with<F: FiniteField>(
     UnivariatePolynomial::from_coefficients(coefficients)
 }
 
+/// The values of a product on its domain: both operands' forward transforms and their pointwise
+/// product.
+///
+/// On a team the two transforms run at once, each on half the workers, since two transforms on
+/// half a team each are cheaper than two in turn on the whole of it, and the pointwise product is
+/// shared out across the workers. That route is taken where a transform of the domain would itself
+/// take a team, so a small product stays on the calling thread.
+struct Forward<'a, F: FiniteField> {
+    a: &'a [F],
+    b: &'a [F],
+    domain: &'a FFTDomain<F>,
+    workers: usize,
+}
+
+impl<F: FiniteField> Forward<'_, F> {
+    /// Whether the transforms take the concurrent route.
+    fn is_concurrent(&self) -> bool {
+        let n = self.domain.size();
+        self.workers > 1
+            && n.is_power_of_two()
+            && self.domain.is_power_sequence()
+            && transform_team::<F>(n, self.workers) > 1
+    }
+
+    /// The transforms in turn and the pointwise product on the calling thread, each transform on
+    /// the whole team.
+    fn serial(self) -> Vec<F> {
+        let mut values = evaluate_cyclic_with(self.a, self.domain, self.workers);
+        let other = evaluate_cyclic_with(self.b, self.domain, self.workers);
+        multiply_pointwise(&mut values, &other);
+        values
+    }
+}
+
+impl<F: FiniteField> ConcurrentJob<F> for Forward<'_, F> {
+    type Output = Vec<F>;
+
+    fn run(self) -> Vec<F>
+    where
+        F: Send + Sync,
+    {
+        let (half, rest) = (self.workers / 2, self.workers - self.workers / 2);
+        let (mut values, other) = std::thread::scope(|scope| {
+            let b = team::spawn(scope, || evaluate_cyclic_with(self.b, self.domain, half));
+            let a = evaluate_cyclic_with(self.a, self.domain, rest);
+            (a, team::join(b))
+        });
+        let chunk = values.len().div_ceil(self.workers);
+        std::thread::scope(|scope| {
+            let mut pairs = values.chunks_mut(chunk).zip(other.chunks(chunk));
+            let mine = pairs.next();
+            let members: Vec<_> = pairs
+                .map(|(xs, ys)| team::spawn(scope, move || multiply_pointwise(xs, ys)))
+                .collect();
+            if let Some((xs, ys)) = mine {
+                multiply_pointwise(xs, ys);
+            }
+            team::join_all(members);
+        });
+        values
+    }
+}
+
+/// `xs[i] *= ys[i]`.
+fn multiply_pointwise<F: FiniteField>(xs: &mut [F], ys: &[F]) {
+    for (x, y) in xs.iter_mut().zip(ys) {
+        *x *= *y;
+    }
+}
+
 /// [`evaluate`](crate::evaluate) of `c` reduced modulo `x^n - 1`, for a domain of `n` points: coefficients past
 /// the domain fold onto the bottom as they are copied into the transform buffer, so an operand
-/// that fits costs exactly what `evaluate` does. On up to `workers` threads over a power-of-two
-/// power sequence.
-fn evaluate_cyclic<F: FiniteField>(c: &[F], domain: &FFTDomain<F>, workers: usize) -> Vec<F> {
+/// that fits costs exactly what `evaluate` does.
+fn evaluate_cyclic<F: FiniteField>(c: &[F], domain: &FFTDomain<F>) -> Vec<F> {
+    let mut values = fold_cyclic(c, domain.size());
+    transform_any(&mut values, domain.powers(), domain.bluestein_domain());
+    values
+}
+
+/// [`evaluate_cyclic`] on up to `workers` threads over a power-of-two power sequence.
+fn evaluate_cyclic_with<F: FiniteField>(c: &[F], domain: &FFTDomain<F>, workers: usize) -> Vec<F> {
     let n = domain.size();
+    if !(n.is_power_of_two() && domain.is_power_sequence()) {
+        return evaluate_cyclic(c, domain);
+    }
+    let mut values = fold_cyclic(c, n);
+    transform_in_place_with(&mut values, domain.powers(), workers);
+    values
+}
+
+/// `c` modulo `x^n - 1`, as `n` coefficients.
+fn fold_cyclic<F: FiniteField>(c: &[F], n: usize) -> Vec<F> {
     let mut values = vec![F::zero(); n];
     let (head, tail) = c.split_at(c.len().min(n));
     values[..head.len()].copy_from_slice(head);
     for (i, x) in tail.iter().enumerate() {
         values[i % n] += *x;
-    }
-    if workers > 1 && n.is_power_of_two() && domain.is_power_sequence() {
-        transform_in_place_with(&mut values, domain.powers(), workers);
-    } else {
-        transform_any(&mut values, domain.powers(), domain.bluestein_domain());
     }
     values
 }
