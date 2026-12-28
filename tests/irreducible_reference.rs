@@ -478,3 +478,37 @@ fn test_conway_polynomials_over_a_field_type() {
     assert!(is_irreducible(&conway_polynomial::<Gf256>(3).unwrap()));
     assert!(!is_irreducible(&conway_polynomial::<Gf256>(4).unwrap()));
 }
+
+/// Over the binary tower `GF(2^128)` the least `x^2 + x + c` has `c` outside the subfield
+/// `GF(2^64)`, about `2^64` candidates on (#2551). The search refuses within its budget instead
+/// of running for ever, and a caller falls back to [`random_irreducible`].
+#[test]
+#[cfg_attr(
+    debug_assertions,
+    ignore = "the 2^17 candidates take 11 s in a release build and minutes in a debug one"
+)]
+fn test_first_irreducible_refuses_past_its_budget_over_the_binary_tower() {
+    use std::{sync::mpsc, time::Duration};
+    use zeebra::fields::BinaryTower128;
+
+    let (sender, receiver) = mpsc::channel();
+    // A detached thread: if the search does not return, the test fails at the timeout and the
+    // thread dies with the test binary.
+    std::thread::spawn(move || {
+        let _ = sender.send(first_irreducible::<BinaryTower128>(2));
+    });
+    let answer = receiver
+        .recv_timeout(Duration::from_secs(120))
+        .expect("first_irreducible over GF(2^128) did not return");
+    assert!(
+        matches!(
+            answer,
+            Err(PolynomialSearchError::CandidateBudgetExhausted { .. })
+        ),
+        "{answer:?}"
+    );
+    let mut rng = StdRng::seed_from_u64(2551);
+    assert!(is_irreducible(
+        &random_irreducible::<BinaryTower128, _>(2, &mut rng).unwrap()
+    ));
+}
