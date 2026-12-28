@@ -27,6 +27,8 @@ mod cascade_tests;
 #[cfg(feature = "research-cell-depth")]
 pub mod cell_depth;
 mod claim;
+#[cfg(test)]
+mod keep_unreached_tests;
 #[cfg(feature = "research-promotion-reach")]
 pub mod promotion_reach;
 #[cfg(test)]
@@ -303,6 +305,18 @@ pub struct SignatureTuning {
     /// redone on one thread, as without the switch. Every batch, counter and basis is unchanged.
     /// On by default (`docs/research/1649-keep-cascade.md`).
     pub keep_cascade: bool,
+    /// #1918: under [`parallel_cascade`](SigF4Options::parallel_cascade), a batch given up at a
+    /// promotion (#961) keeps the cascade's rows that no promotion reaches, and the serial pass
+    /// that redoes it reduces only the others. Going through the rows in signature order, a
+    /// target is reduced again when the cascade applied to it a row the pass has reduced again,
+    /// or when its cascade row has an entry at the lead of an element the pass has made of a
+    /// promoted row or of a target reduced again; every other target is the cascade's row, which
+    /// is the serial pass's (`docs/research/1918-keep-unreached.md` §2). Every batch's rows,
+    /// every outcome counter and the basis are unchanged; product counts differ. The cascade
+    /// records which earlier targets each row applied, one index per application. Under
+    /// [`check_signatures`](Self::check_signatures) each kept row is also reduced and compared.
+    /// Off by default.
+    pub keep_unreached: bool,
     /// #2156: under [`parallel_cascade`](SigF4Options::parallel_cascade), give a batch with a
     /// promotion (#961) to no serial pass. When an element announces a lead whose reducer row the
     /// serial pass would promote, that row joins the cascade at its signature, and a free worker
@@ -411,6 +425,7 @@ impl Default for SignatureTuning {
             interreduction_team: true,
             pairs_team: true,
             keep_cascade: true,
+            keep_unreached: false,
             ranked_cascade: false,
             ranked_on_bilinear: true,
             lead_ideal_stop: true,
@@ -691,6 +706,12 @@ pub struct SigF4Statistics {
     /// rows joined the cascade ([`SignatureTuning::ranked_cascade`]). Disjoint from
     /// `claim_promotion_fallbacks` and `claim_promotion_kept`.
     pub claim_promotion_ranked: usize,
+    /// #1918: targets of batches given up at a promotion whose cascade rows were kept, no
+    /// promotion reaching them ([`SignatureTuning::keep_unreached`]).
+    pub claim_unreached_kept: usize,
+    /// #1918: targets of those batches that the serial pass reduced again. With
+    /// `claim_unreached_kept`, every target of a batch given up under the switch.
+    pub claim_unreached_redone: usize,
     /// #1649: multiply-accumulates the parallel cascade spent on batches it then abandoned at a
     /// promotion, and on promoted rows reduced before such a batch was given up. None of them is
     /// in `coefficient_products`, which counts the redo.

@@ -441,6 +441,7 @@ impl<F: FiniteField> Synthetic<F> {
             band_rows: crate::linalg::lane::BAND_ROWS,
             promote: None,
             promote_capacity: 0,
+            record_applied: false,
             adversary,
         };
         let report = ConcurrentJob::run(job).expect("no budget is set");
@@ -527,6 +528,7 @@ impl<F: FiniteField + Send + Sync> Synthetic<F> {
             band_rows: crate::linalg::lane::BAND_ROWS,
             promote: None,
             promote_capacity: 0,
+            record_applied: false,
             adversary,
         };
         let report = ConcurrentJob::run(job)?;

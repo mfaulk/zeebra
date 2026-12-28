@@ -64,6 +64,9 @@ pub(super) struct Outcome<F> {
     pub(super) products: u64,
     /// #945: an element's row in lane form, when the batch reduces in lanes.
     pub(super) lane: Option<crate::linalg::lane::LaneRow<F>>,
+    /// #1918: under [`Claim::record_applied`], the earlier targets whose final rows this row
+    /// applied, each at least once; empty otherwise.
+    pub(super) applied: Vec<u32>,
 }
 
 impl<F> Outcome<F> {
@@ -125,6 +128,9 @@ pub(super) struct Claim<'a, const N: usize, F> {
     pub(super) promote: Option<&'a Promote<'a, N>>,
     /// The most rows `promote` can add: a bound on the batch's reducer rows of its degree.
     pub(super) promote_capacity: usize,
+    /// #1918: record in each [`Outcome::applied`] the earlier targets it applied, so a batch
+    /// given up at a promotion can keep the rows no promotion reaches.
+    pub(super) record_applied: bool,
     #[cfg(test)]
     pub(super) adversary: Option<Adversary>,
 }
@@ -482,6 +488,7 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
         let mut known = false;
         let mut lead = false;
         let mut polls = 0;
+        let mut applied = Vec::new();
         let (mut row, later) = workspace.reduce_pivots(&entries, |c| {
             if self.safe_point(shared, &mut polls, k) {
                 return None;
@@ -552,6 +559,9 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
                         "an earlier target must have a smaller signature"
                     );
                 }
+                if self.record_applied {
+                    applied.push(j as u32);
+                }
                 return Some(pivot.pivot());
             }
             if !lead {
@@ -599,6 +609,7 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
             row,
             products: early + later,
             lane,
+            applied,
         });
         assert!(published.is_ok(), "a target is finished once");
     }

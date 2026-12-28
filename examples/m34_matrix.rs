@@ -19,6 +19,7 @@
 //!     [--frozen-basis] [--write-basis FILE]
 //!     [--shared-coefficients|--no-shared-coefficients] [--adjacent-flat]
 //!     [--band-cascade|--no-band-cascade] [--keep-cascade|--no-keep-cascade]
+//!     [--keep-unreached|--no-keep-unreached]
 //!     [--ranked-cascade|--no-ranked-cascade] [--band-width 4|8]
 //!     [--coprime-stop|--no-coprime-stop] [--shared-lane-reducers|--no-shared-lane-reducers]
 //!     [--dense-quadratic-fewest-fl|--no-dense-quadratic-fewest-fl]
@@ -156,6 +157,11 @@
 //! row ends as an element. `--no-keep-cascade` clears both; with neither the library default
 //! (on) stands. `sig --stages` reports `claim_promotion_kept`, `claim_discarded_products` and
 //! `claim_promoted_ns`.
+//! `--keep-unreached` (#1918) sets `crate::grobner::sigf4::SignatureTuning::keep_unreached` on
+//! both arms: a batch the cascade gives up at a promotion keeps the rows no promotion reaches,
+//! and the serial pass redoes only the others. `--no-keep-unreached` clears it; with neither the
+//! library default (off) stands. `sig --stages` reports `claim_unreached_kept` and
+//! `claim_unreached_redone`.
 //!
 //! `--ranked-on-bilinear` and `--no-ranked-on-bilinear` (#2277) set and clear
 //! `SignatureTuning::ranked_on_bilinear`, on by default since M45: on `adaptive` the dispatcher sets the
@@ -440,6 +446,9 @@ struct Args {
     /// `--keep-cascade` or `--no-keep-cascade`: `SigF4Options::keep_cascade` and
     /// `crate::grobner::sigf4::SignatureTuning::keep_cascade`; `None` keeps the library default.
     keep_cascade: Option<bool>,
+    /// `--keep-unreached` or `--no-keep-unreached` (#1918):
+    /// `crate::grobner::sigf4::SignatureTuning::keep_unreached`; `None` keeps the library default.
+    keep_unreached: Option<bool>,
     /// `--ranked-cascade` or `--no-ranked-cascade`: `SigF4Options::ranked_cascade` and
     /// `crate::grobner::sigf4::SignatureTuning::ranked_cascade`; `None` keeps the library default.
     ranked_cascade: Option<bool>,
@@ -669,6 +678,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         band: None,
         band_cascade: None,
         keep_cascade: None,
+        keep_unreached: None,
         ranked_cascade: None,
         ranked_on_bilinear: None,
         band_width: None,
@@ -797,6 +807,8 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             "--no-band-cascade" => a.band_cascade = Some(false),
             "--keep-cascade" => a.keep_cascade = Some(true),
             "--no-keep-cascade" => a.keep_cascade = Some(false),
+            "--keep-unreached" => a.keep_unreached = Some(true),
+            "--no-keep-unreached" => a.keep_unreached = Some(false),
             "--ranked-cascade" => a.ranked_cascade = Some(true),
             "--no-ranked-cascade" => a.ranked_cascade = Some(false),
             "--ranked-on-bilinear" => a.ranked_on_bilinear = Some(true),
@@ -1458,6 +1470,9 @@ fn options(args: &Args) -> F4Options {
                 .shared_coefficients
                 .unwrap_or(default.signature.shared_coefficients),
             keep_cascade: args.keep_cascade.unwrap_or(default.signature.keep_cascade),
+            keep_unreached: args
+                .keep_unreached
+                .unwrap_or(default.signature.keep_unreached),
             ranked_cascade: args
                 .ranked_cascade
                 .unwrap_or(default.signature.ranked_cascade),
@@ -1778,6 +1793,7 @@ fn sig_options(args: &Args, wall: Duration) -> zeebra::grobner::sigf4::SigF4Opti
             band: args.band.unwrap_or(default.band),
             band_cascade: args.band_cascade.unwrap_or(default.band_cascade),
             keep_cascade: args.keep_cascade.unwrap_or(default.keep_cascade),
+            keep_unreached: args.keep_unreached.unwrap_or(default.keep_unreached),
             ranked_cascade: args.ranked_cascade.unwrap_or(default.ranked_cascade),
             band_width: args.band_width.unwrap_or(default.band_width),
             coprime_stop: args.coprime_stop.unwrap_or(default.coprime_stop),
@@ -3042,6 +3058,11 @@ fn sig_counters(s: &zeebra::grobner::sigf4::SigF4Statistics) -> Json {
             Json::size(s.claim_promotion_fallbacks),
         ),
         ("claim_promotion_kept", Json::size(s.claim_promotion_kept)),
+        ("claim_unreached_kept", Json::size(s.claim_unreached_kept)),
+        (
+            "claim_unreached_redone",
+            Json::size(s.claim_unreached_redone),
+        ),
         (
             "claim_promotion_ranked",
             Json::size(s.claim_promotion_ranked),
@@ -4616,6 +4637,44 @@ mod tests {
         );
     }
 
+    /// #1918: `--keep-unreached` and `--no-keep-unreached` parse to the switch, reach the
+    /// adaptive route, default to the library's (off), and keep the digest at 4 workers.
+    #[test]
+    fn keep_unreached_reaches_the_adaptive_route_and_keeps_the_digest() {
+        let default = args(&["--engine", "adaptive"]).unwrap();
+        let off = args(&["--engine", "adaptive", "--no-keep-unreached"]).unwrap();
+        let on = args(&["--engine", "adaptive", "--keep-unreached"]).unwrap();
+        assert_eq!(
+            (
+                default.keep_unreached,
+                off.keep_unreached,
+                on.keep_unreached
+            ),
+            (None, Some(false), Some(true))
+        );
+        assert_eq!(
+            options(&default).signature.keep_unreached,
+            F4Options::recommended().signature.keep_unreached
+        );
+        assert!(!options(&off).signature.keep_unreached);
+        assert!(options(&on).signature.keep_unreached);
+        let record = find_record(CATALOG, "x@p31").unwrap();
+        let digest = |extra: &[&str]| {
+            let out = solve(&record, &args(extra).unwrap()).unwrap();
+            field_of(&out, "basis_sha256").unwrap().to_json()
+        };
+        let team = ["--engine", "adaptive", "--workers", "4"];
+        let default = digest(&team);
+        assert_eq!(
+            digest(&[&team[..], &["--keep-unreached"]].concat()),
+            default
+        );
+        assert_eq!(
+            digest(&[&team[..], &["--no-keep-unreached"]].concat()),
+            default
+        );
+    }
+
     /// #1641: `--band-cascade` and `--no-band-cascade` parse to the switch, reach the adaptive
     /// route and the `sig` arm, default to the library's (on), and keep the digest at 4 workers.
     #[test]
@@ -5462,6 +5521,7 @@ mod tests {
                     band: None,
                     band_cascade: None,
                     keep_cascade: None,
+                    keep_unreached: None,
                     ranked_cascade: None,
                     ranked_on_bilinear: None,
                     band_width: None,

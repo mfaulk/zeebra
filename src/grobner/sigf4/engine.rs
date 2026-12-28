@@ -1791,9 +1791,14 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         };
         self.stats.elimination_setup += clock.elapsed();
         drop(setup);
+        // #1918: the cascade's rows of a batch it gave up, when the redo may keep some.
+        let mut cascade: Option<Vec<Option<Outcome<F>>>> = None;
         if self.options.parallel_cascade {
-            if let Some(done) = self.claim(&block, &targets, columns, clock, entries, capture)? {
-                return Ok(done);
+            match self.claim(&block, &targets, columns, clock, entries, capture)? {
+                Claimed::Done(done) => return Ok(done),
+                Claimed::Redo(outcomes) => {
+                    cascade = outcomes.map(|o| o.into_iter().map(Some).collect());
+                }
             }
         }
         // Charged as the parallel cascade charges (#962): the batch's fixed bytes up front, then
@@ -1876,6 +1881,12 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                 .claim_peak_scratch_bytes
                 .max(scratch + LaneBand::<F>::bytes(ncols, BAND_ROWS));
         }
+        // #1918: with the cascade's rows of a batch it gave up, whether the pass has reduced
+        // each target again, and the columns at which an element the pass made leads: a promoted
+        // row's, or a target's it reduced again.
+        let mut redone: Vec<bool> = vec![false; cascade.as_ref().map_or(0, Vec::len)];
+        let mut new_lead: Vec<bool> = vec![false; if cascade.is_some() { ncols } else { 0 }];
+        let mut new_leads = 0usize;
         let mut next = 0;
         loop {
             let from_targets = match (targets.get(next), promoted.last()) {
@@ -1883,6 +1894,83 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                 (Some((t, _)), Some((p, _))) => t.cmp_in(p, order) == Ordering::Less,
                 (target, _) => target.is_some(),
             };
+            // #1918: a target the cascade applied no row to that the pass reduced again, and
+            // whose cascade row is zero at every lead the pass has made, is the cascade's row.
+            if let (true, Some(outcomes)) = (from_targets, cascade.as_mut()) {
+                let o = outcomes[next].take().expect("each target is taken once");
+                let touches = |row: &[(u32, F)]| row.iter().any(|&(c, _)| new_lead[c as usize]);
+                let moved = o.applied.iter().any(|&j| redone[j as usize])
+                    || new_leads > 0
+                        && match (&block.lane, &o.lane) {
+                            (Some((lane, _)), Some(row)) if o.row.is_empty() => {
+                                touches(&row.to_field(lane))
+                            }
+                            _ => touches(&o.row),
+                        };
+                if moved {
+                    redone[next] = true;
+                    self.stats.claim_unreached_redone += 1;
+                    self.stats.claim_discarded_products += o.products;
+                } else {
+                    let (t, _) = &targets[next];
+                    let pre = prereduced.next();
+                    next += 1;
+                    if check {
+                        let raw = pre.map_or_else(|| targets[next - 1].1.clone(), |(row, _)| row);
+                        let (mut row, _) = workspace.reduce_pivots(&raw, |c| {
+                            block.admissible_pivot(c, t).or_else(|| {
+                                let at = target_at[c];
+                                (at != NONE).then(|| match &final_lanes[at as usize] {
+                                    Some(row) => PivotRow::Lane(row),
+                                    None => PivotRow::Field(finals[at as usize].2.as_slice()),
+                                })
+                            })
+                        });
+                        let kind = block.classify(t, &row);
+                        if kind == Kind::Element {
+                            let inverse = row[0].1.inverse();
+                            for (_, v) in &mut row {
+                                *v *= inverse;
+                            }
+                        }
+                        assert_eq!(kind, o.kind, "a kept row ends as the cascade's (#1918)");
+                        assert!(
+                            row == block.field_row(o.row.clone(), o.lane.clone()),
+                            "a kept row is the cascade's (#1918)"
+                        );
+                    }
+                    let lead = o
+                        .row
+                        .first()
+                        .map(|e| e.0)
+                        .or(o.lane.as_ref().map(LaneRow::lead));
+                    if let (Kind::Element, Some(lead)) = (o.kind, lead) {
+                        target_at[lead as usize] = finals.len() as u32;
+                        if let Some((s, r)) = self.promotion(&block, t, lead, &taken) {
+                            taken.insert(s);
+                            let at = promoted
+                                .partition_point(|(p, _)| p.cmp_in(&s, order) == Ordering::Greater);
+                            promoted.insert(at, (s, r));
+                            self.stats.targets += 1;
+                            self.stats.promoted_reducers += 1;
+                        }
+                    }
+                    // #1384: charged in field form, as the pass charges the row it makes.
+                    let bytes = match &o.lane {
+                        Some(row) if o.row.is_empty() => {
+                            (row.nonzeros() as usize + 1) * size_of::<(u32, F)>()
+                        }
+                        _ => std::mem::size_of_val(o.row.as_slice()),
+                    };
+                    if let Err(stop) = live.charge(bytes) {
+                        return Err(self.abandon(&live, clock, stop));
+                    }
+                    self.stats.claim_unreached_kept += 1;
+                    final_lanes.push(o.lane);
+                    finals.push((*t, o.kind, o.row, o.products));
+                    continue;
+                }
+            }
             let index = from_targets.then_some(next);
             // #1607: with none waiting, the next targets are swept as one band: as many, up to
             // four, as come before every promoted row, and two at least.
@@ -2063,6 +2151,10 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             }
             if kind == Kind::Element {
                 let lead = out[0].0;
+                if cascade.is_some() && !new_lead[lead as usize] {
+                    new_lead[lead as usize] = true;
+                    new_leads += 1;
+                }
                 target_at[lead as usize] = finals.len() as u32;
                 if let Some((s, r)) = self.promotion(&block, &t, lead, &taken) {
                     taken.insert(s);
@@ -2133,7 +2225,10 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
     /// and enough of its reducer block is stored sparse. Off wherever a research instrument
     /// reads the one-row pass pivot by pivot.
     fn sweeps(&self, block: &ReducerBlock<'_, N, F>) -> bool {
-        if !self.options.band || recorder::Census::<N, F>::ON || Knobs::false_zero(self.options) {
+        if !self.options.band
+            || <recorder::Census<'_, N, F> as PassRecorder<'_, N, F>>::ON
+            || Knobs::false_zero(self.options)
+        {
             return false;
         }
         let Some((_, rows)) = block.lane.as_ref().filter(|(lane, _)| lane.bands()) else {
@@ -2198,7 +2293,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         clock: Instant,
         entries: usize,
         capture: Option<&mut dyn CaptureSink>,
-    ) -> Result<Option<Vec<(Signature<N>, Terms<N, F>)>>, SigF4Error> {
+    ) -> Result<Claimed<N, F>, SigF4Error> {
         let rows_bytes = batch_fixed_bytes(block, entries);
         let ranked = self.ranked(block, targets);
         let taken: HashSet<Signature<N>> = targets.iter().map(|(t, _)| *t).collect();
@@ -2218,6 +2313,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             band: self.options.band_cascade && self.sweeps(block),
             promote: ranked.map(|_| &promote as &super::claim::Promote<'_, N>),
             promote_capacity: ranked.unwrap_or(0),
+            record_applied: ranked.is_none() && self.keeps_unreached(),
             #[cfg(test)]
             adversary: self.options.research.adversary,
         };
@@ -2279,7 +2375,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             .claim_peak_scratch_bytes
             .max(report.scratch_bytes);
         if ranked.is_some() {
-            return Ok(Some(
+            return Ok(Claimed::Done(
                 self.settle_ranked(block, targets, columns, report, clock),
             ));
         }
@@ -2328,9 +2424,13 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         if promotes {
             self.reach = PromotionReach::abandoned(self, block, targets, &report.outcomes);
             self.stats.claim_promotion_fallbacks += 1;
+            // #1918: the redo keeps what no promotion reaches, and discards the rest as it goes.
+            if self.keeps_unreached() {
+                return Ok(Claimed::Redo(Some(report.outcomes)));
+            }
             self.stats.claim_discarded_products +=
                 report.outcomes.iter().map(|o| o.products).sum::<u64>();
-            return Ok(None);
+            return Ok(Claimed::Redo(None));
         }
         let settling = Instant::now();
         let _settling = team_idle::stage(team_idle::Stage::Settle);
@@ -2351,7 +2451,11 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         }
         self.stats.elimination_settle += settling.elapsed();
         self.stats.elimination += clock.elapsed();
-        Ok(Some(finish_batch(results, columns, self.batch_ids())))
+        Ok(Claimed::Done(finish_batch(
+            results,
+            columns,
+            self.batch_ids(),
+        )))
     }
 
     /// #2156: a ranked cascade's rows settled in signature order, promoted rows among the
@@ -2407,6 +2511,15 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
     /// would settle a row otherwise than by reducing it.
     fn keeps(&self) -> bool {
         !Knobs::false_zero(self.options) && self.sketch.is_none()
+    }
+
+    /// #1918: whether the redo of a batch given up at a promotion keeps the rows no promotion
+    /// reaches. Not under an instrument that reads every row of the redo.
+    fn keeps_unreached(&self) -> bool {
+        self.options.keep_unreached
+            && self.keeps()
+            && !<recorder::Census<'_, N, F> as PassRecorder<'_, N, F>>::ON
+            && !<recorder::Reach<N, F> as PromotionReach<N, F>>::ON
     }
 
     /// #1649: design 1's promoted rows (#961) for a batch the parallel cascade finished, each
@@ -2723,6 +2836,15 @@ fn promotion_in<const N: usize>(
         && !taken.contains(&s)
         && syzygies.covering(&s).is_none())
     .then_some((s, r))
+}
+
+/// What [`Engine::claim`] made of a batch.
+enum Claimed<const N: usize, F> {
+    /// The batch's elements, settled.
+    Done(Vec<(Signature<N>, Terms<N, F>)>),
+    /// Given up at a promotion (#961), for the serial pass to redo; with the cascade's rows
+    /// when the redo keeps those no promotion reaches (#1918).
+    Redo(Option<Vec<Outcome<F>>>),
 }
 
 /// A promoted row (#961) reduced beside a finished parallel cascade (#1649).
