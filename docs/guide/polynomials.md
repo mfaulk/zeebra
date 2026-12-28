@@ -600,7 +600,7 @@ assert_eq!(conway_polynomial::<Zp2>(8), Some(conway));
 
 | Call | What it returns |
 |---|---|
-| `first_irreducible::<F>(n)` | The lexicographically least monic irreducible polynomial of degree `n`. Deterministic. |
+| `first_irreducible::<F>(n)` | The lexicographically least monic irreducible polynomial of degree `n`. Deterministic. Refuses with `CandidateBudgetExhausted` when it is not among the first `2^17` candidates, as at even degrees over the binary towers `GF(2^64)` and `GF(2^128)` (#2551). |
 | `random_irreducible::<F, _>(n, &mut rng)` | A uniformly random monic irreducible polynomial of degree `n`. |
 | `is_primitive_polynomial(&f, &budget, &mut rng)` | Whether `f` is irreducible and `x` has order `q^n - 1` modulo it. |
 | `random_primitive::<F, _>(n, &budget, &mut rng)` | A uniformly random monic primitive polynomial of degree `n`. |
