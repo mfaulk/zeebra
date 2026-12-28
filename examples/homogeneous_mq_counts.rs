@@ -5,6 +5,7 @@
 //! ```text
 //! cargo run --release --features research-sigf4 --example homogeneous_mq_counts -- \
 //!     --field gf31|m31|goldilocks --n 6..=12 --seed S --engine f4|sigf4|input [--workers W] [--wall-s S]
+//!     [--reducer FirstApplicable|LargestLeadingMonomial|FewestTerms|MostTerms]
 //! ```
 //!
 //! One JSON line. Every counter is read from outside the engines, through counters they already
@@ -381,6 +382,7 @@ mod tests {
             engine: engine.into(),
             workers: 1,
             wall: Duration::from_secs(60),
+            reducer: None,
         }
     }
 
@@ -417,5 +419,9 @@ mod tests {
         assert!(parse_args(&list(&["--engine", "f4", "--n", "6"])).is_ok());
         assert!(parse_args(&list(&["--engine", "buchberger"])).is_err());
         assert!(parse_args(&list(&["--n"])).is_err());
+        // #2511: a reducer policy is named as its `ReducerSelection` variant.
+        let named = parse_args(&list(&["--engine", "f4", "--reducer", "FewestTerms"]));
+        assert_eq!(named.unwrap().reducer, Some(ReducerSelection::FewestTerms));
+        assert!(parse_args(&list(&["--engine", "f4", "--reducer", "fewest"])).is_err());
     }
 }
