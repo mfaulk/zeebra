@@ -884,6 +884,18 @@ same. `FactorizeBudget::with_sparse_points(false)` is the origin and then points
 coordinate random, kept as the reference
 ([`2409-sparse-evaluation-points.md`](../research/2409-sparse-evaluation-points.md)).
 
+Where even the sparsest good point has a nonzero coordinate, the default route does not lift
+densely at all: it lifts sparsely. At a point with every coordinate random, it factors the
+image in `x` and one other variable, then adds the other variables one at a time. The factors so
+far give each coefficient the monomials it may have, and the coefficients with one more variable
+are solved for from factored bivariate images at the powers of a random point, a transposed
+Vandermonde system each (Zippel's sparse interpolation). Each image is scaled to agree with the
+factor it extends, so the leading coefficients need not be known. Every stage is multiplied back
+before the next; a stage that fails at three random points hands the polynomial to the dense
+lift, as before, so the factors are the same. It needs a field of at least 4,096 elements.
+`FactorizeBudget::with_sparse_lifting(false)` is the dense lift alone, kept as the reference
+([`2409-sparse-lifting.md`](../research/2409-sparse-lifting.md)).
+
 Every answer is verified before it is returned: the unit times the factors, each to its
 multiplicity, is the polynomial, or the call is `MultivariateFactorizeError::VerificationFailed`.
 On a product of many factors the time was in the exact divisions of the factor search and not
@@ -904,8 +916,8 @@ An irreducible polynomial of degree 32 whose image splits into 32 linear factors
 alone, kept as the reference
 ([`2411-linear-recombination.md`](../research/2411-linear-recombination.md)).
 
-What none of this changes: the lifting is still dense and linear, and the search over the
-groups of the multivariate lift is still by subsets. The first measurements are in
+What none of this changes: the dense lift, where it runs, is still linear, and the search over
+the groups of the multivariate lift is still by subsets. The first measurements are in
 [`docs/research/2371-bivariate-image-route.md`](../research/2371-bivariate-image-route.md).
 
 The two routes are compared on every polynomial the unit tests factor, and on 104 polynomials in

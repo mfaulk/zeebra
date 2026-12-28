@@ -35,6 +35,7 @@ mod bivariate;
 mod extension;
 mod linear;
 mod powers;
+mod sparse;
 
 use rand::{CryptoRng, RngCore};
 
@@ -132,6 +133,7 @@ pub struct FactorizeBudget {
     trial_filter: bool,
     sparse_points: bool,
     linear_recombination: bool,
+    sparse_lifting: bool,
 }
 
 impl FactorizeBudget {
@@ -229,6 +231,23 @@ impl FactorizeBudget {
         self
     }
 
+    /// Whether the factors are found by sparse interpolation from bivariate images where the
+    /// lift at the sparsest good point would still fill the polynomial in, which is the default.
+    ///
+    /// The dense lift translates the polynomial to its evaluation point and carries every
+    /// monomial up to the total degree in the coordinates that are not zero there. The sparse
+    /// route instead adds the other variables one at a time: the factors in the variables so far
+    /// give the monomials each coefficient may have, and the coefficients with one more variable
+    /// are interpolated from factored bivariate images at powers of a random point (Zippel). The
+    /// guess is verified by multiplying the factors back, and where it fails the dense lift runs
+    /// as before. The factors are the same either way; `false` is the dense lift alone, kept as
+    /// the reference. It applies to [`FactorizeRoute::BivariateImage`] alone, over a field large
+    /// enough to sample, to a polynomial in three or more variables.
+    pub fn with_sparse_lifting(mut self, sparse_lifting: bool) -> Self {
+        self.sparse_lifting = sparse_lifting;
+        self
+    }
+
     /// The limit [`Self::with_evaluation_points`] set.
     pub fn evaluation_points(&self) -> u64 {
         self.evaluation_points
@@ -263,6 +282,11 @@ impl FactorizeBudget {
     pub fn linear_recombination(&self) -> bool {
         self.linear_recombination
     }
+
+    /// The choice [`Self::with_sparse_lifting`] set.
+    pub fn sparse_lifting(&self) -> bool {
+        self.sparse_lifting
+    }
 }
 
 impl Default for FactorizeBudget {
@@ -275,6 +299,7 @@ impl Default for FactorizeBudget {
             trial_filter: true,
             sparse_points: true,
             linear_recombination: true,
+            sparse_lifting: true,
         }
     }
 }
@@ -1123,6 +1148,16 @@ fn factor_separable<const N: usize, F: KnownOrder, R: RngCore + CryptoRng>(
     };
 
     let shifted = translate(g, &others, &point, false);
+    // The translation fills the polynomial in along every coordinate of the point that is not
+    // zero, and the dense lift carries all of that; where it is large, the sparse route first.
+    if budget.sparse_lifting
+        && budget.route == FactorizeRoute::BivariateImage
+        && sparse::fills_in(g, &shifted)
+    {
+        if let Some(found) = sparse::factor(g, x, &others, budget, rng) {
+            return Ok(found);
+        }
+    }
     let filter_at = budget.trial_filter.then(|| filter_point(x, &others, rng));
     let filter_at = filter_at.as_ref();
     if budget.route == FactorizeRoute::BivariateImage && others.len() >= 2 {
@@ -1573,8 +1608,8 @@ mod tests {
         StdRng::seed_from_u64(0x2352)
     }
 
-    /// A polynomial from an expression in `x`, `y`, `z` and `w` with integers, `+`, `-`, `*`, `^`
-    /// and parentheses, which `SparseMultiPoly::parse` does not take.
+    /// A polynomial from an expression in `x`, `y`, `z`, `w`, `u` and `v` with integers, `+`,
+    /// `-`, `*`, `^` and parentheses, which `SparseMultiPoly::parse` does not take.
     pub(super) fn parse<const N: usize, F: FiniteField>(s: &str) -> SparseMultiPoly<N, F> {
         let text: Vec<u8> = s.bytes().filter(|b| !b.is_ascii_whitespace()).collect();
         let mut at = 0;
@@ -1631,7 +1666,7 @@ mod tests {
             }
             name => {
                 *at += 1;
-                let index = b"xyzw".iter().position(|v| *v == name).unwrap();
+                let index = b"xyzwuv".iter().position(|v| *v == name).unwrap();
                 SparseMultiPoly::from(Monomial::univariate(index, 1))
             }
         };
