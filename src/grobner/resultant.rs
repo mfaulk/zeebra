@@ -1484,7 +1484,7 @@ pub enum DeterminantKernel {
     Euclidean,
 
     /// `Res(f, g)` from the remainder sequence's degrees and leading coefficients, by half-GCD,
-    /// once both true degrees reach `half_gcd_resultant_crossover_unstable` (2 048, 1 536 or
+    /// once both true degrees reach `half_gcd_resultant_crossover_unstable` (3 072, 3 584 or
     /// 1 024 for 4-byte, 8-byte or wider elements), and as [`DeterminantKernel::Euclidean`] below
     /// it. `O(M(n) log n)` per evaluation above the crossover, `M(n)` being the cost of a
     /// degree-`n` product (#1207).
