@@ -4,7 +4,7 @@
 
 **Measured at:** Zeebra `f23bc525` (tag `measured/2443-census`); §4a at `5ac5df89` and `4411b04b` (tags `measured/2457-gate`, `measured/2457-tail`); §4b, development, at `17ea5556` against `0c7f205a` (tag `measured/2457-lane-dev`). The first: `main` at `228a1463` plus the instrument, feature `research-cascade-census`. Two binaries of that commit, `m34_matrix --release`: `census` (SHA-256 `eea49f22…5c2f`, the feature on) and `base` (`7886c1bc…a80f`, as the tree ships). Bench host, Threadripper PRO 5995WX, CCDs 1–4 reserved (CPUs 8–39), `tools/bench-job` publication mode, 2026-12-27. Records: [`research/2443-census/`](../../research/2443-census/).
 
-**Issue:** #2443 and #2444; the build this decides is #2457. Plan: [`MILESTONE-WORKING-CORES.md`](../MILESTONE-WORKING-CORES.md) §3 C. The instrument stays in the tree until #2457's study ends, since its after-read needs the same census; `# Owner:` in `Cargo.toml` names it.
+**Issue:** #2443 and #2444; the build this decides is #2457. Plan: [`MILESTONE-WORKING-CORES.md`](../MILESTONE-WORKING-CORES.md) §3 C. The instrument (`research-cascade-census`, `sigf4::census`, `m34_matrix --cascade-census` and `--cascade-sleep-us`) left the tree with this study. `335808eda7405e722433c5d10068c023252968d3` is the last commit of `main` that carried it; `54ab064d`, the second lane's merge, already has every field §4a reads. Build from either to rerun a figure that needs one.
 
 ## Summary
 

@@ -816,6 +816,18 @@ product. Each packed 31-bit transform costs about 0.4 of a 64-bit one. Over 2⁶
 ([`docs/research/2570-multimodular-product.md`](../research/2570-multimodular-product.md)).
 x86-64 keeps the 64-bit primes until the bench host has read the scalar 31-bit transform.
 
+On those primes the crossovers move (#2578): `multimodular_multiplication_crossover` is 1024 for
+8-byte fields and 4096 for 4-byte ones, the first powers of two the product wins on, down from 4096
+and 32768. A product just past a power of two pays for a transform twice its size: over
+Mersenne-31 the CRT side is 1.27x ahead of Karatsuba at product degree 4096 and 0.72x at 4352. So
+`multiply` and Newton division's cyclic products take these primes only where the product fills its
+transform past a share that is 0.83 at the crossover's size and falls by 0.82 per doubling. Fewer
+than that, and Karatsuba runs. Mersenne-31 `divrem` at `2^14` is 1.91x FLINT at one thread, down
+from 4.66x, and no measured size is slower than before beyond noise. These are development
+figures at `db4f1c55`
+([`docs/research/2578-multimodular-crossovers.md`](../research/2578-multimodular-crossovers.md)).
+Elsewhere the 64-bit primes' figures below stand.
+
 Unpinned development timings on the M4 Pro laptop with concurrent builds running, from the #1226
 branch on top of `8abf1b4e`, built with thin LTO and 16 codegen units. They are not deciding
 figures, and the bench host has to re-measure the crossovers:
