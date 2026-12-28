@@ -12,7 +12,7 @@
 //! identity makes `w^{m/2} = -1`, so one twiddle product serves both outputs of a butterfly:
 //! `(n/2) log n` multiplications rather than `n log n`.
 
-use super::blocked::{transform_blocked, Finish, Packed, Plan};
+use super::blocked::{transform_blocked, Finish, Packed, Plan, Scalar};
 use crate::FiniteField;
 
 /// The size from which a field with packed butterflies takes the blocked driver. Below it a row
@@ -29,13 +29,21 @@ const PACKED_FROM: usize = 1 << 7;
 ///
 /// This is [`transform_reference`], except that a field whose butterflies are packed
 /// ([`FiniteField::packed_butterflies`]) runs the same butterflies through the blocked driver
-/// from `PACKED_FROM` elements up (#1208). The two leave the same elements.
+/// from `PACKED_FROM` elements up (#1208), and a field that names a size in
+/// [`FiniteField::scalar_blocked_from`] runs them through the blocked driver with the scalar row
+/// from that size up (#2545). All of them leave the same elements.
 pub(crate) fn transform_in_place<F: FiniteField>(values: &mut [F], domain: &[F]) {
     let n = values.len();
-    if F::packed_butterflies() && n >= PACKED_FROM && n == domain.len() && n.is_power_of_two() {
+    if n == domain.len() && n.is_power_of_two() {
         // The driver makes the reference kernel's check of the domain.
-        transform_blocked(values, domain, Plan::new::<F>(n, 1), &Packed, Finish::None);
-        return;
+        if F::packed_butterflies() && n >= PACKED_FROM {
+            transform_blocked(values, domain, Plan::new::<F>(n, 1), &Packed, Finish::None);
+            return;
+        }
+        if F::scalar_blocked_from().is_some_and(|from| n >= from) {
+            transform_blocked(values, domain, Plan::new::<F>(n, 1), &Scalar, Finish::None);
+            return;
+        }
     }
     transform_reference(values, domain);
 }
@@ -115,7 +123,10 @@ fn bit_reverse_permute<F>(values: &mut [F]) {
 mod tests {
     use super::{bit_reverse_permute, transform_in_place, transform_reference, PACKED_FROM};
     use crate::{
-        fields::{Bls12_381Fr, Bn254Fr, KoalaBear, Mersenne31, PrimeFieldElement64},
+        fields::{
+            Bls12_381Fr, Bn254Fr, KoalaBear, Mersenne31, PrimeFieldElement64,
+            Zp18446744069414584321,
+        },
         identities::Zero,
         FFTDomain, FiniteField, KnownOrder,
     };
@@ -219,10 +230,67 @@ mod tests {
         check::<KoalaBear>(0x1208);
         check::<crate::fields::BabyBear>(0x1209);
         check::<Bn254Fr>(0x120a);
+        check::<Zp18446744069414584321>(0x2545);
         assert!(!Bn254Fr::packed_butterflies());
         assert!(!Mersenne31::packed_butterflies());
         let neon = cfg!(all(target_arch = "aarch64", target_feature = "neon"));
         assert_eq!(KoalaBear::packed_butterflies(), neon);
+    }
+
+    /// The 64-bit fields take the blocked driver on aarch64 from a measured size, and the result
+    /// equals the reference kernel's at the switch and on either side of it (#2545).
+    #[test]
+    fn test_the_64_bit_fields_switch_to_the_blocked_driver_and_agree() {
+        type Goldilocks = Zp18446744069414584321;
+        // The multi-modular product's second and third primes, Montgomery form.
+        type Q2 = PrimeFieldElement64<18_446_744_056_529_682_433>;
+        type Q3 = PrimeFieldElement64<18_446_742_974_197_923_841>;
+        // Canonical form below 2^32.
+        type Small = PrimeFieldElement64<2_130_706_433>;
+        let aarch64 = cfg!(target_arch = "aarch64");
+        assert_eq!(Goldilocks::scalar_blocked_from(), aarch64.then_some(1 << 7));
+        for from in [
+            Q2::scalar_blocked_from(),
+            Q3::scalar_blocked_from(),
+            Small::scalar_blocked_from(),
+        ] {
+            assert_eq!(from, aarch64.then_some(1 << 15));
+        }
+        assert_eq!(Bn254Fr::scalar_blocked_from(), None);
+        assert_eq!(KoalaBear::scalar_blocked_from(), None);
+
+        fn around<F: KnownOrder>(seed: u64, switch: u32) {
+            let mut rng = StdRng::seed_from_u64(seed);
+            for log_n in switch - 2..=switch + 1 {
+                let n = 1usize << log_n;
+                let w = F::two_adic_root_of_unity(log_n, &mut rng);
+                let domain = FFTDomain::from_generator(w, n);
+                let input: Vec<F> = (0..n).map(|_| F::random(&mut rng)).collect();
+                let mut expected = input.clone();
+                transform_reference(&mut expected, domain.powers());
+                let mut values = input;
+                transform_in_place(&mut values, domain.powers());
+                assert!(values == expected, "n = {n}");
+            }
+        }
+        around::<Goldilocks>(0x2545, 7);
+        around::<Q2>(0x2546, 15);
+        around::<Q3>(0x2547, 15);
+        around::<Small>(0x2548, 15);
+    }
+
+    /// The scalar blocked route rejects a domain that is not the powers of a primitive root, as
+    /// the reference does.
+    #[test]
+    #[should_panic(expected = "primitive")]
+    fn test_the_scalar_blocked_route_rejects_a_non_primitive_domain() {
+        type F = Zp18446744069414584321;
+        let mut rng = StdRng::seed_from_u64(2549);
+        let n = 1 << 9;
+        let w = F::two_adic_root_of_unity(8, &mut rng);
+        let domain = FFTDomain::new(crate::powers_of(&w, n));
+        let mut values = vec![F::new(1); n];
+        transform_in_place(&mut values, domain.powers());
     }
 
     /// The packed route rejects a domain that is not the powers of a primitive root, as the

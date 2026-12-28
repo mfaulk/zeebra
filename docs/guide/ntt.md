@@ -146,8 +146,15 @@ Over those two fields on aarch64 the serial transform takes that kernel from 2^7
 `evaluate`, `interpolate`, transform multiplication and the univariate layer all run it. On the
 same laptop multiplication by the transform is 1.5–3.4× faster and a Graeffe root find 2.4–3.3×,
 as development figures at `8f08a70c`
-([`docs/research/1208-packed-caller.md`](../research/1208-packed-caller.md)). Every other field,
-and every field on x86-64, runs the reference kernel.
+([`docs/research/1208-packed-caller.md`](../research/1208-packed-caller.md)).
+
+Over the 64-bit prime fields on aarch64 the serial transform takes the blocked driver with the
+scalar row on one worker: over Goldilocks from 2^7 points, over every other `PrimeFieldElement64`
+modulus from 2^15 (#2545). That reaches the multi-modular product too, whose first auxiliary
+prime is Goldilocks. On the same laptop `evaluate` over Goldilocks is 1.70–1.98× faster from
+2^16 to 2^20 and a transform product 1.2–1.8×, as development figures at `fe4d996e`
+([`docs/research/2545-blocked-64-bit.md`](../research/2545-blocked-64-bit.md)). Every other
+field, and every field on x86-64 until the bench host has read it, runs the reference kernel.
 
 For those two fields on aarch64 `fft_multiplication_crossover` is 256, not the 4-byte tier's
 4096, because the packed transform crosses Karatsuba between product degrees 126 and 254

@@ -1,0 +1,4 @@
+15:13  up 2 days, 18:15, 5 users, load averages: 1.20 3.12 4.81
+15:13  up 2 days, 18:15, 5 users, load averages: 1.16 3.02 4.74
+15:14  up 2 days, 18:15, 5 users, load averages: 1.35 3.00 4.71
+15:14  up 2 days, 18:15, 5 users, load averages: 1.48 2.95 4.67
