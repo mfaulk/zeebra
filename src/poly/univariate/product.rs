@@ -264,11 +264,19 @@ fn plan_quietly<F: FiniteField>(
 /// Whether a product may take a transform: always, except on a test thread inside
 /// [`karatsuba_only`]. Newton division's cyclic products ask it too.
 pub(crate) fn transforms_allowed() -> bool {
-    #[cfg(test)]
-    if KARATSUBA_ONLY.with(std::cell::Cell::get) {
-        return false;
-    }
-    true
+    !inside_karatsuba_only()
+}
+
+/// Whether this thread is inside [`karatsuba_only`].
+#[cfg(test)]
+fn inside_karatsuba_only() -> bool {
+    KARATSUBA_ONLY.with(std::cell::Cell::get)
+}
+
+/// Never, outside the tests.
+#[cfg(not(test))]
+fn inside_karatsuba_only() -> bool {
+    false
 }
 
 /// Count one product through a transform, and through the multi-modular one if `multimodular`,
