@@ -851,7 +851,7 @@ the top two rows, not the bottom two.
 **What it is.** Skip the evaluation sweep: compute `det Syl(f, g)` directly over `F_p[x]`.
 Labahn–Neiger–Zhou and Villard's algorithm give `Õ(N^ω D)` for an `N × N` matrix of entry degree
 `≤ D`. This is the published state of the art — FreeLunch's `polyDet` uses PML for it
-(`docs/research/griffin-freelunch.md` §4.1), and eprint 2026/1281 (*Resultants Meet Resultant*,
+(`docs/research/griffin-freelunch.md (moved out in #2534)` §4.1), and eprint 2026/1281 (*Resultants Meet Resultant*,
 which broke full-round Griffin) finishes with Villard's algorithm.
 
 **The crossover, derived.** Here `N = 2·3^R` and `D = 3^R`, so with `ω = 2.81`:

@@ -9,7 +9,7 @@ Each line is `row | arm | minimum wall ms | ratio to plain | outcome and transfo
 lines are `control | seed | probe per call | complete solve | share`.
 
 Regenerate the AIR export as in `research/1983-propagation/README.md` into `D`, write the CICO
-catalog with `research/1878-poseidon2-koalabear/records.py`, and from the root run
+catalog with `research/1878-poseidon2-koalabear/records.py (moved out in #2534)`, and from the root run
 
 ```sh
 cargo build --release --features external-runners --example projection_point

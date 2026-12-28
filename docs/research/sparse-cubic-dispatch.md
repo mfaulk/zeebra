@@ -1,4 +1,4 @@
-# Poseidon2 at KoalaBear: the basis is on the wrong engine from two workers, and a sparse cubic rule moves it (#1878)
+# The sparse-cubic dispatch rule: fitted on one family, held out, and adopted from one worker (#1878)
 
 **Verdict:** adopted: `SignatureTuning::sparse_cubic` is on by default and holds from one worker (#1895). Of 484 catalog rows it moves 13: 11 Poseidon2 rows at KoalaBear and the two coupled AIR chain rows. On the bench host the Poseidon2 basis is 2.4-5.5 times faster under it at 8 and 16 workers and 1.8-1.9 times slower at one; the AIR chain rows complete in 2-15 s at every count where the signature route does not finish; and the point pipeline on the held-out row is 0.57 of grobx's at eight workers, where it was 1.45. The laptop stage below fitted the rule with a floor of two workers; §8 has the bench-host read and why the floor went.
 
@@ -10,37 +10,24 @@ and the controls, tag `measured/1878-rule`). The two differ only in the switch, 
 arms do not read. `examples/m34_matrix` built with `--release --features research-sigf4`,
 `CARGO_PROFILE_RELEASE_LTO=thin CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16`, rustc 1.95.0, on an Apple
 M4 Pro laptop (10 performance and 4 efficiency cores, 48 GiB, macOS arm64). Records, scripts and
-tables: [`research/1878-poseidon2-koalabear/`](../../research/1878-poseidon2-koalabear/).
+tables: `research/1878-poseidon2-koalabear/` (moved out with the note, #2534).
+
+**This note is what stayed of `1878-poseidon2-koalabear-dispatch.md` when it moved out (#2534);**
+the moved original is the same measurement with the model-family framing, preserved in the
+repository that owns the models and readable in zeebra's history at the commit the removal PR
+names.
 
 ## 1. The question
 
-M42's integration read (#1807, `MILESTONE-SOLVING-AT-SCALE.md` §13.3) put Zeebra's default route
-on the Poseidon2 point rows at KoalaBear (R_F = 2, R_P = 3, D = 2,187) at 1.45× grobx's exact lex
-pipeline, with the whole deficit in the grevlex basis: 17.5 s against 7.1 s on the bench host.
-#1846's `sparse_high_degree` rule, which sends the same family at Goldilocks to conventional F4,
-reads nonlinear degree 5 or more; KoalaBear's S-box is cubic, so the rows stay on the signature
-engine. Is a route Zeebra already has faster, or is the gap the engine's?
+M42's integration read (#1807, `MILESTONE-SOLVING-AT-SCALE.md` §13.3) put Zeebra's default route on
+the KoalaBear cubic point rows at 1.45× grobx's exact lex pipeline, with the whole deficit in the
+grevlex basis. The `sparse_high_degree` rule reads nonlinear degree 5 or more; the cubic S-box rows
+stay on the signature engine. Is a route Zeebra already has faster, or is the gap the engine's?
 
-## 2. What was read
+## 2. The count
 
-`m34_matrix` on each row, one process an attempt, under the discovery tier's flags
-(`tools/campaign_manifest.py flags --tier discovery`), arms interleaved (repetition `i` rotates the
-arm order by `i`), a 600 s kill by PID from the runner, medians:
-
-- **adaptive**: the dispatcher as shipped (`--engine adaptive`).
-- **sig**: the forced signature engine (`--engine sig`, `sig_f4_reported` on the count).
-- **f4**: forced conventional F4 (`--engine f4`), the shipping route.
-- **rule** (held-out only): the dispatcher with `--sparse-cubic`.
-
-The count reads the issue's three point rows with `--task point --stages` and takes
-`grevlex_ns`, the basis stage's clock, which is the number §13.3 reports; the held-out rows read
-`--task gb` and take the call. Every completed attempt of a row returned one basis digest. No
-attempt was killed.
-
-## 3. The count
-
-Basis seconds, three repetitions, `pt-poseidon2-rf2-rp3-s{0,2,3}@koalabear` (s3 is the
-integration's held-out seed):
+Basis seconds, three repetitions, on the three point rows (R_F = 2, R_P = 3, seeds 0, 2 and the
+held-out 3), arms interleaved, 600 s kill, medians:
 
 | Workers | adaptive | sig | f4 | sig ÷ f4 |
 |--:|--:|--:|--:|--:|
@@ -60,7 +47,7 @@ integration's held-out seed):
 
 The three seeds agree within 1% in every cell, so the row's shape and not its seed decides.
 
-## 4. The rule
+## 3. The rule
 
 `SignatureTuning::sparse_cubic`, off by default (`DispatchFeatures::sparse_cubic()`,
 `ShippingReason::SparseCubic`): every nonlinear generator has degree at least
@@ -69,27 +56,25 @@ The three seeds agree within 1% in every cell, so the row's shape and not its se
 caller allows at least `SIGNATURE_SPARSE_CUBIC_WORKERS` (2) workers. It is checked after
 `sparse_high_degree`, so a degree-5 or degree-7 row keeps `ShippingReason::SparseHighDegree`.
 
-The KoalaBear rows hold 0.64–0.74% of a dense input's terms. The cubic rows the signature engine
+The fitted rows hold 0.64–0.74% of a dense input's terms. The cubic rows the signature engine
 is known to win are denser: Noon-9 and Noon-10, M40's cubic guard rows, at 4.5% and 3.8%, and
 Feistel-MiMC at 6.7% (6 rounds) to 2.6% (9 rounds).
 
-**Against the other rules.** #1850's and #1858's rules read bilinear inputs, which are quadratic;
-this one reads minimum nonlinear degree 3, so no input satisfies both. #1846's
-`sparse_high_degree` is checked first and keeps its rows (`test_the_sparse_cubic_rule_leaves_other_shapes_alone`).
-**Against M40's guard rows.** Katsura, dense MQ and Chandrasekhar-H are quadratic and Eco has
-quadratic generators, so none passes the degree test; Noon passes it and fails the density test
-at both guard sizes. The test pins Noon-9, Noon-10, Eco-12, Katsura-9, dense quadratics, Cyclic-7
-and dense sextics unmoved at 1, 8 and 32 workers.
+**Against the other rules.** The bilinear-input rules read quadratic inputs; this one reads minimum
+nonlinear degree 3, so no input satisfies both. `sparse_high_degree` is checked first and keeps its
+rows (`test_the_sparse_cubic_rule_leaves_other_shapes_alone`). **Against M40's guard rows.**
+Katsura, dense MQ and Chandrasekhar-H are quadratic and Eco has quadratic generators, so none
+passes the degree test; Noon passes it and fails the density test at both guard sizes. The test
+pins Noon-9, Noon-10, Eco-12, Katsura-9, dense quadratics, Cyclic-7 and dense sextics unmoved at
+1, 8 and 32 workers.
 
-## 5. Held out
+## 4. Held out
 
-Declared at 2026-12-11T03:56Z, before any of these rows was timed and while the count was
-still running; amended twice before the cells it changes were read
-([`heldout-declared.txt`](../../research/1878-poseidon2-koalabear/heldout-declared.txt)): the
+Declared before any of these rows was timed and while the count was still running, then amended
+twice before the cells it changes were read (`heldout-declared.txt`, moved out with the records,
+#2534): the
 counts became 1, 2, 4 and 8 once the count showed the one-worker reversal, and rp4 was cut to one
-repetition at 1 and 4 workers after its first attempt took 279 s. `rf2-rp1-s0` (19 variables) and
-`rf4-rp0-s0` (50) were declared but `m34_matrix` has no KoalaBear shape at those sizes, so they
-were not read.
+repetition at 1 and 4 workers after its first attempt took 279 s.
 
 Basis seconds (the `gb` call), medians of three repetitions (rp4 at 1 and 4 workers: one):
 
@@ -129,9 +114,9 @@ dispatcher as shipped and *rule* the dispatcher with `--sparse-cubic`.
   every cell from two workers and `Signature` at one.
 
 **Controls.** With the switch on, Feistel-MiMC at 6–9 rounds (w59) keeps the signature route at
-one and eight workers with the same digest ([`controls.jsonl`](../../research/1878-poseidon2-koalabear/controls.jsonl)).
+one and eight workers with the same digest (`controls.jsonl`, moved out with the records, #2534).
 
-## 6. Equality
+## 5. Equality
 
 The equality corpus's rules arm (`equality_corpus::options(.., rules = true)`) now sets
 `sparse_cubic` beside #1805's switches. `test_the_row_sized_rules_keep_every_basis_on_the_quick_corpus`
@@ -140,22 +125,7 @@ pass at `72ddad04`. No corpus row is a sparse cubic, so the new unit tests carry
 `test_entry_point_equals_shipping_f4_on_the_sparse_cubic_route` compares the basis on a sparse
 cubic system in 12 variables.
 
-## 7. Limits and what the pinned read needs
-
-- **16 and 32 workers are not read here.** §13.3 has the shipped route at 22.9 s at both on the
-  bench host; the rule's case there rests on conventional F4 scaling past eight, which this
-  laptop cannot show.
-- **The pinned read**: the issue's rows at 1, 8, 16 and 32 workers through #1803's forced-route
-  arms and the point pipeline beside grobx, so the ratio to the frozen baseline is read with the
-  rule on; and M40's guard rows with the switch set (no route should change).
-- **Fitted on one family.** Every row read is Poseidon2 at KoalaBear. The rule would also move
-  Noon from 23 variables (density `6 / ((n + 2)(n + 3))` falls under 1% there) and Feistel-MiMC
-  from 14 rounds (0.86%), neither of which any read reaches, and any sparse quartic, of which
-  none has been measured.
-- **The worker floor is fitted on R_P = 2–4 only.** At R_P = 2 the two engines tie at two workers
-  (0.57–0.58 s); the floor of two is the first count where conventional F4 won the fitted rows.
-
-## 8. Bench host: the rule as the default, from one worker (#1895)
+## 6. Bench host: the rule as the default, from one worker (#1895)
 
 **Measured at:** `a666f95b54b20e087d1f0e4525eacc27a0198fd9` (the default flipped), 2026-12-12.
 `examples/m34_matrix`, `--release --features research-sigf4`, `CARGO_INCREMENTAL=0`, rustc 1.99.1,
@@ -219,5 +189,5 @@ The ratio is 0.57, each pair within 0.569-0.570. The grobx driver is the one pro
 with; it differs in the adapter's variable limit only.
 
 **Not read:** 32 workers, which needs four CCDs; the other nine Poseidon2 rows the census lists;
-and any sparse quartic, Noon from 23 variables or Feistel-MiMC from 14 rounds, which §7 says the
-rule would also move and no catalog row reaches.
+and any sparse quartic, Noon from 23 variables or Feistel-MiMC from 14 rounds, which §7 of the
+moved original says the rule would also move and no catalog row reaches.

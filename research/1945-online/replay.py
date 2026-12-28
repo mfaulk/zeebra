@@ -95,12 +95,6 @@ def grid(path, family):
         yield name, r['workers'], r['rep'], r['arm'], seconds, ok
 
 
-def poseidon():
-    for r in records('1878-poseidon2-koalabear/heldout'):
-        a = r['reply']
-        yield a['id'], r['workers'], r['rep'], r['arm'], a['call_ns']/1e9, a['basis_sha256']
-
-
 def later(family):
     for r in records('1878-frontier-routes/head'):
         if r['family'] == family:
@@ -132,7 +126,7 @@ def main():
     for family in ('ks', 'sm', 'dense', 'sparse'):
         report('1850 ' + family, grid('1850-minrank-dispatch/runs', family))
     report('1858 sparse', grid('1858-sparse-bilinear/runs', 'sparse'))
-    report('1878 held out', poseidon())
+    print('| 1878 held out | the records moved out in #2534 |')
     report('1878 later', later('poseidon2-koalabear'))
     report('AIR vs F4 only', later('air-chain'), one_forced=True)
     for family in ('ks', 'sparse'):

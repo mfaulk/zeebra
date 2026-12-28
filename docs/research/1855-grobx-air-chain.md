@@ -2,7 +2,7 @@
 
 **Verdict:** reference: Zeebra's dispatcher sends both AIR chain rows to the signature engine, which does not finish; conventional F4, a route Zeebra already has, returns a verified point on `poseidon2-air-chain-1@babybear` in 8.6 s and on `-2` in 37.8 s. The opt-in rule `SignatureTuning::sparse_cubic` (#1878) picks that route from two workers and not at one. grobx's basis is still 17 and 38 times faster than conventional F4's. The 128-variable limit that hid all of this was the grobx adapter's own and is lifted.
 
-**Status:** development reads, one attempt per cell, 2026-12-12. No default changed here. Since #1895 the rule is on by default from one worker and both rows start on conventional F4: [`1878-poseidon2-koalabear-dispatch.md`](1878-poseidon2-koalabear-dispatch.md) §8.
+**Status:** development reads, one attempt per cell, 2026-12-12. No default changed here. Since #1895 the rule is on by default from one worker and both rows start on conventional F4: [`sparse-cubic-dispatch.md`](sparse-cubic-dispatch.md) §8.
 
 **Measured at:** `28f72318` (`main` `5f5df7e0` plus the change to `tools/external/grobx-driver`),
 both binaries built `--release --locked`. grobx 0.202.1 at `0ac297af`. Bench host, `taskset` on
@@ -68,7 +68,7 @@ nothing merged since has moved the default route.
   anything, so it is a held-out row for the rule.
 - **Its worker clause is wrong for this family.** The rule starts at two workers, because on
   Poseidon2 at KoalaBear the signature engine was 1.6 times faster at one
-  ([`1878-poseidon2-koalabear-dispatch.md`](1878-poseidon2-koalabear-dispatch.md)). Here
+  ([`sparse-cubic-dispatch.md`](sparse-cubic-dispatch.md)). Here
   conventional F4 at one worker is at least 88 times faster than the signature attempt. A rule
   that covers both needs a second feature; none was fitted.
 - **Conventional F4 does not scale on these rows**: 2.05 s at one worker and 2.10 s at sixteen on

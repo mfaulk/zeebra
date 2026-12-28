@@ -188,7 +188,7 @@ Every completed attempt of a row returned one `reduced-basis-v1` digest, 17 rows
   costs under 1.10 only on a row at least ten times as long as the probe.
 - **The fixed rows cost 1.32 to 1.95.** On Poseidon2 at KoalaBear the race still ends on
   conventional F4, the faster route at 8, though it is not the faster at one worker
-  (`1878-poseidon2-koalabear-dispatch.md` §3). Its halving alone is 1.69. On chain 1 the halving
+  (`sparse-cubic-dispatch.md` §3). Its halving alone is 1.69. On chain 1 the halving
   is 1.005 and the 1.6 is the harness: three processes each parse the 129 MB record.
 
 **The choice of k.** `minrank-ks` and `chandrasekhar-h` were held out in `race.py` in commit

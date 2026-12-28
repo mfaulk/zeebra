@@ -34,7 +34,7 @@ names.
 | C | stop at a univariate polynomial, no lex basis | **not an independent alternative** — it is the *output specification* that E, B and `polyDet` are three algorithms for. Recorded so it is not scoped as a seventh route. | Table 7 times all three against the same objective; `T_GB` is 0.0005–0.0013 s on every row, so the basis really is free and the univariate step really is the whole cost. |
 | D | force shape position by a change of coordinates | **no, for want of a workload.** | §4: Anemoi is in shape position **natively**, so the transform has no customer there; and on cyclic/planted §8.5(3) says one should not be converting at all. |
 | E | Krylov/Wiedemann on the multiplication operator | **ranks first, and it is already [#368](https://github.com/mfaulk/zeebra/issues/368).** Nothing new is authorized here. | Table 7 again — Wiedemann is the only one of three routes that survives past `d_I = 5^6` — plus §4, which satisfies the shape-position half of #58's trigger on a real family for the first time. |
-| F | FreeLunch-style known bases, no conversion at all | **no, and already recorded.** | [`griffin-freelunch.md`](griffin-freelunch.md) §4.2: FreeLunch systems do not satisfy the stability property the fast change-of-order algorithms assume, and §1.3's instance is already univariate of degree 21. |
+| F | FreeLunch-style known bases, no conversion at all | **no, and already recorded.** | [`griffin-freelunch.md (moved out in #2534)`] §4.2: FreeLunch systems do not satisfy the stability property the fast change-of-order algorithms assume, and §1.3's instance is already univariate of degree 21. |
 | G | the Gröbner *walk* (not FGLM's monomial walk) | **no, and it was never on the list.** Recorded because the word collides with "lex walk" and the collision is a trap. | [`singular-engine-notes.md`](singular-engine-notes.md) §7: usually slower than FGLM where FGLM applies. Its value is the positive-dimensional case, which is a capability question and not this one. |
 | H | compute the lex basis directly with F4, skipping conversion | **already the default where it wins; the headroom argument against widening it is superseded** — the shipped ratio is 1.8x–6.0x on the classical corpus, not 110x. See §6.2.1. | §8.5(3): planted-8's lex basis takes F4 **0.04 ms** against a 2.8 ms conversion. Against widening it, §6.2.1 — not `MILESTONE-F4-OPTIMIZATION.md` §6.2 — is the current lex:grevlex figure. |
 
@@ -429,14 +429,14 @@ first gate.
 
 **Status: recorded no, and the record is already written. Cross-referenced, not duplicated.**
 
-[#202](https://github.com/mfaulk/zeebra/issues/202) owns it and `griffin-freelunch.md` §4.2 is the
+[#202](https://github.com/mfaulk/zeebra/issues/202) owns it and `griffin-freelunch.md (moved out in #2534)` §4.2 is the
 answer: the paper is explicit that **FreeLunch systems do not satisfy the stability property**, which
 is what the fast change-of-order algorithms assume, and that the fast variants' assumptions "do not
 generally hold" there. Zeebra's FGLM is grevlex → lex throughout. "**Zeebra's FGLM investment does
 not transfer to this instance class** — and that, not the order, is the architectural answer #202
 asked for."
 
-`griffin-freelunch.md` §5 answers the shape-position half directly, and it is the sharper answer:
+`griffin-freelunch.md (moved out in #2534)` §5 answers the shape-position half directly, and it is the sharper answer:
 `x_0` has `α_0 = D_I/D_H` powers in the basis, so `α_0 < D_I` whenever `D_H > 1`, i.e. **at every
 `r > 3`**. The ideal is in shape position only at `r = 3`, where `D_H = 1` and the system is already
 univariate of degree 21 and needs no FGLM at all. At `r ≥ 4` the quotient is not spanned by one
@@ -659,8 +659,8 @@ above. The PCICO column has no published counterpart at all and is not used.
 | `msolve-implementation.md` §3.1–§3.2 — Krylov at `fglm_core.c:662-741`, BM at `:745-752`, Hankel at `:203-367`; `2·nrows·ncols^2` at `:1628`; katsura-5 `degree of ideal 32`, `#dense rows 11`, `#normal forms 0` | holds |
 | `msolve-implementation.md` §3.7 and H3 — no citation and no complexity statement in `src/fglm/`; the licensing verdict and the transliteration prohibition | holds |
 | `msolve-implementation.md` §3 — two `#pragma omp` in `src/fglm/`; single-threaded at `msolve.c:1851-1854`; block-Wiedemann unfinished and `exit(1)`s at `fglm_core.c:1414-1423` | holds |
-| `griffin-freelunch.md` §4.2 — FreeLunch systems do not satisfy the stability property | holds |
-| `griffin-freelunch.md` §5 — shape position only at `r = 3`, where `D_H = 1` and the system is already univariate of degree 21; `det(x_0 I − T_0)` is the substitute at `r ≥ 4` | holds |
+| `griffin-freelunch.md (moved out in #2534)` §4.2 — FreeLunch systems do not satisfy the stability property | holds |
+| `griffin-freelunch.md (moved out in #2534)` §5 — shape position only at `r = 3`, where `D_H = 1` and the system is already univariate of degree 21; `det(x_0 I − T_0)` is the substitute at `r ≥ 4` | holds |
 | `singular-engine-notes.md` §7 — `kernel/groebner_walk/` is order conversion without zero-dimensionality, usually slower than FGLM | holds |
 | `elimination-beyond-grobner.md` §1.1 — [ABM23] and 2026/1905 on the bottleneck | holds |
 | `fast-univariate.md` §4.4 — root finding is quadratic and is the binding stage | holds |
@@ -695,7 +695,7 @@ family that motivated the question. The expensive superset is not the first thin
   the same computed separating condition, and only `ACICO` also has the syntactic half discharged
   deductively. `grobner::shape_position_hypotheses` is that half, and #201 routes the
   pre-filter-in-the-planner idea here and to #273.
-- **#202 (C6)** keeps FreeLunch, answered in the negative by `griffin-freelunch.md` §4.2.
+- **#202 (C6)** keeps FreeLunch, answered in the negative by `griffin-freelunch.md (moved out in #2534)` §4.2.
 
 ---
 
