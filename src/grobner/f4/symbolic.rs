@@ -299,10 +299,11 @@ pub struct MonicElement<const N: usize, F: FiniteField> {
 type TermSort<const N: usize, F> = fn(&mut [(Monomial<N>, F)], MonomialOrder);
 
 /// One basis element of [`MonicBasis::new_timed`]: `polynomial`'s terms descending and scaled
-/// monic, and the time its sort took if `measure`.
+/// monic, written into the empty `terms`, and the time its sort took if `measure`.
 fn monic_element<const N: usize, F: FiniteField>(
     index: usize,
     polynomial: &MultivariatePolynomial<N, F>,
+    mut terms: Vec<(Monomial<N>, F)>,
     order: MonomialOrder,
     sort: TermSort<N, F>,
     support: bool,
@@ -315,7 +316,6 @@ fn monic_element<const N: usize, F: FiniteField>(
         index
     );
 
-    let mut terms = Vec::new();
     if support {
         // #2262: order references on short keys, then write each term once.
         let started = measure.then(std::time::Instant::now);
@@ -374,11 +374,16 @@ struct ElementsJob<'a, const N: usize, F: FiniteField> {
 }
 
 impl<const N: usize, F: FiniteField> ElementsJob<'_, N, F> {
-    fn element(&self, index: usize) -> (MonicElement<N, F>, std::time::Duration) {
+    fn element(
+        &self,
+        index: usize,
+        terms: Vec<(Monomial<N>, F)>,
+    ) -> (MonicElement<N, F>, std::time::Duration) {
         let polynomial = &self.basis[index];
         monic_element(
             index,
             polynomial,
+            terms,
             self.order,
             self.sort,
             self.support,
@@ -388,7 +393,7 @@ impl<const N: usize, F: FiniteField> ElementsJob<'_, N, F> {
 
     fn serial(self) -> Vec<(MonicElement<N, F>, std::time::Duration)> {
         (0..self.basis.len())
-            .map(|index| self.element(index))
+            .map(|index| self.element(index, Vec::new()))
             .collect()
     }
 }
@@ -400,7 +405,15 @@ impl<const N: usize, F: FiniteField> crate::fields::ConcurrentJob<F> for Element
     where
         F: Send + Sync,
     {
-        crate::util::team::map(self.workers, self.basis.len(), |index| self.element(index))
+        // #2555: the caller allocates each element's terms and a member writes them.
+        let room = self
+            .basis
+            .iter()
+            .map(|polynomial| Vec::with_capacity(polynomial.terms().len()))
+            .collect();
+        crate::util::team::map_seeded(self.workers, room, |index, terms| {
+            self.element(index, terms)
+        })
     }
 }
 

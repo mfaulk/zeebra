@@ -501,20 +501,29 @@ pub(crate) fn setup_workers<const N: usize, F: FiniteField>(
         .max(parallel.symbolic.workers())
 }
 
-/// `p` scaled monic, its leading coefficient found with the keyed scan if `indexed`.
-fn monic_generator<const N: usize, F: FiniteField>(
+/// The inverse of `p`'s leading coefficient, found with the keyed scan if `indexed`.
+fn leading_inverse<const N: usize, F: FiniteField>(
     p: &MultivariatePolynomial<N, F>,
     order: MonomialOrder,
     indexed: bool,
-) -> MultivariatePolynomial<N, F> {
+) -> F {
     let lead = if indexed {
         let terms = p.terms();
         crate::sorting::largest_monomial_indexed(terms.keys(), order).map(|m| terms[m])
     } else {
         Some(p.leading_coefficient(order))
     };
-    let lead = lead.expect("a nonzero generator has a leading term");
-    p.scale(&lead.inverse())
+    lead.expect("a nonzero generator has a leading term")
+        .inverse()
+}
+
+/// `p` scaled monic, its leading coefficient found with the keyed scan if `indexed`.
+fn monic_generator<const N: usize, F: FiniteField>(
+    p: &MultivariatePolynomial<N, F>,
+    order: MonomialOrder,
+    indexed: bool,
+) -> MultivariatePolynomial<N, F> {
+    p.scale(&leading_inverse(p, order, indexed))
 }
 
 /// [`monic_generator`] over the nonzero generators, for a team where the field can cross threads.
@@ -532,8 +541,17 @@ impl<const N: usize, F: FiniteField> crate::fields::ConcurrentJob<F> for Normali
     where
         F: Send + Sync,
     {
-        crate::util::team::map(self.workers, self.generators.len(), |index| {
-            monic_generator(self.generators[index], self.order, self.indexed)
+        // #2555: the caller allocates each copy's table and a member writes it.
+        let room = self
+            .generators
+            .iter()
+            .map(|p| MultivariatePolynomial::with_room_for(p))
+            .collect();
+        crate::util::team::map_seeded(self.workers, room, |index, mut monic| {
+            let p = self.generators[index];
+            monic.copy_from(p);
+            monic.scale_assign(&leading_inverse(p, self.order, self.indexed));
+            monic
         })
     }
 }
