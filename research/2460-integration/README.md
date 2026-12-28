@@ -62,3 +62,83 @@ jobs; every manifest of both sessions was committed and pushed before its first 
   2026-12-27.
 - The #2339 decision: #2517 merges if both Katsura rows are inside 1.02 of `base` with the
   interval of the paired ratio.
+
+## What ran, session 1
+
+2026-12-27 20:24Z to ⟨END⟩, unattended under the drain, which reserved CCDs 1–4 for each job.
+`tables.md` §0 is the ledger; `jobs/<label>-<job id>.json` is each manifest as submitted.
+
+| Job | Id | Attempts | Flagged | Child wall (s) |
+|---|---|--:|--:|--:|
+| `probe` | `6dcc121fcc26` | 72 | 0 | 224 |
+| `probe-k7` | `2f75a0aaede6` | 90 | 0 | 3 |
+| `guards` | `a0a76abae7b4` | 432 | 7 | 2,574 |
+| `scored-h412-s1` | `d27d12cb90ad` | 36 | 0 | 527 |
+| `air` | `6b451a564ab1` | 72 | 0 | 1,273 |
+| `air-comparands` | `f48fb643767c` | 36 | 0 | 698 |
+| `scored-b8bb-s1` | `71b4796bba79` | 10 | 0 | 6,651 |
+| `guards-reread` | `c319bae5e3f2` | 30 | 5 | 182 |
+| `guards-near` | `d5d74115efc0` | 48 | 0 | 151 |
+| K's re-read, development mode | – | 2 | – | 971 |
+| `scored-b8gl-s1` | `3c0e7bc6fa35` | ⟨GL-ATT⟩ | ⟨GL-FLAG⟩ | ⟨GL-WALL⟩ |
+
+## Changed after staging
+
+- **`probe-k7`**, added after `probe` was scored: Katsura-7's call is 5 ms and its nine pairs read
+  0.987 [0.910, 1.052], so the row alone was read on 45 more pairs before #2517 was merged.
+- **`guards-reread`**, added after `guards` was scored: the five cells with a flagged attempt
+  (`tables.py flagged`), three more pairs each. Five of its 30 attempts were flagged again, on the
+  bench clock.
+- **`guards-near`**, added after `guards` was scored: the four cells above 1.015 of Z0 on three
+  pairs, six more pairs each.
+- The estimates of `guards` and `guards-s2` were raised to 3,000 s and 1,100 s before submission.
+- The re-reads' arms are `guard<N>-z0` and `guard<N>-final`, one group a worker count, because a
+  job cannot give a row two worker sets; `tables.py` pools them with `guards`' cells. A pair is
+  always two attempts of one repetition of one job.
+
+## K's re-read
+
+`k-reread.sh` is the script of branch `research/2457-k-reread` with its binary's hash read from
+`build-kband.json` here. One development pair on `bilinear-8x8-s1@babybear`, 32 workers on CPUs
+8–39 under `tools/bench-reserve.sh run` with CCDs 1–4 reserved by this session, 2026-12-28 01:09Z
+to 01:25Z, between `guards-near` and `scored-b8gl-s1`: one binary, `shipped` with
+`ZEEBRA_BAND_BLOCK` unset and then `blocked` with `d65536`. `k-reread/pair.jsonl` holds the two
+replies' clocks, peaks and digests.
+
+## Session 2, staged and not submitted
+
+```sh
+tools/bench-job submit --unattended research/2460-integration/jobs/guards-s2.json
+tools/bench-job submit --unattended research/2460-integration/jobs/scored-h412-s2.json
+tools/bench-job submit --unattended research/2460-integration/jobs/scored-b8bb-s2.json
+tools/bench-job submit --unattended research/2460-integration/jobs/scored-b8gl-s2.json
+```
+
+Each on a local calendar day after its session-1 job ran. The binaries are the pinned ones, by
+hash; nothing is rebuilt. `tables.py` pools a cell's pairs across jobs, so stage 2 splits the
+sessions by job id before it reads a ratio.
+
+## Files
+
+| File | What |
+|---|---|
+| `plan.py` | the jobs this directory adds: `plan.py JOB --agent ID > jobs/JOB.json` |
+| `tables.py` | `extract`, `tables`, `scored`, `comparands`, `flagged`, `ledger` |
+| `build-base.json`, `build-probe.json`, `build-kband.json` | commit and `m34_matrix` SHA-256 of each arm built here; the final tree's is `../2457-second-lane/build-final.json` |
+| `jobs/` | every manifest as submitted, and session 2's as staged |
+| `records.jsonl.gz` | one line an attempt of the Zeebra jobs, cut from the journals by `tables.py extract` |
+| `comparands.jsonl.gz` | one line an attempt of `air-comparands`, by #2279's extraction |
+| `tables.md` | the ledger, every ratio, the digests and the attempts not timed |
+| `scored.md`, `comparands.md` | the scored cells with their pairs' range, and the comparand table |
+| `k-reread.sh`, `k-reread/pair.jsonl` | K's re-read |
+
+```sh
+python3 research/2460-integration/tables.py extract /buildcache/bench-jobs/<job id>... \
+    --out research/2460-integration/records.jsonl.gz
+python3 research/2460-integration/tables.py tables research/2460-integration/records.jsonl.gz \
+    > research/2460-integration/tables.md
+python3 research/2460-integration/tables.py scored research/2460-integration/records.jsonl.gz \
+    > research/2460-integration/scored.md
+python3 research/2460-integration/tables.py comparands <job id> \
+    --out research/2460-integration/comparands.jsonl.gz > research/2460-integration/comparands.md
+```
