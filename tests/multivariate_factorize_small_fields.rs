@@ -226,11 +226,16 @@ fn check_routes<const N: usize, F: KnownOrder>(name: &str) -> usize {
                         .leading_coefficient(MonomialOrder::Lexicographic)
                         .pow(u128::from(*m))
                 });
-                for route in [
-                    FactorizeRoute::UnivariateImage,
-                    FactorizeRoute::BivariateImage,
+                // The default route with and without sparse lifting (#2409), and the reference.
+                for (route, sparse_lifting) in [
+                    (FactorizeRoute::UnivariateImage, false),
+                    (FactorizeRoute::BivariateImage, true),
+                    (FactorizeRoute::BivariateImage, false),
                 ] {
-                    let budget = FactorizeBudget::default().with_route(route);
+                    let budget = FactorizeBudget::default()
+                        .with_route(route)
+                        .with_sparse_lifting(sparse_lifting);
+                    let route = format!("{route:?}, sparse lifting {sparse_lifting}");
                     let factorization = f
                         .factorize_with_budget(&budget, &mut rng)
                         .unwrap_or_else(|error| panic!("{context}, {route:?}: {error}"));
@@ -948,6 +953,221 @@ fn lift_timings() {
     time_lift_field::<Zp32003>("GF(32003)");
     time_lift_field::<Goldilocks>("Goldilocks");
     time_lift_field::<Bn254Fr>("BN254 Fr");
+}
+
+/// A product of `factors`, in `x`, `a`, `b`, `c`, `d`, `e`, `g` and `h`.
+fn wide_product<const N: usize, F: KnownOrder>(factors: &[&str]) -> MultivariatePolynomial<N, F> {
+    let names = ["x", "a", "b", "c", "d", "e", "g", "h"];
+    factors
+        .iter()
+        .fold(MultivariatePolynomial::one(), |product, factor| {
+            let factor =
+                MultivariatePolynomial::parse(factor, std::array::from_fn(|i| names[i])).unwrap();
+            &product * &factor
+        })
+}
+
+/// One row of the table of `docs/research/2409-sparse-lifting.md`: the default route with the
+/// dense lift alone and with sparse lifting. The median of three reads.
+fn time_sparse_lift<const N: usize, F: KnownOrder>(
+    shape: &str,
+    field: &str,
+    f: &MultivariatePolynomial<N, F>,
+    count: usize,
+) {
+    let mut rng = StdRng::seed_from_u64(0x2409);
+    let [dense, sparse] = [false, true].map(|sparse_lifting| {
+        let budget = FactorizeBudget::default().with_sparse_lifting(sparse_lifting);
+        let mut reads: Vec<f64> = (0..3)
+            .map(|_| {
+                let start = std::time::Instant::now();
+                let found = f.factorize_with_budget(&budget, &mut rng).unwrap();
+                let elapsed = start.elapsed().as_secs_f64() * 1e3;
+                assert_eq!(found.factors().len(), count, "{shape}");
+                elapsed
+            })
+            .collect();
+        reads.sort_by(f64::total_cmp);
+        reads[1]
+    });
+    println!(
+        "| {shape} | {field} | {N} | {} | {} | {dense:.2} | {sparse:.2} | {:.3} |",
+        f.terms().len(),
+        f.degree(),
+        sparse / dense
+    );
+}
+
+/// Sparse products of three factors in six to eight variables, drawn at random for #2409, on
+/// which the sparsest good point the dense lift finds has three to five nonzero coordinates.
+const WIDE_SHAPES: [(&str, usize, [&str; 3]); 6] = [
+    (
+        "random-6a",
+        6,
+        [
+            "x^3 + 22*x^2*b^2*e + 15*x*c^2*a^2 + 38*x^2*b + 84*c*a^2*b + 71*e*c^2*d^2",
+            "x^3*e + 60*x^2*a^2*c^2 + 71*x*c^2*d*b^2 + 38*x^2*c*a^2*b + 21*b^2*e^2*d + 16*d^2*a*c",
+            "x^3 + 74*x^2*b*c + 52*x*b*a*d + 41*x^2*b^2*e^2*d^2 + 44*b*d*c + 37*e^2*d^2*a",
+        ],
+    ),
+    (
+        "random-6b",
+        6,
+        [
+            "x^3 + 19*x^2*a^2 + 16*x*a*b*c + 76*x*e*c*b + 58*a^2*b^2*d^2 + 48*e^2*a*c^2",
+            "x^3*c + 39*x^2*e^2*c*a^2 + 10*x^2*d^2*a^2*c + 20*x^2*e^2*d^2 + 78*e^2*d^2*b + 57*a*b^2*c^2",
+            "x^3 + 31*x*b*a*c^2 + 87*x*c^2*d^2 + 52*x^2*e^2*b*a^2 + 28*e^2*c^2*a + 88*a*d*c^2",
+        ],
+    ),
+    (
+        "random-7a",
+        7,
+        [
+            "x^3 + 66*x^2*c^2 + 88*x^2*d*g + 34*x*e^2 + 99*x*b*e*a^2 + 58*b*c*a^2*d + 65*c*a^2*b*d",
+            "x^3*g + 85*x*e + x^2*d^2 + 25*x^2*c + 80*x*d*a*b^2 + 14*b*a*d*e + 34*a^2*b^2*d^2*c^2",
+            "x^3 + 95*x^2*g*b*c*e + 61*x*c^2*a*d^2 + 62*x^2*c^2*g*a^2*b^2 + 82*x*g*e + 65*a*g^2*d^2*e^2 + 80*d^2*a*e*b^2",
+        ],
+    ),
+    (
+        "random-7b",
+        7,
+        [
+            "x^3 + 16*x^2*g*e^2*d^2 + 90*x^2*a^2*b^2 + 80*x*e^2*g^2*d*a^2 + 96*a*b*g*c + 93*b^2*e^2*d^2*c^2",
+            "x^3*e + 78*x^2*a*e^2*d^2*b^2 + 64*x^2*a^2*e*d^2*b + 30*x*a^2*b + 15*b*g*c*d + 63*c*g^2*e^2*a",
+            "x^3 + 29*x^2*c^2 + 96*x^2*d^2 + 94*x^2*c^2*a^2 + 87*a*e*d^2*b^2 + 69*g*c^2*b*a^2",
+        ],
+    ),
+    (
+        "random-8a",
+        8,
+        [
+            "x^3 + 52*x^2*b*h + 88*x*e*g^2 + 95*x*h^2 + 83*d*b*h^2*c + 27*c^2*b*d*h",
+            "x^3*c + 71*x^2*b^2*e^2*g^2*d^2 + 58*x*d^2*h*c*e + 70*x^2*d^2*e*a^2*h + 41*c*a^2*g^2*d^2 + 66*b^2*g*d*a^2",
+            "x^3 + 80*x^2*h + 2*x*a*e + 48*x^2*g + 9*d*b^2*g^2*e^2 + 72*c^2*e^2*g^2*a",
+        ],
+    ),
+    (
+        "random-8b",
+        8,
+        [
+            "x^4 + 83*x*g*e*h + 48*x^2*b*d^2*e^2*a + 25*x*h*b^2 + 90*e^2*b*a^2*d^2 + 51*b^2*e*a*h",
+            "x^4*d + 65*x^3*e*h*b + 38*x*d*g^2*b^2*e^2 + 15*x^3*d*c^2*e*a + 12*c*e*a^2*h + 79*c*a^2*h*d^2",
+            "x^4 + 64*x^3*c^2 + 53*x*e + 11*x^2*b*d^2*a^2 + 50*g^2*d^2*e^2*h^2 + 97*b*h*d*e",
+        ],
+    ),
+];
+
+fn time_sparse_lift_field<F: KnownOrder>(field: &str) {
+    for (shape, factors) in LIFT_SHAPES_4 {
+        time_sparse_lift::<4, F>(shape, field, &lift_product(&factors), 3);
+    }
+    for (shape, factors) in LIFT_SHAPES_5 {
+        time_sparse_lift::<5, F>(shape, field, &lift_product(&factors), 3);
+    }
+    for (shape, factors) in LIFT_SHAPES_6 {
+        time_sparse_lift::<6, F>(shape, field, &lift_product(&factors), 3);
+    }
+    for (shape, variables, factors) in WIDE_SHAPES {
+        match variables {
+            6 => time_sparse_lift::<6, F>(shape, field, &wide_product(&factors), 3),
+            7 => time_sparse_lift::<7, F>(shape, field, &wide_product(&factors), 3),
+            _ => time_sparse_lift::<8, F>(shape, field, &wide_product(&factors), 3),
+        }
+    }
+}
+
+fn lift_product<const N: usize, F: KnownOrder>(factors: &[&str]) -> MultivariatePolynomial<N, F> {
+    shapes::product(&factors.iter().map(|g| shapes::p(g)).collect::<Vec<_>>())
+}
+
+/// The shapes of `lift_timings`, by number of variables.
+const LIFT_SHAPES_4: [(&str, [&str; 3]); 2] = [
+    (
+        "constant-4",
+        [
+            "x^3 + y*z*w + 2*w^2 + 1",
+            "x^2*y + z^3 + w + 3",
+            "x^3*w + y^2*z + 5",
+        ],
+    ),
+    (
+        "no-constant-4",
+        [
+            "x^3 + y*z*w + 2*w^2",
+            "x^2*y + z^3 + w",
+            "x^3*w + y^2*z + z",
+        ],
+    ),
+];
+const LIFT_SHAPES_5: [(&str, [&str; 3]); 2] = [
+    (
+        "constant-5",
+        [
+            "x^3 + y*z*w + 2*u^2 + 1",
+            "x^2*y + z^3 + w*u + 3",
+            "x^3*w + y^2*z + u + 5",
+        ],
+    ),
+    (
+        "no-constant-5",
+        [
+            "x^3 + y*z*w + 2*u^2",
+            "x^2*y + z^3 + w*u",
+            "x^3*w + y^2*z + u",
+        ],
+    ),
+];
+const LIFT_SHAPES_6: [(&str, [&str; 3]); 4] = [
+    (
+        "constant-6",
+        [
+            "x^3 + y*z*w + 2*u^2*v + 1",
+            "x^2*y + z^3 + w*u + v + 3",
+            "x^3*w + y^2*z + u*v + 5",
+        ],
+    ),
+    (
+        "no-constant-6",
+        [
+            "x^3 + y*z*w + 2*u^2*v",
+            "x^2*y + z^3 + w*u + v",
+            "x^3*w + y^2*z + u*v",
+        ],
+    ),
+    (
+        "no-constant-6-high",
+        [
+            "x^4 + y^2*z*w + 2*u^3*v",
+            "x^3*y + z^4 + w*u + v^2",
+            "x^3*w + y^3*z + u*v^3",
+        ],
+    ),
+    (
+        "shifted-6",
+        [
+            "x^3 + 3*x^2 + 3*x + 1 + y*z*w + 2*u^2*v",
+            "x^2*y + 2*x^2 + z^3 + w*u + v",
+            "x^3*w + y^2*z + u*v + x",
+        ],
+    ),
+];
+
+/// The development figures of `docs/research/2409-sparse-lifting.md`:
+///
+/// ```text
+/// cargo test --release --test multivariate_factorize_small_fields -- --ignored --nocapture \
+///     --test-threads 1 sparse_lift_timings
+/// ```
+#[test]
+#[ignore = "a timing harness for the research note of #2409, not a check"]
+fn sparse_lift_timings() {
+    println!(
+        "| shape | field | variables | terms | degree | dense lift, ms | sparse lifting, ms | ratio |"
+    );
+    println!("|---|---|---|---|---|---|---|---|");
+    time_sparse_lift_field::<Zp32003>("GF(32003)");
+    time_sparse_lift_field::<Goldilocks>("Goldilocks");
+    time_sparse_lift_field::<Bn254Fr>("BN254 Fr");
 }
 
 /// `count` polynomials of degree `degree` in `x`, each `x^degree` plus four terms of total degree
