@@ -66,10 +66,12 @@ use crate::{
 /// Point count above which [`interpolate`] builds a tree, for an element of at most 4 bytes.
 ///
 /// Measured by `examples/subproduct_crossover.rs`, not derived: the largest swept `n` at which the
-/// tree does **not** win by more than 10%. The tree cannot pay at small `n` because it allocates
-/// `O(n log n)` polynomial objects where the quadratic form works in two flat arrays — measured at
-/// 37 bytes per point against 5 — and because its divisions only reach #193's Newton route once a
-/// node's modulus passes *that* crossover, 1024 coefficients at this width.
+/// tree does **not** win by more than 10%. When measured, the tree could not pay at small `n`
+/// because it allocated `O(n log n)` polynomial objects where the quadratic form works in two flat
+/// arrays — measured at 37 bytes per point against 5 — and because its divisions only reach #193's
+/// Newton route once a node's modulus passes *that* crossover, 1024 coefficients at this width.
+/// #2561 removed the per-node allocations, so this and the other tiers are probably now high
+/// (#2583 re-sweeps them).
 pub(crate) const TREE_CROSSOVER_32_BIT: usize = 64;
 
 /// The same, for an element of 5 to 8 bytes.
