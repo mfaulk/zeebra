@@ -5,6 +5,7 @@
 
 #[cfg(feature = "research-work")]
 use super::gcd_profile::{self, Phase};
+use rand::{prelude::StdRng, CryptoRng, RngCore, SeedableRng};
 use std::collections::HashMap;
 
 use crate::{
@@ -13,6 +14,20 @@ use crate::{
     },
     FiniteField, KnownOrder, Monomial, Polynomial, UnivariatePolynomial,
 };
+
+/// How many points [`SparseMultiPoly::gcd`] tries for an image that shows the primitive parts
+/// coprime, before the subresultant PRS (#2552). In a field of at least twice as many elements as
+/// the degree of the leading coefficients and the resultant, all three miss coprime operands with
+/// probability at most one in eight.
+const COPRIME_IMAGE_POINTS: usize = 3;
+
+/// The seed of those points, fixed so that a GCD reads the same points on every call.
+const COPRIME_IMAGE_SEED: u64 = 0x2552;
+
+/// The fewest terms, in the two primitive parts together, at which [`SparseMultiPoly::gcd`] tries
+/// the images. Below it the PRS is about as cheap as the evaluations, and small inputs, which
+/// the recursion through contents makes many of, take the PRS exactly as before #2552.
+const COPRIME_IMAGE_MIN_TERMS: usize = 32;
 
 /// Which polynomial-remainder sequence [`SparseMultiPoly::gcd`] runs.
 ///
@@ -490,7 +505,8 @@ impl<const N: usize, F: FiniteField> SparseMultiPoly<N, F> {
     /// normalized and `gcd(0, 0)` is zero; the GCD of anything with a nonzero constant is one,
     /// since a nonzero constant is a unit.
     ///
-    /// [`GcdRoute::default`] — Collins' subresultant PRS. [`Self::gcd_by`] chooses.
+    /// [`GcdRoute::default`] — Collins' subresultant PRS, after a test by images that answers
+    /// most coprime inputs without it. [`Self::gcd_by`] chooses.
     pub fn gcd(&self, other: &Self) -> Self {
         self.gcd_by(other, GcdRoute::default())
     }
@@ -506,7 +522,29 @@ impl<const N: usize, F: FiniteField> SparseMultiPoly<N, F> {
     /// bounded on `KnownOrder` and returns the refusal. Falling back to another route silently
     /// would be worse than either: a caller who asked for the asymptotics would get the constant
     /// factors and no indication.
+    ///
+    /// Before [`GcdRoute::SubresultantPrs`] runs on primitive parts of 32 terms or more, they
+    /// are evaluated at a few points in every variable but the main one, and images that keep their degrees and are
+    /// coprime prove the primitive parts coprime (#2552); see `coprime_by_images`. The sequence's
+    /// operands can grow to hundreds of thousands of terms on an answer of one, as on #2501's
+    /// degree-32 shape. Images that prove nothing cost a few evaluations, and the sequence runs.
+    /// The reference route, [`GcdRoute::PrimitivePrs`], runs as it did.
     pub fn gcd_by(&self, other: &Self, route: GcdRoute) -> Self {
+        self.gcd_with(other, route, &mut |a, b, variable| {
+            let mut rng = StdRng::seed_from_u64(COPRIME_IMAGE_SEED);
+            Self::coprime_by_images(a, b, variable, COPRIME_IMAGE_POINTS, &mut rng)
+        })
+    }
+
+    /// [`Self::gcd_by`], with `coprime` asked, before the subresultant PRS, whether the primitive
+    /// parts `a` and `b` in the main variable are coprime. It may answer `false` for coprime
+    /// operands, which costs only the PRS, and must never answer `true` for others.
+    fn gcd_with(
+        &self,
+        other: &Self,
+        route: GcdRoute,
+        coprime: &mut dyn FnMut(&Self, &Self, usize) -> bool,
+    ) -> Self {
         #[cfg(feature = "research-work")]
         let _call = gcd_profile::enter();
         if self.is_zero() {
@@ -539,6 +577,17 @@ impl<const N: usize, F: FiniteField> SparseMultiPoly<N, F> {
             .expect("the content divides every coefficient");
         if a.degree_in(variable) < b.degree_in(variable) {
             std::mem::swap(&mut a, &mut b);
+        }
+
+        // A `b` constant in `variable` ends the PRS at once, and with no other variable the
+        // images would be the operands themselves.
+        if route == GcdRoute::SubresultantPrs
+            && a.terms.len() + b.terms.len() >= COPRIME_IMAGE_MIN_TERMS
+            && b.degree_in(variable) > 0
+            && (0..N).any(|i| i != variable && (a.degree_in(i) > 0 || b.degree_in(i) > 0))
+            && coprime(&a, &b, variable)
+        {
+            return content.normalized();
         }
 
         let primitive = match route {
@@ -665,6 +714,64 @@ impl<const N: usize, F: FiniteField> SparseMultiPoly<N, F> {
         }
     }
 
+    /// Whether an image at one of `points` random points shows `a` and `b`, primitive in
+    /// `variable`, coprime: the images in `variable`, with every other variable at the point's
+    /// coordinate, keep both degrees and have no common factor.
+    ///
+    /// A certificate and never a guess. A common factor `g` of positive degree in `variable` has
+    /// a leading coefficient dividing those of `a` and `b`, which the point does not vanish on,
+    /// so the image of `g` keeps its positive degree and divides both images. A common factor of
+    /// degree zero in `variable` divides the contents, which are one. So coprime images leave no
+    /// common factor. The converse fails at the points where a leading coefficient or the
+    /// resultant in `variable` vanishes: `false` says only that no point tried was good.
+    ///
+    /// The coordinates are drawn by `F::random`, so over an extension field they spread over all
+    /// of it, and the argument holds for points of any extension of the coefficient field, which
+    /// is how `factorize::coprime_over_extension` uses this.
+    pub(super) fn coprime_by_images<R: RngCore + CryptoRng>(
+        a: &Self,
+        b: &Self,
+        variable: usize,
+        points: usize,
+        rng: &mut R,
+    ) -> bool {
+        let others: Vec<usize> = (0..N)
+            .filter(|&i| i != variable && (a.degree_in(i) > 0 || b.degree_in(i) > 0))
+            .collect();
+        let mut point = [F::one(); N];
+        for _ in 0..points {
+            for &i in &others {
+                point[i] = F::random(rng);
+            }
+            let Some(image_a) = a.image_keeping_degree(variable, &point) else {
+                continue;
+            };
+            let Some(image_b) = b.image_keeping_degree(variable, &point) else {
+                continue;
+            };
+            if crate::gcd(&image_a, &image_b).is_one() {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// The image of `self` in `variable`, with every other variable at its coordinate of
+    /// `point`, whose coordinate of `variable` must be one; `None` where the degree drops.
+    fn image_keeping_degree(
+        &self,
+        variable: usize,
+        point: &[F; N],
+    ) -> Option<UnivariatePolynomial<F>> {
+        let degree = self.degree_in(variable) as usize;
+        let mut coefficients = vec![F::zero(); degree + 1];
+        for (monomial, coefficient) in self.terms.iter() {
+            coefficients[monomial.exponents()[variable] as usize] +=
+                *coefficient * monomial.eval(point);
+        }
+        (!coefficients[degree].is_zero()).then(|| UnivariatePolynomial::new(&coefficients))
+    }
+
     /// `base^exponent`, by repeated multiplication. `base^0` is one.
     fn power(base: &Self, exponent: u32) -> Self {
         (0..exponent).fold(Self::one(), |product, _| &product * base)
@@ -684,6 +791,23 @@ impl<const N: usize, F: FiniteField> SparseMultiPoly<N, F> {
 }
 
 impl<const N: usize, F: KnownOrder> SparseMultiPoly<N, F> {
+    /// [`Self::gcd`], where points of an extension of the field can also show the primitive
+    /// parts coprime (#2552).
+    ///
+    /// A field with fewer elements than the leading coefficients and the resultant have zeros
+    /// can have no point at which the images are coprime: on #2501's degree-32 shape GF(3) has
+    /// none. Coprimality is a property of the polynomials and not of the field the point is in,
+    /// so points of `GF(q^k)` serve, under the guard `factorize::coprime_over_extension`
+    /// documents, which never extends a large field. The squarefree decomposition and the
+    /// factorization take their GCDs here.
+    pub(super) fn gcd_extending(&self, other: &Self) -> Self {
+        self.gcd_with(other, GcdRoute::default(), &mut |a, b, variable| {
+            let mut rng = StdRng::seed_from_u64(COPRIME_IMAGE_SEED);
+            Self::coprime_by_images(a, b, variable, COPRIME_IMAGE_POINTS, &mut rng)
+                || super::factorize::coprime_over_extension(a, b, variable)
+        })
+    }
+
     /// [`Self::gcd_by`] for a route that can refuse.
     ///
     /// The two polynomial-remainder sequences always answer, so this differs from [`Self::gcd_by`]
@@ -1072,7 +1196,7 @@ impl<const N: usize, F: KnownOrder> SparseMultiPoly<N, F> {
             .expect("the visible part divides its own polynomial");
         let mut multiplicity = 1u32;
         while !level.is_one() {
-            let next = level.gcd(&rest);
+            let next = level.gcd_extending(&rest);
             rest = rest
                 .exact_div(&next)
                 .expect("a visible factor of the next level occurs again in the remainder");
@@ -1221,7 +1345,7 @@ impl<const N: usize, F: KnownOrder> SparseMultiPoly<N, F> {
         }
         let mut repeated = self.clone();
         for index in 0..N {
-            repeated = repeated.gcd(&self.derivative(index));
+            repeated = repeated.gcd_extending(&self.derivative(index));
             if repeated.is_one() {
                 break;
             }
