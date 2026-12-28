@@ -20,8 +20,6 @@ identity (#2532: the rows are data; the generators that wrote them moved out).
 whose identity is not the frozen one, and writes the `m34_matrix --catalog` file. Gamba fixtures
 are GPL-3.0 and are read from `--gamba DIR`; the catalog then holds them, so do not commit it.
 `catalog --freeze` writes the identities into the manifest instead: for new rows only.
-`freeze-catalog` wrote the committed permutation catalog once, with the generators at `--revision`;
-it is the record of how the frozen rows were produced, and left with the generators (#2533).
 `flags` prints a tier's `m34_matrix` flags and the limits of its `bench-job` manifest.
 `arms` (#1803, M42 package 0) writes a `bench-job` manifest that reads every row on every route the
 dispatcher could have taken (`route_arms`), at each count of the tier's preset (`preset`: 1, 8, 16
@@ -292,52 +290,6 @@ def check_identity(row, record):
         raise ValueError(f'{row["id"]}: regenerated row differs from the manifest in {", ".join(changed)}')
 
 
-def generator_digests(paths, revision):
-    """The sha256 of each generator source file at `revision` (#2532). A frozen record carries
-    these beside the generator's revision, so the repository the generators moved to can check it
-    holds the exact code that wrote the row."""
-    digests = {}
-    for path in sorted(paths):
-        blob = subprocess.run(['git', 'show', f'{revision}:{path}'], capture_output=True, text=True,
-                              check=True).stdout
-        digests[path] = hashlib.sha256(blob.encode()).hexdigest()
-    return digests
-
-
-def freeze_catalog(m, directory, rows=None, revision=None):
-    """Write one frozen record per permutation row into `directory` (#2532), validated and checked
-    against the manifest's frozen identity. Each record is built by its generator's own `catalog`
-    command at `revision`, carries `generator_digests`, and is then validated; `freeze-catalog` is
-    the record of how the committed catalog was written, and it leaves with the generators (#2533)."""
-    revision = revision or campaign_record.head()
-    written = []
-    for row in m['rows']:
-        source, kind = row['source'], row['source']['kind']
-        if kind not in FROZEN:
-            continue
-        if rows is not None and row['id'] not in rows:
-            continue
-        script = {'permutation': 'tools/permutation_corpus.py',
-                  'permutation-slice': 'tools/permutation_slice_corpus.py'}[kind]
-        # The generator CLI writes the row at its own task; the manifest's is stamped on after,
-        # as `build` did when it still rebuilt rows.
-        call = [sys.executable, str(ROOT / script), 'catalog', f'{source["name"]}@{source["field"]}',
-                '--revision', revision]
-        out = subprocess.run(call, capture_output=True, text=True)
-        if out.returncode:
-            raise ValueError(f'{row["id"]}: {" ".join(call)}: {out.stderr.strip()[-300:]}')
-        record = dict(json.loads(out.stdout)[0], id=row['id'], task=row['task'])
-        check_identity(row, record)
-        record['generator_digests'] = generator_digests(
-            {record['generator']['path'], 'tools/permutation_models.py'}, revision)
-        corpus_lineage.validate_record(record)
-        path = directory / f'{row["id"]}.json'
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(record, indent=1) + '\n')
-        written.append(row['id'])
-    return written
-
-
 def flags(m, tier, engine):
     """`m34_matrix` flags of a tier. The wall is the solver's, inside the job's."""
     t = m['tiers'][tier]
@@ -568,12 +520,6 @@ def main():
     cat.add_argument('--gamba', help='directory holding the gamba fixtures')
     cat.add_argument('--row', action='append', help='only these row ids')
     cat.add_argument('--freeze', action='store_true', help='write identities of rows that have none')
-    freeze = sub.add_parser('freeze-catalog',
-                            help='write the frozen permutation catalog (#2532); one-shot, and it '
-                                 'left with the generators it reads (#2533)')
-    freeze.add_argument('--dir', type=Path, default=CATALOG, help='the catalog directory')
-    freeze.add_argument('--row', action='append', help='only these row ids')
-    freeze.add_argument('--revision', help='the commit to record as the generator (default: HEAD)')
     show = sub.add_parser('flags', help="a tier's runner flags and job limits")
     show.add_argument('--tier', choices=TIERS, required=True)
     show.add_argument('--engine', default='adaptive')
@@ -645,14 +591,6 @@ def main():
     if args.command in ('check', 'catalog') and args.air and args.bin is None:
         parser.error('--air requires --bin')
     m = json.loads(MANIFEST.read_text())
-    if args.command == 'freeze-catalog':
-        try:
-            written = freeze_catalog(m, args.dir, args.row, args.revision)
-        except (ValueError, OSError, subprocess.CalledProcessError) as e:
-            print(f'campaign_manifest freeze-catalog: {e}', file=sys.stderr)
-            return 2
-        print(f'wrote {len(written)} records to {args.dir.relative_to(ROOT)}')
-        return 0
     if args.command == 'flags':
         print(' '.join(flags(m, args.tier, args.engine)))
         print(json.dumps(job_limits(m, args.tier)))
