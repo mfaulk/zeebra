@@ -1,7 +1,7 @@
 //! What Graeffe root finding costs against degree, stage by stage, with the quadratic comparand.
 //!
 //! Gate D of #84. The target degree is `3^13 = 1 594 323` over KoalaBear — the working degree of
-//! the disclosed `R_P = 8` CICO-2 solve (`docs/research/elimination-beyond-grobner.md` §2.1) —
+//! the disclosed `R_P = 8` CICO-2 solve (`elimination-beyond-grobner.md`, moved out in #2534, §2.1) —
 //! which needs order-2 Graeffe steps over domains of `2^21` points, inside KoalaBear's two-adic
 //! ceiling of `2^24`.
 //!
@@ -16,7 +16,7 @@
 //! 3. **What none of it is evidence for** — printed, not left to the reader.
 //!
 //! Post-#161. The pre-#161 figures this binary first produced are kept in
-//! `docs/research/graeffe-root-finding.md` §4.4 beside the current ones.
+//! `docs/research/graeffe-root-finding-findings.md` §4.4 beside the current ones.
 //!
 //! ```text
 //! cargo run --release --example graeffe_root
@@ -50,7 +50,7 @@ use zeebra::{
 
 /// KoalaBear, `2^31 - 2^24 + 1`, in a `u64`.
 ///
-/// The width `docs/research/graeffe-root-finding.md` §6.1's transform curve was taken at, so the
+/// The width `docs/research/graeffe-root-finding-findings.md` §6.1's transform curve was taken at, so the
 /// per-transform figures here are comparable with it.
 type KoalaBearIn64 = PrimeFieldElement64<2_130_706_433>;
 
@@ -77,7 +77,7 @@ const TRANSFORM_PEAK_MULTIPLIER: usize = 4;
 /// The most field operations the subgroup search is allowed to need before a row is skipped.
 ///
 /// About five minutes at this box's ~640 M field multiplications per second
-/// (`docs/research/graeffe-root-finding.md` §6.1). It exists because the per-measurement wall
+/// (`docs/research/graeffe-root-finding-findings.md` §6.1). It exists because the per-measurement wall
 /// budget is checked *after* a measurement and this one stage can be days long over a field whose
 /// odd part is large.
 const SUBGROUP_SEARCH_OPERATION_CEILING: f64 = 2e11;
@@ -435,7 +435,7 @@ fn print_scope() {
     println!(
         "- It is **not** evidence about `poseidon31-cico-rf6-rp8`. The per-family cost measured \
          here is separate from the number of families a CICO-2 witness needs, which is an open \
-         question tracked in `docs/research/graeffe-root-finding.md` §11 — §9.3's estimate there \
+         question tracked in `graeffe-root-finding.md` (moved out in #2534) §11 — §9.3's estimate there \
          is marked superseded pending verification and is not quoted."
     );
     println!(
@@ -446,7 +446,7 @@ fn print_scope() {
     println!(
         "- Timings are **post-#161**: `evaluate` and `interpolate` are the iterative in-place \
          kernel at their `1 n B` and `2 n B` floors (`fast-univariate.md` §3.3). The pre-#161 \
-         figures are kept in `docs/research/graeffe-root-finding.md` §4.4, marked as such, because \
+         figures are kept in `docs/research/graeffe-root-finding-findings.md` §4.4, marked as such, because \
          they are what quantifies #161's effect on a downstream consumer."
     );
 }
@@ -573,7 +573,7 @@ fn main() {
     println!(
         "`graeffe_root` is [P937] Algorithm 2's forward phase with [P937] §5.3's progressive \
          degree reduction and [PC] Algorithm 2 line 8's gcd descent. See \
-         `docs/research/graeffe-root-finding.md` §3.5 and §3.6."
+         `docs/research/graeffe-root-finding-findings.md` §3.5 and §3.6."
     );
     println!();
     println!("Degrees: {degrees:?}");

@@ -724,7 +724,7 @@ piecewise: above the L2 footprint the exponent is **2.9953 ± 0.0285** with a wo
 — cubic to within the measurement, including at order 4 374 whose 153 MB matrix exceeds a CCX's L3,
 so there is no cache cliff to model — and below it 2.79, which is fixed per-determinant overhead the
 small orders cannot amortize. `fit_power_law` and `time_sylvester_determinants` are the public
-instruments. See [`docs/research/resultant-elimination.md`](../research/resultant-elimination.md)
+instruments. See [`docs/research/resultant-elimination-findings.md`](../research/resultant-elimination-findings.md)
 §6.9.
 
 #### From the eliminant to a verified point
@@ -791,8 +791,8 @@ Unlimited unless set. `ResultantPointOptions::resultant` is the eliminant's `Res
 (kernel, concurrency, off-domain checks, early termination), and `eliminate` names which of the
 pair's two variables the resultant removes. The route was built and tested on random pairs with
 planted points and on random systems reduced or sliced to two variables, differentially against
-`solve_zero_dimensional`; the admitted two-variable slices of the permutation corpus (#2478,
-`tools/permutation_slice_corpus.py`) landed after it was written and have not yet been run through
+`solve_zero_dimensional`; the admitted two-variable slices of the permutation corpus (#2478, the
+frozen records of `research/1442-campaign/catalog/`) landed after it was written and have not yet been run through
 it (#2496). What the route costs per stage on synthetic rows of that shape, beside the default
 route's counters, is [`docs/research/2480-resultant-recost.md`](../research/2480-resultant-recost.md):
 the sampling stage dominates the eliminant, root finding dominates the route to a point at the

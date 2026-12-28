@@ -32,7 +32,7 @@
 //! point of the exercise, and as measured it goes to the piecewise model: a single law misses by
 //! 14.9% with residual signs that flip twice, while above L2 the exponent is 2.9953 ± 0.0285 with a
 //! worst residual of 3.7%. Below L2 it is 2.79 — fixed per-determinant overhead the small orders
-//! cannot amortize. See `docs/research/resultant-elimination.md` §6.9.
+//! cannot amortize. See `docs/research/resultant-elimination-findings.md` §6.9.
 //!
 //! The degrees are chosen so the matrix order is the variable and nothing else is: degree 1 in the
 //! surviving variable and `order / 2` in the eliminated one. Each matrix entry is then a linear
@@ -341,7 +341,7 @@ fn main() {
     println!("|---:|---:|---:|---:|");
     for &order in &orders {
         let determinants = determinants_at(order).max(concurrency);
-        // The cubic anchor from `resultant-elimination.md` §6.5: 2.868 ms at order 162.
+        // The cubic anchor from `resultant-elimination-findings.md` §6.5: 2.868 ms at order 162.
         let each = 2.868e-3 * (order as f64 / 162.0).powi(3);
         let predicted = each * determinants as f64 * repeats as f64 / concurrency as f64;
         budget += predicted;

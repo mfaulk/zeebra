@@ -33,7 +33,7 @@ pub enum Choice {
     /// Grevlex-then-FGLM, because **a refusal from that route is cheap next to F4's**: the classical
     /// walk's binding budget is computed from `D` and checked before its dense blocks are
     /// allocated, while F4's is discovered during elimination and so costs the whole elimination up
-    /// to the crossing. §4.3 of `docs/MILESTONE-RESOURCE-AWARE-CRYPTANALYSIS.md` measures the
+    /// to the crossing. §4.3 of `docs/research/resource-aware-solving-findings.md` measures the
     /// difference at 28.3 s against 36 ms. Since #1114 a quotient outside the classical envelope is
     /// first offered to Wiedemann, so a refusal also pays for the multiplication operators.
     ConservativeOpening,

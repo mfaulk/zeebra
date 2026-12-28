@@ -105,5 +105,5 @@ Against package A's Z0, at 1, 8, 16 and 32 workers, three pairs a cell, through 
 
 - Nothing at 16 or 32 workers, and nothing pinned. The signature arm on the AIR chain was stopped at 60 s at `1a72874b`; M42 read it to 4 hours.
 - That a linear generator is why conventional F4 wins the AIR chain. The feature separates the two families read and no input was built to test it. Substituting the linear generators away leaves 48 of them and quadratics on chain 1, which no sparse cubic rule takes.
-- Anything about a sparse quartic, Noon from 23 variables or Feistel-MiMC from 14 rounds, which [`1878-poseidon2-koalabear-dispatch.md`](1878-poseidon2-koalabear-dispatch.md) §7 says `sparse_cubic` would also move. Among the cached rows it takes only §3's 13.
+- Anything about a sparse quartic, Noon from 23 variables or Feistel-MiMC from 14 rounds, which [`1878-poseidon2-koalabear-dispatch.md (moved out in #2534)`] §7 says `sparse_cubic` would also move. Among the cached rows it takes only §3's 13.
 - The equality corpus runs `sparse_cubic_linear` in its rules arm; the two bilinear switches are not in that arm.

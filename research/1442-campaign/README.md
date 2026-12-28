@@ -27,8 +27,8 @@ manifest and tiers*, has the commands.
   per row in [`catalog/`](catalog/), checked by `check` against the manifest's frozen identity.
   Nothing rebuilds a row here; each record names the commit of the generator that wrote it and
   carries the digests of its generator sources. The generators moved out of this repository with
-  the model implementations (#2533). `docs/research/crypto-corpus-families.md` names the best
-  published attack each admitted row sits below.
+  the model implementations (#2533); each record's `generator.parameters.frontier` names the best
+  published attack the row sits below.
 - **A `T-PT1` permutation row may have no base-field point** (#1827). The rows are CICO slices,
   not planted, so a seed's variety can have no point over its field (probability about 1/e).
   Such a row stays here under its id, marked `"base_field_point": false`, and is scored
@@ -37,7 +37,7 @@ manifest and tiers*, has the commands.
   seed, and it names the row it `"replaces"`. The choice reads existence only
   (`docs/MILESTONE-SOLVING-AT-SCALE.md` §5); `check` enforces the shape of the rule.
   `pt-poseidon2-rf2-rp2-s0@koalabear` has none and s6 replaces it
-  (`docs/research/koalabear-point-seeds.md`).
+  (`docs/research/koalabear-point-seeds.md`, moved out in #2534).
 - **The #1451 MinRank rows** are public gamba fixtures under GPL-3.0. The manifest holds their revision,
   SHA-256 and digest, not their equations. Their parameters are the file name's;
   `docs/research/minrank-fixtures.md` says what they mean (#1451).

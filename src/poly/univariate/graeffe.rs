@@ -8,7 +8,7 @@
 //! `p - 1` has a large power of two and a small odd part.
 //!
 //! # References
-//! * `docs/research/graeffe-root-finding.md` — the transcription this follows, with the papers.
+//! * `docs/research/graeffe-root-finding-findings.md` — the transcription this follows, with the papers.
 //! * \[P937\] Sanso-Vitto, ePrint 2025/937, §4-§5 (Algorithm 2, the single-root variant).
 //! * \[PC\] Zhao-Sanso-Vitto-Ding, ePrint 2025/1916, §3 (Definition 2, Lemmas 1 and 2,
 //!   Algorithms 2 and 3).
@@ -324,7 +324,7 @@ pub fn graeffe_l<F: KnownOrder, R: RngCore + CryptoRng>(
 ///    in the subgroup of order `s`, the odd part of `q - 1`, and when `s` is large that subgroup
 ///    cannot be enumerated: over Goldilocks `s = 2^32 - 1` exceeds any degree of interest, so the
 ///    search below degraded to the quadratic route the method exists to replace — 99.6% of the
-///    call at degree 4 096, measured in `docs/research/graeffe-root-finding.md` §6.5. An order-`q`
+///    call at degree 4 096, measured in `docs/research/graeffe-root-finding-findings.md` §6.5. An order-`q`
 ///    step maps the order-`s` subgroup onto the order-`s/q` one, so steps at the small prime
 ///    factors of `s` shrink the search geometrically. Over Goldilocks that is `3 * 5 * 17 * 257`,
 ///    leaving **65 537**, which is enumerable. `plan_odd_steps` chooses them, and chooses
@@ -753,7 +753,7 @@ fn enumeration_is_cheaper<F: KnownOrder>(order: u128, degree: u32) -> bool {
 /// The order-2 phase drives every base-field root into the subgroup of order `s`, the odd part of
 /// `q - 1`. When `s` is small that subgroup is enumerable and nothing more is needed; when it is
 /// not, the search degrades to the quadratic root finder on a polynomial of the input's degree,
-/// which `docs/research/graeffe-root-finding.md` §6.5 measures at **99.6% of the call** over
+/// which `docs/research/graeffe-root-finding-findings.md` §6.5 measures at **99.6% of the call** over
 /// Goldilocks. An order-`q` step maps the order-`s` subgroup onto the order-`s/q` one, so taking
 /// steps at the small prime factors of `s` shrinks the search geometrically.
 ///

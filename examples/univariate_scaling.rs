@@ -46,7 +46,7 @@
 //! ```
 //!
 //! `points=` replaces the sweep with the **lagrange** stage alone at exactly those point counts,
-//! for comparison against `docs/research/resultant-elimination.md` §4.1, whose table is not in
+//! for comparison against `docs/research/resultant-elimination-findings.md` §4.1, whose table is not in
 //! powers of two.
 
 use std::time::{Duration, Instant};
@@ -557,7 +557,7 @@ fn measure_field<F: KnownOrder>(name: &str, budget: Duration, seed: u64) -> Vec<
 /// Time `lagrange_interpolate` at exact point counts rather than at powers of two.
 ///
 /// For comparison against a table that is not in powers of two:
-/// `docs/research/resultant-elimination.md` §4.1 measures 250 / 500 / 1 000 / 2 000 points, and
+/// `docs/research/resultant-elimination-findings.md` §4.1 measures 250 / 500 / 1 000 / 2 000 points, and
 /// the four-round resultant row it is about needs 13 123.
 fn measure_lagrange_at_counts<F: FiniteField>(name: &str, counts: &[usize], seed: u64) {
     println!("\n\n## {} — lagrange at exact point counts", name);
@@ -659,7 +659,7 @@ fn main() {
                 0x4b0a,
             );
             // The u32-backed KoalaBear is the field the resultant spike runs over, so this is the
-            // row that is directly comparable with `resultant-elimination.md` §4.1.
+            // row that is directly comparable with `resultant-elimination-findings.md` §4.1.
             measure_lagrange_at_counts::<KoalaBear>(
                 "KoalaBear, 2^31 - 2^24 + 1, in a u32",
                 &counts,

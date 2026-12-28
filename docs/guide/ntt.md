@@ -477,7 +477,7 @@ geometric, and an evaluation–interpolation resultant needs an arbitrary point 
 `ns/butterfly` against the coefficient array's size, with the field's **own multiply rate
 re-measured immediately before each row** as the denominator. The question is #68's one untested
 premise — that the post-elimination regime is bound by memory *access* rather than arithmetic —
-specified in `docs/research/graeffe-root-finding.md` §6.3 and answered in §6.3.1.
+specified in `docs/research/graeffe-root-finding-findings.md` §6.3 and answered in §6.3.1.
 
 Taken under `tools/benchlock.sh` on one pinned core at a one-minute load of **5.55**, against the
 binary's own publishable gate of 8:
@@ -699,7 +699,7 @@ reaches is `O(M(n) log n)` with a Karatsuba `M` and not `O(n log^2 n)`, because 
 `FiniteField` — see the `lagrange_interpolate` row above and #559.
 
 The published Graeffe-transform root finder that those stages serve is read and scoped in
-[`docs/research/graeffe-root-finding.md`](../research/graeffe-root-finding.md), with the algorithm
+[`docs/research/graeffe-root-finding-findings.md`](../research/graeffe-root-finding-findings.md), with the algorithm
 as pseudocode, the transform size each registered challenge requires against the ceilings above, and
 a measured answer to whether this crate's NTT is access-bound. That document's §7.2 no-go was
 retracted in part: the disclosed solve's working degree is `3^13`, not a resultant's `3^18`, and it
@@ -756,7 +756,7 @@ measured.
 **97.7% of the time is the forward iteration, i.e. the NTT**, which is why #161 moved this stage
 more than it moved anything else: the same rows were **13.85 s and 384 MB** before the iterative
 kernel landed, so `3^13` is **4.45x faster and 1.97x smaller** for a change in a file this module
-only calls. `docs/research/graeffe-root-finding.md` §4.4 keeps both revisions and §4.4.3 is the
+only calls. `docs/research/graeffe-root-finding-findings.md` §4.4 keeps both revisions and §4.4.3 is the
 difference. The `u32`-backed KoalaBear — the registered challenge's own type — is **2.27 s and
 97 MB**.
 

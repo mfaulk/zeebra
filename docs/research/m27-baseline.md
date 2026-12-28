@@ -430,7 +430,7 @@ between §6.6's width penalty and today's.
 Three point one way by ~1.2x; the smallest order points the **other** way. So the honest bound is a
 **bracket, not a factor**:
 
-> **Any ratio pairing a pre-M25 `resultant-elimination.md` §6.5/§6.6 figure with a figure taken now
+> **Any ratio pairing a pre-M25 `resultant-elimination-findings.md` §6.5/§6.6 figure with a figure taken now
 > carries up to +26% / −8% of unexplained drift, and its sign depends on matrix order.**
 
 A single ~20% correction factor is therefore *not* available, and applying one would be a fourth

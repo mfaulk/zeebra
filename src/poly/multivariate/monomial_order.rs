@@ -248,7 +248,7 @@ pub enum WeightedTieBreak {
 
     /// Last variable first, larger exponent greater.
     ///
-    /// Definition 2 of the FreeLunch paper (`docs/research/griffin-freelunch.md` §2.1): ties go to
+    /// Definition 2 of the FreeLunch paper (`docs/research/weighted-order-tie-break.md`): ties go to
     /// the monomial with the larger exponent at the highest differing index, i.e.
     /// [`Self::Lexicographic`] on the reversed variable labelling. It is **not**
     /// [`Self::ReverseLexicographic`], which favours the smaller exponent there — the two differ

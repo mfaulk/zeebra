@@ -27,7 +27,7 @@ outside every worktree), and exits with the command's status so a failing measur
 caller. Two records whose `START`..`END` windows overlap were not taken under this protocol —
 unless both carry `lock=ccd:` with disjoint CCDs (see *Reserved CCDs* below) — and the log is what
 says so — which is what makes figures taken weeks apart, such as the pre- and
-post-#161 revisions in [`docs/research/graeffe-root-finding.md`](../research/graeffe-root-finding.md)
+post-#161 revisions in [`docs/research/graeffe-root-finding-findings.md`](../research/graeffe-root-finding-findings.md)
 §4.4, comparable with each other.
 
 The lock handles contention and nothing else. Also needed, per invocation:
@@ -1167,7 +1167,7 @@ tools/minrank_pencil.py verify --pencil m5-n5-k4-r2-s1@gf31 --point X1,...,XK
 ```
 
 `verify` checks rank M(x) ≤ r by elimination on the matrices, sharing no code with the equations;
-it exits 0, 1 or 2 as the permutation verifier does. A point of any modelling is checked by its
+it exits 0 for a point, 1 for any other and 2 for a request it cannot read. A point of any modelling is checked by its
 first K coordinates. `research/1789-minrank/smoke.py` runs the small rungs against msolve and
 Singular.
 
@@ -2059,7 +2059,7 @@ A figure already published without its commit can usually be dated from git, whi
 existing `publication bound` declarations came from:
 
 ```sh
-git log -S "37 634.3" --format='%h %ad' --date=short -- docs/research/resultant-elimination.md | tail -1
+git log -S "37 634.3" --format='%h %ad' --date=short -- docs/research/resultant-elimination-findings.md | tail -1
 ```
 
 That is an upper bound, not the measured tree, and it is labelled as one — never written into
@@ -2318,7 +2318,7 @@ timeout 900 cargo run --release --example buchberger_reach -- katsura-6 lex all
 *cost* and which of the mathematically distinct outcomes it reached — a verified point, no
 base-field point, an inconsistent ideal, a positive-dimensional ideal, or a crossed budget. It
 takes about 30 seconds, nearly all of it katsura-7's direct-lex attempt failing. See
-[`docs/MILESTONE-RESOURCE-AWARE-CRYPTANALYSIS.md`](../MILESTONE-RESOURCE-AWARE-CRYPTANALYSIS.md)
+[`docs/research/resource-aware-solving-findings.md`](research/resource-aware-solving-findings.md)
 §4 for the table and what it decided.
 
 `f4_statistics` prints matrix dimensions, how many reductions each matrix absorbed, how much of
@@ -2740,7 +2740,7 @@ Recorded baselines, before/after measurements, and the reasoning behind each opt
 [`docs/MILESTONE-FGLM-SCALABILITY.md`](../MILESTONE-FGLM-SCALABILITY.md),
 [`docs/MILESTONE-SIMD-PARALLELISM.md`](../MILESTONE-SIMD-PARALLELISM.md),
 [`docs/MILESTONE-LARGE-PRIME-FIELDS.md`](../MILESTONE-LARGE-PRIME-FIELDS.md),
-[`docs/MILESTONE-RESOURCE-AWARE-CRYPTANALYSIS.md`](../MILESTONE-RESOURCE-AWARE-CRYPTANALYSIS.md),
+[`docs/research/resource-aware-solving-findings.md`](research/resource-aware-solving-findings.md),
 [`docs/MILESTONE-DEGREE-AWARE-F4.md`](../MILESTONE-DEGREE-AWARE-F4.md),
 and
 [`docs/MILESTONE-COMPETITIVE-ALGEBRA.md`](../MILESTONE-COMPETITIVE-ALGEBRA.md).

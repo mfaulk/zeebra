@@ -310,7 +310,7 @@ fit, but 2.868 ms × 81^3.116 = 2 541 s; 2 294 s corresponds to ≈3.09.
 **Conditional, each behind its own gate:** #202, #287, #297.
 
 Each delivers a decision with its derivation. The methodological warning is local and recent:
-[`elimination-beyond-grobner.md`](research/elimination-beyond-grobner.md) lines 9-25 record **two
+`elimination-beyond-grobner.md` (moved out in #2534) lines 9-25 record **two
 conclusions already retracted**, both from reasoning off complexity formulas rather than
 implementations. A complexity-formula argument is labelled a hypothesis here, not a result.
 

@@ -227,7 +227,7 @@ a univariate polynomial over the prime field; its degree is not given.
   is the low-memory elimination Zeebra already has, and it is restricted to two polynomials in two
   variables; M47 package R (#2480 to #2483) is what extends it to a route that reaches a point.
 - *Root finding.* `roots`, the Graeffe route and half-GCD
-  ([`graeffe-root-finding.md`](graeffe-root-finding.md), `docs/guide/polynomials.md`).
+  ([`graeffe-root-finding-findings.md`](graeffe-root-finding-findings.md), `docs/guide/polynomials.md`).
 - *Out of core.* Nothing. #88 is open and asks for explicit I/O, not swap.
 
 **Comparison.** None can be drawn. If the full version's elimination turns out to be a resultant
@@ -361,7 +361,7 @@ cheap to generate from the paper's description". The paper has no description to
 and writing a Tip or Monolith model from the specifications to guess at the authors' system would
 be a cipher model built for an attack setting, which #668 keeps out of this repository. The
 admitted corpus has no split-and-lookup family
-([`crypto-corpus-families.md`](crypto-corpus-families.md)), and this note does not propose one.
+(`crypto-corpus-families.md` (moved out in #2534)), and this note does not propose one.
 
 **Disposition.** No issue. Form 2 needs no new importer, form 3 exists, and neither is a
 workload until a full version shows which systems the authors solve (#2488).

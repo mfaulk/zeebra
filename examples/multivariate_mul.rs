@@ -2,7 +2,7 @@
 //! `sparse_multivariate_multiply::route` should select (#243).
 //!
 //! The multiply before #243 materialised every pairwise term-product in one `Vec` and collected
-//! like terms afterwards. `docs/research/resultant-elimination.md` §6.8 measured where that ends
+//! like terms afterwards. `docs/research/resultant-elimination-findings.md` §6.8 measured where that ends
 //! up: the six-round `poseidon31-cico-t16-rf2-rp4` symbolic build held **57.0 GB** peak RSS to
 //! produce **4.3 MB** of polynomial, because `cico_bivariate` cubes sixteen degree-243 bivariate
 //! words as `p * p` then `(p²) * p` and the second step is 3.54 × 10⁹ term-products.

@@ -21,7 +21,7 @@ below.
 | Prototype the Hermite-normal-form conversion? | **No-go.** No row above a second reaches the 1.5x gate (§5). |
 | Chain rows (`wd-*`, the only rows where conversion is the whole cost) | The stability assumption fails and the matrix has order `D / d`. The route's operation floor is 3–150x **above** what the shipped scalar route spends (§4). |
 | Dense stable rows (Katsura, planted quadratics) | Both assumptions hold. The route needs a 2.1–2.4x gain on the scalar stages to move the row 1.5x; the authors' own implementation, on fast matrix multiplication Zeebra does not have, measures 1.2–1.5x at these sizes (§5). |
-| Griffin / FreeLunch rows | Already the paper's matrix, without the stability shortcut. Nothing changes: `griffin-freelunch.md` §4 stands (§6.3). |
+| Griffin / FreeLunch rows | Already the paper's matrix, without the stability shortcut. Nothing changes: `griffin-freelunch.md (moved out in #2534)` §4 stands (§6.3). |
 | What is new for Zeebra | The paper's Corollary 5.4, applied to the route Zeebra already ships: on a stable staircase the last multiplication operator **is** the basis, with no normal forms, and the Wiedemann route uses no other operator. Zeebra builds all `N`. Operator construction is 33–59% of the Wiedemann arm on the dense rows (§6.1). Filed as #1233. |
 
 ## 1. What the paper proves, and under what assumptions
@@ -244,9 +244,9 @@ Passed to #1188 as a note.
 FreeLunch's Lemma 2 matrix, `x_0^{α_0}·1 + Σ x_0^i M_i` of order `D_H`, has the form Theorem 5.2
 gives for `T` the standard monomials free of `x_0`: all column degrees equal `α_0 = D_I / D_H`.
 `matGen` is the `t = D_H` normal forms of that theorem, with no Corollary 5.4 shortcut because the
-staircase is not stable (`griffin-freelunch.md` §4.2). So the paper adds no capability there, and
+staircase is not stable (`griffin-freelunch.md (moved out in #2534)` §4.2). So the paper adds no capability there, and
 its Hermite form buys nothing over the determinant sweep at `D_H ≤ 81` (§4's table).
-`griffin-freelunch.md` §4.1's conclusion and #689's deferral are unchanged.
+`griffin-freelunch.md (moved out in #2534)` §4.1's conclusion and #689's deferral are unchanged.
 
 ## 7. Reopening conditions
 
@@ -270,7 +270,7 @@ Polynomial-matrix arithmetic would then be costed with #689, which wants the sam
   chain rows; on the dense rows the verdict rests on the paper's measured ratios, taken on another
   host with another library.
 - **Anemoi and Griffin instances are not in this repository** (#668). §6.3 is from
-  `griffin-freelunch.md`'s recorded sizes; the identification with Theorem 5.2 was checked against
+  `griffin-freelunch.md (moved out in #2534)`'s recorded sizes; the identification with Theorem 5.2 was checked against
   the lemma as that note states it, not against the FreeLunch paper's proof, and the paper's
   hypothesis `y ≺ x_i` was not checked against FreeLunch's weighted order.
 - **`pquad-12-1`'s 45.7 s and 98 s** are single development attempts from #1039's exploration.

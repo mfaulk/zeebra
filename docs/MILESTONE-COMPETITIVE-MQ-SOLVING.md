@@ -50,7 +50,7 @@ What has landed and is *not* recorded in M26's plan:
 | landed | the figure | where it is recorded |
 |---|---|---|
 | the Euclidean remainder sequence in `src/` | **2 094x** at order 1 458 (137x at 162, 649x at 486); fitted exponent **1.8452** against dense's 2.9431 ± 0.0183 | `structured-sylvester.md:370-392` |
-| #351's root finding at degree 59 049 | `roots` **153.2 s** — **46% below** the ~285 s extrapolation; deflation **0.50 s** | `graeffe-root-finding.md:1988-2016` |
+| #351's root finding at degree 59 049 | `roots` **153.2 s** — **46% below** the ~285 s extrapolation; deflation **0.50 s** | `graeffe-root-finding.md:1988-2016` (moved out in #2534; the `roots` curve stays in `graeffe-root-finding-findings.md` §9.7.4) |
 | #304 / #437, basis held once | `mq-random-10` **29 919 → 29 011 ms**, ~3% | commit `92a262d` |
 | #395 / #409, `max_wall_time` honored during interreduction | — | commit `e6161d6` |
 
@@ -1201,7 +1201,7 @@ requirements to this repository.
 | Minimum 4–5 | Challenge barrier and GF(2^8) importer | **moved out of scope** | #668 moved these criteria and instruments; the prior tree is `9532a9a2`. No current-library claim is substituted for them. |
 | Minimum 6 | Correct field generation and second reference field | **met** | #425/#426; `src/grobner/external/corpus.rs` generates and identifies `GF(32003)` separately. The retained history includes this characteristic, including #456's eliminant task. |
 | Minimum 7 | #428 floor-free statistic or resolution-based refusal | **met** | `CompetitiveBoard::engine_internal_ratios` in `src/grobner/external/board.rs`; a separate engine-internal section, invariant/equivalence gates and a per-library resolution screen. It never replaces process-wall ratios. |
-| Minimum 8 | #318/#319 resolved or bounded; truthful board and documentation | **met with disclosed historical limits** | [Resultant elimination §6.13](research/resultant-elimination.md#613-318-and-319-resolved-and-they-are-two-different-things) distinguishes quiet-box width effects from residual session drift. §15.2 retains failures, missing affinity and non-authoritative rows. This report updates current status without rewriting historical measurements. |
+| Minimum 8 | #318/#319 resolved or bounded; truthful board and documentation | **met with disclosed historical limits** | [Resultant elimination §6.13](research/resultant-elimination-findings.md#613-318-and-319-resolved-and-they-are-two-different-things) distinguishes quiet-box width effects from residual session drift. §15.2 retains failures, missing affinity and non-authoritative rows. This report updates current status without rewriting historical measurements. |
 | Strong 1 | At least 2x complete MQ basis computation, exact output, stage share measured | **met** | The baseline's paired 3.63x A/B above clears the threshold without dividing different sessions. The later shipped-default cohort independently measures 5.86x (§15.3); these are different experiments. |
 | Strong 2 | Complete a published Fukuoka instance | **moved out of scope** | #668; no witness or frontier completion is claimed here. |
 | Strong 3 | Narrow a competitive gap above startup floor, equivalent task and agreed invariants | **met** | #575's `3d0e3759` reduced-basis cohort (§15.3), with checked invariants and process-wall comparisons against Singular. |

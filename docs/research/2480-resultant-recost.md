@@ -1,6 +1,6 @@
 # The bivariate resultant route re-costed per stage on today's kernels, beside the default route's counters (#2480)
 
-**Verdict:** reference. The `16 · 3^(5·rounds)` model of `resultant-elimination.md` §3 describes only the dense kernel, and even there its constant is 3× pessimistic: the counted dense sampling cost is `(16/3) · d^5` products to within 1% at every ladder step (`d = 3^rounds`). The shipped Euclidean kernel makes the eliminant `2 d^4` products (`≈ N²/4` per sample at order `N = 2d`, `2d² + 1` samples), which predicted the `d = 243` count to 5% from the `d ≤ 81` ladder; the dense default costs 59× that at `d = 27` and 201× at `d = 81`, so the kernel default is still the first thing to fix (a bench read, not re-decided here). The 2× degree bound is the second, but not as a sampling saving alone: early termination halves the determinants and, with the Euclidean kernel, spends the saving on its own `S²/2` Newton-tail subtractions, which equal the determinant work at every step and make the terminated run *slower* at `d = 243` (12.7 s against 12.1 s). After those two, the first stage that is not the eliminant is root finding: at `d = 81` on `m31` and Goldilocks it costs more wall than the whole eliminant. Against the default route on the same pairs, the resultant's counted products are 2 000× fewer than direct-lex F4 at `d = 9` (which does not finish `d = 27`), 23× fewer than grevlex-then-FGLM at `d = 27`, 101× at `d = 81` and 364× at `d = 243`, a ratio that grows linearly in `d` because the FGLM operator's entries do.
+**Verdict:** reference. The `16 · 3^(5·rounds)` model of `resultant-elimination-findings.md` §3 describes only the dense kernel, and even there its constant is 3× pessimistic: the counted dense sampling cost is `(16/3) · d^5` products to within 1% at every ladder step (`d = 3^rounds`). The shipped Euclidean kernel makes the eliminant `2 d^4` products (`≈ N²/4` per sample at order `N = 2d`, `2d² + 1` samples), which predicted the `d = 243` count to 5% from the `d ≤ 81` ladder; the dense default costs 59× that at `d = 27` and 201× at `d = 81`, so the kernel default is still the first thing to fix (a bench read, not re-decided here). The 2× degree bound is the second, but not as a sampling saving alone: early termination halves the determinants and, with the Euclidean kernel, spends the saving on its own `S²/2` Newton-tail subtractions, which equal the determinant work at every step and make the terminated run *slower* at `d = 243` (12.7 s against 12.1 s). After those two, the first stage that is not the eliminant is root finding: at `d = 81` on `m31` and Goldilocks it costs more wall than the whole eliminant. Against the default route on the same pairs, the resultant's counted products are 2 000× fewer than direct-lex F4 at `d = 9` (which does not finish `d = 27`), 23× fewer than grevlex-then-FGLM at `d = 27`, 101× at `d = 81` and 364× at `d = 243`, a ratio that grows linearly in `d` because the FGLM operator's entries do.
 
 **Measured at:** `75501094`, 2026-12-26, on a macOS 15.7 arm64 laptop (Apple M4 Pro, 14 cores,
 48 GB) shared with other agents' builds; `--release --features research-work` with
@@ -8,7 +8,7 @@
 result.** Every wall in this note is a development figure from that laptop, given so a reader can
 see which stage a count did not explain; the bench host owes the pinned read.
 
-M47 package R, first step (`docs/MILESTONE-RESULTANT-ROUTES.md` §3). Records, the runner and the
+M47 package R, first step (`docs/MILESTONE-RESULTANT-ROUTES.md` (moved out in #2534) §3). Records, the runner and the
 table script are in [`research/2480-resultant-recost/`](../../research/2480-resultant-recost/);
 every table below is cut from its `tables.md`, which `tools/ci-research.sh research-work`
 regenerates from the records and diffs.
@@ -268,6 +268,6 @@ process per arm; `research/2480-resultant-recost/records.jsonl` holds every reco
 `research-work` set, and the README names the binary. The dense kernel was run to `d = 81`
 (21.6 s a row), the Euclidean kernel to `d = 243`, direct lex to `d = 9` plus the `d = 27`
 timeout, grevlex-then-FGLM to `d = 243`. Earlier notes this one re-reads:
-[`resultant-elimination.md`](resultant-elimination.md) §3 and §6,
+[`resultant-elimination-findings.md`](resultant-elimination-findings.md) §3 and §6,
 [`structured-sylvester.md`](structured-sylvester.md) §5.5–5.6,
 [`univariate-primitives-comparison.md`](univariate-primitives-comparison.md) §4.

@@ -185,14 +185,14 @@ fn bench_field<F: FiniteField>(c: &mut Criterion, name: &str) {
 ///
 /// `examples/ntt_access.rs` measures its own multiply rate in-run and quotes this arm beside it, so
 /// the two have to be the same field in the same number of bytes or the comparison is of two
-/// different things. `docs/research/graeffe-root-finding.md` §6.3.
+/// different things. `docs/research/graeffe-root-finding-findings.md` §6.3.
 type KoalaBearIn64 = PrimeFieldElement64<2_130_706_433>;
 
 /// Goldilocks, `2^64 - 2^32 + 1`.
 ///
 /// The one field in the NTT sweep whose two-adicity lets a radix-2 coefficient array leave this
 /// box's 256 MB L3 at a reachable size, which is why the access-bound question is asked over it
-/// (`docs/research/graeffe-root-finding.md` §6.2). `p64` is a *different* 64-bit prime with a
+/// (`docs/research/graeffe-root-finding.md` (moved out in #2534) §6.2). `p64` is a *different* 64-bit prime with a
 /// two-adicity of 2, so it cannot stand in for this one.
 type Goldilocks = PrimeFieldElement64<18_446_744_069_414_584_321>;
 

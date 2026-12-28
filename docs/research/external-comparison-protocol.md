@@ -737,14 +737,14 @@ solutions outside the base field.
 
 | Negative inputs retained separately | T-NONE comparand | Evidence |
 |---|---|---|
-| KoalaBear Poseidon2 R_P = 2, s0, s2–s5, s9, s13, s15 | G with exact root exclusion | [Singular count](koalabear-point-seeds.md#2-the-check) on all eight, G on s0 |
+| KoalaBear Poseidon2 R_P = 2, s0, s2–s5, s9, s13, s15 | G with exact root exclusion | the Singular count (`koalabear-point-seeds.md` §2, moved out in #2534) on all eight, G on s0 |
 | KoalaBear Poseidon2 R_P = 3, s1, s4 | G with exact root exclusion | Singular and Zeebra agree, s3 replaced s1 for P |
 | Goldilocks Poseidon2 R_P = 3, s1 | G with exact root exclusion | [S §1](m42-s-adoption.md) reports none, no paired negative clock |
 | Feistel-MiMC w59, r2 and r4–r9 | G with exact root exclusion | [A §2–3](m42-a-z0.md), Zeebra on all seven, G agrees at r6 and was cancelled at r8 |
 
-The [earlier smoke](crypto-corpus-families.md) also assigns KoalaBear R_P = 0 s0, s1, s2 and
+The earlier smoke (`crypto-corpus-families.md`, moved out in #2534) also assigns KoalaBear R_P = 0 s0, s1, s2 and
 s5 to T-NONE (G eligible, no paired clock). These are outside the M42 negative roster.
-Keep the original input IDs and the [existence-only replacement rule](koalabear-point-seeds.md#3-the-rule-and-why-this-option).
+Keep the original input IDs and the existence-only replacement rule (`koalabear-point-seeds.md` §3, moved out in #2534).
 Feistel-MiMC has no seed to replace.
 
 **Worked score.** On KoalaBear R_P = 2 s0, [#1799 §4](comparand-point-drivers.md#4-laptop-smoke)
@@ -851,7 +851,7 @@ header:
 
 `Frozen at:` is the same declaration under another name, which `m27-baseline.md` already uses. A
 section stating its own commit overrides the document's header for that section, and is what
-`resultant-elimination.md` §6.13 does when it names both ends of an A/B by SHA rather than by
+`resultant-elimination-findings.md` §6.13 does when it names both ends of an A/B by SHA rather than by
 branch — `origin/main today` stops identifying a binary the moment `main` moves.
 
 `tools/check-measurement-provenance.sh` enforces the declaration's presence, over
@@ -865,10 +865,10 @@ A figure already in a document whose commit nobody wrote down can still be dated
 commit that *wrote the figure into the document* is in git:
 
 ```sh
-git log -S "37 634.3" --format='%h %ad' --date=short -- docs/research/resultant-elimination.md | tail -1
+git log -S "37 634.3" --format='%h %ad' --date=short -- docs/research/resultant-elimination-findings.md | tail -1
 ```
 
-That returns `93bb1c25`, which is independently the commit `resultant-elimination.md` §6.5's table
+That returns `93bb1c25`, which is independently the commit `resultant-elimination-findings.md` §6.5's table
 was taken at. The recovery is cheap and it is an **upper bound**: the run happened at or before the
 commit that published it, on a tree that was that branch's head and need not be the published
 commit's tree. Dates do not substitute — this repository has run at ~200 commits a day, so a date
