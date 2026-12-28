@@ -166,9 +166,22 @@ pub fn multimodular_multiplication_crossover<F: FiniteField>() -> u32 {
     let small_primes = super::multimodular::small_primes_are_packed();
     match (std::mem::size_of::<F>(), small_primes) {
         (0..=4, true) => 5120,
-        (0..=4, false) => 32768,
         (_, true) => 1536,
-        (_, false) => 4096,
+        _ => word_primes_crossover::<F>(),
+    }
+}
+
+/// The 64-bit primes' crossover (#1226), 32768 for 4-byte fields and 4096 for wider ones, at which
+/// the cyclic products of Newton division start on the multi-modular route on every architecture.
+///
+/// Their size is a power of two that the precision fills from half to whole, and the 31-bit primes'
+/// lower crossovers sent a half-full product of 2048 or 8192 points through CRT where the truncated
+/// product is faster: `divrem` over `2^64 - 59` at `n` = 1056 took 1.18x as long, and over
+/// Mersenne-31 at 4224 1.17x (#2578). A rule that reads the fill is a follow-up.
+pub(crate) fn word_primes_crossover<F: FiniteField>() -> u32 {
+    match std::mem::size_of::<F>() {
+        0..=4 => 32768,
+        _ => 4096,
     }
 }
 
