@@ -758,7 +758,8 @@ mod tests {
         }
         check::<Goldilocks>("Goldilocks", 1);
         check::<BabyBear>("BabyBear", 2);
-        let half = multimodular_multiplication_crossover::<P64m59>() as usize;
+        // The power of two at or past the crossover, which is not one where the 31-bit primes run.
+        let half = (multimodular_multiplication_crossover::<P64m59>() as usize).next_power_of_two();
         for points in 2 * half - 1..=2 * half + 8 {
             let da = points / 2;
             let before = multimodular_products();

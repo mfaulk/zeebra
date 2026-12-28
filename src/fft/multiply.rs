@@ -143,10 +143,32 @@ pub fn fft_multiplication_crossover<F: FiniteField>() -> u32 {
 /// and loses again at 24574, because a length of `3 * 2^k` pays for a `2^(k+2)`-point transform.
 /// Rounded up, as [`fft_multiplication_crossover`] rounds. No word prime is wider than 8 bytes, so
 /// the wider arm is never reached through the multi-modular route.
+///
+/// # Where the product runs over the 31-bit primes
+///
+/// Where the 31-bit transform has a packed kernel (aarch64 with NEON), the product runs over five
+/// 31-bit primes, three for Mersenne-31, and is about twice as fast (#2570). Re-measured there with
+/// the same instrument, in quarter-octave steps (#2578,
+/// `docs/research/2578-multimodular-crossovers.md`, unpinned M4 Pro figures):
+///
+/// | field | element | primes | the CRT side stays ahead from | threshold |
+/// |---|---|---:|---|---|
+/// | `2^64 - 59` | 8 bytes | 5 | (1280, 1408] | **1536** |
+/// | `2^31 - 1` in a `u64` | 8 bytes | 3 | (1280, 1408] | **1536** |
+/// | Mersenne-31 | 4 bytes | 3 | (4864, 5120] | **5120** |
+///
+/// Neither is a power of two. A product past one wraps onto its transform only 64 coefficients
+/// deep (#2547), so the transform doubles just past `2^k` and Karatsuba wins again until the
+/// octave's first quarter or so: over Mersenne-31 the CRT side is 1.27x ahead at product degree
+/// 4096 and 0.72x behind at 4352. The thresholds sit where it stays ahead. Elsewhere, x86-64
+/// included, the 64-bit primes' figures above stand until the bench host reads the 31-bit route.
 pub fn multimodular_multiplication_crossover<F: FiniteField>() -> u32 {
-    match std::mem::size_of::<F>() {
-        0..=4 => 32768,
-        _ => 4096,
+    let small_primes = super::multimodular::small_primes_are_packed();
+    match (std::mem::size_of::<F>(), small_primes) {
+        (0..=4, true) => 5120,
+        (0..=4, false) => 32768,
+        (_, true) => 1536,
+        (_, false) => 4096,
     }
 }
 
@@ -657,7 +679,7 @@ mod tests {
     }
 
     /// 2^64 - 59, the issue's field: the dispatcher agrees with Karatsuba on both sides of the
-    /// multi-modular crossover, at product degrees 4095 and 4096.
+    /// multi-modular crossover, at product degrees one below it and at it.
     #[test]
     fn test_the_dispatcher_agrees_across_the_multimodular_crossover() {
         type F = Zp18446744073709551557;
@@ -677,26 +699,36 @@ mod tests {
     /// `multiply` takes the multi-modular crossover exactly where the field cannot host the domain.
     #[test]
     fn test_the_crossover_depends_on_whether_the_field_hosts_the_domain() {
+        let wide = multimodular_multiplication_crossover::<Zp18446744073709551557>();
         // 2^64 - 59: two-adicity 2, so any product past 4 points takes the multi-modular crossover.
-        assert_eq!(transform_crossover::<Zp18446744073709551557>(5_000), 4096);
-        assert_eq!(transform_crossover::<Mersenne31>(40_000), 32768);
+        assert_eq!(transform_crossover::<Zp18446744073709551557>(5_000), wide);
+        assert_eq!(
+            transform_crossover::<Mersenne31>(40_000),
+            multimodular_multiplication_crossover::<Mersenne31>()
+        );
         // Goldilocks hosts it, so the in-field figure applies.
         assert_eq!(transform_crossover::<Zp18446744069414584321>(5_000), 512);
         // Zp65537 hosts 2^16 points and no more, and a product up to 64 coefficients past that
         // wraps onto them (#2547): past that, the multi-modular figure.
         assert_eq!(transform_crossover::<Zp65537>(65_535), 512);
         assert_eq!(transform_crossover::<Zp65537>(65_599), 512);
-        assert_eq!(transform_crossover::<Zp65537>(65_600), 4096);
+        assert_eq!(transform_crossover::<Zp65537>(65_600), wide);
     }
 
-    /// The multi-modular crossover is indexed by element width, as measured.
+    /// The multi-modular crossover is indexed by element width, and by which primes the product
+    /// runs over (#2578): the 31-bit primes' figures where their transform is packed, the 64-bit
+    /// primes' elsewhere. Read through the capability, so no architecture is assumed.
     #[test]
-    fn test_the_multimodular_crossover_follows_the_element_width() {
-        assert_eq!(multimodular_multiplication_crossover::<Mersenne31>(), 32768);
-        assert_eq!(
+    fn test_the_multimodular_crossover_follows_the_element_width_and_the_primes() {
+        let expected = match crate::fft::multimodular::small_primes_are_packed() {
+            true => (5120, 1536),
+            false => (32768, 4096),
+        };
+        let got = (
+            multimodular_multiplication_crossover::<Mersenne31>(),
             multimodular_multiplication_crossover::<Zp18446744073709551557>(),
-            4096
         );
+        assert_eq!(got, expected);
     }
 
     /// The dispatcher agrees with schoolbook across all three routes' thresholds.
