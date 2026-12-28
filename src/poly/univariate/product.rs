@@ -628,7 +628,12 @@ mod tests {
                 assert!(!took, "{label}: transform at degrees {da} x {db}");
             }
         }
-        check::<Mersenne31>("Mersenne-31", 40);
+        // Where the 31-bit primes run the two crossovers coincide for Mersenne-31 (#2578).
+        if multimodular_multiplication_crossover::<Mersenne31>()
+            > fft_multiplication_crossover::<Mersenne31>()
+        {
+            check::<Mersenne31>("Mersenne-31", 40);
+        }
         check::<Zp7>("Zp7", 50);
         check::<Gf256>("GF(2^8)", 60);
         check::<Gf13Pow4>("GF(13^4)", 70);
@@ -683,7 +688,11 @@ mod tests {
         assert!(product_route::<Zp12289>(2048, 2047, 80));
         assert!(product_route::<Zp12289>(2048, 2048, 81));
         assert!(product_route::<Zp12289>(2048, 2111, 85));
-        assert!(!product_route::<Zp12289>(3000, 3000, 82));
+        // Past it, Karatsuba or the multi-modular product, which its cost model takes where the
+        // 31-bit primes run (#2578), but never the field's own transform.
+        let before = multimodular_products();
+        let took = product_route::<Zp12289>(3000, 3000, 82);
+        assert_eq!(took, multimodular_products() > before);
     }
 
     /// Through the operator, products `r` past a power of two for `r` in `1..=8`, and either
@@ -713,8 +722,7 @@ mod tests {
         }
         check::<Goldilocks>("Goldilocks", 1);
         check::<BabyBear>("BabyBear", 2);
-        // The power of two at or past the crossover, which is not one where the 31-bit primes run.
-        let half = (multimodular_multiplication_crossover::<P64m59>() as usize).next_power_of_two();
+        let half = multimodular_multiplication_crossover::<P64m59>() as usize;
         for points in 2 * half - 1..=2 * half + 8 {
             let da = points / 2;
             let before = multimodular_products();

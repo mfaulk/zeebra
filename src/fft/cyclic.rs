@@ -17,8 +17,10 @@ use crate::{
         domain::FFTDomain,
         fft_multiplication_crossover,
         interpolate::reverse_tail_and_scale,
-        multimodular::{auxiliary_prime_count, cyclic_multimodular, MAX_LOG_POINTS},
-        multiply::word_primes_crossover,
+        multimodular::{
+            auxiliary_prime_count, cyclic_multimodular, small_primes_are_packed, MAX_LOG_POINTS,
+        },
+        multiply::{small_primes_fill, word_primes_crossover},
         parallel::{team, transform_in_place_with},
     },
     FiniteField,
@@ -44,10 +46,18 @@ impl<F: FiniteField> Cyclic<F> {
     /// Cyclic products of `size` points, a power of two, where a transform beats Karatsuba on a
     /// product of that many points: from [`fft_multiplication_crossover`] in the field, and from
     /// [`word_primes_crossover`] through the auxiliary primes for a word-size prime field whose
-    /// two-adicity is too low, whichever primes the product runs over (#2578). `None` below those,
-    /// and for a field with neither route.
+    /// two-adicity is too low. `None` below those, and for a field with neither route.
     pub(crate) fn past_crossover(size: usize, workers: usize) -> Option<Self> {
         assert!(size.is_power_of_two(), "a cyclic product of {size} points");
+        Self::for_points(size, workers)
+    }
+
+    /// Cyclic products on `points.next_power_of_two()` points for a product that needs `points` of
+    /// them, where a transform beats the truncated product: [`Self::past_crossover`]'s rule, and
+    /// below the 64-bit primes' crossover the 31-bit primes' where they run and `points` fills
+    /// enough of the size ([`small_primes_fill`], #2578).
+    pub(crate) fn for_points(points: usize, workers: usize) -> Option<Self> {
+        let size = points.next_power_of_two();
         if size < fft_multiplication_crossover::<F>() as usize {
             return None;
         }
@@ -57,7 +67,9 @@ impl<F: FiniteField> Cyclic<F> {
             Route::InField(FFTDomain::from_generator(root, size))
         } else {
             let p_minus_one = (-F::one()).word_residue()?;
-            if size < word_primes_crossover::<F>() as usize
+            let past = size >= word_primes_crossover::<F>() as usize
+                || (small_primes_are_packed() && small_primes_fill::<F>(points, size));
+            if !past
                 || log_size > MAX_LOG_POINTS
                 || auxiliary_prime_count(p_minus_one, size).is_none()
             {
@@ -133,7 +145,7 @@ mod tests {
 
     use super::Cyclic;
     use crate::{
-        fft::{fft_multiplication_crossover, multiply::word_primes_crossover},
+        fft::{fft_multiplication_crossover, multimodular_multiplication_crossover},
         fields::{
             Gf256, KoalaBear, Zp18446744069414584321 as Goldilocks,
             Zp18446744073709551557 as P64m59,
@@ -191,7 +203,8 @@ mod tests {
     fn test_no_route_below_the_crossover_or_without_a_transform() {
         let below = (fft_multiplication_crossover::<Goldilocks>() as usize / 2).next_power_of_two();
         assert!(Cyclic::<Goldilocks>::past_crossover(below, 1).is_none());
-        let below = (word_primes_crossover::<P64m59>() as usize / 2).next_power_of_two();
+        let below =
+            (multimodular_multiplication_crossover::<P64m59>() as usize / 2).next_power_of_two();
         assert!(Cyclic::<P64m59>::past_crossover(below, 1).is_none());
         assert!(Cyclic::<Gf256>::past_crossover(1 << 12, 1).is_none());
     }

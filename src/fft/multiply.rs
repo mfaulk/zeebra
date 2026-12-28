@@ -148,41 +148,56 @@ pub fn fft_multiplication_crossover<F: FiniteField>() -> u32 {
 ///
 /// Where the 31-bit transform has a packed kernel (aarch64 with NEON), the product runs over five
 /// 31-bit primes, three for Mersenne-31, and is about twice as fast (#2570). Re-measured there with
-/// the same instrument, in quarter-octave steps (#2578,
-/// `docs/research/2578-multimodular-crossovers.md`, unpinned M4 Pro figures):
+/// the same instrument in quarter-octave steps (#2578,
+/// `docs/research/2578-multimodular-crossovers.md`, unpinned M4 Pro figures), Karatsuba over the
+/// multi-modular product at product degree `2^k - 2`, a transform the product fills:
 ///
-/// | field | element | primes | the CRT side stays ahead from | threshold |
-/// |---|---|---:|---|---|
-/// | `2^64 - 59` | 8 bytes | 5 | (1280, 1408] | **1536** |
-/// | `2^31 - 1` in a `u64` | 8 bytes | 3 | (1280, 1408] | **1536** |
-/// | Mersenne-31 | 4 bytes | 3 | (4864, 5120] | **5120** |
+/// | field | element | primes | 2^9 | 2^10 | 2^11 | 2^12 | 2^13 | threshold |
+/// |---|---|---:|---:|---:|---:|---:|---:|---|
+/// | `2^64 - 59` | 8 bytes | 5 | 0.70x | 1.11x | 1.67x | 2.46x | 3.55x | **1024** |
+/// | `2^31 - 1` in a `u64` | 8 bytes | 3 | 0.88x | 1.31x | 2.07x | 2.99x | 4.39x | **1024** |
+/// | Mersenne-31 | 4 bytes | 3 | 0.36x | 0.56x | 0.81x | 1.24x | 1.80x | **4096** |
 ///
-/// Neither is a power of two. A product past one wraps onto its transform only 64 coefficients
-/// deep (#2547), so the transform doubles just past `2^k` and Karatsuba wins again until the
-/// octave's first quarter or so: over Mersenne-31 the CRT side is 1.27x ahead at product degree
-/// 4096 and 0.72x behind at 4352. The thresholds sit where it stays ahead. Elsewhere, x86-64
-/// included, the 64-bit primes' figures above stand until the bench host reads the 31-bit route.
+/// The threshold is the first power of two the product wins on, which is the shape
+/// `poly::univariate::product`'s cost model is anchored to. A product a few coefficients past a power
+/// of two pays for a transform of twice the size, and loses until it fills enough of it: over
+/// Mersenne-31 the CRT side is 1.27x ahead at product degree 4096, which wraps onto 4096 points
+/// (#2547), and 0.72x at 4352, which takes 8192. So [`multiply`] and Newton division's cyclic
+/// products take these primes only where the product fills its transform past a share that falls
+/// with the size ([`small_primes_fill`]). Elsewhere, x86-64 included, the 64-bit primes' figures
+/// above stand until the bench host reads the 31-bit route.
 pub fn multimodular_multiplication_crossover<F: FiniteField>() -> u32 {
     let small_primes = super::multimodular::small_primes_are_packed();
     match (std::mem::size_of::<F>(), small_primes) {
-        (0..=4, true) => 5120,
-        (_, true) => 1536,
+        (0..=4, true) => 4096,
+        (_, true) => 1024,
         _ => word_primes_crossover::<F>(),
     }
 }
 
-/// The 64-bit primes' crossover (#1226), 32768 for 4-byte fields and 4096 for wider ones, at which
-/// the cyclic products of Newton division start on the multi-modular route on every architecture.
-///
-/// Their size is a power of two that the precision fills from half to whole, and the 31-bit primes'
-/// lower crossovers sent a half-full product of 2048 or 8192 points through CRT where the truncated
-/// product is faster: `divrem` over `2^64 - 59` at `n` = 1056 took 1.18x as long, and over
-/// Mersenne-31 at 4224 1.17x (#2578). A rule that reads the fill is a follow-up.
+/// The 64-bit primes' crossover (#1226): 32768 for 4-byte fields, 4096 for wider ones.
 pub(crate) fn word_primes_crossover<F: FiniteField>() -> u32 {
     match std::mem::size_of::<F>() {
         0..=4 => 32768,
         _ => 4096,
     }
+}
+
+/// Whether a multi-modular transform of `size` points over the 31-bit primes, `points` of which a
+/// product needs, beats Karatsuba (#2578): from [`multimodular_multiplication_crossover`] points,
+/// where the product needs at least `0.83 size`, a share that falls by `0.82` per doubling of
+/// `size`, as the transform grows as `N log N` and Karatsuba as `n^1.585`.
+///
+/// The break-even shares measured on an M4 Pro: 0.81 of 1024 points for `2^64 - 59` and of 4096 for
+/// Mersenne-31, both for a linear product and for Newton division's cyclic ones, and 0.61-0.66 of
+/// the next size, where the rule asks 0.68. Only meaningful where the 31-bit primes run.
+pub(crate) fn small_primes_fill<F: FiniteField>(points: usize, size: usize) -> bool {
+    let first = multimodular_multiplication_crossover::<F>() as usize;
+    if size < first {
+        return false;
+    }
+    let doublings = (size / first).trailing_zeros() as i32;
+    points as f64 >= 0.83 * 0.82f64.powi(doublings) * size as f64
 }
 
 /// How a transform product runs (#2550): today, the threads it may use.
@@ -486,7 +501,8 @@ pub fn multiply_with<F: KnownOrder, R: RngCore + CryptoRng>(
 }
 
 /// The crossover [`multiply`] applies at this product degree: the field's own transform's where its
-/// two-adicity hosts the domain, and the multi-modular product's where it does not.
+/// two-adicity hosts the domain, and the multi-modular product's where it does not, unless the
+/// product fills too little of the 31-bit primes' transform ([`small_primes_fill`]).
 fn transform_crossover<F: KnownOrder>(degree: u32) -> u32 {
     let in_field = fft_multiplication_crossover::<F>();
     if degree < in_field.min(multimodular_multiplication_crossover::<F>()) {
@@ -494,8 +510,14 @@ fn transform_crossover<F: KnownOrder>(degree: u32) -> u32 {
         return in_field;
     }
     let points = degree as usize + 1;
-    if wrapped_size(points).trailing_zeros() <= F::two_adicity() {
+    let size = wrapped_size(points);
+    if size.trailing_zeros() <= F::two_adicity() {
         in_field
+    } else if super::multimodular::small_primes_are_packed()
+        && !small_primes_fill::<F>(points, size)
+    {
+        // A product that barely spills past a power of two keeps Karatsuba (#2578).
+        u32::MAX
     } else {
         multimodular_multiplication_crossover::<F>()
     }
@@ -734,7 +756,7 @@ mod tests {
     #[test]
     fn test_the_multimodular_crossover_follows_the_element_width_and_the_primes() {
         let expected = match crate::fft::multimodular::small_primes_are_packed() {
-            true => (5120, 1536),
+            true => (4096, 1024),
             false => (32768, 4096),
         };
         let got = (

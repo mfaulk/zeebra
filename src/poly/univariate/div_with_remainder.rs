@@ -411,7 +411,7 @@ fn remainder_of<F: FiniteField>(f: &[F], g: &[F], q: &[F], options: ProductOptio
     let cyclic_is_cheaper = linear_transform_cost::<F>(short, long)
         .is_some_and(|linear| (size * size.trailing_zeros() as usize) as f64 <= linear);
     if let Some(cyclic) = cyclic_is_cheaper
-        .then(|| cyclic_products(size, options))
+        .then(|| cyclic_products(low, options))
         .flatten()
     {
         let product = cyclic.multiply(q, g);
@@ -431,14 +431,14 @@ fn remainder_of<F: FiniteField>(f: &[F], g: &[F], q: &[F], options: ProductOptio
     f[..low].iter().zip(product).map(|(a, b)| *a - b).collect()
 }
 
-/// Cyclic products of `size` points for the Newton route, or `None` to take the truncated linear
-/// product: below the transform's crossover, over a field no transform serves, and on a test
-/// thread inside `karatsuba_only`.
-fn cyclic_products<F: FiniteField>(size: usize, options: ProductOptions) -> Option<Cyclic<F>> {
+/// Cyclic products on `points.next_power_of_two()` points for the Newton route, `points` of them
+/// needed, or `None` to take the truncated linear product: below the transform's crossover, over a
+/// field no transform serves, and on a test thread inside `karatsuba_only`.
+fn cyclic_products<F: FiniteField>(points: usize, options: ProductOptions) -> Option<Cyclic<F>> {
     if !transforms_allowed() {
         return None;
     }
-    let cyclic = Cyclic::past_crossover(size, options.workers())?;
+    let cyclic = Cyclic::for_points(points, options.workers())?;
     count_transform(cyclic.is_multimodular());
     Some(cyclic)
 }
@@ -503,7 +503,7 @@ fn quotient_newton<F: FiniteField>(
     let p = k.div_ceil(2);
     let inverse = invert_mod_xk(&reversed_divisor, p, options);
 
-    let mut quotient = match cyclic_products::<F>((k - 1).next_power_of_two(), options) {
+    let mut quotient = match cyclic_products::<F>(k - 1, options) {
         Some(cyclic) => {
             let size = cyclic.size();
             let inverse_values = cyclic.prepare(&inverse);
@@ -580,7 +580,7 @@ fn invert_mod_xk<F: FiniteField>(g: &[F], k: usize, options: ProductOptions) -> 
     for &n in precisions.iter().rev() {
         let p = h.len();
         let g = &g[..g.len().min(n)];
-        let correction = match cyclic_products::<F>((n - 1).next_power_of_two(), options) {
+        let correction = match cyclic_products::<F>(n - 1, options) {
             Some(cyclic) => {
                 let h_values = cyclic.prepare(&h);
                 let product = cyclic.product(&cyclic.prepare(g), &h_values);
@@ -964,10 +964,12 @@ mod tests {
         cyclic_route_recovers::<KoalaBear>(2 * at(fft_multiplication_crossover::<KoalaBear>()), 3);
         // Two-adicity 2: the auxiliary primes serve it, from their own crossover.
         cyclic_route_recovers::<crate::fields::Zp18446744073709551557>(4096, 4);
-        // Two-adicity 9: in the field at 512 points, the linear product at 1024 and 2048, where
-        // neither cyclic route serves, and the auxiliary primes from 4096.
+        // Two-adicity 9: in the field at 512 points, the linear product at 1024, where neither
+        // cyclic route serves unless the 31-bit primes run (#2578), and the auxiliary primes at
+        // 4096.
         type Short = PrimeFieldElement64<7681>;
-        for (size, seed, cyclic) in [(512, 5, true), (1024, 6, false), (4096, 7, true)] {
+        let small = crate::fft::multimodular::small_primes_are_packed();
+        for (size, seed, cyclic) in [(512, 5, true), (1024, 6, small), (4096, 7, true)] {
             let route = crate::fft::cyclic::Cyclic::<Short>::past_crossover(size, 1);
             assert_eq!(route.is_some(), cyclic, "{size}");
             cyclic_route_recovers::<Short>(size, seed);
