@@ -356,6 +356,22 @@ impl<const P: u32> PrimeFieldElement32<P> {
     pub fn value(&self) -> u32 {
         montgomery::to_canonical::<P>(self.value)
     }
+
+    /// The stored word: the residue times `2^32 mod p` in Montgomery form, the residue otherwise.
+    /// Products and sums of elements are the products and sums of their words, so a kernel can
+    /// carry words in and out without converting each one, as the multi-modular product does
+    /// (#2570). [`FiniteField::word_representation`] offers the same pair behind function pointers.
+    #[inline(always)]
+    pub(crate) const fn raw(self) -> u32 {
+        self.value
+    }
+
+    /// The element whose stored word is `raw`, which must be below `p`. The inverse of
+    /// [`raw`](Self::raw).
+    #[inline(always)]
+    pub(crate) const fn from_raw(raw: u32) -> Self {
+        Self { value: raw }
+    }
 }
 
 impl<const P: u32> Zero for PrimeFieldElement32<P> {
