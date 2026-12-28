@@ -278,8 +278,9 @@ pub fn multiply_over_domain_with<F: FiniteField>(
 ///
 /// On a team the two transforms run at once, each on half the workers, since two transforms on
 /// half a team each are cheaper than two in turn on the whole of it, and the pointwise product is
-/// shared out across the workers. That route is taken where a transform of the domain would itself
-/// take a team, so a small product stays on the calling thread.
+/// shared out across as many workers as a transform of the domain would take. That route is taken
+/// where a transform of the domain would itself take a team, so a small product stays on the
+/// calling thread.
 struct Forward<'a, F: FiniteField> {
     a: &'a [F],
     b: &'a [F],
@@ -320,7 +321,10 @@ impl<F: FiniteField> ConcurrentJob<F> for Forward<'_, F> {
             let a = evaluate_cyclic_with(self.a, self.domain, rest);
             (a, team::join(b))
         });
-        let chunk = values.len().div_ceil(self.workers);
+        // As many members as a transform of this size would take, so that each has enough
+        // products to pay for its start.
+        let members = transform_team::<F>(values.len(), self.workers);
+        let chunk = values.len().div_ceil(members);
         std::thread::scope(|scope| {
             let mut pairs = values.chunks_mut(chunk).zip(other.chunks(chunk));
             let mine = pairs.next();
