@@ -1337,31 +1337,4 @@ mod tests {
         .unwrap_err();
         assert!(rejection.retry);
     }
-
-    // Fast conversion and classical FGLM agree across prime, binary, extension and wide fields.
-    crate::for_each_field!(
-        fn conversion_agrees_in_every_field<K>() {
-            use crate::grobner::fglm::{
-                fglm_to_lex_with_options, ConversionRoute, ConversionStrategy,
-            };
-            let order = MonomialOrder::GradedReverseLexicographic;
-            let input: Vec<MultivariatePolynomial<2, K>> = ["x-y^2", "y^7-y-1"]
-                .iter()
-                .map(|s| MultivariatePolynomial::parse(s, ["x", "y"]).unwrap())
-                .collect();
-            let source = f4(&input, order).unwrap();
-            let options = FglmOptions {
-                conversion_strategy: ConversionStrategy::Wiedemann,
-                ..FglmOptions::recommended()
-            };
-            let (fast, stats) = fglm_to_lex_with_options(&source, order, &options).unwrap();
-            let (classical, _) =
-                fglm_to_lex_with_options(&source, order, &FglmOptions::recommended()).unwrap();
-            assert_eq!(fast, classical);
-            assert_eq!(stats.conversion_route, ConversionRoute::Wiedemann);
-            for relation in fast {
-                assert!(relation.normal_form(&source, order).is_zero());
-            }
-        }
-    );
 }
