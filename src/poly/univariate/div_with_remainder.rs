@@ -88,10 +88,10 @@
 
 use crate::{
     poly::univariate::{
-        karatsuba::karatsuba_base_case, product::multiply_coefficients, Polynomial,
+        karatsuba::karatsuba_base_case, product::multiply_coefficients_with, Polynomial,
         UnivariatePolynomial,
     },
-    FiniteField,
+    FiniteField, ProductOptions,
 };
 
 /// `log2 3`, the exponent of the product the iteration below calls.
@@ -199,12 +199,31 @@ pub fn div_with_remainder<F: FiniteField>(
     dividend: &UnivariatePolynomial<F>,
     divisor: &UnivariatePolynomial<F>,
 ) -> (UnivariatePolynomial<F>, UnivariatePolynomial<F>) {
+    div_with_remainder_with(dividend, divisor, ProductOptions::default())
+}
+
+/// [`Polynomial::div_with_remainder`], with the products of its Newton route on up to
+/// [`ProductOptions::workers`] threads (#2550).
+///
+/// The route is chosen as `div_with_remainder` chooses it, and the quotient and remainder are the
+/// same. On the Newton route each product the transform serves takes a team as
+/// [`multiply_over_domain_with`](crate::multiply_over_domain_with) or
+/// [`try_multiply_multimodular_with`](crate::try_multiply_multimodular_with) does; long division and
+/// the products below the transform's crossover stay on the calling thread.
+///
+/// # Panics
+/// Panics if `divisor` is the zero polynomial.
+pub fn div_with_remainder_with<F: FiniteField>(
+    dividend: &UnivariatePolynomial<F>,
+    divisor: &UnivariatePolynomial<F>,
+    options: ProductOptions,
+) -> (UnivariatePolynomial<F>, UnivariatePolynomial<F>) {
     let Some((f, g)) = reducible(dividend, divisor) else {
         return (UnivariatePolynomial::zero(), dividend.clone());
     };
 
     let (quotient, remainder) = if newton_is_cheaper::<F>(f.len() - g.len() + 1, g.len()) {
-        divide_newton(f, g)
+        divide_newton(f, g, options)
     } else {
         divide_long(f, g)
     };
@@ -231,7 +250,7 @@ pub fn quotient<F: FiniteField>(
     };
 
     let quotient = if newton_is_cheaper::<F>(f.len() - g.len() + 1, g.len()) {
-        quotient_newton(f, g)
+        quotient_newton(f, g, ProductOptions::default())
     } else {
         divide_long(f, g).0
     };
@@ -257,7 +276,7 @@ impl<F: FiniteField> PreparedDivisor<F> {
         assert!(!divisor.is_zero(), "Divisor must not be zero");
         let divisor = divisor.coefficients().to_vec();
         let reversed: Vec<F> = divisor.iter().rev().copied().collect();
-        let reversed_inverse = invert_mod_xk(&reversed, precision);
+        let reversed_inverse = invert_mod_xk(&reversed, precision, ProductOptions::default());
         Self {
             divisor,
             reversed_inverse,
@@ -290,11 +309,12 @@ impl<F: FiniteField> PreparedDivisor<F> {
             f.len()
         );
         let reversed_dividend: Vec<F> = f.iter().rev().take(k).copied().collect();
-        let mut q = multiply_truncated(&reversed_dividend, &self.reversed_inverse[..k], k);
+        let one = ProductOptions::default();
+        let mut q = multiply_truncated(&reversed_dividend, &self.reversed_inverse[..k], k, one);
         q.reverse();
         // Only the coefficients below deg g survive; the rest cancel against the dividend.
         let low = g.len() - 1;
-        let product = multiply_truncated(&q, g, low);
+        let product = multiply_truncated(&q, g, low, one);
         let remainder: Vec<F> = f[..low].iter().zip(product).map(|(a, b)| *a - b).collect();
         UnivariatePolynomial::new(&remainder)
     }
@@ -351,12 +371,17 @@ pub(crate) fn divide_long<F: FiniteField>(dividend: &[F], divisor: &[F]) -> (Vec
 
 /// Division by Newton inversion of the reversed divisor, then one multiplication to recover the
 /// remainder.
-fn divide_newton<F: FiniteField>(dividend: &[F], divisor: &[F]) -> (Vec<F>, Vec<F>) {
-    let q = quotient_newton(dividend, divisor);
+fn divide_newton<F: FiniteField>(
+    dividend: &[F],
+    divisor: &[F],
+    options: ProductOptions,
+) -> (Vec<F>, Vec<F>) {
+    let q = quotient_newton(dividend, divisor, options);
     // r = f - q*g. The product has length exactly `dividend.len()`, and its top `deg g + 1`
     // coefficients cancel the dividend's, so the result is left untrimmed for the caller's `new`.
     let mut remainder = dividend.to_vec();
-    for (slot, c) in remainder.iter_mut().zip(multiply_coefficients(&q, divisor)) {
+    let product = multiply_coefficients_with(&q, divisor, options);
+    for (slot, c) in remainder.iter_mut().zip(product) {
         *slot -= c;
     }
     (q, remainder)
@@ -374,16 +399,20 @@ fn divide_newton<F: FiniteField>(dividend: &[F], divisor: &[F]) -> (Vec<F>, Vec<
 /// truncation rather than computed. `rev(g)`'s constant term is `g`'s leading coefficient, which is
 /// non-zero for every non-zero `g`, so the inverse always exists — the same quantity long division
 /// inverts.
-fn quotient_newton<F: FiniteField>(dividend: &[F], divisor: &[F]) -> Vec<F> {
+fn quotient_newton<F: FiniteField>(
+    dividend: &[F],
+    divisor: &[F],
+    options: ProductOptions,
+) -> Vec<F> {
     let k = dividend.len() - divisor.len() + 1;
 
     let reversed_divisor: Vec<F> = divisor.iter().rev().copied().collect();
-    let inverse = invert_mod_xk(&reversed_divisor, k);
+    let inverse = invert_mod_xk(&reversed_divisor, k, options);
 
     // Only the leading `k` coefficients of the dividend survive the truncation, which is the whole
     // saving when the divisor is long: the product is `M(k)`, not `M(deg f)`.
     let reversed_dividend: Vec<F> = dividend.iter().rev().take(k).copied().collect();
-    let mut quotient = multiply_truncated(&reversed_dividend, &inverse, k);
+    let mut quotient = multiply_truncated(&reversed_dividend, &inverse, k, options);
     quotient.reverse();
     quotient
 }
@@ -395,7 +424,7 @@ fn quotient_newton<F: FiniteField>(dividend: &[F], divisor: &[F]) -> Vec<F> {
 ///
 /// # Panics
 /// Panics if `k` is zero, or if `g`'s constant term is zero.
-fn invert_mod_xk<F: FiniteField>(g: &[F], k: usize) -> Vec<F> {
+fn invert_mod_xk<F: FiniteField>(g: &[F], k: usize, options: ProductOptions) -> Vec<F> {
     assert!(
         k > 0,
         "a power series inverse needs a precision of at least 1"
@@ -411,12 +440,12 @@ fn invert_mod_xk<F: FiniteField>(g: &[F], k: usize) -> Vec<F> {
         let next = (2 * precision).min(k);
         // `g*h` is 1 mod x^precision, so negating and adding two leaves `2 - g*h` with the right
         // constant term without a special case for it.
-        let mut error = multiply_truncated(g, &h, next);
+        let mut error = multiply_truncated(g, &h, next, options);
         for c in error.iter_mut() {
             *c = c.neg();
         }
         error[0] += F::one() + F::one();
-        h = multiply_truncated(&h, &error, next);
+        h = multiply_truncated(&h, &error, next, options);
         precision = next;
     }
     h
@@ -433,8 +462,14 @@ pub(crate) fn inversion_products(k: usize) -> usize {
 }
 
 /// `a * b mod x^k`, as a vector of length exactly `k`.
-fn multiply_truncated<F: FiniteField>(a: &[F], b: &[F], k: usize) -> Vec<F> {
-    let mut product = multiply_coefficients(&a[..a.len().min(k)], &b[..b.len().min(k)]);
+fn multiply_truncated<F: FiniteField>(
+    a: &[F],
+    b: &[F],
+    k: usize,
+    options: ProductOptions,
+) -> Vec<F> {
+    let (a, b) = (&a[..a.len().min(k)], &b[..b.len().min(k)]);
+    let mut product = multiply_coefficients_with(a, b, options);
     product.resize(k, F::zero());
     product
 }
@@ -464,7 +499,7 @@ pub fn div_with_remainder_newton_unstable<F: FiniteField>(
     match reducible(dividend, divisor) {
         None => (UnivariatePolynomial::zero(), dividend.clone()),
         Some((f, g)) => {
-            let (q, r) = divide_newton(f, g);
+            let (q, r) = divide_newton(f, g, ProductOptions::default());
             (UnivariatePolynomial::new(&q), UnivariatePolynomial::new(&r))
         }
     }
@@ -510,16 +545,45 @@ mod tests {
 
     use super::{
         div_with_remainder, div_with_remainder_long_unstable, div_with_remainder_newton_unstable,
-        invert_mod_xk, karatsuba_base_case, multiply_truncated, newton_crossover,
-        newton_is_cheaper, newton_is_cheaper_at, newton_is_cheaper_within, newton_steps, quotient,
-        PreparedDivisor, KARATSUBA_EXPONENT,
+        div_with_remainder_with, invert_mod_xk, karatsuba_base_case, multiply_truncated,
+        newton_crossover, newton_is_cheaper, newton_is_cheaper_at, newton_is_cheaper_within,
+        newton_steps, quotient, PreparedDivisor, KARATSUBA_EXPONENT,
     };
+    use crate::ProductOptions;
     use crate::{
         fields::{PrimeFieldElement64, Zp7},
         identities::{One, Zero},
         poly::univariate::{dense_polynomial::DensePolynomial, Polynomial, UnivariatePolynomial},
         FiniteField,
     };
+
+    /// Division on 1, 2, 4 and 8 workers gives the serial quotient and remainder (#2550): on the
+    /// Newton route, whose products reach the in-field transform over Goldilocks and BabyBear and
+    /// the multi-modular one over `2^64 - 59`, and on long division below the crossover.
+    #[test]
+    fn test_division_with_workers_agrees_with_serial() {
+        fn check<F: FiniteField>(dividend_len: usize, divisor_len: usize, seed: u64) {
+            let mut rng = rand::prelude::StdRng::seed_from_u64(seed);
+            let mut draw = |len: usize| {
+                let mut c: Vec<F> = (0..len).map(|_| F::random(&mut rng)).collect();
+                c[len - 1] = F::one();
+                UnivariatePolynomial::new(&c)
+            };
+            let (f, g) = (draw(dividend_len), draw(divisor_len));
+            let serial = div_with_remainder(&f, &g);
+            for workers in [1, 2, 4, 8] {
+                let options = crate::fft::ProductOptions::default().with_workers(workers);
+                assert!(
+                    div_with_remainder_with(&f, &g, options) == serial,
+                    "{dividend_len} / {divisor_len}, {workers} workers"
+                );
+            }
+        }
+        check::<crate::fields::Zp18446744069414584321>(1 << 15, 1 << 14, 2_558);
+        check::<crate::fields::BabyBear>(1 << 16, 1 << 15, 2_559);
+        check::<crate::fields::Zp18446744073709551557>(1 << 14, 1 << 13, 2_560);
+        check::<crate::fields::Zp18446744069414584321>(300, 100, 2_561);
+    }
 
     #[test]
     #[should_panic]
@@ -674,9 +738,9 @@ mod tests {
                 g[0] = F::one();
             }
             for k in 1..=24usize {
-                let h = invert_mod_xk(&g, k);
+                let h = invert_mod_xk(&g, k, ProductOptions::default());
                 assert_eq!(h.len(), k, "precision, length {} k {}", length, k);
-                let product = multiply_truncated(&g, &h, k);
+                let product = multiply_truncated(&g, &h, k, ProductOptions::default());
                 let mut expected = vec![F::zero(); k];
                 expected[0] = F::one();
                 assert_eq!(product, expected, "length {} k {}", length, k);
@@ -707,7 +771,7 @@ mod tests {
     #[should_panic(expected = "invertible only when its constant term is not")]
     fn test_invert_mod_xk_rejects_a_non_unit() {
         type F = Zp7;
-        let _h = invert_mod_xk(&[F::zero(), F::one()], 4);
+        let _h = invert_mod_xk(&[F::zero(), F::one()], 4, ProductOptions::default());
     }
 
     /// The Newton route reproduces long division exactly on the degenerate shapes: a dividend of

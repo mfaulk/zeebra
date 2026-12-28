@@ -57,6 +57,7 @@ pub use graeffe::{
 // The schoolbook-or-Karatsuba route, which `fft::multiply` dispatches to below its own crossover.
 // Crate-internal: it is reached publicly through `fft::multiply`, and `Mul` is the operator a
 // caller reaches for otherwise.
+pub use div_with_remainder::div_with_remainder_with;
 pub(crate) use div_with_remainder::PreparedDivisor;
 pub(crate) use karatsuba::multiply_dense;
 pub use lagrange_interpolation::interpolate as lagrange_interpolate;

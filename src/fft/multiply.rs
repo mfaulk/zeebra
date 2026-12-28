@@ -5,7 +5,7 @@
 //!
 //! [`multiply`] dispatches over **three** routes by measured threshold — schoolbook, Karatsuba,
 //! then a transform: the field's own where its two-adicity hosts the domain, and otherwise the
-//! multi-modular product of [`try_multiply_multimodular`] (#1226), on its own crossover. The first two are [`multiply_dense`]'s own choice on its base case; this
+//! multi-modular product of [`try_multiply_multimodular`](crate::try_multiply_multimodular) (#1226), on its own crossover. The first two are [`multiply_dense`]'s own choice on its base case; this
 //! module chooses between that and the transform on [`fft_multiplication_crossover`]. #185 is where
 //! the three were joined, and its finding is that the threshold has to be measured against
 //! Karatsuba rather than inherited from the schoolbook-versus-transform figure.
@@ -13,7 +13,7 @@
 //! **`Mul` reaches the transforms too, since #1225**, without `KnownOrder` or randomness:
 //! `poly::univariate::product` takes the in-field root from the deterministic
 //! `FiniteField::transform_root_of_unity` and calls [`multiply_over_domain`], or calls
-//! [`try_multiply_multimodular`], which reads its modulus off `FiniteField::word_residue`. Its
+//! [`try_multiply_multimodular`](crate::try_multiply_multimodular), which reads its modulus off `FiniteField::word_residue`. Its
 //! choice is a padding-aware cost comparison anchored at the same two crossovers, so it can keep
 //! Karatsuba on a product this dispatcher would transform. [`multiply`] remains the entry for a
 //! caller with `KnownOrder` and an rng.
@@ -27,13 +27,15 @@ use rand::{CryptoRng, RngCore};
 use crate::{
     fft::{
         domain::FFTDomain,
-        multimodular::try_multiply_multimodular,
+        multimodular::try_multiply_multimodular_with,
+        parallel::{team as transform_team, transform_in_place_with},
         prime_factor::transform_any,
         wrap::{top_coefficients, unwrap_cyclic, wrap_allowance, wrapped_size},
     },
-    fields::RootOfUnityError,
-    interpolate,
+    fields::{ConcurrentJob, RootOfUnityError},
+    interpolate, interpolate_parallel,
     poly::multiply_dense,
+    util::team,
     FiniteField, KnownOrder, Polynomial, UnivariatePolynomial,
 };
 
@@ -123,7 +125,7 @@ pub fn fft_multiplication_crossover<F: FiniteField>() -> u32 {
     }
 }
 
-/// The product degree at and above which [`try_multiply_multimodular`] beats `multiply_dense`,
+/// The product degree at and above which [`try_multiply_multimodular`](crate::try_multiply_multimodular) beats `multiply_dense`,
 /// per element width, for a field whose two-adicity cannot host the product's domain.
 ///
 /// `examples/multimodular_crossover.rs` is the instrument: Karatsuba against the multi-modular
@@ -145,6 +147,39 @@ pub fn multimodular_multiplication_crossover<F: FiniteField>() -> u32 {
     match std::mem::size_of::<F>() {
         0..=4 => 32768,
         _ => 4096,
+    }
+}
+
+/// How a transform product runs (#2550): today, the threads it may use.
+///
+/// Taken by [`multiply_with`], [`multiply_over_domain_with`],
+/// [`try_multiply_multimodular_with`](crate::try_multiply_multimodular_with) and
+/// [`div_with_remainder_with`](crate::div_with_remainder_with). The default is one worker, which is
+/// the route of the entry points without `_with`.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct ProductOptions {
+    /// The most threads a product may run on, the calling thread among them. Zero and one both
+    /// mean the calling thread alone. An upper bound: each transform takes a team that grows with
+    /// its size, as [`evaluate_parallel`](crate::evaluate_parallel) does, and the multi-modular
+    /// product shares the workers among its auxiliary primes.
+    pub workers: usize,
+}
+
+impl Default for ProductOptions {
+    fn default() -> Self {
+        Self { workers: 1 }
+    }
+}
+
+impl ProductOptions {
+    /// These options with a different worker count. See [`Self::workers`].
+    pub fn with_workers(self, workers: usize) -> Self {
+        Self { workers }
+    }
+
+    /// The worker count, with zero read as one.
+    pub fn workers(&self) -> usize {
+        self.workers.max(1)
     }
 }
 
@@ -174,6 +209,24 @@ pub fn multiply_over_domain<F: FiniteField>(
     b: &UnivariatePolynomial<F>,
     domain: &FFTDomain<F>,
 ) -> UnivariatePolynomial<F> {
+    multiply_over_domain_with(a, b, domain, ProductOptions::default())
+}
+
+/// [`multiply_over_domain`] with its transforms on up to [`ProductOptions::workers`] threads.
+///
+/// The result is identical. Over a power-of-two domain that is a power sequence, the two forward
+/// transforms and the inverse each run as [`evaluate_parallel`](crate::evaluate_parallel) does,
+/// on a team that grows with the domain, so a small product, and one worker, take exactly
+/// [`multiply_over_domain`]'s route.
+///
+/// # Panics
+/// As [`multiply_over_domain`].
+pub fn multiply_over_domain_with<F: FiniteField>(
+    a: &UnivariatePolynomial<F>,
+    b: &UnivariatePolynomial<F>,
+    domain: &FFTDomain<F>,
+    options: ProductOptions,
+) -> UnivariatePolynomial<F> {
     if a.is_zero() || b.is_zero() {
         return UnivariatePolynomial::zero();
     }
@@ -187,15 +240,30 @@ pub fn multiply_over_domain<F: FiniteField>(
         points - 1,
     );
 
-    let a_values = evaluate_cyclic(a.coefficients(), domain);
-    let b_values = evaluate_cyclic(b.coefficients(), domain);
-    let products: Vec<F> = a_values
-        .iter()
-        .zip(b_values.iter())
-        .map(|(x, y)| *x * *y)
-        .collect();
-
-    let product = interpolate(&products, domain);
+    let workers = options.workers();
+    let product = if workers == 1 {
+        let a_values = evaluate_cyclic(a.coefficients(), domain);
+        let b_values = evaluate_cyclic(b.coefficients(), domain);
+        let products: Vec<F> = a_values
+            .iter()
+            .zip(b_values.iter())
+            .map(|(x, y)| *x * *y)
+            .collect();
+        interpolate(&products, domain)
+    } else {
+        let forward = Forward {
+            a: a.coefficients(),
+            b: b.coefficients(),
+            domain,
+            workers,
+        };
+        let products = if forward.is_concurrent() {
+            F::run_concurrent(forward).unwrap_or_else(Forward::serial)
+        } else {
+            forward.serial()
+        };
+        interpolate_parallel(&products, domain, workers)
+    };
     if points <= size {
         return product;
     }
@@ -205,18 +273,108 @@ pub fn multiply_over_domain<F: FiniteField>(
     UnivariatePolynomial::from_coefficients(coefficients)
 }
 
+/// The values of a product on its domain: both operands' forward transforms and their pointwise
+/// product.
+///
+/// On a team the two transforms run at once, each on half the workers, since two transforms on
+/// half a team each are cheaper than two in turn on the whole of it, and the pointwise product is
+/// shared out across as many workers as a transform of the domain would take. That route is taken
+/// where a transform of the domain would itself take a team, so a small product stays on the
+/// calling thread.
+struct Forward<'a, F: FiniteField> {
+    a: &'a [F],
+    b: &'a [F],
+    domain: &'a FFTDomain<F>,
+    workers: usize,
+}
+
+impl<F: FiniteField> Forward<'_, F> {
+    /// Whether the transforms take the concurrent route.
+    fn is_concurrent(&self) -> bool {
+        let n = self.domain.size();
+        self.workers > 1
+            && n.is_power_of_two()
+            && self.domain.is_power_sequence()
+            && transform_team::<F>(n, self.workers) > 1
+    }
+
+    /// The transforms in turn and the pointwise product on the calling thread, each transform on
+    /// the whole team.
+    fn serial(self) -> Vec<F> {
+        let mut values = evaluate_cyclic_with(self.a, self.domain, self.workers);
+        let other = evaluate_cyclic_with(self.b, self.domain, self.workers);
+        multiply_pointwise(&mut values, &other);
+        values
+    }
+}
+
+impl<F: FiniteField> ConcurrentJob<F> for Forward<'_, F> {
+    type Output = Vec<F>;
+
+    fn run(self) -> Vec<F>
+    where
+        F: Send + Sync,
+    {
+        let (half, rest) = (self.workers / 2, self.workers - self.workers / 2);
+        let (mut values, other) = std::thread::scope(|scope| {
+            let b = team::spawn(scope, || evaluate_cyclic_with(self.b, self.domain, half));
+            let a = evaluate_cyclic_with(self.a, self.domain, rest);
+            (a, team::join(b))
+        });
+        // As many members as a transform of this size would take, so that each has enough
+        // products to pay for its start.
+        let members = transform_team::<F>(values.len(), self.workers);
+        let chunk = values.len().div_ceil(members);
+        std::thread::scope(|scope| {
+            let mut pairs = values.chunks_mut(chunk).zip(other.chunks(chunk));
+            let mine = pairs.next();
+            let members: Vec<_> = pairs
+                .map(|(xs, ys)| team::spawn(scope, move || multiply_pointwise(xs, ys)))
+                .collect();
+            if let Some((xs, ys)) = mine {
+                multiply_pointwise(xs, ys);
+            }
+            team::join_all(members);
+        });
+        values
+    }
+}
+
+/// `xs[i] *= ys[i]`.
+fn multiply_pointwise<F: FiniteField>(xs: &mut [F], ys: &[F]) {
+    for (x, y) in xs.iter_mut().zip(ys) {
+        *x *= *y;
+    }
+}
+
 /// [`evaluate`](crate::evaluate) of `c` reduced modulo `x^n - 1`, for a domain of `n` points: coefficients past
 /// the domain fold onto the bottom as they are copied into the transform buffer, so an operand
 /// that fits costs exactly what `evaluate` does.
 fn evaluate_cyclic<F: FiniteField>(c: &[F], domain: &FFTDomain<F>) -> Vec<F> {
+    let mut values = fold_cyclic(c, domain.size());
+    transform_any(&mut values, domain.powers(), domain.bluestein_domain());
+    values
+}
+
+/// [`evaluate_cyclic`] on up to `workers` threads over a power-of-two power sequence.
+fn evaluate_cyclic_with<F: FiniteField>(c: &[F], domain: &FFTDomain<F>, workers: usize) -> Vec<F> {
     let n = domain.size();
+    if !(n.is_power_of_two() && domain.is_power_sequence()) {
+        return evaluate_cyclic(c, domain);
+    }
+    let mut values = fold_cyclic(c, n);
+    transform_in_place_with(&mut values, domain.powers(), workers);
+    values
+}
+
+/// `c` modulo `x^n - 1`, as `n` coefficients.
+fn fold_cyclic<F: FiniteField>(c: &[F], n: usize) -> Vec<F> {
     let mut values = vec![F::zero(); n];
     let (head, tail) = c.split_at(c.len().min(n));
     values[..head.len()].copy_from_slice(head);
     for (i, x) in tail.iter().enumerate() {
         values[i % n] += *x;
     }
-    transform_any(&mut values, domain.powers(), domain.bluestein_domain());
     values
 }
 
@@ -230,6 +388,16 @@ pub fn try_multiply_via_fft<F: KnownOrder, R: RngCore + CryptoRng>(
     b: &UnivariatePolynomial<F>,
     rng: &mut R,
 ) -> Result<UnivariatePolynomial<F>, RootOfUnityError> {
+    try_multiply_via_fft_with(a, b, rng, ProductOptions::default())
+}
+
+/// [`try_multiply_via_fft`] on [`multiply_over_domain_with`].
+fn try_multiply_via_fft_with<F: KnownOrder, R: RngCore + CryptoRng>(
+    a: &UnivariatePolynomial<F>,
+    b: &UnivariatePolynomial<F>,
+    rng: &mut R,
+    options: ProductOptions,
+) -> Result<UnivariatePolynomial<F>, RootOfUnityError> {
     if a.is_zero() || b.is_zero() {
         return Ok(UnivariatePolynomial::zero());
     }
@@ -241,7 +409,7 @@ pub fn try_multiply_via_fft<F: KnownOrder, R: RngCore + CryptoRng>(
     // the only two things the domain checks.
     let domain = FFTDomain::from_generator(generator, size);
 
-    Ok(multiply_over_domain(a, b, &domain))
+    Ok(multiply_over_domain_with(a, b, &domain, options))
 }
 
 /// The product of `a` and `b`, by whichever route is faster for their degree.
@@ -261,6 +429,25 @@ pub fn multiply<F: KnownOrder, R: RngCore + CryptoRng>(
         return UnivariatePolynomial::zero();
     }
     multiply_above(a, b, transform_crossover::<F>(product_degree(a, b)), rng)
+}
+
+/// [`multiply`] with its transform on up to [`ProductOptions::workers`] threads.
+///
+/// The same routes on the same crossovers and the same result: only the transform product runs
+/// on a team, the field's own through [`multiply_over_domain_with`] and the multi-modular one
+/// through [`try_multiply_multimodular_with`](crate::try_multiply_multimodular_with). Below the
+/// crossover the product is `multiply_dense`'s on the calling thread.
+pub fn multiply_with<F: KnownOrder, R: RngCore + CryptoRng>(
+    a: &UnivariatePolynomial<F>,
+    b: &UnivariatePolynomial<F>,
+    rng: &mut R,
+    options: ProductOptions,
+) -> UnivariatePolynomial<F> {
+    if a.is_zero() || b.is_zero() {
+        return UnivariatePolynomial::zero();
+    }
+    let crossover = transform_crossover::<F>(product_degree(a, b));
+    multiply_above_with(a, b, crossover, rng, options)
 }
 
 /// The crossover [`multiply`] applies at this product degree: the field's own transform's where its
@@ -291,6 +478,17 @@ pub fn multiply_above<F: KnownOrder, R: RngCore + CryptoRng>(
     crossover: u32,
     rng: &mut R,
 ) -> UnivariatePolynomial<F> {
+    multiply_above_with(a, b, crossover, rng, ProductOptions::default())
+}
+
+/// [`multiply_above`] on [`ProductOptions::workers`].
+fn multiply_above_with<F: KnownOrder, R: RngCore + CryptoRng>(
+    a: &UnivariatePolynomial<F>,
+    b: &UnivariatePolynomial<F>,
+    crossover: u32,
+    rng: &mut R,
+    options: ProductOptions,
+) -> UnivariatePolynomial<F> {
     if a.is_zero() || b.is_zero() {
         return UnivariatePolynomial::zero();
     }
@@ -302,9 +500,9 @@ pub fn multiply_above<F: KnownOrder, R: RngCore + CryptoRng>(
     // Not a rare corner: a field whose two-adicity cannot host the domain takes the multi-modular
     // arm at *every* degree above the crossover. Mersenne-31 and 2^64 - 59 are such fields. Only a
     // field that is neither NTT-friendly nor a word-size prime reaches `multiply_dense` here.
-    try_multiply_via_fft(a, b, rng)
+    try_multiply_via_fft_with(a, b, rng, options)
         .ok()
-        .or_else(|| try_multiply_multimodular(a, b).ok())
+        .or_else(|| try_multiply_multimodular_with(a, b, options).ok())
         .unwrap_or_else(|| multiply_dense(a, b))
 }
 
@@ -325,7 +523,8 @@ mod tests {
             multimodular::try_multiply_multimodular,
             multiply::{
                 fft_multiplication_crossover, multimodular_multiplication_crossover, multiply,
-                multiply_above, multiply_over_domain, transform_crossover, try_multiply_via_fft,
+                multiply_above, multiply_over_domain, multiply_over_domain_with, multiply_with,
+                transform_crossover, try_multiply_via_fft, ProductOptions,
             },
         },
         fields::{
@@ -702,5 +901,66 @@ mod tests {
         let product = try_multiply_via_fft(&a, &b, &mut rng)
             .expect("65537 points wrap onto the 2^16-point domain");
         assert_eq!(product, multiply_dense(&a, &b));
+    }
+
+    /// The transform product on 1, 2, 4 and 8 workers is the serial one (#2550), over a domain
+    /// large enough that each field's team grows past one, with the product filling the domain
+    /// and wrapping a few coefficients past it.
+    #[test]
+    fn test_multiply_over_domain_with_workers_agrees_with_serial() {
+        fn check<F: KnownOrder>(seed: u64, log_size: u32) {
+            let mut rng = StdRng::seed_from_u64(seed);
+            let size = 1usize << log_size;
+            let domain = FFTDomain::from_generator(F::root_of_unity(size as u64, &mut rng), size);
+            for (la, lb) in [
+                (size / 2, size / 2),
+                (size / 2 + 1, size / 2 + 4),
+                (size - 9, 10),
+            ] {
+                let a = random_polynomial::<F, _>(la - 1, &mut rng);
+                let b = random_polynomial::<F, _>(lb - 1, &mut rng);
+                let serial = multiply_over_domain(&a, &b, &domain);
+                for workers in [1, 2, 4, 8] {
+                    let options = ProductOptions::default().with_workers(workers);
+                    assert!(
+                        multiply_over_domain_with(&a, &b, &domain, options) == serial,
+                        "2^{log_size}, {la} x {lb}, {workers} workers"
+                    );
+                }
+            }
+        }
+        check::<Zp18446744069414584321>(2_550, 15);
+        check::<BabyBear>(2_551, 17);
+        check::<Bn254Fr>(2_552, 12);
+    }
+
+    /// `multiply_with` reaches the parallel product through both transforms: the field's own over
+    /// Goldilocks, the multi-modular one over `2^64 - 59` and Mersenne-31.
+    #[test]
+    fn test_multiply_with_workers_agrees_with_serial() {
+        fn check<F: KnownOrder>(seed: u64, degree: usize) {
+            let mut rng = StdRng::seed_from_u64(seed);
+            let a = random_polynomial::<F, _>(degree, &mut rng);
+            let b = random_polynomial::<F, _>(degree, &mut rng);
+            let serial = multiply(&a, &b, &mut rng);
+            for workers in [1, 2, 4, 8] {
+                let options = ProductOptions::default().with_workers(workers);
+                assert!(
+                    multiply_with(&a, &b, &mut rng, options) == serial,
+                    "degree {degree}, {workers} workers"
+                );
+            }
+        }
+        check::<Zp18446744069414584321>(2_553, 1 << 14);
+        check::<Zp18446744073709551557>(2_554, 1 << 14);
+        check::<Mersenne31>(2_555, 1 << 14);
+    }
+
+    /// One worker is the default, and zero means one.
+    #[test]
+    fn test_product_options_default_to_one_worker() {
+        assert_eq!(ProductOptions::default().workers, 1);
+        assert_eq!(ProductOptions::default().with_workers(0).workers(), 1);
+        assert_eq!(ProductOptions::default().with_workers(6).workers(), 6);
     }
 }

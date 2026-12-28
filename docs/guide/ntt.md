@@ -168,6 +168,41 @@ the same laptop the packed transform is 1.75–1.78× faster at 2^20 on one work
 fields move by a few percent, as development figures at `9bae153c`
 ([`docs/research/2268-tiled-bit-reversal.md`](../research/2268-tiled-bit-reversal.md)).
 
+### Products and division on many cores: `ProductOptions`
+
+`multiply_with`, `multiply_over_domain_with`, `try_multiply_multimodular_with` and
+`div_with_remainder_with` take a `ProductOptions`. Its `workers` field is an upper bound, like
+`evaluate_parallel`'s, and the result is the same as the entry point without `_with` (#2550).
+The default is one worker, which runs the code those entry points run. With more workers, a
+transform product runs its two forward transforms at once, each on half the workers, then shares
+out the pointwise product and the inverse. Each transform takes the team `evaluate_parallel`
+would, so a small product stays on the calling thread. The multi-modular product runs its two or
+three residue products at once and gives each one the workers left over. Division keeps its
+routes and passes the workers to each product of the Newton iteration. Long division and the
+products below the transform's crossover run on one thread.
+
+```rust
+use rand::{prelude::StdRng, SeedableRng};
+use zeebra::{
+    div_with_remainder_with, fields::Zp18446744069414584321 as Goldilocks, multiply,
+    multiply_with, Polynomial, ProductOptions, UnivariatePolynomial,
+};
+
+let mut rng = StdRng::seed_from_u64(2550);
+let a = UnivariatePolynomial::<Goldilocks>::rand(1 << 13, &mut rng);
+let b = UnivariatePolynomial::<Goldilocks>::rand(1 << 13, &mut rng);
+let four = ProductOptions::default().with_workers(4);
+let product = multiply_with(&a, &b, &mut rng, four);
+assert_eq!(product, multiply(&a, &b, &mut rng));
+assert_eq!(div_with_remainder_with(&product, &b, four), product.div_with_remainder(&b));
+```
+
+On an Apple M4 Pro at 2^16 over Goldilocks, 4 workers make `mulfft` 2.36× and `divrem` 2.01×
+faster than one, and 8 workers 2.68× and 2.15×. Over 2^64 − 59 the figures at 8 workers are 2.86×
+and 2.57×. Over KoalaBear they are 1.29–1.60×, since its packed transform needs a larger size
+before a team pays. These are development figures at `0e09e577`
+([`docs/research/2550-product-workers.md`](../research/2550-product-workers.md)).
+
 ## The negacyclic transform: `F[x]/(x^n + 1)`
 
 Lattice schemes compute in `Z_q[x]/(x^n + 1)`: ML-KEM at `q = 3329`, ML-DSA at `q = 8380417`,
