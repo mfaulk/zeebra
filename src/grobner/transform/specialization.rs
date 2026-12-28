@@ -1,6 +1,6 @@
 //! Fixing some variables, so that a positive-dimensional system has a zero-dimensional slice.
 //!
-//! The reason M21 needs this: the interesting cryptanalytic systems are underdetermined. A
+//! The reason M21 needs this: the interesting systems are underdetermined. A
 //! Poseidon CICO instance may constrain two outputs and leave fourteen inputs free, so the
 //! unspecialized ideal generally has positive dimension and **classical FGLM does not apply to it
 //! at all**. Fixing `x_i = a_i` for `i ∈ S` gives `I_a`, which may be zero-dimensional, and a

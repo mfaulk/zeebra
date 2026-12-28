@@ -95,8 +95,8 @@ pub fn buchberger_with_statistics<const N: usize, F: FiniteField>(
 ///
 /// This is the only way the FreeLunch route establishes its basis. Its leading monomials are pure
 /// powers of distinct variables — `x_0^{α_0}, x_1^α, …, x_{n-1}^α` — so the certificate is an
-/// inspection of the leading terms rather than a computation, which is what makes the whole attack
-/// F4-free (`docs/research/weighted-order-tie-break.md`). It is also the answer to "Zeebra cannot
+/// inspection of the leading terms rather than a computation, which is what makes the whole
+/// construction F4-free (`docs/research/weighted-order-tie-break.md`). It is also the answer to "Zeebra cannot
 /// assert that input generators already form a Gröbner basis": for this instance class it can, in
 /// `O(k² N)`.
 ///

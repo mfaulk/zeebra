@@ -558,7 +558,7 @@ fn test_a_verification_that_compared_nothing_is_not_verified() {
 #[test]
 fn test_a_row_under_a_weighted_order_round_trips_with_its_vector() {
     let order = MonomialOrder::weighted(&[1, 7, 49], crate::WeightedTieBreak::LastVariableFirst)
-        .expect("the Griffin weight vector is positive");
+        .expect("the weight vector is positive");
     let mut original = row("zeebra", answered(8), 1_250);
     original.order = order;
 

@@ -1,6 +1,6 @@
 # F4 resource regression input
 
-`anemoi17-cico-n5-fcico.system` is the exact GF(65537), ten-variable polynomial input for #659's
+`gf65537-10v-live-budget.system` is the exact GF(65537), ten-variable polynomial input for #659's
 reduced-row regression. It is data, with no cipher implementation or solution witness. Its
 producer, source hashes, measurement protocol and completed reference basis digest are documented
 in [the budget study](../../../../docs/research/f4-live-budget.md) and

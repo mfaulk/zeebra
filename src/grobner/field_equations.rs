@@ -2,7 +2,7 @@
 //!
 //! A system over `F_q` has two solution sets and they are not the same: the points of the variety
 //! over the algebraic closure, which is what an ideal in `F_q[x_0, ..., x_{N-1}]` describes, and
-//! the points with coordinates **in `F_q` itself**, which is what a cryptanalytic problem asks
+//! the points with coordinates **in `F_q` itself**, which is what base-field solving asks
 //! for. The second is cut out by adjoining `x_i^q - x_i` for every variable, since that polynomial
 //! has exactly the elements of `F_q` as roots and each with multiplicity one.
 //!
