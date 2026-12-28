@@ -261,7 +261,8 @@ def totals(records, ns=NS):
     certified: apply plus its certificate (isgroebner and the inputs' normal forms), a failed apply or
     certificate paying the cold deterministic solve; the guaranteed reuse route. batch-<b>: learn,
     then the batches that cover N - 1 destinations, charged per lane; a failed batch pays every
-    lane's fallback. Process startup and JIT are a separate one-off row, the same for every route."""
+    lane's fallback, and destinations left over from the last full batch take single apply. A batch
+    size Groebner.jl refused has no column. Process startup and JIT are a separate one-off row, the same for every route."""
     cold = {r['route']: [] for r in records if r['event'] == 'cold'}
     for r in records:
         if r['event'] == 'cold':
@@ -287,20 +288,20 @@ def totals(records, ns=NS):
             'failures': sum(not r['success'] for r in dest),
             'wrong': sum(r['wrong'] for r in dest),
         }
-        for b in sorted({r['size'] for r in records if r['event'] == 'batch'}):
+        for b in sorted({r['size'] for r in records if r['event'] == 'batch' and 'error' not in r}):
             groups = [r for r in records if r['event'] == 'batch' and r['size'] == b]
             need = n - 1
-            if need > len(groups) * b:
-                continue
             cost, covered = learn['ns'], 0
             for g in groups:
-                if covered >= need:
+                if covered + b > need:
                     break
-                lanes = min(b, need - covered)
-                cost += g['ns'] * lanes / b
+                cost += g['ns']
                 if not g['success']:
-                    cost += sum(r['cold_deterministic_ns'] for r in applies[covered:covered + lanes])
-                covered += lanes
+                    cost += sum(r['cold_deterministic_ns'] for r in applies[covered:covered + b])
+                covered += b
+            # Destinations that do not fill a batch go through single apply, as a caller would.
+            rest = applies[covered:need]
+            cost += sum(r['ns'] + (0 if r['success'] else r['cold_deterministic_ns']) for r in rest)
             rows[n][f'batch-{b}'] = cost
     return rows
 

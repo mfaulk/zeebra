@@ -85,14 +85,18 @@ class Totals(unittest.TestCase):
         self.assertEqual(rows[10]['apply'], 110 + 9 * 10)
         self.assertEqual(rows[10]['cold-randomized'], 400)
         self.assertEqual(rows[10]['certified'], 110 + 9 * 15)
-        self.assertEqual(rows[10]['batch-8'], 110 + 40 + 5)
+        self.assertEqual(rows[10]['batch-8'], 110 + 40 + 10)
 
     def test_a_failure_pays_its_fallback(self):
         rows = harness.totals(synthetic(fail=(3,)), ns=(10,))
         self.assertEqual(rows[10]['failures'], 1)
         self.assertEqual(rows[10]['apply'], 110 + 9 * 10 + 100)
         self.assertEqual(rows[10]['certified'], 110 + 9 * 10 + 8 * 5 + 100)
-        self.assertEqual(rows[10]['batch-8'], 110 + 40 + 8 * 100 + 5)
+        self.assertEqual(rows[10]['batch-8'], 110 + 40 + 8 * 100 + 10)
+
+    def test_a_refused_batch_size_has_no_column(self):
+        records = synthetic() + [{'event': 'batch', 'size': 32, 'ns': 1, 'success': False, 'error': 'x'}]
+        self.assertNotIn('batch-32', harness.totals(records, ns=(10,))[10])
 
     def test_crossover(self):
         self.assertEqual(harness.crossover(synthetic()), 2)
