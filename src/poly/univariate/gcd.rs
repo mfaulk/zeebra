@@ -47,16 +47,21 @@ pub fn gcd_classical_unstable<F: FiniteField>(
     a: &UnivariatePolynomial<F>,
     b: &UnivariatePolynomial<F>,
 ) -> UnivariatePolynomial<F> {
-    let mut f = a.clone();
-    let mut g = b.clone();
-    while !g.is_zero() {
-        let remainder = &f % &g;
-        f = g;
-        g = remainder;
-    }
+    // Two buffers for the whole sequence, as half-GCD's base case steps (#2565).
+    let mut f = stripped(a);
+    let mut g = stripped(b);
+    euclid_in_place(&mut f, &mut g, 0, &mut [], None);
 
     // "The" GCD is chosen to be monic (i.e. the leading coefficient is 1).
-    make_monic(&f)
+    if let Some(&leading) = f.last() {
+        if !leading.is_one() {
+            let scale = leading.inverse();
+            for coefficient in &mut f {
+                *coefficient *= scale;
+            }
+        }
+    }
+    UnivariatePolynomial::from_coefficients(f)
 }
 
 /// The monic least common multiple of two polynomials, or zero if either is zero.
@@ -289,26 +294,29 @@ fn bezout_rows<F: FiniteField>(
     b: &UnivariatePolynomial<F>,
     degree_bound: u32,
 ) -> (BezoutRow<F>, BezoutRow<F>) {
-    let mut previous = BezoutRow {
-        remainder: a.clone(),
-        cofactor: UnivariatePolynomial::zero(),
-    };
-    let mut current = BezoutRow {
-        remainder: b.clone(),
-        cofactor: UnivariatePolynomial::one(),
-    };
-
-    while !current.remainder.is_zero() && current.remainder.degree() >= degree_bound {
-        let (quotient, remainder) = previous.remainder.div_with_remainder(&current.remainder);
-        let cofactor = &previous.cofactor - &(&quotient * &current.cofactor);
-        previous = current;
-        current = BezoutRow {
-            remainder,
-            cofactor,
-        };
-    }
-
-    (previous, current)
+    let mut c = stripped(a);
+    let mut d = stripped(b);
+    let capacity = c.len().max(d.len()) + 1;
+    let mut cofactors = [Vec::with_capacity(capacity), Vec::with_capacity(capacity)];
+    cofactors[1].push(F::one());
+    euclid_in_place(
+        &mut c,
+        &mut d,
+        i64::from(degree_bound),
+        std::slice::from_mut(&mut cofactors),
+        None,
+    );
+    let [previous, current] = cofactors.map(UnivariatePolynomial::from_coefficients);
+    (
+        BezoutRow {
+            remainder: UnivariatePolynomial::from_coefficients(c),
+            cofactor: previous,
+        },
+        BezoutRow {
+            remainder: UnivariatePolynomial::from_coefficients(d),
+            cofactor: current,
+        },
+    )
 }
 
 // === half-GCD: the fast Euclidean algorithm ===
@@ -832,18 +840,16 @@ fn classical_reduce<F: FiniteField>(
     b: &UnivariatePolynomial<F>,
     target: i64,
     want_matrix: bool,
-    mut trace: Option<Tracer<'_, F>>,
+    trace: Option<Tracer<'_, F>>,
 ) -> Reduced<F> {
-    // Every buffer is allocated once and reused across the steps: the base case takes one step
-    // per degree it drops, and a fresh quotient, remainder and two matrix entries per step were
-    // most of half-GCD's allocations (#2549). Buffers hold exactly `degree + 1` coefficients, so
-    // the zero polynomial is empty until it is handed back, and `len > target` is
-    // `degree >= target`.
+    // The steps run in `euclid_in_place`, in buffers sized once (#2549).
     let mut c = stripped(a);
     let mut d = stripped(b);
     // An entry's degree is at most the degrees dropped, so with `deg a >= deg b` this is enough.
     let capacity = (signed_degree(a) - target).max(0) as usize + 2;
-    let mut matrix = want_matrix.then(|| {
+    // The matrix by columns: column `j` holds `[M[0][j], M[1][j]]`, the cofactors of `a`
+    // (`j = 0`) and `b` (`j = 1`) in `c` and `d`.
+    let mut columns = want_matrix.then(|| {
         let entry = |value: Option<F>| {
             let mut v = Vec::with_capacity(capacity);
             v.extend(value);
@@ -854,32 +860,61 @@ fn classical_reduce<F: FiniteField>(
             [entry(None), entry(Some(F::one()))],
         ]
     });
-    let mut quotient = Vec::with_capacity(2);
-    let mut fresh = false;
-    while d.len() as i64 > target {
-        remainder_in_place(&mut c, &d, &mut quotient);
-        if let Some([top, bottom]) = &mut matrix {
-            for (upper, lower) in top.iter_mut().zip(bottom.iter_mut()) {
-                subtract_product(upper, &quotient, lower);
-                std::mem::swap(upper, lower);
-            }
-        }
-        std::mem::swap(&mut c, &mut d);
-        fresh = true;
-        if d.len() as i64 > target {
-            if let Some(trace) = &mut trace {
-                trace.record_coefficients(&d);
-            }
-        }
-    }
+    let fresh = euclid_in_place(
+        &mut c,
+        &mut d,
+        target,
+        match &mut columns {
+            Some(columns) => columns,
+            None => &mut [],
+        },
+        trace,
+    );
     Reduced {
-        matrix: matrix.map(|rows| Transition {
-            rows: rows.map(|row| row.map(UnivariatePolynomial::from_coefficients)),
+        matrix: columns.map(|[[top_u, bottom_u], [top_v, bottom_v]]| Transition {
+            rows: [[top_u, top_v], [bottom_u, bottom_v]]
+                .map(|row| row.map(UnivariatePolynomial::from_coefficients)),
         }),
         c: UnivariatePolynomial::from_coefficients(c),
         d: UnivariatePolynomial::from_coefficients(d),
         fresh,
     }
+}
+
+/// Classical Euclid on `(c, d)` in place, until `deg d < target` (or `d` is zero). Each step
+/// `(c, d) <- (d, c mod d)` is applied to every column `[upper, lower]` as
+/// `(upper, lower) <- (lower, upper - q * lower)`, so a column that starts as the cofactors of one
+/// input in `(c, d)` stays so. Each remainder that does not end the sequence goes into `trace`.
+/// Returns whether a step was taken.
+///
+/// Every buffer is reused across the steps: classical Euclid takes one step per degree it
+/// drops, and a fresh quotient, remainder and cofactor per step were most of its allocations
+/// (#2549, #2565). All buffers are stripped, with the zero polynomial empty, so `len > target`
+/// is `degree >= target`.
+fn euclid_in_place<F: FiniteField>(
+    c: &mut Vec<F>,
+    d: &mut Vec<F>,
+    target: i64,
+    columns: &mut [[Vec<F>; 2]],
+    mut trace: Option<Tracer<'_, F>>,
+) -> bool {
+    let mut quotient = Vec::with_capacity(2);
+    let mut fresh = false;
+    while d.len() as i64 > target {
+        remainder_in_place(c, d, &mut quotient);
+        for [upper, lower] in columns.iter_mut() {
+            subtract_product(upper, &quotient, lower);
+            std::mem::swap(upper, lower);
+        }
+        std::mem::swap(c, d);
+        fresh = true;
+        if d.len() as i64 > target {
+            if let Some(trace) = &mut trace {
+                trace.record_coefficients(d);
+            }
+        }
+    }
+    fresh
 }
 
 /// `p`'s coefficients with the zero polynomial as the empty vector, so that `len() - 1` is the
