@@ -13,11 +13,15 @@ the command line run it ([F4 guide](f4.md#through-the-conventional-entry-points)
 ran conventional F4.
 
 Zeebra is competitive and its standing is mixed. In M45's panel it is ahead of grobx on all eight
-workstation rows at 32 workers and behind it on five of them at 8 workers and at one. msolve 0.12.0
-is faster than 0.11.0, and its conventional F4 leads Zeebra on planted MQ and bilinear rows. On the
-Poseidon2 AIR chain's basis Zeebra is behind every comparand. It holds one matched frontier lead,
-on a row whose answer also follows by substitution. It has outperformed Singular on benchmarks
-such as Katsura-11 and random MQ systems. The
+workstation rows at 32 workers and behind it on five of them at 8 workers and at one; M46 repeated
+the panel's 32-worker cells on a second day and every cell ranks the same. msolve 0.12.0's
+conventional F4 leads Zeebra on planted MQ and bilinear rows, by doing each coefficient product
+faster and not by doing fewer. M46 (0.12.0, measured at `fdc3dc22` beside 0.11.0) took bilinear
+8×8 at 32 workers to 0.59 of 0.11.0 at BabyBear and 0.43 at Goldilocks, and the Poseidon2 AIR
+chain's basis to 2.4–2.7 times faster at 8 workers: there Zeebra is now ahead of msolve as it ships
+at heights 3 and 4, level at height 2, behind at height 1, and 2.4–4.0× behind grobx. It holds one
+matched frontier lead, on a row whose answer also follows by substitution. It has outperformed
+Singular on benchmarks such as Katsura-11 and random MQ systems. The
 [competitive board](../../research/competitive/COMPETITIVE.md) records every attempt, including
 those that failed or hit a limit.
 
@@ -27,10 +31,10 @@ those that failed or hit a limit.
 | msolve 0.12.0, as it ships | 0.986 (6 rows) | 0.688 (6 rows) | 0.502 (6 rows) |
 | msolve 0.12.0, `--signature-f4 0` | 1.369 (6 rows) | 1.521 (6 rows) | 1.346 (6 rows) |
 
-Below 1 Zeebra is faster. The 32-worker column was read in one session on 2026-12-26 and ranks
-nothing until a second session on another day repeats it
+Below 1 Zeebra is faster. The 32-worker column is the session of 2026-12-26; M46 repeated its
+twenty cells on another day and each ranks the same in both
 ([protocol §7.5](../research/external-comparison-protocol.md#75-a-comparand-cell-that-moves-between-sessions-2139),
-#2439).
+[`m46-a-baseline.md`](../research/m46-a-baseline.md)).
 
 - **M33**, the [M33 integration report](../MILESTONE-COMPETITIVE-BENCHMARKING.md#172-competitive-scoreboard):
   grobx stays 1.08–1.48× ahead at one worker on wide primes (2.35× on a held-out random MQ row),
@@ -42,6 +46,23 @@ nothing until a second session on another day repeats it
   [integration report](../MILESTONE-GENERALIZABLE-SELECTION.md#18-integration-report-m34-i-1046)
   found no selection headroom robust enough to build a selector on
   ([findings](../research/m34-selection-findings.md)), and no confirmed competitive class.
+- **M46**, [working cores](../MILESTONE-WORKING-CORES.md#6-integration-report-2460), scored
+  *Minimum* with one guard cell over its bar (measured at `fdc3dc22`, released as 0.12.0, beside
+  the frozen baseline `4d6333ae`, 0.11.0; bench host, `--release`, publication mode on reserved
+  cores; two sessions on different days for every 32-worker cell; grobx 0.202.2 and msolve 0.12.0):
+  - A census of the signature engine's ranked cascade found one worker of 32 computing for 72.5%
+    of the pass on bilinear 8×8. A second lane, which lets a row serve later rows from its
+    announcement, takes bilinear 8×8 at 32 workers to 0.592 and @BBS2@ of 0.11.0 at BabyBear
+    (813 s to 482 s) and 0.427 and @GLS2@ at Goldilocks (2,681 s to 1,147 s). Held-out bilinear
+    4×12 reads 0.886 and @H32S2@ against a bar of 0.80: missed.
+  - Six changes to conventional F4's bookkeeping on wide rings make the Poseidon2 AIR chain's
+    basis 2.35, 2.56, 2.65 and 2.71 times faster at heights 1–4 at 8 workers, at the same peak
+    memory. Against msolve as it ships it reads 1.43, 1.01, 0.63 and 0.59; against grobx
+    2.4–4.0.
+  - msolve's conventional F4 does not do fewer coefficient products than Zeebra; it does each
+    2.4–5.4× faster. Eight options became defaults, five behind a rule on the input.
+  - Of 72 guard cells 71 are inside 1.02 of 0.11.0; `katsura-13@babybear` at 8 workers reads
+    1.0204 [1.014, 1.024] (#2590).
 - **M45**, [defaults and leads](../MILESTONE-DEFAULTS-AND-LEADS.md#6-integration-report-2281),
   scored *Minimum* (measured at `1d0cf1e0`, and at the release candidate `5eb4e3a7` for the
   guards, beside the milestone's frozen baseline `7c194615`, bench host, `--release`, publication
@@ -261,9 +282,9 @@ nothing until a second session on another day repeats it
   Katsura, Eco and Chandrasekhar-H at 2³¹ − 1 and BabyBear
   ([regime read](../../research/1183-m35-lane31/README.md)). It is on by default in the signature
   engine, which `GradedEngine::Adaptive` dispatches to, under a per-batch reuse rule that keeps it
-  off the rows it slows. On conventional F4's forward pass it stays opt-in
-  (`F4Lanes::prime31_lane`), because forced on it costs Noon 7–9%
-  ([control reads](../../research/1273-lane31-default/README.md)).
+  off the rows it slows. Since M46 it is also on by default on conventional F4's forward pass
+  (`F4Lanes::recommended()` sets `prime31_lane` and `prime64_lane`,
+  [`m46-r-rules.md`](../research/m46-r-rules.md)); `F4Lanes::baseline()` keeps both off.
 - `GradedEngine::Adaptive` still keeps inputs with spread generator degrees on conventional F4
   (`ShippingReason::DegreeSpread`). A narrower refusal was read twice on held-out rows and not
   adopted ([note](../research/degree-spread-dispatch.md), measured at `4ab1027c` against

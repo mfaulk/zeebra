@@ -6,9 +6,12 @@ before any attempt, the manifests as submitted, the records and the tables. It a
 scored read of #2457 (`research/2457-second-lane/scored.py`) and the pinned read #1916 owed
 (`research/1916-wide-ring/pinned_manifest.py`), which share the final tree.
 
-- **Final tree (`final`):** `7dcccdebefd01479da403b18bd819ea952634f3f`, `main` at #2517's merge.
-  `research/2457-second-lane/build-final.json` holds its `m34_matrix` SHA-256,
-  `ea81fd7931e8f0c6621ae55f611820ddc7c6ab1c67509f6aa540fb013e4f59b7`.
+- **Final tree (`final`):** `fdc3dc22f6ebabe0b97a06c65af65274c140dca4`, `main` at #2523's merge,
+  one commit after the gate fix of #2555. `research/2457-second-lane/build-final.json` holds its
+  `m34_matrix` SHA-256, `1203e360e17b63af960f9c395a48d544d50799a14064ae05639d9634f45b7d77`.
+- **First final tree (`preview/`):** `7dcccdebefd01479da403b18bd819ea952634f3f`, `main` at #2517's
+  merge, `ea81fd7931e8f0c6621ae55f611820ddc7c6ab1c67509f6aa540fb013e4f59b7`
+  (`preview/build-final.json`). One session was read on it; it missed two gates and scores nothing.
 - **Z0 (`z0`):** `4d6333aef628e448ea94102e3d7349cbfdd85b01`, tag `v0.11.0`, `m34_matrix` SHA-256
   `13aef68bbaa3bf997c985d1891aa9bd98f4e4e011f7ea18ae872030d4c0c441b`, from the pinned store, not
   rebuilt.
@@ -16,7 +19,7 @@ scored read of #2457 (`research/2457-second-lane/scored.py`) and the pinned read
   (`build-base.json`, `a9e8bfcd…d05a`); `cand` is draft #2517 rebased onto it,
   `5f9153d3c637d78a3f8d17b87221c0aa27d72e7c` (`build-probe.json`, `0d444896…fe34`).
 - **K's re-read:** `32726d7c88909bf8efa917edfe30b9d8bbdeb090`, branch `research/2457-k-reread`
-  (#2280's four commits) rebased onto the final tree, built with `--features research-band-trace`
+  (#2280's four commits) rebased onto the first final tree, built with `--features research-band-trace`
   (`build-kband.json`, `f50dadbb…c330`).
 - **Comparands:** grobx 0.202.2 `4062aef6` through the scored driver `eba286ec…456d`, msolve 0.12.0
   `ee8e27aa` (`dd49faeb…242f`) as it ships, through `comparand_arm` `7256d4c4…548e` (`559a2b7f`):
@@ -36,17 +39,18 @@ scored read of #2457 (`research/2457-second-lane/scored.py`) and the pinned read
 ## Declared before any attempt
 
 No arm passes a flag. `plan.py --list` and `research/2457-second-lane/scored.py --list` print the
-jobs; every manifest of both sessions was committed and pushed before its first attempt.
+jobs; every manifest was committed and pushed before its first attempt.
 
 | Job | Rows | Workers | Arms | Pairs, session 1 / 2 | Estimate (s) |
 |---|---|---|---|--:|--:|
-| `probe` | Katsura-12 at BabyBear, Katsura-7 at 2³¹ − 1, AIR chain heights 1 and 2, the point task | 8 | `base`, `cand` | 9 / – | 300 |
+| `probe`, `probe-k7` | Katsura-12 at BabyBear, Katsura-7 at 2³¹ − 1, AIR chain heights 1 and 2, the point task | 8 | `base`, `cand` | 9 and 45 / – | 300, 60 |
 | `guards` | M40's 24 guard rows | 1, 8, 32 | `z0`, `final` | 3 / 3 at 32 (`guards-s2`) | 3,000 / 1,100 |
+| `guards-near` | `katsura-12@babybear` | 8 | `z0`, `final` | 6 more / – | 600 |
 | `scored-h412` | `bilinear-4x12-s8014@babybear`, the held-out row | 8, 32 | `z0`, `final` | 9 / 9 | 900 / 900 |
 | `air` | Poseidon2 AIR chain heights 1–4, the basis | 8 | `z0`, `final` (`new`) | 9 / – | about 1,800 |
 | `air-comparands` | the same four rows | 8 | `final`, `grobx`, `msolve` | 3 / – | 900 |
 | `scored-b8bb` | `bilinear-8x8-s1@babybear` | 32 | `z0`, `final` | 5 / 5 | 6,750 / 6,750 |
-| `scored-b8gl` | `bilinear-8x8-s1@goldilocks`, the selected tier's line (256 GiB) | 32 | `z0`, `final` | 5 / 3 | 22,500 / 13,500 |
+| `scored-b8gl` | `bilinear-8x8-s1@goldilocks`, the selected tier's line (256 GiB) | 32 | `z0`, `final` | 3 / 3 | 13,500 / 13,500 |
 
 **Gates** (plan §4), applied by `tables.py`, which is #2277's with this read's arms:
 
@@ -56,48 +60,52 @@ jobs; every manifest of both sessions was committed and pushed before its first 
 - A guard cell is *over* when that median is above 1.02 and **fails** when the whole interval is.
 - Median paired peak-RSS ratio at most 1.10 and no pair above 1.25.
 - One basis digest a row across every arm and clean attempt.
-- A cell holding a harness-flagged attempt is read once more (`guards-reread`, or the job again).
-- A 32-worker cell ranks only from two sessions on different days (protocol §7.5): session 2's
-  manifests are `jobs/scored-*-s2.json` and `jobs/guards-s2.json`, staged and not submitted on
-  2026-12-27.
+- A cell holding a harness-flagged attempt is read once more, and a guard cell above 1.015 on
+  three pairs is read to nine. Nothing is read past that.
+- A 32-worker cell ranks only from two sessions on different local days (protocol §7.5). A
+  session-2 job was submitted only on a local day after every attempt of its row's session 1.
 - The #2339 decision: #2517 merges if both Katsura rows are inside 1.02 of `base` with the
   interval of the paired ratio.
 
-## What ran, session 1
+## What ran
 
-2026-12-27 20:24Z to 2026-12-28 06:51Z, unattended under the drain, which reserved CCDs 1–4 for each job.
-`tables.md` §0 is the ledger; `jobs/<label>-<job id>.json` is each manifest as submitted.
+Unattended under the drain, which reserved CCDs 1–4 for each job. `tables-s1.md` and
+`tables-s2.md` §0 are the ledgers; `jobs/<label>-<job id>.json` is each manifest as submitted.
+Session 1 is 2026-12-28, 05:43 to 13:09 local; session 2 is @S2DATE@, @S2SPAN@ local.
 
-| Job | Id | Attempts | Flagged | Child wall (s) |
-|---|---|--:|--:|--:|
-| `probe` | `6dcc121fcc26` | 72 | 0 | 224 |
-| `probe-k7` | `2f75a0aaede6` | 90 | 0 | 3 |
-| `guards` | `a0a76abae7b4` | 432 | 7 | 2,574 |
-| `scored-h412-s1` | `d27d12cb90ad` | 36 | 0 | 527 |
-| `air` | `6b451a564ab1` | 72 | 0 | 1,273 |
-| `air-comparands` | `f48fb643767c` | 36 | 0 | 698 |
-| `scored-b8bb-s1` | `71b4796bba79` | 10 | 0 | 6,651 |
-| `guards-reread` | `c319bae5e3f2` | 30 | 5 | 182 |
-| `guards-near` | `d5d74115efc0` | 48 | 0 | 151 |
-| K's re-read, development mode | – | 2 | – | 971 |
-| `scored-b8gl-s1` | `3c0e7bc6fa35` | 10 | 0 | 19,369 |
+| Job | Id | Session | Attempts | Flagged | Child wall (s) |
+|---|---|--:|--:|--:|--:|
+| `guards` | `67392ef6aeac` | 1 | 432 | 7 | 2,575 |
+| `guards-near` | `75f04a8baecf` | 1 | 12 | 0 | 8 |
+| `scored-h412-s1` | `3ebaada8003d` | 1 | 36 | 0 | 530 |
+| `air` | `46dfe1e28b28` | 1 | 72 | 1 | 1,289 |
+| `air-comparands` | `732459b432f5` | 1 | 36 | 0 | 713 |
+| `scored-b8bb-s1` | `0ecb0230c18d` | 1 | 10 | 0 | 6,711 |
+| `scored-b8gl-s1` | `4046a25b29a2` | 1 | 6 | 0 | 11,649 |
+| `guards-reread` | `ec81cc469b22` | 1 | 36 | 4 | 30 |
+| `guards-near` (second) | `fbb619c1ad83` | 1 | 48 | 0 | 162 |
+| `air-reread` | `98fff6a2838f` | 1 | 18 | 0 | 51 |
+@S2JOBROWS@
+
+The #2339 decision's two jobs (`6dcc121fcc26`, `2f75a0aaede6`) ran on 2026-12-27 with the first
+final tree's session; their records are in `preview/records.jsonl.gz`.
 
 ## Changed after staging
 
-- **`probe-k7`**, added after `probe` was scored: Katsura-7's call is 5 ms and its nine pairs read
-  0.987 [0.910, 1.052], so the row alone was read on 45 more pairs before #2517 was merged.
-- **`guards-reread`**, added after `guards` was scored: the five cells with a flagged attempt
-  (`tables.py flagged`), three more pairs each. Five of its 30 attempts were flagged again, on the
-  bench clock.
-- **`guards-near`**, added after `guards` was scored: the four cells above 1.015 of Z0 on three
-  pairs, six more pairs each.
-- The estimates of `guards` and `guards-s2` were raised to 3,000 s and 1,100 s before submission.
-- `scored-b8gl-s1` ran from 01:27Z to 06:51Z on 2026-12-28, which is 20:27 on 2026-12-27 to 01:51
-  on 2026-12-28 local: the second attempt of its fourth pair and its fifth pair fall on the next
-  local day.
+- **The refreeze.** The first final tree's manifests, records and tables moved to `preview/`, and
+  every scored job was declared again against the final tree. Goldilocks 8×8 became three pairs a
+  session.
+- **`guards-reread`**, added after `guards` was scored: the six cells with a flagged attempt
+  (`tables.py flagged`), three more pairs each.
+- **The second `guards-near`**, added after `guards` was scored: `katsura-13@babybear` at 1, 8 and
+  32 workers and `w59/mq-full-11-s0` at 32, the cells above 1.015 on three pairs, six more each.
+- **`air-reread`**, added after `air` was scored: height 1, whose job had one flagged attempt.
+- **`probe-k7`**, added after `probe` was scored: Katsura-7's call is 5 ms.
 - The re-reads' arms are `guard<N>-z0` and `guard<N>-final`, one group a worker count, because a
   job cannot give a row two worker sets; `tables.py` pools them with `guards`' cells. A pair is
-  always two attempts of one repetition of one job.
+  always two attempts of one repetition of one job. The sessions are kept apart by file:
+  `records-s1.jsonl.gz` and `records-s2.jsonl.gz`.
+@S2CHANGEDREADME@
 
 ## K's re-read
 
@@ -108,19 +116,6 @@ to 01:25Z, between `guards-near` and `scored-b8gl-s1`: one binary, `shipped` wit
 `ZEEBRA_BAND_BLOCK` unset and then `blocked` with `d65536`. `k-reread/pair.jsonl` holds the two
 replies' clocks, peaks and digests.
 
-## Session 2, staged and not submitted
-
-```sh
-tools/bench-job submit --unattended research/2460-integration/jobs/guards-s2.json
-tools/bench-job submit --unattended research/2460-integration/jobs/scored-h412-s2.json
-tools/bench-job submit --unattended research/2460-integration/jobs/scored-b8bb-s2.json
-tools/bench-job submit --unattended research/2460-integration/jobs/scored-b8gl-s2.json
-```
-
-Each on a local calendar day after its session-1 job ran. The binaries are the pinned ones, by
-hash; nothing is rebuilt. `tables.py` pools a cell's pairs across jobs, so stage 2 splits the
-sessions by job id before it reads a ratio.
-
 ## Files
 
 | File | What |
@@ -128,20 +123,21 @@ sessions by job id before it reads a ratio.
 | `plan.py` | the jobs this directory adds: `plan.py JOB --agent ID > jobs/JOB.json` |
 | `tables.py` | `extract`, `tables`, `scored`, `comparands`, `flagged`, `ledger` |
 | `build-base.json`, `build-probe.json`, `build-kband.json` | commit and `m34_matrix` SHA-256 of each arm built here; the final tree's is `../2457-second-lane/build-final.json` |
-| `jobs/` | every manifest as submitted, and session 2's as staged |
-| `records.jsonl.gz` | one line an attempt of the Zeebra jobs, cut from the journals by `tables.py extract` |
+| `jobs/` | every manifest as submitted |
+| `records-s1.jsonl.gz`, `records-s2.jsonl.gz` | one line an attempt of the Zeebra jobs of a session, cut from the journals by `tables.py extract` |
 | `comparands.jsonl.gz` | one line an attempt of `air-comparands`, by #2279's extraction |
-| `tables.md` | the ledger, every ratio, the digests and the attempts not timed |
-| `scored.md`, `comparands.md` | the scored cells with their pairs' range, and the comparand table |
-| `k-reread.sh`, `k-reread/pair.jsonl` | K's re-read |
+| `tables-s1.md`, `tables-s2.md` | a session's ledger, every ratio, the digests and the attempts not timed |
+| `scored-s1.md`, `scored-s2.md`, `comparands.md` | the scored cells with their pairs' range, and the comparand table |
+| `k-reread.sh`, `k-reread/pair.jsonl` | K's re-read, on the first final tree |
+| `preview/` | the first final tree's session, by the same scripts: it scores nothing |
 
 ```sh
 python3 research/2460-integration/tables.py extract /buildcache/bench-jobs/<job id>... \
-    --out research/2460-integration/records.jsonl.gz
-python3 research/2460-integration/tables.py tables research/2460-integration/records.jsonl.gz \
-    > research/2460-integration/tables.md
-python3 research/2460-integration/tables.py scored research/2460-integration/records.jsonl.gz \
-    > research/2460-integration/scored.md
+    --out research/2460-integration/records-s1.jsonl.gz
+python3 research/2460-integration/tables.py tables research/2460-integration/records-s1.jsonl.gz \
+    > research/2460-integration/tables-s1.md
+python3 research/2460-integration/tables.py scored research/2460-integration/records-s1.jsonl.gz \
+    > research/2460-integration/scored-s1.md
 python3 research/2460-integration/tables.py comparands <job id> \
     --out research/2460-integration/comparands.jsonl.gz > research/2460-integration/comparands.md
 ```

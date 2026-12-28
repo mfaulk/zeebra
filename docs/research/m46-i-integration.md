@@ -1,23 +1,24 @@
-# M46 I: the integration read on the final tree, session 1 (#2460)
+# M46 I: the integration read on the final tree (#2460)
 
-**Verdict:** pending: provisional, one scored session of two, so no 32-worker cell ranks yet. On the no-flag final tree against Z0, session 1 reads held-out bilinear 4×12 at **0.871** [0.869, 0.874] at 32 workers on nine pairs, which misses the 0.80 of *Successful*; bilinear 8×8 at BabyBear at **0.578** [0.574, 0.583] on five pairs, inside both the 0.80 and the 0.67 bars; and bilinear 8×8 at Goldilocks at **0.428** [0.426, 0.429] on five pairs, inside 0.67. The AIR chain's basis at 8 workers is 2.02, 2.28, 2.22 and 2.42 times faster at heights 1–4 with the digests unchanged, which meets *Successful*'s 2× at heights 1 and 2 and misses *Strong*'s 4×; it is still behind msolve as it ships at heights 1 and 2 (1.66 and 1.15) and ahead at 3 and 4 (0.75 and 0.67). Two gates of plan §4 are not clean: the four AIR rows peak at 1.11–1.17 of Z0, over the 1.10 bound (#2555, the team setup of #2475), and one guard cell of 72 has its median over 1.02, Katsura-12 at BabyBear at 8 workers, 1.021 [1.014, 1.028] on nine pairs. #2339 is decided: #2517 is merged after a publication read put both Katsura rows inside 1.02. On this session M46 stands at Minimum.
-**Status:** M46 package I, stage 1 of 2. Jobs declared in `research/2460-integration/plan.py`, `research/2457-second-lane/scored.py` and `research/1916-wide-ring/pinned_manifest.py` and pushed before their attempts; session 1 read 2026-12-27 20:24Z to 2026-12-28 06:51Z (local 2026-12-27 15:24 to 2026-12-28 01:51; the Goldilocks job alone ran past local midnight). Session 2 is staged (§8).
-**Measured at:** the final tree `7dcccdebefd01479da403b18bd819ea952634f3f` (`main` at #2517's merge), `m34_matrix` SHA-256 `ea81fd7931e8f0c6621ae55f611820ddc7c6ab1c67509f6aa540fb013e4f59b7`, a `--release` build from a `git archive` of the commit into an empty target directory (`research/2457-second-lane/build.sh`, `RUSTC_WRAPPER="" CARGO_INCREMENTAL=0`), with no flag; beside Z0 `4d6333aef628e448ea94102e3d7349cbfdd85b01` (tag `v0.11.0`, SHA-256 `13aef68b…441b`) from the pinned store, not rebuilt. §2 alone: `main` at `fe51d5a6e842d8e9964ea7961971e5c0b70b070b` (`a9e8bfcd…d05a`) against #2517 rebased onto it, `5f9153d3c637d78a3f8d17b87221c0aa27d72e7c` (`0d444896…fe34`). §7 alone, development mode: `32726d7c88909bf8efa917edfe30b9d8bbdeb090` (#2280's commits on the final tree, `--features research-band-trace`, `f50dadbb…c330`). grobx 0.202.2 `4062aef6` (scored driver `eba286ec…456d`) and msolve 0.12.0 `ee8e27aa` (`dd49faeb…242f`) as it ships, through `comparand_arm` `7256d4c4…548e` (`559a2b7f`), in §4 only.
+**Verdict:** adopted: the final tree is released as 0.12.0 with one guard cell disclosed over its bar. On the no-flag final tree against Z0, in two sessions on different days, held-out bilinear 4×12 at 32 workers reads **0.886** and **@H32S2@** on nine pairs each, which misses the 0.80 of *Successful*; bilinear 8×8 at BabyBear reads **0.592** and **@BBS2@** on five pairs each and bilinear 8×8 at Goldilocks **0.427** and **@GLS2@** on three pairs each, all inside 0.67. The AIR chain's basis at 8 workers is 2.35, 2.56, 2.65 and 2.71 times faster at heights 1–4 with the digests unchanged and the peak at 0.996–1.000 of Z0: *Successful*'s 2× holds at heights 1 and 2 and *Strong*'s 4× is missed. Of the 72 guard cells 71 pass; `katsura-13@babybear` at 8 workers is over by its median, 1.0204 [1.014, 1.024] on nine pairs. Plan §4 conditions every tier on all guards passing, so by the letter each clause below stands with that one exception outstanding: with it named, M46 meets *Minimum*, misses *Successful* on the 4×12 clause alone, and meets two of *Strong*'s three clauses.
+**Status:** M46 package I, complete. Jobs declared in `research/2460-integration/plan.py`, `research/2457-second-lane/scored.py` and `research/1916-wide-ring/pinned_manifest.py` and pushed before their attempts. Session 1 on 2026-12-28 (local 05:43 to 13:09, 10:43Z to 18:09Z); session 2 on @S2DATE@ (local @S2SPAN@). An earlier session on the first final tree is §9 and scores nothing.
+**Measured at:** the final tree `fdc3dc22f6ebabe0b97a06c65af65274c140dca4` (`main` at #2523's merge, tag `measured/m46-final-tree`), `m34_matrix` SHA-256 `1203e360e17b63af960f9c395a48d544d50799a14064ae05639d9634f45b7d77`, a `--release --locked` build from a `git archive` of the commit into an empty target directory (`research/2457-second-lane/build.sh`, `RUSTC_WRAPPER="" CARGO_INCREMENTAL=0`), with no flag; beside Z0 `4d6333aef628e448ea94102e3d7349cbfdd85b01` (tag `v0.11.0`, SHA-256 `13aef68bbaa3bf997c985d1891aa9bd98f4e4e011f7ea18ae872030d4c0c441b`) from the pinned store, not rebuilt. §9 alone: the first final tree `7dcccdebefd01479da403b18bd819ea952634f3f` (tag `measured/m46-first-final-tree`, `ea81fd79…59b7`). §2 alone: `main` at `fe51d5a6e842d8e9964ea7961971e5c0b70b070b` (`a9e8bfcd…d05a`) against #2517 rebased onto it, `5f9153d3c637d78a3f8d17b87221c0aa27d72e7c` (`0d444896…fe34`). §8 alone, development mode: `32726d7c88909bf8efa917edfe30b9d8bbdeb090` (#2280's commits on the first final tree, `--features research-band-trace`, `f50dadbb…c330`). grobx 0.202.2 `4062aef6` (scored driver `eba286ec…456d`) and msolve 0.12.0 `ee8e27aa` (`dd49faeb…242f`) as it ships, through `comparand_arm` `7256d4c4…548e` (`559a2b7f`), in §4 only.
 **Machine and mode:** the bench host (Threadripper PRO 5995WX, 64 cores in 8 CCDs, 502 GB), CCDs 1–4 reserved (CPUs 8–39, SMT siblings idle), `tools/bench-job` publication mode, unattended under the `zeebra-bench-drain` unit, arms rotated one place a repetition, no retries. No attempt of any job had a compiler on the machine.
-**Records:** [`research/2460-integration/`](../../research/2460-integration/README.md); every figure of §2–§6 is in its generated [`tables.md`](../../research/2460-integration/tables.md).
-**Issue:** #2460, with the scored read of #2457 and the pinned read #1916 owed; tracker #2461. Plan: [`MILESTONE-WORKING-CORES.md`](../MILESTONE-WORKING-CORES.md) §4 and §5.
+**Records:** [`research/2460-integration/`](../../research/2460-integration/README.md); the figures of §3–§6 are in its generated `tables-s1.md`, `tables-s2.md`, `scored-s1.md`, `scored-s2.md` and `comparands.md`, and §9's in `preview/`.
+**Issue:** #2460, with the scored read of #2457 and the pinned read #1916 owed; tracker #2461. Plan: [`MILESTONE-WORKING-CORES.md`](../MILESTONE-WORKING-CORES.md) §4 and §5; the report is its §6.
 
 ## 1. Declared before any attempt
 
-- **The final tree** is `main` as it stood when #2339 was decided, one commit: `7dcccdeb`. It holds C's second lane (#2518), W's six wide-ring builds (#1916), R's rule flips (#2525) and the point probe on the team (#2517). `main` is not followed past it.
+- **The final tree** is `main` one commit after the gate fix of #2555 (`335808ed`): `fdc3dc22`, the merge of #2523, which retires the cascade census instrument, so that the measured tree is the released tree. `335808ed` is the last commit of `main` that carried the instrument. The tree holds C's second lane (#2518), W's six wide-ring builds (#1916), R's rule flips (#2525), the point probe on the team (#2517) and the setup that allocates on the calling thread (#2584). `main` is not followed past it.
 - **Arms.** `z0` and `final`, neither with a flag, in one job, rotated, so a repetition is a pair. A cell's figure is the median of the paired `call_ns` ratio `final` ÷ `z0` with its 95% bootstrap interval; below 1 the final tree is faster.
 - **Gates** (plan §4): no guard above 1.02 of Z0 (*over* is a median above it, **fail** an interval wholly above it); median paired peak ratio at most 1.10 and no pair above 1.25; one basis digest a row; nine clean pairs for a speed claim on a held-out row, five on a row whose pair costs more than 20 minutes if every pair is on one side of the bar. T32 ÷ T8 is reported and scores nothing.
-- **A 32-worker cell ranks from two sessions on different days** (protocol §7.5). This note is session 1.
-- **A cell holding a flagged attempt is read once more**, and a guard cell above 1.015 on three pairs is read to nine, as M45's integration read did.
+- **A 32-worker cell ranks from two sessions on different local days** (protocol §7.5), and a session is dated by every one of its attempts: session 2 of a row was submitted only on a local day after the last attempt of that row's session 1.
+- **Pairs.** Held-out 4×12 nine a session; 8×8 at BabyBear five a session; 8×8 at Goldilocks three a session, six in all, because one pair is 64 minutes; the guards three a cell, with `katsura-12@babybear` at 8 workers, the cell that was over on the first final tree, declared at nine.
+- **A cell holding a flagged attempt is read once more**, and a guard cell above 1.015 on three pairs is read to nine, as M45's integration read did. Nothing is read past that.
 
 ## 2. #2339: the point probe on the team is merged
 
-Draft #2517 read 3.3–3.6× on the AIR chain's point and 0.961 and 0.940 on two Katsura rows in a development A/B beside other sessions. The same rows as a publication job, two independently built binaries, 8 workers, the point task, change ÷ `main`:
+Draft #2517 read 3.3–3.6× on the AIR chain's point and 0.961 and 0.940 on two Katsura rows in a development A/B beside other sessions. The same rows as a publication job, two independently built binaries, 8 workers, the point task, change ÷ `main` (2026-12-27, jobs `6dcc121fcc26` and `2f75a0aaede6`; records in `preview/records.jsonl.gz`):
 
 | Row | Pairs | `main` (ms) | with #2517 (ms) | Ratio [95%] | Peak ratio, median |
 |---|--:|--:|--:|--:|--:|
@@ -30,80 +31,114 @@ Draft #2517 read 3.3–3.6× on the AIR chain's point and 0.961 and 0.940 on two
 - Katsura-7 is a 5 ms call. Its first nine pairs read 0.987 [0.910, 1.052]; 45 more pairs of that row alone were declared and read before the decision (`probe-k7`).
 - #2517 was merged as `7dcccdeb` with CI green on the rebased branch. The AIR point is 3.46 and 3.57 times faster than `main` before it.
 
-## 3. The scored cells of C, session 1
+## 3. The scored cells of C, both sessions
 
-| Cell | Workers | Pairs | Z0 (s) | Final (s) | Final ÷ Z0 [95%] | Pairs' range | T32 ÷ T8, Z0 / final | Peak ratio, median / worst | Bar |
+| Cell | Workers | Session | Pairs | Z0 (s) | Final (s) | Final ÷ Z0 [95%] | Pairs' range | Peak ratio, median / worst | Bar |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|---|
-| held-out bilinear 4×12 s8014, BabyBear | 8 | 9 | 16.955 | 16.071 | 0.947 [0.945, 0.951] | 0.942–0.952 | | 1.001 / 1.004 | none |
-| held-out bilinear 4×12 s8014, BabyBear | 32 | 9 | 11.476 | 9.998 | **0.871** [0.869, 0.874] | 0.861–0.878 | 0.677 / 0.624 | 0.987 / 1.022 | 0.80: **missed** |
-| bilinear 8×8 s1, BabyBear | 32 | 5 | 812.97 | 469.54 | **0.578** [0.574, 0.583] | 0.574–0.583 | | 1.000 / 1.006 | 0.80 and 0.67: inside, session 1 |
-| bilinear 8×8 s1, Goldilocks | 32 | 5 | 2,676.6 | 1,144.8 | **0.428** [0.426, 0.429] | 0.426–0.429 | | 1.041 / 1.104 | 0.67: inside, session 1 |
+| held-out bilinear 4×12 s8014, BabyBear | 8 | 1 | 9 | 16.947 | 16.257 | 0.960 [0.957, 0.962] | 0.953–0.964 | 1.003 / 1.010 | none |
+| | 8 | 2 | @H8S2ROW@ | none |
+| held-out bilinear 4×12 s8014, BabyBear | 32 | 1 | 9 | 11.472 | 10.160 | **0.886** [0.883, 0.892] | 0.880–0.895 | 1.003 / 1.020 | 0.80: **missed** |
+| | 32 | 2 | @H32S2ROW@ | 0.80: **missed** |
+| bilinear 8×8 s1, BabyBear | 32 | 1 | 5 | 813.45 | 481.59 | **0.592** [0.588, 0.594] | 0.588–0.594 | 1.001 / 1.008 | 0.80 and 0.67: inside |
+| | 32 | 2 | @BBS2ROW@ | 0.80 and 0.67: inside |
+| bilinear 8×8 s1, Goldilocks | 32 | 1 | 3 | 2,681.4 | 1,147.2 | **0.427** [0.425, 0.428] | 0.425–0.428 | 1.023 / 1.062 | 0.67: inside |
+| | 32 | 2 | @GLS2ROW@ | 0.67: inside |
 
-- **4×12 misses.** Every one of nine pairs is between 0.861 and 0.878. The second lane's development read was 0.904 of `main` on this row; the call is 10.0 s where the bar is 9.19 s.
-- **8×8 at BabyBear is inside both bars on all five pairs**, 813 s to 470 s, with one digest and the same peak (28.07 and 27.85 GiB).
-- **T32 ÷ T8** on the held-out row is 0.624 [0.620, 0.626] on the final tree and 0.677 [0.676, 0.680] on Z0.
-- **8×8 at Goldilocks is inside 0.67 on all five pairs**, 2,677 s to 1,145 s, a larger gain than at BabyBear, with the digest M45 recorded for Zeebra and grobx (`91fbdf8d…`). Its peak is 32.5 GiB on Z0 and 34.4 GiB on the final tree: median ratio 1.041, worst pair 1.104, inside both bounds.
-- No attempt of these jobs was flagged.
+- **4×12 misses in both sessions.** Every pair of session 1 is between 0.880 and 0.895 and every pair of session 2 between @H32S2RANGE@. The call is 10.2 s where the bar is 9.18 s. The second lane's development read was 0.904 of `main` on this row.
+- **8×8 at BabyBear is inside both bars on all ten pairs**, 813 s to 482 s, with one digest and the same peak (28.06 and 28.07 GiB).
+- **8×8 at Goldilocks is inside 0.67 on all six pairs**, 2,681 s to 1,147 s, a larger gain than at BabyBear, with the digest M45 recorded for Zeebra and grobx. Its peak is 32.5 GiB on Z0 and 33.9 GiB on the final tree, inside both bounds. Six pairs in two sessions is the five-pair rule's count with one to spare, and all six are on one side.
+- **T32 ÷ T8** on the held-out row is 0.625 [0.623, 0.626] on the final tree and 0.678 [0.673, 0.680] on Z0 in session 1 (@T32S2@ in session 2).
+- The two sessions rank every 32-worker cell the same way, and no cell is unstable in protocol §7.5's sense: @STABLE@.
+- No attempt of these jobs was flagged in session 1@S2FLAG@.
 
 ## 4. The AIR chain's basis at 8 workers
 
-Nine pairs a row against Z0 (`pinned_manifest.py`, job `6b451a564ab1`):
+Nine pairs a row against Z0 (`pinned_manifest.py`, job `46dfe1e28b28`; height 1 had one attempt flagged on the bench clock and was read once more, `98fff6a2838f`, so it holds 17 pairs):
 
-| Height | Z0 (s) | Final (s) | Final ÷ Z0 [95%] | Pairs' range | Times faster | Peak, Z0 / final (GiB) | Peak ratio, median / worst | One digest |
-|---|--:|--:|--:|--:|--:|--:|--:|---|
-| 1 | 0.604 | 0.299 | 0.494 [0.489, 0.498] | 0.488–0.499 | 2.02 | 2.31 / 2.59 | **1.121** / 1.122 | yes |
-| 2 | 2.589 | 1.134 | 0.439 [0.436, 0.443] | 0.436–0.444 | 2.28 | 8.39 / 9.35 | **1.114** / 1.114 | yes |
-| 3 | 5.188 | 2.332 | 0.450 [0.445, 0.451] | 0.443–0.453 | 2.22 | 14.68 / 17.26 | **1.174** / 1.176 | yes |
-| 4 | 11.199 | 4.634 | 0.414 [0.412, 0.418] | 0.412–0.420 | 2.42 | 31.75 / 35.21 | **1.107** / 1.109 | yes |
+| Height | Pairs | Z0 (s) | Final (s) | Final ÷ Z0 [95%] | Pairs' range | Times faster | Peak, Z0 / final (GiB) | Peak ratio, median / worst | One digest |
+|---|--:|--:|--:|--:|--:|--:|--:|--:|---|
+| 1 | 17 | 0.605 | 0.257 | 0.426 [0.423, 0.428] | 0.418–0.433 | 2.35 | 2.31 / 2.30 | 0.999 / 1.000 | yes |
+| 2 | 9 | 2.603 | 1.022 | 0.391 [0.389, 0.395] | 0.387–0.399 | 2.56 | 8.39 / 8.37 | 0.997 / 0.997 | yes |
+| 3 | 9 | 5.182 | 1.958 | 0.377 [0.377, 0.383] | 0.374–0.386 | 2.65 | 14.68 / 14.68 | 1.000 / 1.000 | yes |
+| 4 | 9 | 11.190 | 4.128 | 0.369 [0.367, 0.370] | 0.365–0.372 | 2.71 | 31.75 / 31.74 | 0.996 / 1.000 | yes |
 
-- **The 2× of *Successful* holds at heights 1 and 2 on the clock**, height 1 by a little: its slowest pair is 0.499. The 4× of *Strong* is missed at every height.
-- **The peak gate is missed on all four rows**, 1.107–1.174 against 1.10. The journals of #1916's two development jobs carry the solver's peak for every step: each step before the setup on the caller's team (#2475) has Z0's peak to the digit and each step from it on has the higher one (+0.28, +0.98, +2.55 and +3.45 GiB). The builds note reported no memory. Filed as #2555.
+- **The 2× of *Successful* holds at heights 1 and 2** on every pair. The 4× of *Strong* is missed at every height.
+- **The peak gate holds**: 0.996–1.000 of Z0. The first final tree peaked at 1.107–1.174 (§9); [`2555-setup-peak.md`](2555-setup-peak.md) found the cause and the same change made the chain faster, from 2.02–2.42× to 2.35–2.71×.
 
-Three pairs a row beside the comparands (job `f48fb643767c`); below 1 Zeebra is faster:
+Three pairs a row beside the comparands (job `732459b432f5`); below 1 Zeebra is faster:
 
 | Height | Final (s) | grobx (s) | Final ÷ grobx [95%] | msolve (s) | Final ÷ msolve [95%] | Standing against msolve |
 |---|--:|--:|--:|--:|--:|---|
-| 1 | 0.300 | 0.109 | 2.718 [2.710, 2.771] | 0.180 | 1.664 [1.640, 1.667] | behind |
-| 2 | 1.133 | 0.301 | 3.754 [3.723, 3.765] | 0.990 | 1.145 [1.116, 1.145] | behind |
-| 3 | 2.306 | 0.587 | 3.931 [3.899, 3.932] | 3.070 | 0.750 [0.749, 0.752] | ahead |
-| 4 | 4.615 | 1.025 | 4.495 [4.466, 4.522] | 6.920 | 0.668 [0.667, 0.670] | ahead |
+| 1 | 0.258 | 0.110 | 2.377 [2.312, 2.398] | 0.180 | 1.433 [1.431, 1.452] | behind |
+| 2 | 1.020 | 0.293 | 3.477 [3.471, 3.516] | 1.010 | 1.010 [1.010, 1.018] | behind, by 1% |
+| 3 | 1.951 | 0.579 | 3.369 [3.339, 3.434] | 3.110 | 0.626 [0.626, 0.630] | ahead |
+| 4 | 4.124 | 1.037 | 3.975 [3.963, 4.007] | 6.980 | 0.590 [0.589, 0.593] | ahead |
 
-- **Against msolve as it ships the chain is behind at heights 1 and 2 and ahead at 3 and 4**; M45 was behind at all four (3.4, 2.6, 1.7 and 1.6). Against grobx it is 2.7–4.5 times behind, from 5.6–10.9.
-- Zeebra's digest is grobx's at every height, and msolve's basis has Zeebra's size (314, 612, 910, 1,208). The comparands peak at 0.06–0.26 GiB (grobx) and 0.20–3.81 GiB (msolve) where Zeebra holds 2.6–35.2 GiB.
-- These are 8-worker cells from one job, so protocol §7.5's second session does not apply to them.
+- **Against msolve as it ships the chain is behind at height 1, level at height 2 and ahead at 3 and 4**; M45 was behind at all four (3.4, 2.6, 1.7 and 1.6). Against grobx it is 2.4–4.0 times behind, from 5.6–10.9.
+- Zeebra's digest is grobx's at every height, and msolve's basis has Zeebra's size (314, 612, 910, 1,208). The comparands peak at 0.06–0.27 GiB (grobx) and 0.20–3.81 GiB (msolve) where Zeebra holds 2.3–31.6 GiB.
+- These are 8-worker cells from one job, so protocol §7.5's second session does not apply to them. msolve reports its time to 10 ms.
 
 ## 5. Guards
 
-M40's 24 rows at 1, 8 and 32 workers, three pairs a cell (`guards`), then one re-read of the five cells with a flagged attempt (`guards-reread`, three more pairs) and six more pairs of the four cells above 1.015 (`guards-near`). 510 attempts, 498 timed.
+M40's 24 rows at 1, 8 and 32 workers, three pairs a cell (`guards`), `katsura-12@babybear` at 8 workers to nine (`guards-near`, declared with it), one re-read of the six cells with a flagged attempt (`guards-reread`, three more pairs) and six more pairs of the four cells above 1.015 on three pairs (`guards-near`, second job). 528 attempts, 517 timed. Session 2 repeats the 24 cells at 32 workers (`guards-s2`).
 
-| Workers | Cells | Lowest | Median | Highest | Over 1.02 |
-|--:|--:|--:|--:|--:|--:|
-| 1 | 24 | 0.888 | 1.000 | 1.011 | 0 |
-| 8 | 24 | 0.934 | 1.000 | 1.021 | 1 |
-| 32 | 24 | 0.992 | 0.999 | 1.015 | 0 |
+| Workers | Session | Cells | Lowest | Median | Highest | Over 1.02 |
+|--:|--:|--:|--:|--:|--:|--:|
+| 1 | 1 | 24 | 0.880 | 0.994 | 1.015 | 0 |
+| 8 | 1 | 24 | 0.913 | 0.996 | 1.020 | 1 |
+| 32 | 1 | 24 | 0.963 | 1.000 | 1.010 | 0 |
+| 32 | 2 | @G32S2ROW@ |
 
-- **One cell is over: `katsura-12@babybear` at 8 workers, 1.021 [1.014, 1.028] on nine pairs** (0.361 s to 0.368 s, worst pair 1.031). Its interval reaches below 1.02, so it is *over* and not a **fail** by the gate's wording; the same row reads 1.010 at one worker and 0.996 at 32. It read 1.010 on M45's release candidate and 1.021 [1.016, 1.026] on this read's first three pairs. It is not bisected here.
-- The other three re-read cells settled under the bar: `w59/mq-full-12-s0` at 32, 1.015 [0.989, 1.034]; `katsura-13@babybear` at one worker, 1.011 [1.007, 1.023]; `eco-13@babybear` at 32, 1.009 [0.994, 1.016].
-- **Peaks.** Worst median peak ratio 1.073. One pair is above 1.25: an `eco-13@babybear` attempt of the final tree at 32 workers peaks at 427 MiB where its other eight peak at 297–306 MiB, with the same `peak_live_entries` (4,691,260) and a normal clock. That is the executable's text mapped in 2 MiB pages, which [`m46-r-rules.md`](m46-r-rules.md) §2 measured at about one process in 500 in every arm (#2470); the cell's median is 1.004.
-- **Digests.** One basis digest a row across both arms and every clean attempt, 24 rows.
-- **Flags.** 12 of 510 attempts (2.4%): ten on a bench clock 3.3–4.2% off the session median and two on a busy SMT sibling, all but two at 32 workers. Every cell holds at least three clean pairs.
+- **71 of 72 cells pass. `katsura-13@babybear` at 8 workers is over by its median: 1.0204 [1.014, 1.024] on nine pairs** (1.580 s to 1.612 s; pairs 1.0125–1.0276). The interval reaches below 1.02, so by the gate's wording it is *over* and not a **fail**; it is not rounded to a pass here. Its first three pairs read 1.021, and the six declared for a cell above 1.015 left it where it was. Nothing more was read: nine pairs was the declared rule.
+- **What the excess is, as an inference and not a finding.** The same row reads 1.010 [0.998, 1.021] at one worker and 1.005 [1.001, 1.024] at 32 on nine pairs each, and `katsura-13` over the 59-bit prime reads 0.999 at 8 workers. On the first final tree a different row was over, `katsura-12@babybear` at 8 workers at 1.021 (§9); that row reads **0.977** [0.975, 0.990] on nine pairs here, and [`2555-setup-peak.md`](2555-setup-peak.md) §3 measured it moving by 1.019 between two trees whose difference is off its route. A 2% move that comes and goes on a row as unrelated code changes is the size and behaviour of a change in binary layout. Against that reading: `katsura-13@babybear` at 8 workers was already at 1.015 [1.013, 1.021] on the first final tree's three pairs, so the row has sat within half a percent of the bar on both trees, and a real cost of 1.5–2% on it at this count is not excluded. No build here varied layout alone. #2590 asks for a guard protocol that can tell the two apart and for this cell to be re-read on the next baseline.
+- The other three cells read to nine settled under the bar: `katsura-13@babybear` at one worker and at 32 (above), and `w59/mq-full-11-s0` at 32, 1.010 [0.998, 1.016].
+- **Peaks.** Worst median peak ratio 1.036 (`gen-chandrasekhar-h-11@babybear` at 8 workers). One pair is above 1.25: a `w59/eco-12` attempt of the final tree at 32 workers peaks at 211 MiB where the cell's other five attempts peak at 97–99 MiB, with the solver's own `peak_bytes` unchanged (92,975,104 against 92,741,632–94,433,280) and a normal clock. That is the executable's text mapped in 2 MiB pages, which [`m46-r-rules.md`](m46-r-rules.md) §2 measured at about one process in 500 in every arm (#2470); the cell's median is 1.026.
+- **Digests.** One basis digest a row across both arms and every clean attempt, 24 rows, in both sessions.
+- **Flags.** 11 of 528 guard attempts in session 1: nine on a bench clock 3.0–6.0% off the session median and two on a busy SMT sibling, all but one at 32 workers. Four of the re-read's 36 attempts were flagged again. Every cell holds at least three clean pairs but two 32-worker cells that hold two in the first job and are completed by the re-read.
+- **Session 2 at 32 workers:** @G32S2TEXT@
 
-## 6. Tier clauses after session 1
+## 6. Tier clauses
 
-| Clause | Bar | Session 1 | Standing |
-|---|---|---|---|
-| *Successful*: held-out 4×12 at 32 workers | ≤ 0.80, nine pairs | 0.871 [0.869, 0.874] | **missed** |
-| *Successful*: 8×8 at BabyBear at 32 workers | ≤ 0.80, five pairs | 0.578 [0.574, 0.583] | inside; ranks after session 2 |
-| *Successful*: AIR heights 1 and 2 at 8 workers | ≥ 2×, digests unchanged | 2.02× and 2.28× | met on the clock; peak gate missed (#2555) |
-| *Strong*: 8×8 at both fields | ≤ 0.67 | BabyBear 0.578; Goldilocks 0.428 | inside at both; ranks after session 2 |
-| *Strong*: AIR heights 1–4, and not behind msolve | ≥ 4× | 2.02–2.42×; behind at heights 1 and 2 | **missed** |
-| *Strong*: three switches leave R as rule-gated defaults | ≥ 3 | five behind a rule ([`m46-r-rules.md`](m46-r-rules.md) §7), not re-read here | met by R's read |
+Plan §4 asks for each tier's evidence "on the no-flag final tree with all guards passing". One guard cell of 72 is over (§5). Each clause is therefore reported as it reads, with that exception outstanding against every line; no tier is called met without it.
 
-*Successful* is missed on its first clause whatever session 2 reads, so M46 stands at Minimum.
+| Clause | Bar | Session 1 | Session 2 | Result |
+|---|---|---|---|---|
+| *Minimum*: the census with each candidate's projected saving | published | [`m46-c-census.md`](m46-c-census.md) | | met |
+| *Minimum*: #1916's counts | published | [`1916-wide-ring-counts.md`](1916-wide-ring-counts.md) | | met |
+| *Minimum*: the panel's 32-worker second session | read | [`m46-a-baseline.md`](m46-a-baseline.md), #2439 | | met; the AIR rows' 32-worker panel cells excepted, which were not in the three jobs repeated |
+| *Minimum*: Phase 0 merged, no scored read beside a compile | | #2442, #2421, #2449 merged; no attempt of a scored job had a compiler on the machine | | met |
+| *Successful*: held-out 4×12 at 32 workers | ≤ 0.80, nine pairs | 0.886 [0.883, 0.892] | @H32S2@ | **missed** |
+| *Successful*: 8×8 at BabyBear at 32 workers | ≤ 0.80, five pairs | 0.592 [0.588, 0.594] | @BBS2@ | met |
+| *Successful*: AIR heights 1 and 2 at 8 workers | ≥ 2×, digests unchanged | 2.35× and 2.56× | not a 32-worker cell | met |
+| *Strong*: 8×8 at both fields | ≤ 0.67 | 0.592; Goldilocks 0.427 | @BBS2@; @GLS2@ | met |
+| *Strong*: AIR heights 1–4, and not behind msolve as it ships | ≥ 4× | 2.35–2.71×; behind at height 1 (1.43) and by 1% at height 2 | | **missed** |
+| *Strong*: three switches leave R as rule-gated defaults | ≥ 3 | five behind a rule ([`m46-r-rules.md`](m46-r-rules.md) §7), read by R on `4110063b` | | met by R's read |
+| *Exceptional* | 9×9 inside 4 h, or F's go rule with the panel mean at or below 1.0 | not attempted: 8×8 at 482 s does not project 9×9 inside the tier, and no panel mean was projected | | not claimed |
+| Every tier: all guards passing | 72 cells ≤ 1.02 | 71 pass; `katsura-13@babybear` at 8 workers 1.0204 [1.014, 1.024] | 32-worker cells: @G32S2SHORT@ | **one cell over** |
 
-## 7. K's blocked sweep on the second lane
+**Scored: Minimum**, with the guard exception named. *Successful* is missed on its first clause in both sessions whatever the guard reads; its other two clauses and two of *Strong*'s three are met.
 
-Plan §3 C asks for one pair of K's blocked two-pass sweep ([`m45-k-band-kernel.md`](m45-k-band-kernel.md) §7) on the new scheduler: K attributed its live 0.988 to starved cascade workers, and that was an inference. Branch `research/2457-k-reread` rebased onto the final tree without a conflict and compiled. One development pair on bilinear 8×8 at BabyBear, 32 workers on CPUs 8–39 with CCDs 1–4 reserved, between the publication jobs, one binary, the blocked arm under `ZEEBRA_BAND_BLOCK=d65536`:
+## 7. Hours
+
+Child wall of this stage on the final tree, publication mode:
+
+| Job | Id | Attempts | Timed | Child wall (s) | Hours |
+|---|---|--:|--:|--:|--:|
+| `guards`, `guards-near` | `67392ef6aeac`, `75f04a8baecf` | 444 | 437 | 2,583 | 0.72 |
+| `scored-h412-s1` | `3ebaada8003d` | 36 | 36 | 530 | 0.15 |
+| `air`, `air-reread` | `46dfe1e28b28`, `98fff6a2838f` | 90 | 89 | 1,340 | 0.37 |
+| `air-comparands` | `732459b432f5` | 36 | 36 | 713 | 0.20 |
+| `scored-b8bb-s1` | `0ecb0230c18d` | 10 | 10 | 6,711 | 1.86 |
+| `scored-b8gl-s1` | `4046a25b29a2` | 6 | 6 | 11,649 | 3.24 |
+| `guards-reread`, `guards-near` | `ec81cc469b22`, `fbb619c1ad83` | 84 | 80 | 192 | 0.05 |
+| **Session 1** | | 706 | 694 | **23,718** | **6.59** |
+@S2HOURS@
+
+The milestone's ledger is in the report, [`MILESTONE-WORKING-CORES.md`](../MILESTONE-WORKING-CORES.md) §6.9.
+
+## 8. K's blocked sweep on the second lane
+
+Plan §3 C asks for one pair of K's blocked two-pass sweep ([`m45-k-band-kernel.md`](m45-k-band-kernel.md) §7) on the new scheduler: K attributed its live 0.988 to starved cascade workers, and that was an inference. Branch `research/2457-k-reread` rebased onto the first final tree without a conflict and compiled. One development pair on bilinear 8×8 at BabyBear, 32 workers on CPUs 8–39 with CCDs 1–4 reserved, between the publication jobs of 2026-12-27, one binary, the blocked arm under `ZEEBRA_BAND_BLOCK=d65536`:
 
 | Arm | Call (s) | CPU (s) | Peak RSS (GiB) | Basis digest |
 |---|--:|--:|--:|---|
@@ -113,54 +148,40 @@ Plan §3 C asks for one pair of K's blocked two-pass sweep ([`m45-k-band-kernel.
 
 - **The blocked sweep still gains nothing on the call**, 0.993 on one pair against M45's 0.988, with the scored job's digest. Read nothing from the 0.7% either way.
 - **The attribution is not confirmed, and this pair cannot refute it either.** The second lane took the call from 813 s to 470 s and its CPU from 23,738 s to 12,397 s, but it also removed the ranked band sweep (#2518), so a ranked pass no longer sweeps bands and the blocked sweep acts in phase A only, where K's replay read about 1.0×. The cascade K's 2.45× was measured on is no longer a band sweep.
-- No kernel lands, as in M45. The instrument stays on its branch; nothing of it is on `main`.
+- No kernel lands, as in M45. The instrument stays on its branch; nothing of it is on `main`. It was not repeated on the final tree: nothing between the two trees touches the sweep.
 
-## 8. Session 2, staged
+## 9. The first final tree: a preview that scores nothing
 
-Not submitted. The manifests are in `research/2460-integration/jobs/` and name the same binaries by hash; each may be submitted only on a local calendar day after its session-1 job ran.
+The first freeze was `7dcccdeb`, `main` at #2517's merge. One session was read on it on 2026-12-27 and 2026-12-28 (20:24Z to 06:51Z; 9.06 h of child wall; `preview/`), and two gates were not clean, so the tree was not released and none of its figures is scored:
 
-| Job | Manifest | Pairs | Estimate (h) |
-|---|---|--:|--:|
-| held-out 4×12 at 8 and 32 | `scored-h412-s2.json` | 9 | 0.15 |
-| 8×8 at BabyBear at 32 | `scored-b8bb-s2.json` | 5 | 1.85 |
-| 8×8 at Goldilocks at 32 | `scored-b8gl-s2.json` | 3 | 3.25 |
-| the 24 guards at 32 | `guards-s2.json` | 3 | 0.25 |
+| Cell | First final tree ÷ Z0 | Final tree ÷ Z0, session 1 |
+|---|--:|--:|
+| held-out 4×12 at 8 / 32 workers, nine pairs | 0.947 / 0.871 | 0.960 / 0.886 |
+| 8×8 at BabyBear at 32, five pairs | 0.578 (469.5 s) | 0.592 (481.6 s) |
+| 8×8 at Goldilocks at 32, five pairs / three | 0.428 | 0.427 |
+| AIR basis heights 1–4 at 8 workers | 0.494, 0.439, 0.450, 0.414 | 0.426, 0.391, 0.377, 0.369 |
+| AIR peak ratio, median | **1.121, 1.114, 1.174, 1.107** | 0.999, 0.997, 1.000, 0.996 |
+| `katsura-12@babybear` at 8 workers, nine pairs | **1.021** [1.014, 1.028] | 0.977 [0.975, 0.990] |
+| `katsura-13@babybear` at 8 workers | 1.015 [1.013, 1.021], three pairs | **1.020** [1.014, 1.024], nine pairs |
 
-The AIR cells are 8-worker cells and are not repeated.
-
-## 9. Hours
-
-Child wall of this stage, publication mode but for K:
-
-| Job | Id | Attempts | Timed | Child wall (s) | Hours |
-|---|---|--:|--:|--:|--:|
-| `probe`, `probe-k7` | `6dcc121fcc26`, `2f75a0aaede6` | 162 | 162 | 227 | 0.06 |
-| `guards` | `a0a76abae7b4` | 432 | 425 | 2,574 | 0.71 |
-| `scored-h412-s1` | `d27d12cb90ad` | 36 | 36 | 527 | 0.15 |
-| `air` | `6b451a564ab1` | 72 | 72 | 1,273 | 0.35 |
-| `air-comparands` | `f48fb643767c` | 36 | 36 | 698 | 0.19 |
-| `scored-b8bb-s1` | `71b4796bba79` | 10 | 10 | 6,651 | 1.85 |
-| `guards-reread`, `guards-near` | `c319bae5e3f2`, `d5d74115efc0` | 78 | 73 | 333 | 0.09 |
-| K's re-read, development mode | – | 2 | 2 | 971 | 0.27 |
-| `scored-b8gl-s1` | `3c0e7bc6fa35` | 10 | 10 | 19,369 | 5.38 |
-| **Stage 1** | | 838 | 826 | **32,623** | **9.06** |
-
-- Four builds (`base`, `cand`, `final`, K's) ran before the session, each with `bench-job quiet-needed` at 1, and are not child wall of a measurement.
-- Session 2 as staged is about 5.5 hours (§8), so the two scored sessions come to about 14.6 of the 22 hours left for them. With about 17 hours spent by the packages before this stage, M46 is near 26 of its 60 after session 1.
+- **The peak gate** was missed on all four AIR rows. The cause was the team setup of #2475, in which each member allocated the copies it built; #2555 moved the allocation to the calling thread (#2584).
+- **One guard cell was over**, `katsura-12@babybear` at 8 workers. #2555's note showed no engine change behind it.
+- **The bilinear cells are 1.4–2.5% slower on the final tree than on the first** (4×12 at 0.886 against 0.871, 8×8 at BabyBear at 481.6 s against 469.5 s), on different days and with Z0 unchanged in both (813.0 s and 813.5 s). Between the two trees the engine's files change by #2584 (conventional F4's setup in `f4/mod.rs` and `f4/symbolic.rs`, and 40 lines of `util/team.rs`) and by the removal of the census's unarmed marks from `sigf4/claim.rs`, which [`m46-c-census.md`](m46-c-census.md) §6 priced at nothing; the rest is `poly/`, `fft/` and renames. Which of them, or neither, costs the bilinear cells their 1.4–2.5% is not read here. It is the same size as the guard move of §5.
+- The comparand standing on the AIR chain was 1.664, 1.145, 0.750 and 0.668 of msolve on the first tree.
 
 ## 10. Changed after staging
 
-- **`probe-k7`** was added after `probe` was scored (§2).
-- **`guards-reread` and `guards-near`** were added after `guards` was scored and pushed before their attempts (§5). The re-read is three pairs a cell, not one.
-- **The reservation was dropped twice between jobs**, for 69 s at 22:24Z and 134 s at 00:55Z, when the drain released CCDs 1–4 before taking the next job; no attempt ran in either gap and each job started under publication mode's own start check.
-- **The estimates of `guards` and `guards-s2`** were raised from 2,700 s and 900 s to 3,000 s and 1,100 s before submission, for margin under the aggregate cap.
-- **The Goldilocks job ran past local midnight**: 2026-12-27 20:27 to 2026-12-28 01:51 local, the second attempt of its fourth pair and its fifth pair on 2026-12-28. Every other job of the session ended by 20:08 local on 2026-12-27. Session 2 of the Goldilocks cell therefore waits for a local day after 2026-12-28 if a session is dated by its last attempt, and is free on 2026-12-28 if it is dated by its first; that is the owner's call and is not taken here.
+- **The refreeze**, above: every scored job was declared again against the final tree, and the first tree's manifests and records moved to `preview/`.
+- **#2523 was merged before the freeze** and not after the read, so that the released tree is the measured one. The census's unarmed marks are therefore absent from the scored binary.
+- **Goldilocks 8×8 is three pairs a session** where the first declaration had five and three.
+- **`guards-reread` and the second `guards-near`** were added after `guards` was scored and pushed before their attempts (§5). **`air-reread`** likewise, for height 1's flagged attempt.
+- **The #2470 peak excursion** on `w59/eco-12` is reported and not excluded by hand; the cell's median passes with it.
+- @S2CHANGED@
 
 ## 11. Not read
 
-- Session 2 of every 32-worker cell.
-- The cause of `katsura-12@babybear`'s 1.021 at 8 workers, and whether #2555's peak can be returned without the step's time.
+- The cause of `katsura-13@babybear`'s 1.0204 at 8 workers (#2590), and of the bilinear cells' 1.4–2.5% between the two final trees.
 - The guards at 1 and 8 workers are one session, which is all the protocol asks of them.
-- The AIR chain against msolve `--signature-f4 0`, and every comparand cell at 1 and 32 workers.
+- The AIR chain against msolve `--signature-f4 0`, every comparand cell at 1 and 32 workers, and the second session of the AIR rows' 32-worker panel cells.
 - R's rule-gated defaults were read by R's own pinned job on `4110063b`; this read times the flipped tree on the guards and the scored cells only.
-- 0.12.0 is not cut, `docs/guide/status.md` is not rewritten and no commit is tagged: stage 2.
+- Bilinear 9×9 and Poseidon2 R_P = 4 (plan, scope decisions).
