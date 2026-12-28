@@ -1,0 +1,779 @@
+{
+ "schema": "corpus-instance-v1",
+ "id": "feistel-mimc-r8@w59",
+ "field": {
+  "characteristic": "18446744073709551557",
+  "extension_degree": 1,
+  "defining_polynomial": []
+ },
+ "variables": [
+  "x1",
+  "x2",
+  "x3",
+  "x4",
+  "x5",
+  "x6",
+  "x7",
+  "x8"
+ ],
+ "order": "grevlex",
+ "task": "T-GB-conv",
+ "equations": [
+  [
+   {
+    "exponents": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "coefficient": [
+     "18056716496795705534"
+    ]
+   },
+   {
+    "exponents": [
+     1,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "coefficient": [
+     "13786226674447711887"
+    ]
+   },
+   {
+    "exponents": [
+     2,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "coefficient": [
+     "10403800715277131927"
+    ]
+   },
+   {
+    "exponents": [
+     3,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "coefficient": [
+     "18446744073709551556"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     1,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "coefficient": [
+     "1"
+    ]
+   }
+  ],
+  [
+   {
+    "exponents": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "coefficient": [
+     "12427749922411801949"
+    ]
+   },
+   {
+    "exponents": [
+     1,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "coefficient": [
+     "18446744073709551556"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     1,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "coefficient": [
+     "5687615391338250268"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     2,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "coefficient": [
+     "14349204723054458595"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     3,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "coefficient": [
+     "18446744073709551556"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "coefficient": [
+     "1"
+    ]
+   }
+  ],
+  [
+   {
+    "exponents": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "coefficient": [
+     "12718042448957470218"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     1,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "coefficient": [
+     "18446744073709551556"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "coefficient": [
+     "5659087827840868336"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     0,
+     2,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "coefficient": [
+     "9600168946397189196"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     0,
+     3,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "coefficient": [
+     "18446744073709551556"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     0
+    ],
+    "coefficient": [
+     "1"
+    ]
+   }
+  ],
+  [
+   {
+    "exponents": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "coefficient": [
+     "7741101420478962744"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "coefficient": [
+     "18446744073709551556"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     0
+    ],
+    "coefficient": [
+     "5499956819663818519"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     0,
+     0,
+     2,
+     0,
+     0,
+     0,
+     0
+    ],
+    "coefficient": [
+     "14229700518805284324"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     0,
+     0,
+     3,
+     0,
+     0,
+     0,
+     0
+    ],
+    "coefficient": [
+     "18446744073709551556"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0
+    ],
+    "coefficient": [
+     "1"
+    ]
+   }
+  ],
+  [
+   {
+    "exponents": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "coefficient": [
+     "9788054108752141799"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     0
+    ],
+    "coefficient": [
+     "18446744073709551556"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0
+    ],
+    "coefficient": [
+     "10935171395428636761"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     0,
+     0,
+     0,
+     2,
+     0,
+     0,
+     0
+    ],
+    "coefficient": [
+     "8198080636515449700"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     0,
+     0,
+     0,
+     3,
+     0,
+     0,
+     0
+    ],
+    "coefficient": [
+     "18446744073709551556"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0
+    ],
+    "coefficient": [
+     "1"
+    ]
+   }
+  ],
+  [
+   {
+    "exponents": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "coefficient": [
+     "18072220083668161764"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0
+    ],
+    "coefficient": [
+     "18446744073709551556"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0
+    ],
+    "coefficient": [
+     "17102310683231126365"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     2,
+     0,
+     0
+    ],
+    "coefficient": [
+     "10676896129985229651"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     3,
+     0,
+     0
+    ],
+    "coefficient": [
+     "18446744073709551556"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1,
+     0
+    ],
+    "coefficient": [
+     "1"
+    ]
+   }
+  ],
+  [
+   {
+    "exponents": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "coefficient": [
+     "16366416126113931251"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0
+    ],
+    "coefficient": [
+     "18446744073709551556"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1,
+     0
+    ],
+    "coefficient": [
+     "12558778911957801552"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     2,
+     0
+    ],
+    "coefficient": [
+     "18156549221503281701"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     3,
+     0
+    ],
+    "coefficient": [
+     "18446744073709551556"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1
+    ],
+    "coefficient": [
+     "1"
+    ]
+   }
+  ],
+  [
+   {
+    "exponents": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "coefficient": [
+     "8698964857206148929"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1,
+     0
+    ],
+    "coefficient": [
+     "1"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1
+    ],
+    "coefficient": [
+     "361740221489607500"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     2
+    ],
+    "coefficient": [
+     "4489996690566799167"
+    ]
+   },
+   {
+    "exponents": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     3
+    ],
+    "coefficient": [
+     "1"
+    ]
+   }
+  ]
+ ],
+ "generator": {
+  "repository": "https://github.com/mfaulk/zeebra",
+  "revision": "0fa7db16f6acd6753f4c572aa9c28fb9b47499ca",
+  "path": "tools/permutation_corpus.py",
+  "call": [
+   "python3",
+   "tools/permutation_corpus.py",
+   "catalog",
+   "feistel-mimc-r8@w59"
+  ],
+  "seed": null,
+  "parameters": {
+   "rounds": 8,
+   "alpha": 3,
+   "t": 2,
+   "constrained": 1,
+   "statement": "feistel-mimc-w59-r8",
+   "frontier": "Feistel-MiMC over 2^64 - 59, exponent 3, 18 rounds (a root of a degree 3^17 polynomial)",
+   "frontier_source": "https://doi.org/10.46586/tosc.v2022.i3.73-101"
+  }
+ },
+ "source": {
+  "url": "https://extgit.isec.tugraz.at/krypto/zkfriendlyhashzoo/blob/e69d08f612f8534ef60651cb01fc326b67230ec1/bounties/src/feistel_mimc/feistel_mimc_params.rs",
+  "revision": "e69d08f612f8534ef60651cb01fc326b67230ec1",
+  "license": "MIT (Graz University of Technology); parameters regenerated, no file copied"
+ },
+ "transformations": [
+  {
+   "kind": "auxiliary-variables",
+   "description": "one unknown per round for the left branch; the system has the bounty statement's solutions, Perm(X, 0) = (Y, 0), with X the first variable"
+  }
+ ],
+ "lineage": {
+  "support_id": "c2f04e0a745589c9a1678deb26e88b5880579088c3cad483b884b1df0f426eca",
+  "formulation_id": "zb/feistel-mimc-cico/feistel-mimc-r8@w59",
+  "family_id": "zb/feistel-mimc-cico",
+  "source_id": "zeebra/permutation_corpus/feistel-mimc",
+  "presentation_parent": null,
+  "family_parameters": {
+   "rounds": 8,
+   "alpha": 3,
+   "t": 2,
+   "constrained": 1
+  }
+ },
+ "normalized_input_digest": "877905fbfac26bad8db98c1a8a6e14d9a6ede8e20723d2f4d5341d597f3af5ab",
+ "generator_digests": {
+  "tools/permutation_corpus.py": "2f127f24f4e39735d945249f96af48066803dc5c8dfe7448185a2ff786c51441",
+  "tools/permutation_models.py": "fee145afad5195587d5cdfb49e39da59e726c407a9e0855234b364de768ca2ea"
+ }
+}

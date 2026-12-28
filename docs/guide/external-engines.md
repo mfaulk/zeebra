@@ -866,9 +866,9 @@ first base-field point the row's verifier accepts, on M41 §1's clock, and write
 
 The driver does the rest of each comparand's route, timed as stages: the eliminant's roots by
 FLINT's `*_roots` (`flint-primitives-driver`, built by `provision-univariate-primitives.sh`), the
-other coordinates by the parametrization or by back-substitution in the lex basis, the mapping of a
-model's point to the statement's, and the verifier (`tools/permutation_models.py` on a permutation
-row, the original equations otherwise). A row outside an arm's fields is recorded
+other coordinates by the parametrization or by back-substitution in the lex basis, and the
+verifier, which since #2532 is evaluation of the row's own equations at the point for every row.
+A row outside an arm's fields is recorded
 `unsupported-field`, not skipped. Every record carries one outcome: `verified-point`,
 `no-base-field-point`, `unsupported-field`, `timeout`, `memory-stop`, or, apart from those,
 `positive-dimensional`, `rejected-point` (a wrong answer; exit 1) and `failure` (exit 2).
@@ -886,7 +886,8 @@ python3 $P run --arm zeebra --row pt-feistel-mimc-r3@w59 --bin "$CARGO_TARGET_DI
 python3 $P table points.jsonl              # one stage table for every arm
 ```
 
-A permutation row is built from its name; a row an example generates (planted MQ, the AIR chain)
+A permutation row is read from its frozen catalog record (`research/1442-campaign/catalog/`,
+#2532); a row an example generates (planted MQ, the AIR chain)
 needs `--bin`, `--gamba` or `--air` as `tools/campaign_manifest.py` does, or a `--catalog`. The
 stages are `construction`, `basis`, `conversion` (with `operators`, `sequence` and `dependence`
 where the arm reports them: msolve's `-v 2` FGLM steps, Zeebra's `--stages` FGLM object),

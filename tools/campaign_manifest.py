@@ -12,10 +12,10 @@
         --runner BIN --commit SHA --inputs DIR --agent ID --issue N --budget-s S [--tier selected]
         > manifest.json
 
-`check` validates the manifest and rebuilds the Chandrasekhar-H, permutation and planted MinRank
-rows without binaries. A permutation row (#1731) or a permutation-slice row (#2478) is refused
-when the frontier rule excludes it; the slice rows themselves are built by the Python generator
-and `check` does not rebuild them, since the higher rungs take minutes.
+`check` validates the manifest, rebuilds the Chandrasekhar-H and planted MinRank rows without
+binaries, and reads every permutation and permutation-slice row from its frozen catalog record
+(`research/1442-campaign/catalog/`), refusing any whose digest is not the manifest's frozen
+identity (#2532: the rows are data; the generators that wrote them moved out).
 `catalog` regenerates rows with the `sig_f4_study` and `m33_qualify` examples in DIR, refuses any
 whose identity is not the frozen one, and writes the `m34_matrix --catalog` file. Gamba fixtures
 are GPL-3.0 and are read from `--gamba DIR`; the catalog then holds them, so do not commit it.
@@ -53,10 +53,12 @@ import campaign_record  # noqa: E402
 import corpus_lineage  # noqa: E402
 import m34_public_corpus as public  # noqa: E402
 import minrank_corpus  # noqa: E402
-import permutation_corpus  # noqa: E402
-import permutation_slice_corpus  # noqa: E402
 
 MANIFEST = ROOT / 'research/1442-campaign/manifest.json'
+# #2532: the admitted permutation rows, frozen as one `corpus-instance-v1` record per row. The
+# generators that wrote them moved out (#2533); nothing here rebuilds a row, and `check` compares
+# each record's digest to the manifest's frozen identity.
+CATALOG = ROOT / 'research/1442-campaign/catalog'
 SCHEMA = 'campaign-manifest-v1'
 TIERS = ('default', 'discovery', 'selected', 'selected-384')
 # tier -> the tier it re-attempts once, with only the memory ceiling raised (M41 plan §5).
@@ -69,10 +71,9 @@ ROLES = ('smoke', 'control', 'quoted', 'initial', 'next', 'stretch', 'separate')
 FAMILY_ISSUES = (1443, 1444, 1445, 1446, 1447, 1448, 1449, 1450, 1451, 1452, 1731, 1746, 1789, 2478)
 GENERATORS = ('sig_f4_study', 'm33_qualify')
 # Rows that need no binary: `check` rebuilds them.
-SELF_BUILT = ('chandrasekhar-h', 'permutation', 'minrank-pencil')
-# Rows built by a Python generator with no binary: `check` does not rebuild them, and `catalog`
-# builds them wherever it runs (#2478's rp3 rows take minutes).
-PYTHON_BUILT = ('permutation-slice',)
+SELF_BUILT = ('chandrasekhar-h', 'minrank-pencil')
+# Rows read from the frozen catalog of #2532: `check` compares their digest, nothing rebuilds them.
+FROZEN = ('permutation', 'permutation-slice')
 # M41 plan, section 5: a row's side, declared before any run. Rows from before M41 name none.
 SPLITS = ('development', 'confirmation')
 # A permutation shape's confirmation seed; a replacement for an empty seed never takes it (#1827).
@@ -132,6 +133,15 @@ def chandrasekhar_record(source):
     return record
 
 
+def frozen_record(row_id):
+    """The frozen `corpus-instance-v1` record of one permutation row (#2532). The catalog is
+    committed data written once by `freeze-catalog`; a row without a record is an error."""
+    path = CATALOG / f'{row_id}.json'
+    if not path.is_file():
+        raise ValueError(f'{row_id}: no frozen catalog record at {path.relative_to(ROOT)}')
+    return json.loads(path.read_text())
+
+
 def build(row, binaries=None, gamba=None, air=None):
     """The row's record from its source, under the row's id. `None` when its inputs were not given."""
     source, kind = row['source'], row['source']['kind']
@@ -139,11 +149,8 @@ def build(row, binaries=None, gamba=None, air=None):
         record = chandrasekhar_record(source)
     elif kind == 'minrank-pencil':
         record = minrank_corpus.record(row['id'], campaign_record.head(), task=row['task'])
-    elif kind == 'permutation':
-        record = permutation_corpus.record(source['name'], source['field'], campaign_record.head())
-    elif kind == 'permutation-slice':
-        record = permutation_slice_corpus.record(source['name'], source['field'],
-                                                 campaign_record.head())
+    elif kind in FROZEN:
+        record = frozen_record(row['id'])
     elif kind == 'air-chain':
         if binaries is None or air is None:
             return None
@@ -205,7 +212,7 @@ def validate(m):
         _require(r['role'] in ROLES and r['task'] in TASKS, f'{name}: unknown role or task')
         _require(r['tier'] in TIERS and r['tier'] not in RETRY_TIERS if r['role'] != 'quoted' else r['tier'] is None,
                  f'{name}: a row names its first tier, never a retry tier, and a quoted row names none')
-        _require(source['kind'] in GENERATORS + SELF_BUILT + PYTHON_BUILT + ('gamba', 'air-chain'),
+        _require(source['kind'] in GENERATORS + SELF_BUILT + FROZEN + ('gamba', 'air-chain'),
                  f'{name}: unknown source')
         _require(r.get('split', SPLITS[0]) in SPLITS, f'{name}: split must be one of {SPLITS}')
         if r['issue'] == 1789:
@@ -216,9 +223,9 @@ def validate(m):
             _require('split' in r, f'{name}: missing pencil split')
             _require(pencil_splits.setdefault(pencil, r['split']) == r['split'],
                      f'{pencil}: keep all modellings of a pencil on one split')
-        if source['kind'] in ('permutation', 'permutation-slice'):
-            reason = permutation_corpus.refusal(source['name'], source['field'])
-            _require(reason is None, f'{name}: {reason}')
+        # A permutation row's admission is its frozen catalog record: the frontier rule that
+        # admitted it is part of the generator that moved out (#2533), and `check` refuses a row
+        # whose record is missing or whose digest differs.
         _require(source['kind'] != 'gamba' or re.fullmatch('[0-9a-f]{64}', source.get('sha256', '')),
                  f'{name}: a fixture needs its sha256')
         if source['kind'] == 'air-chain':
@@ -256,15 +263,19 @@ def _validate_point_seed(r, rows):
              f'{name}: a replacement is a later seed of the same shape, never s{CONFIRMATION_SEED}')
 
 
+# The seeded permutation rows the point-seed rule of #1827 names: `poseidon2-rf...-rp...-s...`.
+PERMUTATION_SEEDED = re.compile(r'poseidon2-rf(?P<rf>[0-9]+)-rp(?P<rp>[0-9]+)-s(?P<seed>[0-9]+)$')
+
+
 def seed_shape(row):
-    """A seeded permutation row as ((field, r_f, r_p), seed), or `None` for any other row."""
+    """A seeded Poseidon2 permutation row as ((field, r_f, r_p), seed), or `None` for any other row."""
     source = row['source']
     if source['kind'] != 'permutation':
         return None
-    primitive, parameters = permutation_corpus.parse(source['name'], source['field'])
-    if 'seed' not in parameters:
+    m = PERMUTATION_SEEDED.fullmatch(source['name'])
+    if not m:
         return None
-    return (source['field'], parameters['r_f'], parameters['r_p']), parameters['seed']
+    return (source['field'], int(m['rf']), int(m['rp'])), int(m['seed'])
 
 
 def point_rows(m):
@@ -587,7 +598,7 @@ def main():
     if args.command == 'check':
         validate(m)
         for row in m['rows']:
-            if row['source']['kind'] in SELF_BUILT:
+            if row['source']['kind'] in SELF_BUILT + FROZEN:
                 check_identity(row, build(row))
             if row['source']['kind'] == 'air-chain' and args.air:
                 check_identity(row, build(row, args.bin, air=args.air))

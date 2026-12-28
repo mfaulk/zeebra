@@ -4,8 +4,8 @@
 //!     (--catalog FILE --id ID | --mq N | --mq-sig N | --mq-full N [--sig] | --bilinear XxY) [--plain]
 //!     [--field m31|goldilocks] [--max-batches K] [--batches]
 //!
-//! `--catalog` reads a Goldilocks `corpus-instance-v1` record (`tools/permutation_corpus.py
-//! catalog`) and runs conventional F4 as #2146's `pivot_dependency_map` does; `--mq N` is planted
+//! `--catalog` reads a Goldilocks `corpus-instance-v1` record (the frozen permutation catalog of
+//! `research/1442-campaign/catalog/`) and runs conventional F4 as #2146's `pivot_dependency_map` does; `--mq N` is planted
 //! dense MQ-N with 2N equations at Goldilocks (`dense_mq_instance`, seed N), also conventional;
 //! `--bilinear XxY` is the seeded affine bilinear system of #1034 (seed 1, X + Y equations) at
 //! BabyBear, and `--mq-sig N` planted dense MQ-N at 2^31 - 1, under the signature engine at one

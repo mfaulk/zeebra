@@ -199,11 +199,18 @@ fn plan<F: FiniteField>(
     long_len: usize,
     cache: &mut ProductCache<F>,
 ) -> Option<Plan<'_, F>> {
-    if short_len == 0 {
-        return None;
-    }
-    #[cfg(test)]
-    if KARATSUBA_ONLY.with(std::cell::Cell::get) {
+    let plan = plan_quietly::<F>(short_len, long_len, cache)?;
+    count_transform(matches!(plan.route, Route::Multimodular));
+    Some(plan)
+}
+
+/// [`plan`] without counting the product as taken, for a caller that is only asking.
+fn plan_quietly<F: FiniteField>(
+    short_len: usize,
+    long_len: usize,
+    cache: &mut ProductCache<F>,
+) -> Option<Plan<'_, F>> {
+    if short_len == 0 || !transforms_allowed() {
         return None;
     }
     // The multi-modular crossover is never below the in-field one, so a product short of the
@@ -245,17 +252,62 @@ fn plan<F: FiniteField>(
             if transform_cost(short_len, long_len, size) > karatsuba {
                 return None;
             }
-            #[cfg(test)]
-            MULTIMODULAR_PRODUCTS.with(|count| count.set(count.get() + 1));
             Plan {
                 route: Route::Multimodular,
                 block: block_len(short_len, size),
             }
         }
     };
-    #[cfg(test)]
-    TRANSFORM_PRODUCTS.with(|count| count.set(count.get() + 1));
     Some(plan)
+}
+
+/// Whether a product may take a transform: always, except on a test thread inside
+/// [`karatsuba_only`]. Newton division's cyclic products ask it too.
+pub(crate) fn transforms_allowed() -> bool {
+    !inside_karatsuba_only()
+}
+
+/// Whether this thread is inside [`karatsuba_only`].
+#[cfg(test)]
+fn inside_karatsuba_only() -> bool {
+    KARATSUBA_ONLY.with(std::cell::Cell::get)
+}
+
+/// Never, outside the tests.
+#[cfg(not(test))]
+fn inside_karatsuba_only() -> bool {
+    false
+}
+
+/// Count one product through a transform, and through the multi-modular one if `multimodular`,
+/// for the tests' proof that a route was taken. Nothing outside the tests.
+pub(crate) fn count_transform(multimodular: bool) {
+    #[cfg(test)]
+    {
+        TRANSFORM_PRODUCTS.with(|count| count.set(count.get() + 1));
+        if multimodular {
+            MULTIMODULAR_PRODUCTS.with(|count| count.set(count.get() + 1));
+        }
+    }
+    #[cfg(not(test))]
+    let _ = multimodular;
+}
+
+/// The cost [`multiply_coefficients_with`] would pay for a `short_len` by `long_len` product
+/// through a transform, on [`transform_cost`]'s scale of one transform's `size * log2 size` per
+/// block, or `None` where it would take Karatsuba. Newton division compares a cyclic product
+/// against it (#2567).
+pub(crate) fn linear_transform_cost<F: FiniteField>(
+    short_len: usize,
+    long_len: usize,
+) -> Option<f64> {
+    let mut cache = ProductCache::default();
+    let plan = plan_quietly::<F>(short_len, long_len, &mut cache)?;
+    let size = match plan.route {
+        Route::InField(domain) => domain.size(),
+        Route::Multimodular => cheapest_size(short_len, long_len),
+    };
+    Some(transform_cost(short_len, long_len, size))
 }
 
 /// One block product through `route`, both operands nonzero, its transforms on up to `options`'

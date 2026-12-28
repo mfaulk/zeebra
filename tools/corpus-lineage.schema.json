@@ -68,6 +68,14 @@
       "type": "string",
       "minLength": 1,
       "pattern": "^[0-9a-f]{64}$"
+    },
+    "generator_digests": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string",
+        "minLength": 64,
+        "pattern": "^[0-9a-f]{64}$"
+      }
     }
   },
   "required": [
