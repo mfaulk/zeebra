@@ -22,7 +22,8 @@
 //! the call (`precompute_ns`), and one further steady-state call counted by the allocator below:
 //! `allocs`, `alloc_bytes` and `peak_heap_bytes` (live bytes above the operands). `rss_growth_bytes`
 //! is the process's peak RSS after the calls minus before them. `PRIMITIVE_THREADS` sets the
-//! workers of the one primitive here with a parallel path, `ntt`.
+//! workers of the primitives here with a parallel path: `ntt`, and the transform products of
+//! `mulfft` and `divrem` (#2550).
 
 use std::{
     alloc::{GlobalAlloc, Layout, System},
@@ -35,13 +36,13 @@ use std::{
 
 use rand::{prelude::StdRng, Rng, SeedableRng};
 use zeebra::{
-    compose_mod, evaluate_parallel,
+    compose_mod, div_with_remainder_with, evaluate_parallel,
     fields::{
         BabyBear, Bn254Fr, KoalaBear, Mersenne31, Zp18446744069414584321, Zp18446744073709551557,
     },
-    gcd, lagrange_interpolate, multiply, multipoint_evaluate,
+    gcd, lagrange_interpolate, multiply_with, multipoint_evaluate,
     pow_mod_limbs_unstable as pow_mod_limbs, resultant, roots, with_bluestein, xgcd, FFTDomain,
-    KnownOrder, Polynomial, UnivariatePolynomial,
+    KnownOrder, Polynomial, ProductOptions, UnivariatePolynomial,
 };
 
 /// Counts allocations and live heap bytes while `COUNTING` is set, which `run` sets only around
@@ -557,11 +558,12 @@ fn execute<F: KnownOrder>(
     prepared: &Prepared<F>,
     rng: &mut StdRng,
 ) -> Output<F> {
+    let products = ProductOptions::default().with_workers(prepared.workers);
     match primitive {
         "mul" => Output::Polys(vec![&polys[0] * &polys[1]]),
-        "mulfft" => Output::Polys(vec![multiply(&polys[0], &polys[1], rng)]),
+        "mulfft" => Output::Polys(vec![multiply_with(&polys[0], &polys[1], rng, products)]),
         "divrem" => {
-            let (q, r) = polys[0].div_with_remainder(&polys[1]);
+            let (q, r) = div_with_remainder_with(&polys[0], &polys[1], products);
             Output::Polys(vec![q, r])
         }
         "gcd" => Output::Polys(vec![gcd(&polys[0], &polys[1])]),

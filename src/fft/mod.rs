@@ -21,10 +21,13 @@ pub use bluestein::{
 pub use domain::{DomainError, FFTDomain};
 pub use evaluate::evaluate;
 pub use interpolate::{interpolate, try_interpolate, InterpolateError};
-pub use multimodular::{try_multiply_multimodular, MultimodularError, AUXILIARY_PRIMES};
+pub use multimodular::{
+    try_multiply_multimodular, try_multiply_multimodular_with, MultimodularError, AUXILIARY_PRIMES,
+};
 pub use multiply::{
     fft_multiplication_crossover, multimodular_multiplication_crossover, multiply, multiply_above,
-    multiply_over_domain, try_multiply_via_fft,
+    multiply_over_domain, multiply_over_domain_with, multiply_with, try_multiply_via_fft,
+    ProductOptions,
 };
 pub use negacyclic::{
     negacyclic_schoolbook, NegacyclicDomain, NegacyclicError, NegacyclicPolynomial,

@@ -47,17 +47,18 @@ pub use fft::{
     bluestein_convolution_domain, bluestein_convolution_length, bluestein_transform, evaluate,
     evaluate_parallel, fft_multiplication_crossover, interpolate, interpolate_parallel,
     multimodular_multiplication_crossover, multiply, multiply_above, multiply_over_domain,
-    negacyclic_schoolbook, powers_of, try_interpolate, try_interpolate_parallel,
-    try_multiply_multimodular, try_multiply_via_fft, with_bluestein, DomainError, FFTDomain,
-    InterpolateError, MultimodularError, NegacyclicDomain, NegacyclicError, NegacyclicPolynomial,
+    multiply_over_domain_with, multiply_with, negacyclic_schoolbook, powers_of, try_interpolate,
+    try_interpolate_parallel, try_multiply_multimodular, try_multiply_multimodular_with,
+    try_multiply_via_fft, with_bluestein, DomainError, FFTDomain, InterpolateError,
+    MultimodularError, NegacyclicDomain, NegacyclicError, NegacyclicPolynomial, ProductOptions,
     AUXILIARY_PRIMES,
 };
 pub use fields::{FiniteField, KnownOrder, ParseFieldElementError};
 pub use identities::{One, Zero};
 pub use poly::{
-    berlekamp_massey, compose_mod, compose_mod_horner, eq_evaluate, eq_table, factorize, gcd,
-    graeffe_2, graeffe_2_over_domain, graeffe_all_roots, graeffe_l, graeffe_root,
-    graeffe_root_with_stats, hypercube_product_sum, inverse_exponent, is_irreducible,
+    berlekamp_massey, compose_mod, compose_mod_horner, div_with_remainder_with, eq_evaluate,
+    eq_table, factorize, gcd, graeffe_2, graeffe_2_over_domain, graeffe_all_roots, graeffe_l,
+    graeffe_root, graeffe_root_with_stats, hypercube_product_sum, inverse_exponent, is_irreducible,
     is_permutation_exponent, is_permutation_polynomial, kronecker_selected, lagrange_interpolate,
     lcm, multiply_bivariate, multipoint_evaluate, partial_bezout, permutation_exponents, pow_mod,
     resultant, resultant_at_formal_degrees, resultant_from_coefficients, roots, sumcheck_fold,

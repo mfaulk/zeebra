@@ -26,11 +26,13 @@ use std::fmt::{Display, Formatter};
 
 use crate::{
     fft::{
+        multiply::ProductOptions,
+        parallel::transform_in_place_with,
         powers_of,
-        transform::transform_in_place,
         wrap::{top_coefficients, unwrap_cyclic, wrap_allowance, wrapped_size},
     },
     fields::PrimeFieldElement64,
+    util::team,
     FiniteField, Polynomial, UnivariatePolynomial,
 };
 
@@ -102,6 +104,24 @@ pub fn try_multiply_multimodular<F: FiniteField>(
     a: &UnivariatePolynomial<F>,
     b: &UnivariatePolynomial<F>,
 ) -> Result<UnivariatePolynomial<F>, MultimodularError> {
+    try_multiply_multimodular_with(a, b, ProductOptions::default())
+}
+
+/// [`try_multiply_multimodular`] on up to [`ProductOptions::workers`] threads.
+///
+/// The residue products modulo the auxiliary primes are independent, so a team of up to one
+/// member per prime runs them at once, and the workers left over are shared out to each residue
+/// product's own transforms, which take a team as [`evaluate_parallel`](crate::evaluate_parallel)
+/// does. The recombination stays on the calling thread. The result is identical, and one worker is
+/// [`try_multiply_multimodular`]'s route.
+///
+/// # Errors
+/// As [`try_multiply_multimodular`].
+pub fn try_multiply_multimodular_with<F: FiniteField>(
+    a: &UnivariatePolynomial<F>,
+    b: &UnivariatePolynomial<F>,
+    options: ProductOptions,
+) -> Result<UnivariatePolynomial<F>, MultimodularError> {
     let p_minus_one = (-F::one())
         .word_residue()
         .ok_or(MultimodularError::NotAWordPrimeField)?;
@@ -114,7 +134,7 @@ pub fn try_multiply_multimodular<F: FiniteField>(
     let count = auxiliary_prime_count(p_minus_one, terms)
         .ok_or(MultimodularError::CoefficientBoundExceeded { terms })?;
     Ok(UnivariatePolynomial::from_coefficients(
-        multiply_with_prime_count(a, b, count)?,
+        multiply_with_prime_count(a, b, count, options.workers())?,
     ))
 }
 
@@ -179,6 +199,7 @@ fn multiply_with_prime_count<F: FiniteField>(
     a: &[F],
     b: &[F],
     count: usize,
+    workers: usize,
 ) -> Result<Vec<F>, MultimodularError> {
     let lift = |c: &[F]| -> Result<Vec<u64>, MultimodularError> {
         c.iter()
@@ -196,11 +217,10 @@ fn multiply_with_prime_count<F: FiniteField>(
     // by term, which is where `Q1 mod p` and `Q1 Q2 mod p` come from; `new` reduces mod p.
     let q1 = F::new(Q1);
     let q12 = q1 * F::new(Q2);
-    let r1 = cyclic_product::<F1>(&a, &b, log_size);
-    let out = match count {
-        1 => r1.iter().map(|x| F::new(x.value())).collect(),
-        2 => {
-            let r2 = cyclic_product::<F2>(&a, &b, log_size);
+    let (r1, r2, r3) = residues(&a, &b, log_size, count, workers);
+    let out = match (r2, r3) {
+        (None, _) => r1.iter().map(|x| F::new(x.value())).collect(),
+        (Some(r2), None) => {
             let inv_q1_mod_q2 = F2::new(Q1).inverse();
             r1.iter()
                 .zip(&r2)
@@ -211,9 +231,7 @@ fn multiply_with_prime_count<F: FiniteField>(
                 })
                 .collect()
         }
-        3 => {
-            let r2 = cyclic_product::<F2>(&a, &b, log_size);
-            let r3 = cyclic_product::<F3>(&a, &b, log_size);
+        (Some(r2), Some(r3)) => {
             let inv_q1_mod_q2 = F2::new(Q1).inverse();
             let inv_q1_mod_q3 = F3::new(Q1).inverse();
             let inv_q2_mod_q3 = F3::new(Q2).inverse();
@@ -229,9 +247,54 @@ fn multiply_with_prime_count<F: FiniteField>(
                 })
                 .collect()
         }
-        _ => unreachable!("there are {} auxiliary primes", AUXILIARY_PRIMES.len()),
     };
     Ok(out)
+}
+
+/// One residue product of [`residues`], whichever prime it is modulo.
+enum Residue {
+    Q1(Vec<F1>),
+    Q2(Vec<F2>),
+    Q3(Vec<F3>),
+}
+
+/// The products of `a` and `b` modulo the first `count` auxiliary primes, on up to `workers`
+/// threads: one member per prime while the workers last, and the rest of the workers shared out to
+/// each product's transforms. One worker computes them in turn on the calling thread.
+#[allow(clippy::type_complexity)]
+fn residues(
+    a: &[u64],
+    b: &[u64],
+    log_size: u32,
+    count: usize,
+    workers: usize,
+) -> (Vec<F1>, Option<Vec<F2>>, Option<Vec<F3>>) {
+    assert!((1..=AUXILIARY_PRIMES.len()).contains(&count));
+    let members = workers.clamp(1, count);
+    // Member `i` of `members` takes the workers `i, i + members, ...`; a member that runs more
+    // than one prime runs them in turn, each on its share.
+    let share = |prime: usize| {
+        (workers / members + usize::from(prime % members < workers % members)).max(1)
+    };
+    let product = |prime: usize| match prime {
+        0 => Residue::Q1(cyclic_product::<F1>(a, b, log_size, share(0))),
+        1 => Residue::Q2(cyclic_product::<F2>(a, b, log_size, share(1))),
+        _ => Residue::Q3(cyclic_product::<F3>(a, b, log_size, share(2))),
+    };
+    let products = if members == 1 {
+        (0..count).map(product).collect()
+    } else {
+        team::map(members, count, product)
+    };
+    let (mut r1, mut r2, mut r3) = (None, None, None);
+    for residue in products {
+        match residue {
+            Residue::Q1(r) => r1 = Some(r),
+            Residue::Q2(r) => r2 = Some(r),
+            Residue::Q3(r) => r3 = Some(r),
+        }
+    }
+    (r1.expect("every product uses the first prime"), r2, r3)
 }
 
 /// The product of the integer sequences `a` and `b` modulo the auxiliary prime of `Q`, through a
@@ -239,7 +302,7 @@ fn multiply_with_prime_count<F: FiniteField>(
 ///
 /// Where the product is longer than the transform, the cyclic product wraps its top few
 /// coefficients onto its bottom ones, and they are computed directly and taken back off (#2547).
-fn cyclic_product<Q: FiniteField>(a: &[u64], b: &[u64], log_size: u32) -> Vec<Q> {
+fn cyclic_product<Q: FiniteField>(a: &[u64], b: &[u64], log_size: u32, workers: usize) -> Vec<Q> {
     let size = 1usize << log_size;
     let points = a.len() + b.len() - 1;
     let root = Q::transform_root_of_unity(log_size)
@@ -254,7 +317,7 @@ fn cyclic_product<Q: FiniteField>(a: &[u64], b: &[u64], log_size: u32) -> Vec<Q>
         for (i, &x) in c.iter().enumerate().skip(size) {
             values[i % size] += Q::new(x);
         }
-        transform_in_place(&mut values, &domain);
+        transform_in_place_with(&mut values, &domain, workers);
         values
     };
     let mut values = forward(a);
@@ -266,7 +329,7 @@ fn cyclic_product<Q: FiniteField>(a: &[u64], b: &[u64], log_size: u32) -> Vec<Q>
     }
     // The inverse transform over `w^{-i} = w^{size - i}` is the forward one with its outputs read
     // at `(size - k) mod size`, so no second table is built (#1465).
-    transform_in_place(&mut values, &domain);
+    transform_in_place_with(&mut values, &domain, workers);
     drop(domain);
     values[1..].reverse();
     values.truncate(points);
@@ -450,14 +513,14 @@ mod tests {
     #[test]
     fn test_one_prime_fewer_than_the_bound_requires_is_wrong() {
         let below = worst_case::<Boundary>(99);
-        let product = multiply_with_prime_count(below.coefficients(), below.coefficients(), 2);
+        let product = multiply_with_prime_count(below.coefficients(), below.coefficients(), 2, 1);
         assert_eq!(
             UnivariatePolynomial::new(&product.unwrap()),
             worst_case_product::<Boundary>(99, 99)
         );
 
         let past = worst_case::<Boundary>(100);
-        let product = multiply_with_prime_count(past.coefficients(), past.coefficients(), 2);
+        let product = multiply_with_prime_count(past.coefficients(), past.coefficients(), 2, 1);
         assert_ne!(
             UnivariatePolynomial::new(&product.unwrap()),
             worst_case_product::<Boundary>(100, 100)
@@ -577,5 +640,31 @@ mod tests {
         let zero = UnivariatePolynomial::<Zp18446744073709551557>::zero();
         assert!(try_multiply_multimodular(&a, &zero).unwrap().is_zero());
         assert!(try_multiply_multimodular(&zero, &a).unwrap().is_zero());
+    }
+
+    /// The residue products on 1, 2, 4 and 8 workers give the serial product (#2550), over three
+    /// auxiliary primes (`2^64 - 59`) and two (Mersenne-31), at a length where each transform's
+    /// own team grows too.
+    #[test]
+    fn test_workers_agree_with_serial() {
+        fn check<F: KnownOrder>(len: usize, seed: u64) {
+            let mut rng = rand::prelude::StdRng::seed_from_u64(seed);
+            let a = UnivariatePolynomial::new(
+                &(0..len).map(|_| F::random(&mut rng)).collect::<Vec<_>>(),
+            );
+            let b = UnivariatePolynomial::new(
+                &(0..len).map(|_| F::random(&mut rng)).collect::<Vec<_>>(),
+            );
+            let serial = try_multiply_multimodular(&a, &b).unwrap();
+            for workers in [1, 2, 4, 8] {
+                let options = crate::fft::ProductOptions::default().with_workers(workers);
+                assert!(
+                    try_multiply_multimodular_with(&a, &b, options).unwrap() == serial,
+                    "length {len}, {workers} workers"
+                );
+            }
+        }
+        check::<Zp18446744073709551557>(1 << 14, 2_556);
+        check::<Mersenne31>((1 << 14) + 3, 2_557);
     }
 }
