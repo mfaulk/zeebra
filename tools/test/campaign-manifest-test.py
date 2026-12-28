@@ -112,42 +112,40 @@ class CampaignManifest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'missing pencil split'):
             cm.validate(self.m)
 
-    # #1731: a permutation row rebuilds to its frozen identity with no binary, a row at or past its
-    # model's best published attack is refused, and so is a split outside the two declared sides.
-    def test_permutation_rows_rebuild_and_respect_the_frontier(self):
+    # #1731, #2532: a permutation row is read from its frozen catalog record and matches its frozen
+    # identity. A row with no record is refused (the frontier rule that admitted rows moved out
+    # with the generator; the frozen catalog embodies it), and so is a split outside the two sides.
+    def test_permutation_rows_read_the_frozen_catalog(self):
         row = next(r for r in self.m['rows']
                    if r['source']['kind'] == 'permutation' and r['role'] == 'smoke')
         cm.check_identity(row, cm.build(row))
         self.assertIn(row['split'], cm.SPLITS)
         for change, message in [
-                (dict(id='past@koalabear', source=dict(kind='permutation', field='koalabear',
-                                                       name='poseidon2-rf6-rp4-s0')), 'not attempted here'),
-                (dict(id='none@babybear', source=dict(kind='permutation', field='babybear',
-                                                      name='poseidon2-rf2-rp0-s0')), 'not admitted'),
                 (dict(id='side@goldilocks', split='holdout'), 'split')]:
             m = copy.deepcopy(self.m)
             m['rows'].append(dict(copy.deepcopy(row), **change))
             with self.assertRaisesRegex(ValueError, message):
                 cm.validate(m)
+        unfrozen = dict(copy.deepcopy(row), id='not-frozen@koalabear',
+                        source=dict(kind='permutation', field='koalabear', name='poseidon2-rf2-rp2-s0'))
+        with self.assertRaisesRegex(ValueError, 'no frozen catalog record'):
+            cm.build(unfrozen)
+        changed = dict(copy.deepcopy(row), identity=dict(row['identity'], equations=1))
+        with self.assertRaisesRegex(ValueError, 'equations'):
+            cm.check_identity(changed, cm.build(changed))
 
-    # #2478: a permutation-slice row rebuilds to its frozen identity from the Python generator, a
-    # slice id at or past its model's best published attack is refused, and so is a split outside
-    # the two declared sides.
-    def test_slice_rows_rebuild_and_respect_the_frontier(self):
+    # #2478, #2532: a permutation-slice row is read from its frozen catalog record, and a slice id
+    # with no record is refused the same way.
+    def test_slice_rows_read_the_frozen_catalog(self):
         row = next(r for r in self.m['rows'] if r['source']['kind'] == 'permutation-slice')
         cm.check_identity(row, cm.build(row))
         self.assertEqual(row['task'], 'T-GB')
         self.assertIn(row['split'], cm.SPLITS)
-        for change, message in [
-                (dict(id='past@koalabear', source=dict(kind='permutation-slice', field='koalabear',
-                                                       name='poseidon2-slice-rf6-rp4-s0')), 'not attempted here'),
-                (dict(id='none@babybear', source=dict(kind='permutation-slice', field='babybear',
-                                                      name='poseidon2-slice-rf2-rp0-s0')), 'not admitted'),
-                (dict(id='side@goldilocks', split='holdout'), 'split')]:
-            m = copy.deepcopy(self.m)
-            m['rows'].append(dict(copy.deepcopy(row), **change))
-            with self.assertRaisesRegex(ValueError, message):
-                cm.validate(m)
+        unfrozen = dict(copy.deepcopy(row), id='not-frozen@koalabear',
+                        source=dict(kind='permutation-slice', field='koalabear',
+                                    name='poseidon2-slice-rf2-rp2-s0'))
+        with self.assertRaisesRegex(ValueError, 'no frozen catalog record'):
+            cm.build(unfrozen)
 
     # #1449: bilinear 9x9 at BabyBear is a frozen T-GB row of the family's shape, declared as its Goldilocks sibling is.
     def test_bilinear_9x9_at_babybear_has_the_family_shape(self):

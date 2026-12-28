@@ -8,18 +8,20 @@
     point_pipeline.py table records.jsonl ...        # one stage table for every arm
 
 The clock is M41 §1's: it starts at the frozen problem description (the campaign row) and stops
-on the first point an independent implementation of the original statement accepts. Stages:
+on the first point the row's frozen equations accept. Stages:
 
-- `construction`: the row's `corpus-instance-v1` record from its generator, and the arm's input file.
+- `construction`: the row's `corpus-instance-v1` record, read from the frozen catalog
+  (#2532), and the arm's input file.
 - `solve`: the arm's process. Its own log splits it into `basis` (the grevlex Gröbner basis) and
   `conversion` (grobx's FGLM to lex, msolve's parametrization; Zeebra's FGLM, with its operators,
   sequence and dependence where the reply carries them).
 - `extraction`: the roots of the univariate polynomial the arm returned, by FLINT's `*_roots`
   (`flint-primitives-driver`, #1206). Zeebra extracts inside its own call (`search_ns`).
 - `reconstruction`: the other coordinates, from msolve's parametrization or by back-substitution
-  in grobx's lex basis, and the model's point mapped to the statement's.
-- `check`: the row's verifier (`tools/permutation_models.py` for a permutation row, evaluation of
-  the original equations otherwise).
+  in grobx's lex basis.
+- `check`: evaluation of the catalog's own equations at the point (#2532: point verification for
+  a frozen row is this evaluation; the second-implementation check against the statement moved
+  out with the model verifier, #2533).
 
 Neither comparand returns a point over GF(p): msolve returns a rational parametrization (below
 2^15, from 0.12.0 on, the reduced lex basis), and only
@@ -49,9 +51,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'tools'))
 import campaign_manifest  # noqa: E402
+import field_constants  # noqa: E402
 import m34_public_corpus as public  # noqa: E402
-import permutation_corpus  # noqa: E402
-import permutation_models  # noqa: E402
 
 SCHEMA = 'point-pipeline-v1'
 ARMS = ('zeebra', 'msolve', 'grobx')
@@ -70,9 +71,9 @@ MSOLVE_LEX_OUTPUT_BELOW = 1 << 15
 GROBX_BELOW = 1 << 64
 GROBX_FGLM_STAIRCASE = 65535
 
-FIELDS = {'gf31': 31, 'babybear': 2013265921, 'koalabear': permutation_models.KOALABEAR,
-          'm31': permutation_models.MERSENNE31, 'w59': permutation_models.W59,
-          'goldilocks': permutation_models.GOLDILOCKS}
+FIELDS = {'gf31': 31, 'babybear': field_constants.BABYBEAR, 'koalabear': field_constants.KOALABEAR,
+          'm31': field_constants.MERSENNE31, 'w59': field_constants.W59,
+          'goldilocks': field_constants.GOLDILOCKS}
 
 # The M42 `T-PT1` families (plan §5), the fields each is read at, and an example rung.
 FAMILIES = (
@@ -358,16 +359,10 @@ def parametrization_points(parsed, input_variables, p, roots):
 # --- Verifiers -------------------------------------------------------------------------------
 
 def verifier(record):
-    """(name, accepts(point), statement point(point)) for the row: the permutation's reference
-    implementation for a permutation row, evaluation of the original equations otherwise."""
+    """(name, accepts(point), statement point(point)) for the row: evaluation of the record's own
+    equations at the point (#2532). The second-implementation check against the statement moved
+    out with the model verifier (#2533)."""
     p = int(record['field']['characteristic'])
-    generator = record.get('generator', {})
-    if generator.get('path') == permutation_corpus.PATH:
-        name, field = record['lineage']['formulation_id'].rsplit('/', 1)[1].split('@')
-        statement = permutation_corpus.statement(name, field)
-        return (f'permutation_models {statement}',
-                lambda point: permutation_models.accepts(statement, point),
-                lambda point: permutation_corpus.point(name, field, point))
     equations = equations_of(record)
     return ('original equations', lambda point: all(evaluate_multivariate(e, point, p) == 0 for e in equations),
             lambda point: list(point))
@@ -581,11 +576,9 @@ RUNNERS = dict(msolve=run_msolve, grobx=run_grobx, zeebra=run_zeebra)
 # --- One attempt ----------------------------------------------------------------------------
 
 def load_row(a):
-    """The row's metadata and record, built from its generator (the construction stage's first part).
-    The record names the commit it was built at; that `git` call is the harness's, not the row's,
-    so it is made before the clock starts."""
-    revision = commit()
-    campaign_manifest.campaign_record.head = permutation_corpus.head = lambda: revision
+    """The row's metadata and record, read from the frozen problem description (#2532): the
+    campaign row and its committed catalog record, or the record of the `--catalog` file. No
+    generator runs here, so the whole construction stage is a read."""
     clock = time.monotonic_ns()
     if a.catalog:
         records = json.loads(Path(a.catalog).read_text())
@@ -599,9 +592,8 @@ def load_row(a):
             if record is None:
                 raise ValueError(f'{a.row}: its generator needs --bin, --gamba or --air')
         else:
-            name, field = a.row.removeprefix('pt-').split('@')
-            record = permutation_corpus.record(name, field, permutation_corpus.head(), task='T-PT1')
             row = dict(id=a.row, task='T-PT1')
+            record = campaign_manifest.frozen_record(a.row)
     return row, record, time.monotonic_ns() - clock
 
 

@@ -1140,12 +1140,14 @@ tools/campaign_manifest.py flags --tier discovery --engine adaptive   # m34_matr
 pencils need neither binaries nor external files.
 
 M41's rows (#1731) carry a `split`, `development` or `confirmation`, declared before any run. Its
-permutation-model rows have the source kind `permutation` and need no binary:
-`tools/permutation_corpus.py` writes the equations, and `check` rebuilds each one and refuses a row
-at or past the best published attack recorded for its model
-([the note](../research/crypto-corpus-families.md)). A point of a `T-PT1` row is checked with
-`tools/permutation_models.py verify --model MODEL --point X1,X2,...`, which exits 0 for a point
-of the statement, 1 for any other and 2 for a request it cannot read.
+permutation-model rows have the source kind `permutation` and need no binary: since #2532 the
+equations are frozen data, one `corpus-instance-v1` record per row in
+[`research/1442-campaign/catalog/`](../../research/1442-campaign/catalog/), written once by
+`tools/campaign_manifest.py freeze-catalog`. `check` reads each record and refuses a row whose
+digest is not the manifest's frozen identity; nothing rebuilds a row here, each record names the
+commit of the generator that wrote it, and point verification of a frozen `T-PT1` row is
+evaluation of the catalog's own equations at the point. The generators themselves moved out of
+this repository with the model implementations (#2533).
 
 ### Planted MinRank pencils (#1789)
 

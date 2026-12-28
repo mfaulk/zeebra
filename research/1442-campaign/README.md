@@ -22,9 +22,13 @@ manifest and tiers*, has the commands.
   bilinear (2^31 - 1 and 2^64 - 59 develop, BabyBear and Goldilocks confirm), by seed at GF(31) and
   GF(2), and by seed or round parity for the permutation models. The `-31` MinRank rows are the
   `-15` fixtures over a second prime and confirm them. Rows from before M41 name no split.
-- **The permutation rows** (`"kind": "permutation"`) are reduced-round Poseidon2 and Feistel-MiMC
-  CICO systems written by `tools/permutation_corpus.py`. Each is below the best published attack on
-  its model; `docs/research/crypto-corpus-families.md` names the attack and its source.
+- **The permutation rows** (`"kind": "permutation"`) and the permutation-slice rows
+  (`"kind": "permutation-slice"`, #2478) are frozen data (#2532): one `corpus-instance-v1` record
+  per row in [`catalog/`](catalog/), checked by `check` against the manifest's frozen identity.
+  Nothing rebuilds a row here; each record names the commit of the generator that wrote it and
+  carries the digests of its generator sources. The generators moved out of this repository with
+  the model implementations (#2533). `docs/research/crypto-corpus-families.md` names the best
+  published attack each admitted row sits below.
 - **A `T-PT1` permutation row may have no base-field point** (#1827). The rows are CICO slices,
   not planted, so a seed's variety can have no point over its field (probability about 1/e).
   Such a row stays here under its id, marked `"base_field_point": false`, and is scored
