@@ -25,8 +25,12 @@
 use rand::{CryptoRng, RngCore};
 
 use crate::{
-    evaluate,
-    fft::{domain::FFTDomain, multimodular::try_multiply_multimodular},
+    fft::{
+        domain::FFTDomain,
+        multimodular::try_multiply_multimodular,
+        prime_factor::transform_any,
+        wrap::{top_coefficients, unwrap_cyclic, wrap_allowance, wrapped_size},
+    },
     fields::RootOfUnityError,
     interpolate,
     poly::multiply_dense,
@@ -155,10 +159,16 @@ pub fn multimodular_multiplication_crossover<F: FiniteField>() -> u32 {
 /// — what [`FFTDomain::try_from_generator`] builds — and not, say, the odd half that
 /// [`FFTDomain::split`] returns, which is a point set the transform does not invert over.
 ///
+/// A product a few coefficients longer than the domain is still exact (#2547): the cyclic product
+/// wraps its top `r` coefficients onto its bottom `r`, and those are computed directly from the
+/// operands' top coefficients and taken back off. `r` may be up to `min(64, sqrt(n))` for a domain
+/// of `n >= 16` points, which is what lets two degree-`2^k` operands, `2^(k+1) + 1` coefficients, use a
+/// `2^(k+1)`-point domain rather than pad to `2^(k+2)`.
+///
 /// # Panics
-/// Panics if the domain holds fewer than `deg a + deg b + 1` points, where the product would wrap
-/// around rather than be recovered. That is a choice the caller made, unlike the field's
-/// two-adicity.
+/// Panics if the domain holds fewer than `deg a + deg b + 1 - r` points, for that largest `r`,
+/// where the product would wrap further than can be corrected. That is a choice the caller made,
+/// unlike the field's two-adicity.
 pub fn multiply_over_domain<F: FiniteField>(
     a: &UnivariatePolynomial<F>,
     b: &UnivariatePolynomial<F>,
@@ -169,22 +179,45 @@ pub fn multiply_over_domain<F: FiniteField>(
     }
 
     let points = product_degree(a, b) as usize + 1;
+    let size = domain.size();
     assert!(
-        domain.size() >= points,
-        "a product of degree {} needs a domain of at least {points} points, not {}",
+        size + wrap_allowance(size) >= points,
+        "a product of degree {} needs a domain of at least {points} points, less the \
+         min(64, sqrt n) a domain of n >= 16 points may wrap, not {size}",
         points - 1,
-        domain.size()
     );
 
-    let a_values = evaluate(a, domain);
-    let b_values = evaluate(b, domain);
+    let a_values = evaluate_cyclic(a.coefficients(), domain);
+    let b_values = evaluate_cyclic(b.coefficients(), domain);
     let products: Vec<F> = a_values
         .iter()
         .zip(b_values.iter())
         .map(|(x, y)| *x * *y)
         .collect();
 
-    interpolate(&products, domain)
+    let product = interpolate(&products, domain);
+    if points <= size {
+        return product;
+    }
+    let top = top_coefficients(a.coefficients(), b.coefficients(), size, |x| x);
+    let mut coefficients = product.coefficients;
+    unwrap_cyclic(&mut coefficients, size, &top);
+    UnivariatePolynomial::from_coefficients(coefficients)
+}
+
+/// [`evaluate`](crate::evaluate) of `c` reduced modulo `x^n - 1`, for a domain of `n` points: coefficients past
+/// the domain fold onto the bottom as they are copied into the transform buffer, so an operand
+/// that fits costs exactly what `evaluate` does.
+fn evaluate_cyclic<F: FiniteField>(c: &[F], domain: &FFTDomain<F>) -> Vec<F> {
+    let n = domain.size();
+    let mut values = vec![F::zero(); n];
+    let (head, tail) = c.split_at(c.len().min(n));
+    values[..head.len()].copy_from_slice(head);
+    for (i, x) in tail.iter().enumerate() {
+        values[i % n] += *x;
+    }
+    transform_any(&mut values, domain.powers(), domain.bluestein_domain());
+    values
 }
 
 /// The product of `a` and `b` through a domain built for the occasion.
@@ -202,7 +235,7 @@ pub fn try_multiply_via_fft<F: KnownOrder, R: RngCore + CryptoRng>(
     }
 
     let points = product_degree(a, b) as usize + 1;
-    let size = points.next_power_of_two();
+    let size = wrapped_size(points);
     let generator = F::try_two_adic_root_of_unity(size.trailing_zeros(), rng)?;
     // Infallible: `size` is a power of two and the root above has order exactly `size`, which are
     // the only two things the domain checks.
@@ -238,8 +271,8 @@ fn transform_crossover<F: KnownOrder>(degree: u32) -> u32 {
         // Dense either way; skips reading the two-adicity, which allocates, on a small product.
         return in_field;
     }
-    let points = u64::from(degree) + 1;
-    if points.next_power_of_two().trailing_zeros() <= F::two_adicity() {
+    let points = degree as usize + 1;
+    if wrapped_size(points).trailing_zeros() <= F::two_adicity() {
         in_field
     } else {
         multimodular_multiplication_crossover::<F>()
@@ -450,9 +483,11 @@ mod tests {
         assert_eq!(transform_crossover::<Mersenne31>(40_000), 32768);
         // Goldilocks hosts it, so the in-field figure applies.
         assert_eq!(transform_crossover::<Zp18446744069414584321>(5_000), 512);
-        // Zp65537 hosts 2^16 points and no more: past that, the multi-modular figure.
+        // Zp65537 hosts 2^16 points and no more, and a product up to 64 coefficients past that
+        // wraps onto them (#2547): past that, the multi-modular figure.
         assert_eq!(transform_crossover::<Zp65537>(65_535), 512);
-        assert_eq!(transform_crossover::<Zp65537>(65_536), 4096);
+        assert_eq!(transform_crossover::<Zp65537>(65_599), 512);
+        assert_eq!(transform_crossover::<Zp65537>(65_600), 4096);
     }
 
     /// The multi-modular crossover is indexed by element width, as measured.
@@ -605,7 +640,67 @@ mod tests {
         let domain = FFTDomain::from_generator(w, 8);
         let a = random_polynomial::<Zp65537, _>(5, &mut rng);
         let b = random_polynomial::<Zp65537, _>(5, &mut rng);
-        // The product has degree 10, so it needs 11 points.
+        // The product has degree 10, so 11 points: three past 8, beyond the sqrt(8) a domain of
+        // eight points may wrap and correct.
         let _ = multiply_over_domain(&a, &b, &domain);
+    }
+
+    /// A product `r` coefficients past the domain, for `r` up to the allowance, is computed on
+    /// the domain by wrapping and correcting (#2547), in balanced and unbalanced shapes,
+    /// including an operand longer than the domain itself.
+    #[test]
+    fn test_a_product_just_past_the_domain_wraps_and_corrects() {
+        fn check<F: KnownOrder>(seed: u64) {
+            let mut rng = StdRng::seed_from_u64(seed);
+            for log_size in [6u32, 10] {
+                let size = 1usize << log_size;
+                let w = F::root_of_unity(size as u64, &mut rng);
+                let domain = FFTDomain::from_generator(w, size);
+                for r in 1..=8 {
+                    let points = size + r;
+                    for la in [points / 2, points - 1, 3, size + 1] {
+                        if la < 1 || la > points - 1 + 1 || la > points {
+                            continue;
+                        }
+                        let lb = points + 1 - la;
+                        let a = random_polynomial::<F, _>(la - 1, &mut rng);
+                        let b = random_polynomial::<F, _>(lb - 1, &mut rng);
+                        assert_eq!(
+                            multiply_over_domain(&a, &b, &domain),
+                            schoolbook_product(&a, &b),
+                            "size {size}, lengths {la} x {lb}"
+                        );
+                    }
+                }
+            }
+        }
+        check::<BabyBear>(2_547);
+        check::<Zp18446744069414584321>(2_548);
+    }
+
+    /// The transform's own entry sizes the domain the same way: degree-2^k operands, whose
+    /// product is one past a power of two, agree with schoolbook at lengths 2^m + r and
+    /// around them, and Zp65537 now hosts a product one past its 2^16-point maximum.
+    #[test]
+    fn test_try_multiply_via_fft_wraps_products_just_past_a_power_of_two() {
+        let mut rng = StdRng::seed_from_u64(25_470);
+        for m in [8usize, 11] {
+            for points in (1 << m) - 2..=(1 << m) + 9 {
+                let da = points / 2;
+                let db = points - 1 - da;
+                let a = random_polynomial::<KoalaBear, _>(da, &mut rng);
+                let b = random_polynomial::<KoalaBear, _>(db, &mut rng);
+                assert_eq!(
+                    try_multiply_via_fft(&a, &b, &mut rng).unwrap(),
+                    schoolbook_product(&a, &b),
+                    "points {points}"
+                );
+            }
+        }
+        let a = random_polynomial::<Zp65537, _>(1 << 15, &mut rng);
+        let b = random_polynomial::<Zp65537, _>(1 << 15, &mut rng);
+        let product = try_multiply_via_fft(&a, &b, &mut rng)
+            .expect("65537 points wrap onto the 2^16-point domain");
+        assert_eq!(product, multiply_dense(&a, &b));
     }
 }
