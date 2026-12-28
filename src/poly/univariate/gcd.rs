@@ -1,7 +1,13 @@
 //! `gcd` dispatches on the smaller operand's degree: classical Euclid below a width-indexed
 //! crossover, half-GCD above it (`docs/research/fast-univariate.md` §4.5 has the sweep).
 
-use crate::{FiniteField, Polynomial, UnivariatePolynomial};
+use crate::{
+    poly::univariate::{
+        karatsuba::karatsuba_base_case,
+        product::{sums_of_products_in, ProductCache},
+    },
+    FiniteField, Polynomial, UnivariatePolynomial,
+};
 
 /// Smallest degree at which `gcd` takes half-GCD, for a field element of at most 4 bytes.
 const HALF_GCD_CROSSOVER_32_BIT: u32 = 6144;
@@ -341,34 +347,74 @@ impl<F: FiniteField> Transition<F> {
     /// Two products where composing with [`Transition::step`] spends eight, four of them against
     /// the step's constant zero and one entries. The base case takes one Euclidean step per
     /// degree it drops, so this is the cost that dominates below the recursion.
+    ///
+    /// A quotient below the Karatsuba base case, which is almost every one, is subtracted in place
+    /// by the schoolbook loop that product would take anyway, allocating nothing (#2549).
     fn push_step(&mut self, quotient: &UnivariatePolynomial<F>) {
+        let small = quotient.coefficients().len() < karatsuba_base_case::<F>();
         let [top, bottom] = &mut self.rows;
         for (upper, lower) in top.iter_mut().zip(bottom.iter_mut()) {
-            let next = &*upper - &(quotient * &*lower);
-            *upper = std::mem::replace(lower, next);
+            if small {
+                subtract_product(
+                    &mut upper.coefficients,
+                    quotient.coefficients(),
+                    lower.coefficients(),
+                );
+                if upper.coefficients.is_empty() {
+                    upper.coefficients.push(F::zero());
+                }
+                std::mem::swap(upper, lower);
+            } else {
+                let next = &*upper - &(quotient * &*lower);
+                *upper = std::mem::replace(lower, next);
+            }
         }
     }
 
     /// `self * other`, so that `other` is applied first.
+    #[cfg(test)]
     fn compose(&self, other: &Self) -> Self {
-        let entry = |i: usize, j: usize| {
-            &(&self.rows[i][0] * &other.rows[0][j]) + &(&self.rows[i][1] * &other.rows[1][j])
-        };
+        self.compose_in(other, &mut ProductCache::default())
+    }
+
+    /// [`Transition::compose`], its products' domains and arena kept in `cache`.
+    fn compose_in(&self, other: &Self, cache: &mut ProductCache<F>) -> Self {
+        // Entry `(i, j)` is `self[i][0] * other[0][j] + self[i][1] * other[1][j]`, with both
+        // matrices flattened row by row.
+        let left: Vec<_> = self.rows.iter().flatten().collect();
+        let right: Vec<_> = other.rows.iter().flatten().collect();
+        let sums = [(0, 0), (0, 1), (1, 0), (1, 1)].map(|(i, j)| [(2 * i, j), (2 * i + 1, 2 + j)]);
+        let mut entries = sums_of_products_in(&left, &right, &sums, cache).into_iter();
+        let mut next = || entries.next().expect("one sum per entry");
         Transition {
-            rows: [[entry(0, 0), entry(0, 1)], [entry(1, 0), entry(1, 1)]],
+            rows: [[next(), next()], [next(), next()]],
         }
     }
 
     /// `M * (a, b)^T`.
+    #[cfg(test)]
     fn apply(
         &self,
         a: &UnivariatePolynomial<F>,
         b: &UnivariatePolynomial<F>,
     ) -> (UnivariatePolynomial<F>, UnivariatePolynomial<F>) {
-        (
-            &(&self.rows[0][0] * a) + &(&self.rows[0][1] * b),
-            &(&self.rows[1][0] * a) + &(&self.rows[1][1] * b),
-        )
+        self.apply_in(a, b, &mut ProductCache::default())
+    }
+
+    /// [`Transition::apply`], its products' domains and arena kept in `cache`.
+    fn apply_in(
+        &self,
+        a: &UnivariatePolynomial<F>,
+        b: &UnivariatePolynomial<F>,
+        cache: &mut ProductCache<F>,
+    ) -> (UnivariatePolynomial<F>, UnivariatePolynomial<F>) {
+        let left: Vec<_> = self.rows.iter().flatten().collect();
+        let sums = [[(0, 0), (1, 1)], [(2, 0), (3, 1)]];
+        let [c, d]: [UnivariatePolynomial<F>; 2] =
+            sums_of_products_in(&left, &[a, b], &sums, cache)
+                .try_into()
+                .unwrap_or_else(|_| unreachable!("one sum per row"));
+        (c, d)
     }
 }
 
@@ -400,15 +446,17 @@ fn low_part<F: FiniteField>(p: &UnivariatePolynomial<F>, shift: usize) -> Univar
     UnivariatePolynomial::new(&coefficients[..shift.min(coefficients.len())])
 }
 
-/// `high * x^shift + low`.
+/// `high * x^shift + low`, written into the owned `low`.
 fn shifted_sum<F: FiniteField>(
     high: &UnivariatePolynomial<F>,
     shift: usize,
-    low: &UnivariatePolynomial<F>,
+    low: UnivariatePolynomial<F>,
 ) -> UnivariatePolynomial<F> {
-    let (high, low) = (high.coefficients(), low.coefficients());
-    let mut out = vec![F::zero(); (high.len() + shift).max(low.len())];
-    out[..low.len()].copy_from_slice(low);
+    let high = high.coefficients();
+    let mut out = low.coefficients;
+    if out.len() < high.len() + shift {
+        out.resize(high.len() + shift, F::zero());
+    }
     for (slot, value) in out[shift..].iter_mut().zip(high) {
         *slot += *value;
     }
@@ -461,6 +509,12 @@ impl<F: FiniteField> Tracer<'_, F> {
             *p.coefficients().last().unwrap(),
         ));
     }
+
+    /// [`Tracer::record`] for a nonzero stripped coefficient vector.
+    fn record_coefficients(&mut self, p: &[F]) {
+        self.out
+            .push((p.len() as i64 - 1 + self.offset, *p.last().unwrap()));
+    }
 }
 
 /// `(degree, leading coefficient)` of every nonzero entry of the remainder sequence of `(a, b)`,
@@ -495,6 +549,7 @@ pub(crate) fn remainder_degrees_and_leads<F: FiniteField>(
         base_case.max(1),
         false,
         Some(tracer),
+        &mut ProductCache::default(),
     );
     out
 }
@@ -505,14 +560,20 @@ impl<F: FiniteField> Reduced<F> {
     /// `M * (a, b) = x^shift * M * (a_high, b_high) + M * (a_low, b_low)`, and the first term is
     /// the pair the truncated recursion already returned. Only the low `shift` coefficients are
     /// multiplied, where re-applying `M` would multiply all `shift + 2 * budget + 1` of them.
-    fn lift(self, a: &UnivariatePolynomial<F>, b: &UnivariatePolynomial<F>, shift: usize) -> Self {
+    fn lift(
+        self,
+        a: &UnivariatePolynomial<F>,
+        b: &UnivariatePolynomial<F>,
+        shift: usize,
+        cache: &mut ProductCache<F>,
+    ) -> Self {
         let matrix = self
             .matrix
             .expect("a truncated reduction is always asked for its matrix");
-        let (low_c, low_d) = matrix.apply(&low_part(a, shift), &low_part(b, shift));
+        let (low_c, low_d) = matrix.apply_in(&low_part(a, shift), &low_part(b, shift), cache);
         Reduced {
-            c: shifted_sum(&self.c, shift, &low_c),
-            d: shifted_sum(&self.d, shift, &low_d),
+            c: shifted_sum(&self.c, shift, low_c),
+            d: shifted_sum(&self.d, shift, low_d),
             matrix: Some(matrix),
             fresh: self.fresh,
         }
@@ -558,7 +619,15 @@ fn reduce<F: FiniteField>(
     base_case: i64,
     want_matrix: bool,
 ) -> Reduced<F> {
-    reduce_traced(a, b, budget, base_case, want_matrix, None)
+    reduce_traced(
+        a,
+        b,
+        budget,
+        base_case,
+        want_matrix,
+        None,
+        &mut ProductCache::default(),
+    )
 }
 
 /// [`reduce`], recording each remainder it produces into `trace` when one is given.
@@ -569,6 +638,7 @@ fn reduce_traced<F: FiniteField>(
     base_case: i64,
     want_matrix: bool,
     mut trace: Option<Tracer<'_, F>>,
+    cache: &mut ProductCache<F>,
 ) -> Reduced<F> {
     let degree = signed_degree(a);
     let target = degree - budget;
@@ -595,7 +665,15 @@ fn reduce_traced<F: FiniteField>(
         // entry. Only the top of a reduction can land here, and the traced entry point orders
         // its operands.
         debug_assert!(trace.is_none(), "a traced reduction needs deg a >= deg b");
-        let mut swapped = reduce(b, a, signed_degree(b) - target, base_case, want_matrix);
+        let mut swapped = reduce_traced(
+            b,
+            a,
+            signed_degree(b) - target,
+            base_case,
+            want_matrix,
+            None,
+            cache,
+        );
         if let Some(matrix) = &mut swapped.matrix {
             for row in &mut matrix.rows {
                 row.swap(0, 1);
@@ -624,6 +702,7 @@ fn reduce_traced<F: FiniteField>(
         base_case,
         want_matrix,
         trace.as_mut().map(Tracer::reborrow),
+        cache,
     );
     if !want_matrix {
         matrix = None;
@@ -676,13 +755,22 @@ fn reduce_traced<F: FiniteField>(
         };
     }
     let shift = (signed_degree(&c) - 2 * remaining).max(0) as usize;
-    let tail = reduce_truncated(&c, &d, shift, remaining, base_case, want_matrix, trace);
+    let tail = reduce_truncated(
+        &c,
+        &d,
+        shift,
+        remaining,
+        base_case,
+        want_matrix,
+        trace,
+        cache,
+    );
     Reduced {
         matrix: matrix.map(|head| {
             tail.matrix
                 .as_ref()
                 .expect("a reduction that wants its matrix asks its parts for theirs")
-                .compose(&head)
+                .compose_in(&head, cache)
         }),
         c: tail.c,
         d: tail.d,
@@ -691,6 +779,7 @@ fn reduce_traced<F: FiniteField>(
 }
 
 /// [`reduce`] on `(a, b) / x^shift`, lifted back to the full-length pair.
+#[allow(clippy::too_many_arguments)]
 fn reduce_truncated<F: FiniteField>(
     a: &UnivariatePolynomial<F>,
     b: &UnivariatePolynomial<F>,
@@ -699,9 +788,10 @@ fn reduce_truncated<F: FiniteField>(
     base_case: i64,
     want_matrix: bool,
     trace: Option<Tracer<'_, F>>,
+    cache: &mut ProductCache<F>,
 ) -> Reduced<F> {
     if shift == 0 {
-        return reduce_traced(a, b, budget, base_case, want_matrix, trace);
+        return reduce_traced(a, b, budget, base_case, want_matrix, trace, cache);
     }
     reduce_traced(
         &drop_low(a, shift),
@@ -710,8 +800,9 @@ fn reduce_truncated<F: FiniteField>(
         base_case,
         true,
         trace.map(|t| t.shifted(shift)),
+        cache,
     )
-    .lift(a, b, shift)
+    .lift(a, b, shift, cache)
 }
 
 /// [`reduce`] by classical Euclid, which is the recursion's base case and its reference.
@@ -722,30 +813,126 @@ fn classical_reduce<F: FiniteField>(
     want_matrix: bool,
     mut trace: Option<Tracer<'_, F>>,
 ) -> Reduced<F> {
-    let mut matrix = want_matrix.then(Transition::identity);
-    let mut c = a.clone();
-    let mut d = b.clone();
+    // Every buffer is allocated once and reused across the steps: the base case takes one step
+    // per degree it drops, and a fresh quotient, remainder and two matrix entries per step were
+    // most of half-GCD's allocations (#2549). Buffers hold exactly `degree + 1` coefficients, so
+    // the zero polynomial is empty until it is handed back, and `len > target` is
+    // `degree >= target`.
+    let mut c = stripped(a);
+    let mut d = stripped(b);
+    // An entry's degree is at most the degrees dropped, so with `deg a >= deg b` this is enough.
+    let capacity = (signed_degree(a) - target).max(0) as usize + 2;
+    let mut matrix = want_matrix.then(|| {
+        let entry = |value: Option<F>| {
+            let mut v = Vec::with_capacity(capacity);
+            v.extend(value);
+            v
+        };
+        [
+            [entry(Some(F::one())), entry(None)],
+            [entry(None), entry(Some(F::one()))],
+        ]
+    });
+    let mut quotient = Vec::with_capacity(2);
     let mut fresh = false;
-    while signed_degree(&d) >= target {
-        let (quotient, remainder) = c.div_with_remainder(&d);
-        if let Some(matrix) = &mut matrix {
-            matrix.push_step(&quotient);
+    while d.len() as i64 > target {
+        remainder_in_place(&mut c, &d, &mut quotient);
+        if let Some([top, bottom]) = &mut matrix {
+            for (upper, lower) in top.iter_mut().zip(bottom.iter_mut()) {
+                subtract_product(upper, &quotient, lower);
+                std::mem::swap(upper, lower);
+            }
         }
-        c = d;
-        d = remainder;
+        std::mem::swap(&mut c, &mut d);
         fresh = true;
-        if signed_degree(&d) >= target {
+        if d.len() as i64 > target {
             if let Some(trace) = &mut trace {
-                trace.record(&d);
+                trace.record_coefficients(&d);
             }
         }
     }
     Reduced {
-        matrix,
-        c,
-        d,
+        matrix: matrix.map(|rows| Transition {
+            rows: rows.map(|row| row.map(UnivariatePolynomial::from_coefficients)),
+        }),
+        c: UnivariatePolynomial::from_coefficients(c),
+        d: UnivariatePolynomial::from_coefficients(d),
         fresh,
     }
+}
+
+/// `p`'s coefficients with the zero polynomial as the empty vector, so that `len() - 1` is the
+/// signed degree.
+fn stripped<F: FiniteField>(p: &UnivariatePolynomial<F>) -> Vec<F> {
+    if p.is_zero() {
+        Vec::new()
+    } else {
+        p.coefficients().to_vec()
+    }
+}
+
+/// Drops high-order zeros, down to the empty vector for zero.
+fn strip<F: FiniteField>(v: &mut Vec<F>) {
+    while v.last().is_some_and(|c| c.is_zero()) {
+        v.pop();
+    }
+}
+
+/// `c <- c mod d` in place, with the quotient written into `quotient`; both stripped. `d` must be
+/// nonzero and stripped.
+///
+/// Long division, which is what [`UnivariatePolynomial::div_with_remainder`] takes at the
+/// quotient lengths the base case produces; at a degree drop wide enough for its Newton route,
+/// that route is taken instead, through the allocating entry point.
+fn remainder_in_place<F: FiniteField>(c: &mut Vec<F>, d: &[F], quotient: &mut Vec<F>) {
+    quotient.clear();
+    if c.len() < d.len() {
+        return;
+    }
+    let quotient_len = c.len() - d.len() + 1;
+    if crate::poly::univariate::div_with_remainder::newton_is_cheaper::<F>(quotient_len, d.len()) {
+        let (q, r) = UnivariatePolynomial::new(c).div_with_remainder(&UnivariatePolynomial::new(d));
+        *quotient = stripped(&q);
+        *c = stripped(&r);
+        return;
+    }
+    let divisor_degree = d.len() - 1;
+    let leading_inverse = d[divisor_degree].inverse();
+    quotient.resize(quotient_len, F::zero());
+    for exponent in (0..quotient_len).rev() {
+        let coefficient = c[exponent + divisor_degree] * leading_inverse;
+        quotient[exponent] = coefficient;
+        if coefficient.is_zero() {
+            continue;
+        }
+        for (slot, value) in c[exponent..].iter_mut().zip(d) {
+            *slot -= coefficient * *value;
+        }
+    }
+    c.truncate(divisor_degree);
+    strip(c);
+    strip(quotient);
+}
+
+/// `upper <- upper - quotient * lower` in place, schoolbook, stripped.
+///
+/// The base case's matrix entries and quotients have degree at most its budget, so the product
+/// is small and the schoolbook loop is what the dispatched product would take anyway.
+fn subtract_product<F: FiniteField>(upper: &mut Vec<F>, quotient: &[F], lower: &[F]) {
+    if quotient.is_empty() || lower.is_empty() {
+        return;
+    }
+    let len = quotient.len() + lower.len() - 1;
+    if upper.len() < len {
+        upper.resize(len, F::zero());
+    }
+    for (i, q) in quotient.iter().enumerate() {
+        let q = *q;
+        for (slot, value) in upper[i..].iter_mut().zip(lower) {
+            *slot -= q * *value;
+        }
+    }
+    strip(upper);
 }
 
 /// Computes the monic GCD using recursive half-GCD with a classical base case.
@@ -1227,7 +1414,9 @@ mod tests {
         #[test]
         fn test_push_step_equals_composing_with_the_step() {
             let mut rng = StdRng::seed_from_u64(0x194_57e9);
-            for (quotient_degree, entry_degree) in [(0, 0), (1, 5), (3, 2), (8, 40)] {
+            // The last pair's quotient passes KoalaBear's Karatsuba base case, so it takes the
+            // allocating product rather than the in-place schoolbook subtraction.
+            for (quotient_degree, entry_degree) in [(0, 0), (1, 5), (3, 2), (8, 40), (60, 70)] {
                 let mut matrix = Transition::<KoalaBear>::identity();
                 for _ in 0..3 {
                     matrix = Transition::step(&UnivariatePolynomial::rand(entry_degree, &mut rng))
