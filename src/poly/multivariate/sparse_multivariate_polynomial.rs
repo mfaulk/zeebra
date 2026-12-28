@@ -91,6 +91,22 @@ impl<const N: usize, F: FiniteField> SparseMultiPoly<N, F> {
         Self { terms: map }
     }
 
+    /// The zero polynomial with a table of `source`'s size, for [`Self::copy_from`].
+    pub(crate) fn with_room_for(source: &Self) -> Self {
+        Self {
+            terms: MonomialMap::with_capacity_and_hasher(
+                source.terms.capacity(),
+                Default::default(),
+            ),
+        }
+    }
+
+    /// Becomes `source`, written into this polynomial's own table where that has `source`'s size
+    /// ([`Self::with_room_for`]), so the thread that copies is not the one that allocates (#2555).
+    pub(crate) fn copy_from(&mut self, source: &Self) {
+        self.terms.clone_from(&source.terms);
+    }
+
     /// Parse a Sage-style string.
     ///
     /// # Arguments
@@ -384,6 +400,25 @@ mod tests {
         },
         FiniteField,
     };
+
+    /// A copy into a polynomial made with room for its source equals the source and keeps the
+    /// table it was made with.
+    #[test]
+    fn copy_from_fills_the_table_made_for_the_source() {
+        type F = Zp65537;
+        for terms in [0usize, 1, 3, 7, 8, 100, 1000] {
+            let source = SparseMultiPoly::<2, F>::new(
+                &(0..terms)
+                    .map(|i| (Monomial::new(&[i as u32, 1]), F::new(1 + i as u64)))
+                    .collect::<Vec<_>>(),
+            );
+            let mut copy = SparseMultiPoly::with_room_for(&source);
+            let room = copy.terms.capacity();
+            copy.copy_from(&source);
+            assert_eq!(copy, source, "{terms} terms");
+            assert_eq!(copy.terms.capacity(), room, "{terms} terms");
+        }
+    }
 
     /// A constant term displays as its coefficient, with no dangling multiplication sign.
     ///

@@ -1,0 +1,304 @@
+{
+ "schema": "bench-job-manifest-v1",
+ "mode": "publication",
+ "context": {
+  "issue": 2555,
+  "agent": "setup-peak",
+  "job": "m46-2555-katsura-12-bisect"
+ },
+ "instances": [
+  {
+   "name": "babybear/katsura-12",
+   "params": {
+    "id": "katsura-12@babybear"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/570c82259c45783e81f8f6166bbaf49f3ca95be9b8dca0b294416eb8c3f9bed3/babybear__katsura-12.record.record.json",
+     "sha256": "570c82259c45783e81f8f6166bbaf49f3ca95be9b8dca0b294416eb8c3f9bed3"
+    }
+   }
+  }
+ ],
+ "arms": [
+  {
+   "name": "z0",
+   "commit": "4d6333aef628e448ea94102e3d7349cbfdd85b01",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/13aef68bbaa3bf997c985d1891aa9bd98f4e4e011f7ea18ae872030d4c0c441b/m34_matrix",
+   "sha256": "13aef68bbaa3bf997c985d1891aa9bd98f4e4e011f7ea18ae872030d4c0c441b",
+   "library": "zeebra",
+   "configuration": "dispatcher",
+   "contract": "T-GB",
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--wall-s",
+    "300",
+    "--engine",
+    "adaptive"
+   ],
+   "workers": [
+    8
+   ],
+   "instances": [
+    "babybear/katsura-12"
+   ],
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 4d6333aef628e448ea94102e3d7349cbfdd85b01 | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix"
+   }
+  },
+  {
+   "name": "rules-off",
+   "commit": "228a1463a001a83da1b6c69a5c856b8c9a463bed",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/bf25c4a62b432d2bb226eb1b015a19730f599e9eb83df5a802e1a9ec92d9a6d6/m34_matrix",
+   "sha256": "bf25c4a62b432d2bb226eb1b015a19730f599e9eb83df5a802e1a9ec92d9a6d6",
+   "library": "zeebra",
+   "configuration": "dispatcher",
+   "contract": "T-GB",
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--wall-s",
+    "300",
+    "--engine",
+    "adaptive"
+   ],
+   "workers": [
+    8
+   ],
+   "instances": [
+    "babybear/katsura-12"
+   ],
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 228a1463a001a83da1b6c69a5c856b8c9a463bed | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix"
+   }
+  },
+  {
+   "name": "census",
+   "commit": "0c7f205a158cb8a3ec5da0d219c94acc7709ee35",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/fe472a7f0691b20303d70521b606ddf850c23824318db2c65c406a9a917ac6dc/m34_matrix",
+   "sha256": "fe472a7f0691b20303d70521b606ddf850c23824318db2c65c406a9a917ac6dc",
+   "library": "zeebra",
+   "configuration": "dispatcher",
+   "contract": "T-GB",
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--wall-s",
+    "300",
+    "--engine",
+    "adaptive"
+   ],
+   "workers": [
+    8
+   ],
+   "instances": [
+    "babybear/katsura-12"
+   ],
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 0c7f205a158cb8a3ec5da0d219c94acc7709ee35 | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix"
+   }
+  },
+  {
+   "name": "lane",
+   "commit": "17ea5556d9699f9131b606e39ff8b1a7c6189f3a",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/4f813a5badeaea670a2f0caa65b214ca4dbd0a0bf1af0fe29c4f78e0f26b56e3/m34_matrix",
+   "sha256": "4f813a5badeaea670a2f0caa65b214ca4dbd0a0bf1af0fe29c4f78e0f26b56e3",
+   "library": "zeebra",
+   "configuration": "dispatcher",
+   "contract": "T-GB",
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--wall-s",
+    "300",
+    "--engine",
+    "adaptive"
+   ],
+   "workers": [
+    8
+   ],
+   "instances": [
+    "babybear/katsura-12"
+   ],
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 17ea5556d9699f9131b606e39ff8b1a7c6189f3a | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix"
+   }
+  },
+  {
+   "name": "builds",
+   "commit": "4110063b4b67f47ec54ebbfd27690141dda524e1",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/2ae1ea3d2ffce604664bb6dc108ba1f5d39ab010dafbeeea4aadba5288c74f74/m34_matrix",
+   "sha256": "2ae1ea3d2ffce604664bb6dc108ba1f5d39ab010dafbeeea4aadba5288c74f74",
+   "library": "zeebra",
+   "configuration": "dispatcher",
+   "contract": "T-GB",
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--wall-s",
+    "300",
+    "--engine",
+    "adaptive"
+   ],
+   "workers": [
+    8
+   ],
+   "instances": [
+    "babybear/katsura-12"
+   ],
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 4110063b4b67f47ec54ebbfd27690141dda524e1 | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix"
+   }
+  },
+  {
+   "name": "defaults",
+   "commit": "fe51d5a6e842d8e9964ea7961971e5c0b70b070b",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/a9e8bfcdf88bf76b8135382ca8223f5a8ea76a45725ba0b07159ad59a76fd05a/m34_matrix",
+   "sha256": "a9e8bfcdf88bf76b8135382ca8223f5a8ea76a45725ba0b07159ad59a76fd05a",
+   "library": "zeebra",
+   "configuration": "dispatcher",
+   "contract": "T-GB",
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--wall-s",
+    "300",
+    "--engine",
+    "adaptive"
+   ],
+   "workers": [
+    8
+   ],
+   "instances": [
+    "babybear/katsura-12"
+   ],
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive fe51d5a6e842d8e9964ea7961971e5c0b70b070b | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix"
+   }
+  },
+  {
+   "name": "final",
+   "commit": "7dcccdebefd01479da403b18bd819ea952634f3f",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/ea81fd7931e8f0c6621ae55f611820ddc7c6ab1c67509f6aa540fb013e4f59b7/m34_matrix",
+   "sha256": "ea81fd7931e8f0c6621ae55f611820ddc7c6ab1c67509f6aa540fb013e4f59b7",
+   "library": "zeebra",
+   "configuration": "dispatcher",
+   "contract": "T-GB",
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--wall-s",
+    "300",
+    "--engine",
+    "adaptive"
+   ],
+   "workers": [
+    8
+   ],
+   "instances": [
+    "babybear/katsura-12"
+   ],
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 7dcccdebefd01479da403b18bd819ea952634f3f | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix"
+   }
+  },
+  {
+   "name": "final-nocensus",
+   "commit": "888cf436bd6aba2c8878fb045f8d5f82275e81e9",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/bf9e44c8c650e35e6f99e605189dd505a3ff9729ffb872f43d443c305da0e19b/m34_matrix",
+   "sha256": "bf9e44c8c650e35e6f99e605189dd505a3ff9729ffb872f43d443c305da0e19b",
+   "library": "zeebra",
+   "configuration": "dispatcher",
+   "contract": "T-GB",
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--wall-s",
+    "300",
+    "--engine",
+    "adaptive"
+   ],
+   "workers": [
+    8
+   ],
+   "instances": [
+    "babybear/katsura-12"
+   ],
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 888cf436bd6aba2c8878fb045f8d5f82275e81e9 | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix"
+   }
+  }
+ ],
+ "run": {
+  "workers": [
+   8
+  ],
+  "cpus": "8-23",
+  "placement": "whole-ccd",
+  "repetitions": 9,
+  "interleave": "rotate",
+  "seeds": [
+   0
+  ],
+  "retries": 0,
+  "mode_wait_seconds": 3600,
+  "limits": {
+   "wall_seconds": 330,
+   "rss_bytes": 68719476736,
+   "memory_max_bytes": 73014444032,
+   "kill_after_seconds": 30,
+   "live_bytes": null,
+   "output_bytes": 1073741824,
+   "aggregate_wall_seconds": 960
+  }
+ }
+}
