@@ -167,22 +167,33 @@ impl<F: FiniteField> TransformKernel<F> {
 
     /// `v` reduced modulo `x^m - 1`, zero-padded to `m`, then transformed.
     fn forward(&self, v: &[F], m: usize) -> Vec<F> {
-        let mut values = vec![F::zero(); m];
-        for (i, c) in v.iter().enumerate() {
-            values[i % m] += *c;
-        }
-        transform_in_place(&mut values, &self.table(m).forward);
+        let mut values = Vec::new();
+        self.forward_into(v, m, &mut values);
         values
     }
 
+    /// [`Self::forward`] into `values`, reusing its allocation.
+    fn forward_into(&self, v: &[F], m: usize, values: &mut Vec<F>) {
+        values.clear();
+        values.resize(m, F::zero());
+        for (i, c) in v.iter().enumerate() {
+            values[i % m] += *c;
+        }
+        transform_in_place(values, &self.table(m).forward);
+    }
+
     fn inverse(&self, mut values: Vec<F>) -> Vec<F> {
-        let m = values.len();
-        let table = self.table(m);
-        transform_in_place(&mut values, &table.inverse);
+        self.inverse_in_place(&mut values);
+        values
+    }
+
+    /// [`Self::inverse`] in place.
+    fn inverse_in_place(&self, values: &mut [F]) {
+        let table = self.table(values.len());
+        transform_in_place(values, &table.inverse);
         for c in values.iter_mut() {
             *c *= table.scale;
         }
-        values
     }
 
     /// `a * b`.
@@ -202,53 +213,6 @@ impl<F: FiniteField> TransformKernel<F> {
         let mut product = self.inverse(product);
         product.truncate(len);
         product
-    }
-
-    /// `a * b` for monic `a` and `b`, cyclically on `deg(ab)` points when that is a power of two.
-    ///
-    /// The product's only coefficient past `x^(m-1)` is its leading 1, which wraps onto the
-    /// constant term; subtracting it back out recovers the product exactly.
-    fn mul_monic(&self, a: &[F], b: &[F]) -> Vec<F> {
-        let degree = a.len() + b.len() - 2;
-        if !self.uses_transform(degree + 1) || !degree.is_power_of_two() {
-            return self.mul(a, b);
-        }
-        let mut product = self.forward(a, degree);
-        for (x, y) in product.iter_mut().zip(self.forward(b, degree)) {
-            *x *= y;
-        }
-        let mut product = self.inverse(product);
-        product[0] -= F::one();
-        product.push(F::one());
-        product
-    }
-
-    /// `a1 * b1 + a2 * b2`, with one inverse transform for both.
-    fn mul_add(&self, a1: &[F], b1: &[F], a2: &[F], b2: &[F]) -> Vec<F> {
-        let len = (a1.len() + b1.len()).max(a2.len() + b2.len()) - 1;
-        if !self.uses_transform(len) {
-            let mut sum = multiply_karatsuba(a1, b1);
-            let other = multiply_karatsuba(a2, b2);
-            if other.len() > sum.len() {
-                sum.resize(other.len(), F::zero());
-            }
-            for (s, o) in sum.iter_mut().zip(other) {
-                *s += o;
-            }
-            return sum;
-        }
-        let m = len.next_power_of_two();
-        let mut sum = self.forward(a1, m);
-        for (x, y) in sum.iter_mut().zip(self.forward(b1, m)) {
-            *x *= y;
-        }
-        let left = self.forward(a2, m);
-        for ((s, x), y) in sum.iter_mut().zip(left).zip(self.forward(b2, m)) {
-            *s += x * y;
-        }
-        let mut sum = self.inverse(sum);
-        sum.truncate(len);
-        sum
     }
 
     /// `a * b mod x^k`, of length exactly `k`.
@@ -333,22 +297,61 @@ struct Scratch<F> {
     arena: Vec<F>,
     product: Vec<F>,
     work: Vec<F>,
+    /// Transform buffers for the nodes at and above the threshold.
+    values: [Vec<F>; 3],
 }
 
 impl<F: FiniteField> TransformKernel<F> {
-    /// [`Self::mul_monic`] written into `out`, which is `a.len() + b.len() - 1` long.
+    /// `a * b` for monic `a` and `b`, written into `out`, which is `a.len() + b.len() - 1` long:
+    /// on the transform cyclically on `deg(ab)` points when that is a power of two.
+    ///
+    /// The product's only coefficient past `x^(m-1)` is its leading 1, which wraps onto the
+    /// constant term; subtracting it back out recovers the product exactly.
     fn mul_monic_into(&self, a: &[F], b: &[F], out: &mut [F], scratch: &mut Scratch<F>) {
-        if self.uses_transform(out.len()) {
-            out.copy_from_slice(&self.mul_monic(a, b));
-        } else {
+        if !self.uses_transform(out.len()) {
             multiply_karatsuba_into(a, b, out, &mut scratch.arena);
+            return;
+        }
+        let degree = out.len() - 1;
+        let m = if degree.is_power_of_two() {
+            degree
+        } else {
+            out.len().next_power_of_two()
+        };
+        let [x, y, _] = &mut scratch.values;
+        self.forward_into(a, m, x);
+        self.forward_into(b, m, y);
+        for (p, q) in x.iter_mut().zip(y.iter()) {
+            *p *= *q;
+        }
+        self.inverse_in_place(x);
+        if m == degree {
+            out[..m].copy_from_slice(x);
+            out[0] -= F::one();
+            out[m] = F::one();
+        } else {
+            out.copy_from_slice(&x[..out.len()]);
         }
     }
 
-    /// [`Self::mul_add`] written into `out`, which is as long as the longer product.
+    /// `a1 * b1 + a2 * b2` written into `out`, which is as long as the longer product, with one
+    /// inverse transform for both.
     fn mul_add_into(&self, [a1, b1, a2, b2]: [&[F]; 4], out: &mut [F], scratch: &mut Scratch<F>) {
         if self.uses_transform(out.len()) {
-            out.copy_from_slice(&self.mul_add(a1, b1, a2, b2));
+            let m = out.len().next_power_of_two();
+            let [x, y, z] = &mut scratch.values;
+            self.forward_into(a1, m, x);
+            self.forward_into(b1, m, y);
+            for (p, q) in x.iter_mut().zip(y.iter()) {
+                *p *= *q;
+            }
+            self.forward_into(a2, m, y);
+            self.forward_into(b2, m, z);
+            for ((p, q), r) in x.iter_mut().zip(y.iter()).zip(z.iter()) {
+                *p += *q * *r;
+            }
+            self.inverse_in_place(x);
+            out.copy_from_slice(&x[..out.len()]);
             return;
         }
         let first = a1.len() + b1.len() - 1;
@@ -582,7 +585,7 @@ pub fn transform_tree_interpolate_unstable<F: FiniteField>(
 #[cfg(test)]
 mod tests {
     use super::{
-        transform_tree_interpolate_unstable, transform_tree_threshold, TransformKernel,
+        transform_tree_interpolate_unstable, transform_tree_threshold, Scratch, TransformKernel,
         TransformTree, TRANSFORM_DISPATCHES,
     };
     use crate::{
@@ -676,11 +679,9 @@ mod tests {
             let mut b: Vec<KoalaBear> = (0..db).map(|_| KoalaBear::random(&mut rng)).collect();
             b.push(KoalaBear::new(1));
             let expected = &UnivariatePolynomial::new(&a) * &UnivariatePolynomial::new(&b);
-            assert_eq!(
-                UnivariatePolynomial::new(&kernel.mul_monic(&a, &b)),
-                expected,
-                "{da} x {db}"
-            );
+            let mut product = vec![KoalaBear::zero(); a.len() + b.len() - 1];
+            kernel.mul_monic_into(&a, &b, &mut product, &mut Scratch::default());
+            assert_eq!(UnivariatePolynomial::new(&product), expected, "{da} x {db}");
         }
     }
 
