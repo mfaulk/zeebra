@@ -1,9 +1,11 @@
 //! Weighted Grobner bases computed by Singular, committed as literals.
 //!
-//! **Generated. Do not edit by hand.** Regenerate with
+//! **The literals are generated; the tests below are hand-written and kept.** Regenerate with
 //!
 //! ```text
-//! Singular -q tools/weighted_reference_bases.sing > src/grobner/weighted_reference_bases.rs
+//! Singular -q tools/weighted_reference_bases.sing > PART.rs
+//! awk '/#\[cfg\(test\)\]/,0' src/grobner/weighted_reference_bases.rs >> PART.rs
+//! rustfmt --edition 2021 PART.rs && mv PART.rs src/grobner/weighted_reference_bases.rs
 //! ```
 //!
 //! Singular's `std` is Buchberger/slimgb lineage, so these are independent of Zeebra's F4 in
@@ -11,9 +13,9 @@
 //! **measured and not assumed** -- see `tools/weighted_reference_bases.sing` for the table, and
 //! for why `LastVariableFirst` is a reversed labelling rather than an ordering name.
 //!
-//! Every row is over `GF(32003)` in three variables under the Griffin weight vector
-//! `(1, 7, 49)`. The prime is a surrogate: the FreeLunch round-4 system is at
-//! 28407454060060787, above the `2^31` ceiling Singular's prime fields stop at, so the Griffin
+//! Every row is over `GF(32003)` in three variables under the weight vector
+//! `(1, 7, 49)`. The prime is a surrogate: the motivating round-4 system is at
+//! 28407454060060787, above the `2^31` ceiling Singular's prime fields stop at, so that
 //! system itself cannot be posed to Singular at all and what is pinned here is the convention.
 
 use crate::WeightedTieBreak;
@@ -41,7 +43,7 @@ pub(crate) const WEIGHTED_REFERENCE_WEIGHTS: [u32; 3] = [1, 7, 49];
 
 pub(crate) const WEIGHTED_REFERENCE_BASES: &[ReferenceWeightedBasis] = &[
     ReferenceWeightedBasis {
-        name: "griffin-shaped",
+        name: "weight-1-7-49",
         tie_break: WeightedTieBreak::Lexicographic,
         system: &["x^7-y", "y^7-z", "x*z-1"],
         basis: &["x^7-y", "y^7-z", "x*z-1", "y*z-x^6", "z^2-x^6*y^6"],
@@ -53,7 +55,7 @@ pub(crate) const WEIGHTED_REFERENCE_BASES: &[ReferenceWeightedBasis] = &[
         basis: &["x*y-1", "x^7*z-y^8", "y^9-x^6*z"],
     },
     ReferenceWeightedBasis {
-        name: "griffin-shaped",
+        name: "weight-1-7-49",
         tie_break: WeightedTieBreak::ReverseLexicographic,
         system: &["x^7-y", "y^7-z", "x*z-1"],
         basis: &["x^7-y", "y^7-z", "x*z-1", "y*z-x^6", "z^2-x^6*y^6"],
@@ -65,7 +67,7 @@ pub(crate) const WEIGHTED_REFERENCE_BASES: &[ReferenceWeightedBasis] = &[
         basis: &["x*y-1", "y^8-x^7*z", "x^8*z-y^7"],
     },
     ReferenceWeightedBasis {
-        name: "griffin-shaped",
+        name: "weight-1-7-49",
         tie_break: WeightedTieBreak::LastVariableFirst,
         system: &["-y+x^7", "-z+y^7", "z*x-1"],
         basis: &["y-x^7", "z-x^49", "x^50-1"],
@@ -123,7 +125,7 @@ mod tests {
     ///
     /// The differential oracle weighted orders did not have. Until #624 a weighted basis was
     /// checked against its own axioms, against grlex/grevlex at unit weights, and against the
-    /// published Griffin witnesses, but nothing independent recomputed one — every external
+    /// published witnesses of the motivating system, but nothing independent recomputed one — every external
     /// adapter refuses a weighted order, because substituting `dp` answers a different question.
     ///
     /// The spelling each row was computed under is measured, not assumed, and the measurement is
@@ -144,7 +146,7 @@ mod tests {
 
         for reference in WEIGHTED_REFERENCE_BASES {
             let order = MonomialOrder::weighted(&WEIGHTED_REFERENCE_WEIGHTS, reference.tie_break)
-                .expect("the Griffin weight vector is positive");
+                .expect("the weight vector is positive");
             let system = parse_all(reference.system);
             let computed = canonical(&buchberger(&system, order), order);
             let pinned = canonical(&parse_all(reference.basis), order);
@@ -168,7 +170,7 @@ mod tests {
 
     /// The two pinned systems separate all three tie-breaks, so a swapped spelling cannot pass.
     ///
-    /// Neither system alone does it: `griffin-shaped` gives `Lexicographic` and
+    /// Neither system alone does it: `weight-1-7-49` gives `Lexicographic` and
     /// `ReverseLexicographic` the same basis and isolates `LastVariableFirst`, whose basis is
     /// triangular; `tie-56` isolates `ReverseLexicographic`, whose leading monomial at weighted
     /// degree 56 is `y^8` where the other two lead with `x^7 z`. Together every pair differs

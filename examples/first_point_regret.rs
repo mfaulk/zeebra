@@ -2,9 +2,9 @@
 //! the wall it was given (#1981).
 //!
 //! cargo run --release --features external-runners --example first_point_regret -- \
-//!     regret AIR_DIRECTORY CICO_CATALOG REPS
+//!     regret AIR_DIRECTORY CATALOG REPS
 //! cargo run --release --features external-runners --example first_point_regret -- \
-//!     slack AIR_DIRECTORY CICO_CATALOG REPS
+//!     slack AIR_DIRECTORY CATALOG REPS
 //!
 //! `regret` runs `complete` (`probe_limit` zero) and `orchestrated` (`Options::new`) in rotating
 //! order on each fixture and prints `row | arm | min ms | median ms | outcome | attempts`, then
@@ -220,7 +220,7 @@ fn mq<const N: usize>(seed: u64, planted: bool) -> Vec<MultivariatePolynomial<N,
         .collect()
 }
 
-fn cico<const N: usize, F: FiniteField>(row: &Json) -> Vec<MultivariatePolynomial<N, F>> {
+fn row_equations<const N: usize, F: FiniteField>(row: &Json) -> Vec<MultivariatePolynomial<N, F>> {
     row.get("equations")
         .unwrap()
         .items()
@@ -250,7 +250,7 @@ fn cico<const N: usize, F: FiniteField>(row: &Json) -> Vec<MultivariatePolynomia
 
 fn main() {
     let args: Vec<String> = env::args().skip(1).collect();
-    let usage = "usage: first_point_regret regret|slack AIR_DIRECTORY CICO_CATALOG REPS";
+    let usage = "usage: first_point_regret regret|slack AIR_DIRECTORY CATALOG REPS";
     let [mode, directory, catalog, reps] = args.as_slice() else {
         panic!("{usage}")
     };
@@ -295,9 +295,9 @@ fn main() {
     for row in catalog.items() {
         let id = row.get("id").unwrap().as_str().unwrap().to_string();
         if id.ends_with("@koalabear") {
-            go!(&id, cico::<20, KoalaBear>(row));
+            go!(&id, row_equations::<20, KoalaBear>(row));
         } else if id.ends_with("@goldilocks") {
-            go!(&id, cico::<11, Goldilocks>(row));
+            go!(&id, row_equations::<11, Goldilocks>(row));
         }
     }
 }

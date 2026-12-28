@@ -168,7 +168,7 @@ fn solver_census_anemoi_prefix() {
         MonomialOrder,
     };
     type G = PrimeFieldElement64<65537>;
-    let text = include_str!("../src/grobner/f4/test-data/anemoi17-cico-n5-fcico.system");
+    let text = include_str!("../src/grobner/f4/test-data/gf65537-10v-live-budget.system");
     let mut lines = text.lines();
     let variables: [&str; 10] = lines
         .next()
@@ -197,5 +197,5 @@ fn solver_census_anemoi_prefix() {
     assert!(matches!(result, Err(F4Error::TooManyBatches { limit: 1 })));
     assert_eq!(statistics.batches, 1);
     assert_no_multivariate_gcd(profile);
-    println!("CENSUS anemoi17-cico-n5-fcico: batch-limit=1, completed-batches=1; gcd_calls=0");
+    println!("CENSUS gf65537-10v-live-budget: batch-limit=1, completed-batches=1; gcd_calls=0");
 }

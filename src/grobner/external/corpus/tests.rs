@@ -1617,15 +1617,14 @@ fn test_characteristic_two_is_published_for_cyclic_alone() {
             entry.name,
             published
         );
-        // Generated-but-not-published is still a buildable instance for every const-generic
-        // family, which is what makes the middle tier honest rather than absent.
-        if entry.family != "poseidon" && entry.family != "anemoi" {
-            assert!(
-                instance(entry.name, super::BINARY_CHARACTERISTIC, GREVLEX).is_some(),
-                "{} does not build at GF(2)",
-                entry.name
-            );
-        }
+        // Generated-but-not-published is still a buildable instance for every family, which is
+        // what makes the middle tier honest rather than absent. (`mq-planted-wide` declares its
+        // own field; `instance` builds it regardless of the characteristic asked for.)
+        assert!(
+            instance(entry.name, super::BINARY_CHARACTERISTIC, GREVLEX).is_some(),
+            "{} does not build at GF(2)",
+            entry.name
+        );
     }
 }
 

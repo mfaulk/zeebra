@@ -1,9 +1,8 @@
 //! What Graeffe root finding costs against degree, stage by stage, with the quadratic comparand.
 //!
-//! Gate D of #84. The target degree is `3^13 = 1 594 323` over KoalaBear — the working degree of
-//! the disclosed `R_P = 8` CICO-2 solve (`elimination-beyond-grobner.md`, moved out in #2534, §2.1) —
-//! which needs order-2 Graeffe steps over domains of `2^21` points, inside KoalaBear's two-adic
-//! ceiling of `2^24`.
+//! Gate D of #84. The measured degree is `3^13 = 1 594 323` over KoalaBear: it needs order-2
+//! Graeffe steps over domains of `2^21` points, which fits KoalaBear's two-adic ceiling of
+//! `2^24`.
 //!
 //! Three things are reported separately, because they answer differently:
 //!
@@ -57,7 +56,7 @@ type KoalaBearIn64 = PrimeFieldElement64<2_130_706_433>;
 /// Goldilocks, `2^64 - 2^32 + 1`, whose odd part is `2^32 - 1`.
 type Goldilocks = PrimeFieldElement64<18_446_744_069_414_584_321>;
 
-/// `3^13`, the degree of the disclosed `R_P = 8` solve's univariate.
+/// `3^13`, the degree the ladder measures up to.
 const TARGET_DEGREE: usize = 1_594_323;
 
 /// How many roots are planted. Four, as `examples/univariate_scaling.rs` plants, so the two
@@ -336,10 +335,7 @@ fn graeffe_ladder<F: KnownOrder>(name: &str, degrees: &[usize], budget: Duration
             last.total.as_secs_f64()
         );
         if last.degree >= TARGET_DEGREE {
-            println!(
-                "This reaches the 3^13 = {TARGET_DEGREE} target degree of the disclosed R_P = 8 \
-                 solve."
-            );
+            println!("This reaches the 3^13 = {TARGET_DEGREE} target degree.");
         } else {
             println!("This does **not** reach the 3^13 = {TARGET_DEGREE} target degree.");
         }
@@ -433,15 +429,15 @@ fn print_scope() {
          anything else until it produces a witness verified through the permutation."
     );
     println!(
-        "- It is **not** evidence about `poseidon31-cico-rf6-rp8`. The per-family cost measured \
-         here is separate from the number of families a CICO-2 witness needs, which is an open \
-         question tracked in `graeffe-root-finding.md` (moved out in #2534) §11 — §9.3's estimate there \
-         is marked superseded pending verification and is not quoted."
+        "- It is **not** evidence about any particular target system. The per-family cost measured \
+         here is separate from the number of families a full elimination route needs, which is an \
+         open question tracked in `graeffe-root-finding.md` (moved out in #2534) §11 — §9.3's \
+         estimate there is marked superseded pending verification and is not quoted."
     );
     println!(
-        "- Nothing here reproduces the published attack. Three attack-specific components are \
-         absent: the round-skipping parametrization, the univariate construction, and candidate \
-         reconstruction through the permutation."
+        "- Nothing here reproduces a published solve: the three components specific to one — a \
+         round-skipping parametrization, a univariate construction, and candidate \
+         reconstruction — are absent."
     );
     println!(
         "- Timings are **post-#161**: `evaluate` and `interpolate` are the iterative in-place \

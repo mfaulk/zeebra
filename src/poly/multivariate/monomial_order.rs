@@ -775,7 +775,7 @@ mod tests {
     static ONES_REVLEX: WeightedOrder =
         WeightedOrder::new(&[1, 1, 1], TieBreak::ReverseLexicographic);
     static ONES_LAST: WeightedOrder = WeightedOrder::new(&[1, 1, 1], TieBreak::LastVariableFirst);
-    static GRIFFIN_R5: WeightedOrder = WeightedOrder::new(&[1, 7, 49], TieBreak::LastVariableFirst);
+    static W1_7_49: WeightedOrder = WeightedOrder::new(&[1, 7, 49], TieBreak::LastVariableFirst);
     static SKEWED_LEX: WeightedOrder = WeightedOrder::new(&[3, 1, 4], TieBreak::Lexicographic);
     static SKEWED_REVLEX: WeightedOrder =
         WeightedOrder::new(&[3, 1, 4], TieBreak::ReverseLexicographic);
@@ -786,7 +786,7 @@ mod tests {
         MonomialOrder::Weighted(&ONES_LEX),
         MonomialOrder::Weighted(&ONES_REVLEX),
         MonomialOrder::Weighted(&ONES_LAST),
-        MonomialOrder::Weighted(&GRIFFIN_R5),
+        MonomialOrder::Weighted(&W1_7_49),
         MonomialOrder::Weighted(&SKEWED_LEX),
         MonomialOrder::Weighted(&SKEWED_REVLEX),
         MonomialOrder::Weighted(&BIG),
@@ -991,23 +991,23 @@ mod tests {
     #[test]
     fn test_weighted_degree_and_arity() {
         assert_eq!(
-            GRIFFIN_R5.weighted_degree(&Monomial::<3>::new(&[2, 1, 3])),
+            W1_7_49.weighted_degree(&Monomial::<3>::new(&[2, 1, 3])),
             2 + 7 + 147
         );
-        assert_eq!(GRIFFIN_R5.weighted_degree(&Monomial::<3>::one()), 0);
-        assert_eq!(MonomialOrder::Weighted(&GRIFFIN_R5).arity(), Some(3));
+        assert_eq!(W1_7_49.weighted_degree(&Monomial::<3>::one()), 0);
+        assert_eq!(MonomialOrder::Weighted(&W1_7_49).arity(), Some(3));
         assert_eq!(MonomialOrder::GradedReverseLexicographic.arity(), None);
-        assert_eq!(GRIFFIN_R5.weights(), &[1, 7, 49]);
-        assert_eq!(GRIFFIN_R5.tie_break(), TieBreak::LastVariableFirst);
+        assert_eq!(W1_7_49.weights(), &[1, 7, 49]);
+        assert_eq!(W1_7_49.tie_break(), TieBreak::LastVariableFirst);
     }
 
     /// Non-unit weights reorder monomials that total degree ties, which is the capability.
     ///
-    /// Under the Griffin `r = 5` vector `(1, 7, 49)`, `x_2` outranks `x_0^48` even though the
+    /// Under the weight vector `(1, 7, 49)`, `x_2` outranks `x_0^48` even though the
     /// latter has 48 times the total degree — a ranking no unweighted order here produces.
     #[test]
     fn test_non_unit_weights_are_not_a_relabelling_of_total_degree() {
-        let order = MonomialOrder::Weighted(&GRIFFIN_R5);
+        let order = MonomialOrder::Weighted(&W1_7_49);
         let x2 = Monomial::<3>::new(&[0, 0, 1]);
         let x0_48 = Monomial::<3>::new(&[48, 0, 0]);
         assert_eq!(order.cmp(&x2, &x0_48), Ordering::Greater);
@@ -1023,8 +1023,8 @@ mod tests {
         // takes over and prefers the larger exponent at the highest differing index.
         let x0_49 = Monomial::<3>::new(&[49, 0, 0]);
         assert_eq!(
-            GRIFFIN_R5.weighted_degree(&x2),
-            GRIFFIN_R5.weighted_degree(&x0_49)
+            W1_7_49.weighted_degree(&x2),
+            W1_7_49.weighted_degree(&x0_49)
         );
         assert_eq!(order.cmp(&x2, &x0_49), Ordering::Greater);
     }
@@ -1032,10 +1032,10 @@ mod tests {
     /// Weighted orders name themselves without distinguishing their weight vectors.
     #[test]
     fn test_weighted_name_is_not_injective() {
-        assert_eq!(MonomialOrder::Weighted(&GRIFFIN_R5).name(), "weighted");
+        assert_eq!(MonomialOrder::Weighted(&W1_7_49).name(), "weighted");
         assert_eq!(MonomialOrder::Weighted(&ONES_LEX).name(), "weighted");
         assert_eq!(
-            MonomialOrder::Weighted(&GRIFFIN_R5).description(),
+            MonomialOrder::Weighted(&W1_7_49).description(),
             "weighted graded"
         );
     }
@@ -1061,7 +1061,7 @@ mod tests {
     #[test]
     fn test_weighted_order_equality_is_by_value() {
         let built = MonomialOrder::weighted(&[1, 7, 49], TieBreak::LastVariableFirst).unwrap();
-        assert_eq!(built, MonomialOrder::Weighted(&GRIFFIN_R5));
+        assert_eq!(built, MonomialOrder::Weighted(&W1_7_49));
         assert_ne!(built, MonomialOrder::Weighted(&SKEWED_LEX));
         assert_ne!(built, MonomialOrder::GradedReverseLexicographic);
     }
