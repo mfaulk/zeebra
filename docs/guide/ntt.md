@@ -807,6 +807,15 @@ are limited to `2^32` coefficients, Goldilocks' two-adicity. `multiply` takes th
 `multimodular_multiplication_crossover` wherever the field cannot host the product's domain:
 2⁶⁴ − 59 and Mersenne-31 at every degree, and Zp65537 beyond `2^16` points.
 
+Where the 31-bit transform has its packed kernel (aarch64), a product of up to `2^22` points runs
+over five 31-bit primes `k 2^s + 1` instead (#2570): five in place of three 64-bit ones for a
+64-bit modulus, three in place of two for Mersenne-31, with the same exact bound against their
+product. Each packed 31-bit transform costs about 0.4 of a 64-bit one. Over 2⁶⁴ − 59 at `2^16`,
+`mulfft` is 1.74× FLINT at one thread, down from 3.70×, and Mersenne-31 `mulfft` is 0.44× of the
+64-bit route. These are development figures at `e4bf6b3e`
+([`docs/research/2570-multimodular-product.md`](../research/2570-multimodular-product.md)).
+x86-64 keeps the 64-bit primes until the bench host has read the scalar 31-bit transform.
+
 Unpinned development timings on the M4 Pro laptop with concurrent builds running, from the #1226
 branch on top of `8abf1b4e`, built with thin LTO and 16 codegen units. They are not deciding
 figures, and the bench host has to re-measure the crossovers:

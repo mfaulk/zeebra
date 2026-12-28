@@ -105,21 +105,26 @@ fn evens_and_odds<T: Clone>(x: &[T]) -> (Vec<T>, Vec<T>) {
 }
 
 /// Compute the powers 1, w, w^2, ..., w^{n-1}
+///
+/// The first eight powers are a chain of products by `w`, and each later one is the power eight
+/// places back times `w^8`. The products then do not wait on each other, as a single chain's
+/// latency would make them do (#2570). The values are the same.
 pub fn powers_of<F: FiniteField>(w: &F, n: usize) -> Vec<F> {
-    if n == 0 {
-        return vec![];
-    };
-
-    let mut powers = Vec::with_capacity(n);
-    powers.push(F::one());
-    // let mut w_i = F::one(); // w^i
-    for i in 1..n {
-        // w_i = w_i * w;
-        powers.push(powers[i - 1] * w);
+    let mut powers = vec![F::one(); n];
+    let mut power = F::one();
+    for p in powers.iter_mut().take(POWER_CHAINS) {
+        *p = power;
+        power *= *w;
     }
-
+    // `power` is now `w^POWER_CHAINS` whenever the loop below runs.
+    for i in POWER_CHAINS..n {
+        powers[i] = powers[i - POWER_CHAINS] * power;
+    }
     powers
 }
+
+/// The independent product chains [`powers_of`] runs.
+const POWER_CHAINS: usize = 8;
 
 #[cfg(test)]
 mod tests {
@@ -150,6 +155,20 @@ mod tests {
         let powers = powers_of(&w, 16);
         for i in 0..powers.len() {
             assert_eq!(powers[i], w.pow(i as u128));
+        }
+    }
+
+    /// Every length around the number of chains, empty included, gives `w^i` at index `i` (#2570).
+    #[test]
+    fn test_powers_of_every_length_around_the_chains() {
+        type F = PrimeFieldElement64<18446744073709551557>;
+        let w = F::new(0x1234_5678_9abc_def1);
+        for n in 0..=3 * super::POWER_CHAINS + 1 {
+            let powers = powers_of(&w, n);
+            assert_eq!(powers.len(), n);
+            for (i, power) in powers.iter().enumerate() {
+                assert_eq!(*power, w.pow(i as u128), "length {n}, index {i}");
+            }
         }
     }
 }
