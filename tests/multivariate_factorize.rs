@@ -168,17 +168,22 @@ fn factorize_by_both_routes<const N: usize, F: KnownOrder>(
         .with_trial_filter(false)
         .with_sparse_points(false);
     let reference = f.factorize_with_budget(&unfiltered, rng);
-    for route in [
-        FactorizeRoute::UnivariateImage,
-        FactorizeRoute::BivariateImage,
+    // The default route with and without sparse lifting (#2409).
+    for (route, sparse_lifting) in [
+        (FactorizeRoute::UnivariateImage, false),
+        (FactorizeRoute::BivariateImage, true),
+        (FactorizeRoute::BivariateImage, false),
     ] {
-        let other = f.factorize_with_budget(&budget.with_route(route), rng);
+        let other = f.factorize_with_budget(
+            &budget.with_route(route).with_sparse_lifting(sparse_lifting),
+            rng,
+        );
         match (&reference, &other) {
             (Ok(reference), Ok(other)) => {
                 assert_eq!(reference.unit(), other.unit(), "{f}");
                 assert!(
                     same_factors(other.factors(), reference.factors()),
-                    "{f} factored into {:?} by {route:?}, and into {:?}",
+                    "{f} factored into {:?} by {route:?} (sparse lifting {sparse_lifting}), and into {:?}",
                     other.factors(),
                     reference.factors()
                 );
@@ -196,7 +201,7 @@ fn factorize_by_both_routes<const N: usize, F: KnownOrder>(
             {
                 return other;
             }
-            _ => panic!("{f}: {route:?} disagrees, {reference:?} against {other:?}"),
+            _ => panic!("{f}: {route:?} (sparse lifting {sparse_lifting}) disagrees, {reference:?} against {other:?}"),
         }
     }
     reference
@@ -855,6 +860,73 @@ fn assert_random_products<const N: usize, F: KnownOrder>(
         }
     }
     factored
+}
+
+/// A random factor `x^degree + ...` in `N` variables with no term free of `x` and of the other
+/// variables together, its other terms products of two or three of the other variables: a
+/// product of such factors has no good point with few nonzero coordinates, so the dense lift
+/// fills it in and sparse lifting applies (#2409).
+fn draw_wide<const N: usize, F: KnownOrder>(
+    rng: &mut StdRng,
+    degree: u32,
+) -> SparseMultiPoly<N, F> {
+    let mut terms: Vec<(Monomial<N>, F)> = vec![(Monomial::univariate(0, degree), F::one())];
+    for power in (0..degree).chain(0..degree) {
+        let mut exponents = [0u32; N];
+        exponents[0] = power;
+        for _ in 0..rng.gen_range(2..=3) {
+            exponents[rng.gen_range(1..N)] += rng.gen_range(1..=2);
+        }
+        terms.push((Monomial::new(&exponents), F::random(rng)));
+    }
+    SparseMultiPoly::new(&terms)
+}
+
+/// Products of three random wide factors: sparse lifting and the dense lift give the merged
+/// factorizations of the planted factors.
+fn assert_wide_products<const N: usize, F: KnownOrder>(cases: usize, degree: u32) {
+    let mut rng = rng();
+    let dense = FactorizeBudget::default().with_sparse_lifting(false);
+    for _ in 0..cases {
+        let planted: Vec<SparseMultiPoly<N, F>> =
+            (0..3).map(|_| draw_wide(&mut rng, degree)).collect();
+        let f = planted
+            .iter()
+            .fold(SparseMultiPoly::one(), |product, g| &product * g);
+        let mut merged: Vec<(SparseMultiPoly<N, F>, u32)> = Vec::new();
+        for g in &planted {
+            for (factor, multiplicity) in g
+                .factorize_with_budget(&dense, &mut rng)
+                .unwrap()
+                .into_factors()
+            {
+                match merged.iter_mut().find(|(known, _)| known == &factor) {
+                    Some((_, total)) => *total += multiplicity,
+                    None => merged.push((factor, multiplicity)),
+                }
+            }
+        }
+        for sparse_lifting in [true, false] {
+            let budget = FactorizeBudget::default().with_sparse_lifting(sparse_lifting);
+            let factorization = f.factorize_with_budget(&budget, &mut rng).unwrap();
+            assert_contract(&f, &factorization);
+            assert!(
+                same_factors(factorization.factors(), &merged),
+                "{f}, sparse lifting {sparse_lifting}: {:?} against {merged:?}",
+                factorization.factors()
+            );
+        }
+    }
+}
+
+#[test]
+fn test_sparse_lifting_agrees_with_the_dense_lift_on_wide_products() {
+    // In six variables and of degree three in x the products fill in past the point where the
+    // sparse route is tried; the smaller ones check the default where it is not.
+    assert_wide_products::<6, Zp32003>(2, 3);
+    assert_wide_products::<6, Zp18446744069414584321>(1, 3);
+    assert_wide_products::<5, Zp32003>(2, 2);
+    assert_wide_products::<4, Bn254Fr>(2, 2);
 }
 
 /// One test per field of the registry, as `for_each_field!` gives the library's own tests. That
