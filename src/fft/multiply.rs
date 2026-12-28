@@ -174,7 +174,7 @@ impl Default for ProductOptions {
 impl ProductOptions {
     /// These options with a different worker count. See [`Self::workers`].
     pub fn with_workers(self, workers: usize) -> Self {
-        Self { workers, ..self }
+        Self { workers }
     }
 
     /// The worker count, with zero read as one.
