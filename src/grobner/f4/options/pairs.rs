@@ -56,6 +56,17 @@ pub struct F4Pairs {
     /// [`PairMultiples::Every`] at [`baseline`](Self::baseline).
     pub pair_multiples: PairMultiples,
 
+    /// On a homogeneous input, truncate the degree loop once the leading ideal of the basis in
+    /// hand covers every monomial of some degree (#2497).
+    ///
+    /// Exact, and not a prediction: when the Hilbert function of the leading ideal in hand is
+    /// zero at a degree `D`, every pair of lcm degree above `D` reduces to zero (Lazard), so the
+    /// pairs F4 would otherwise select there — one batch at `d_reg + 1`, on the rows #2431 read —
+    /// can only reduce to zero. Pairs at degree `D` and below are still processed. On at
+    /// [`recommended`](Self::recommended); off at [`baseline`](Self::baseline), where it is the
+    /// comparison point for ablations. The stop itself is `hilbert_driven::HomogeneousStop`.
+    pub homogeneous_stop: bool,
+
     /// The largest batch of critical pairs to reduce at once, or `None` for every pair at the
     /// lowest available degree.
     ///
@@ -83,6 +94,7 @@ impl F4Pairs {
             schedule: PairSchedule::DegreeThenLcm,
             hilbert: HilbertSelection::Off,
             pair_multiples: PairMultiples::Every,
+            homogeneous_stop: false,
             max_pairs_per_batch: None,
             sparse_leads: false,
         }
@@ -95,6 +107,7 @@ impl F4Pairs {
         Self {
             criteria: PairCriteria::ALL,
             pair_multiples: PairMultiples::Distinct,
+            homogeneous_stop: true,
             sparse_leads: true,
             ..Self::baseline()
         }

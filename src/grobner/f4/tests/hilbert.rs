@@ -190,3 +190,140 @@ fn test_the_limiting_modes_do_something() {
         "nothing was promoted back, so the deferred pairs went somewhere else"
     );
 }
+
+/// The homogeneous stop (#2497): on the homogeneous rows #2431 read, the rule ends the run at
+/// the first degree whose Hilbert count is zero — `d_reg = n + 1` — instead of building the one
+/// batch at `d_reg + 1` that yields nothing, and the basis is unchanged.
+#[test]
+fn test_the_homogeneous_stop_skips_the_empty_batch_above_d_reg() {
+    use crate::{
+        fields::{Zp2147483647, Zp31},
+        grobner::benchmark_systems::homogeneous_mq,
+    };
+    const GREVLEX: MonomialOrder = MonomialOrder::GradedReverseLexicographic;
+
+    let with_rule = |stop| F4Options {
+        pairs: F4Pairs {
+            homogeneous_stop: stop,
+            ..F4Pairs::recommended()
+        },
+        ..F4Options::conventional()
+    };
+
+    // n = 6, the seeds and fields of #2497's table.
+    for seed in [0u64, 1] {
+        let system = homogeneous_mq::<6, Zp31>(seed);
+        let d_reg = 7u64;
+
+        // With the rule: the run truncates at the zero degree, before the empty batch.
+        let (result, statistics) = f4_reported(&system, GREVLEX, &with_rule(true));
+        let basis = result.expect("within limits");
+        assert_eq!(
+            statistics.hilbert.homogeneous_stop,
+            Some(d_reg),
+            "seed {}: {:?}",
+            seed,
+            statistics.hilbert
+        );
+        // The plain run's next batch is the five pairs at d_reg + 1, and it adds nothing, so
+        // the queue holds exactly those five when the rule stops the run before them.
+        assert_eq!(statistics.hilbert.homogeneous_pairs_skipped, 5);
+        assert!(
+            statistics.step_degrees.iter().all(|&d| d <= d_reg),
+            "seed {}: no batch above d_reg: {:?}",
+            seed,
+            statistics.step_degrees
+        );
+
+        // Without the rule: one more batch at d_reg + 1, which adds nothing.
+        let (result, statistics) = f4_reported(&system, GREVLEX, &with_rule(false));
+        let plain_basis = result.expect("within limits");
+        assert_eq!(statistics.hilbert.homogeneous_stop, None);
+        assert_eq!(
+            statistics.step_degrees.iter().copied().max(),
+            Some(d_reg + 1)
+        );
+
+        // The bases agree exactly, and both satisfy Buchberger's criterion independently.
+        assert_eq!(basis, plain_basis, "seed {}", seed);
+        assert_is_reduced_grobner_basis(&system, GREVLEX, "the homogeneous stop basis");
+    }
+
+    // The rule is a count of monomials, so the field does not enter: one row over 2^31 - 1.
+    let system = homogeneous_mq::<6, Zp2147483647>(0);
+    let (result, statistics) = f4_reported(&system, GREVLEX, &with_rule(true));
+    let basis = result.expect("within limits");
+    assert_eq!(statistics.hilbert.homogeneous_stop, Some(7));
+    let (result, statistics) = f4_reported(&system, GREVLEX, &with_rule(false));
+    assert_eq!(statistics.hilbert.homogeneous_stop, None);
+    assert_eq!(statistics.step_degrees.iter().copied().max(), Some(8));
+    assert_eq!(basis, result.expect("within limits"));
+    assert_is_reduced_grobner_basis(&system, GREVLEX, "the homogeneous stop basis");
+}
+
+/// Under [`HilbertSelection::Deferred`] the stop may only end the run once nothing is deferred,
+/// because the theorem covers only the degrees above the zero: the deferred pairs are promoted
+/// first, processed, and the basis still agrees with the plain run's.
+#[test]
+fn test_the_homogeneous_stop_promotes_deferred_pairs_before_it_ends_the_run() {
+    use crate::{
+        fields::Zp31,
+        grobner::{benchmark_systems::homogeneous_mq, HilbertSelection},
+    };
+    const GREVLEX: MonomialOrder = MonomialOrder::GradedReverseLexicographic;
+    let system = homogeneous_mq::<6, Zp31>(0);
+
+    let with_rule = |stop| F4Options {
+        pairs: F4Pairs {
+            homogeneous_stop: stop,
+            ..F4Pairs::recommended()
+        },
+        ..F4Options::conventional()
+    };
+    let (result, _) = f4_reported(&system, GREVLEX, &with_rule(false));
+    let plain_basis = result.expect("within limits");
+
+    for slack in [0, 3] {
+        let options = F4Options {
+            pairs: F4Pairs {
+                hilbert: HilbertSelection::Deferred { slack },
+                ..F4Pairs::recommended()
+            },
+            ..F4Options::conventional()
+        };
+        let (result, statistics) = f4_reported(&system, GREVLEX, &options);
+        let basis = result.expect("within limits");
+        assert_eq!(basis, plain_basis, "slack {}", slack);
+        assert_eq!(statistics.hilbert.homogeneous_stop, Some(7));
+    }
+}
+
+/// The rule is exact and never fires on the inputs the theorem does not cover: an inhomogeneous
+/// input, and a homogeneous one whose Hilbert function is never zero.
+#[test]
+fn test_the_homogeneous_stop_stays_inert_where_the_theorem_does_not_apply() {
+    const GREVLEX: MonomialOrder = MonomialOrder::GradedReverseLexicographic;
+
+    // Inhomogeneous: the rule is not armed at all.
+    let katsura_system = katsura::<5, Zp2147483647>();
+    let (_, statistics) = f4_reported(&katsura_system, GREVLEX, &F4Options::conventional());
+    assert_eq!(statistics.hilbert.homogeneous_stop, None);
+    assert_eq!(statistics.hilbert.homogeneous_pairs_skipped, 0);
+
+    // Homogeneous but positive-dimensional: the leading ideal never covers a whole degree, so
+    // the rule stays armed and never fires, and the basis is the plain run's.
+    let system = system(&["x^2 + y^2 + z^2", "x*y + y*z"]);
+    let options = |stop: bool| F4Options {
+        pairs: F4Pairs {
+            homogeneous_stop: stop,
+            ..F4Pairs::recommended()
+        },
+        ..F4Options::conventional()
+    };
+    let (with_rule, statistics) = f4_reported(&system, GREVLEX, &options(true));
+    let basis = with_rule.expect("within limits");
+    assert_eq!(statistics.hilbert.homogeneous_stop, None);
+    let (plain, _) = f4_reported(&system, GREVLEX, &options(false));
+    assert_eq!(basis, plain.expect("within limits"));
+    assert_is_reduced_grobner_basis(&system, GREVLEX, "the homogeneous stop basis");
+}

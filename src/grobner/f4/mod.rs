@@ -108,11 +108,13 @@ use crate::{
         column_basis::{ColumnBasis, Output},
         f4::{
             count_route::{Step, ZeroSkip},
+            hilbert_driven::HomogeneousStop,
             interreduce::{
                 interreduce_by_matrix_with, MatrixInterreductionAborted,
                 MatrixInterreductionMethod, MatrixInterreductionRefused,
             },
         },
+        hilbert::is_homogeneous,
         pairs::{CriterionCounts, CriticalPair, PairQueue},
         probabilistic::{
             randomized_output_check, OutputCheckOutcome, ProbabilisticBasis,
@@ -789,6 +791,15 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
         None
     };
 
+    // The homogeneous degree truncation (#2497): exact, and only for a homogeneous input — on
+    // which every pair above the first degree whose Hilbert count is zero provably reduces to
+    // zero, so the degree loop may truncate there. See [`hilbert_driven::HomogeneousStop`].
+    let mut homogeneous_stop = if options.pairs.homogeneous_stop && is_homogeneous(generators) {
+        Some(HomogeneousStop::default())
+    } else {
+        None
+    };
+
     // Terminates because each batch either consumes pairs without adding any, or produces a
     // candidate whose leading monomial is outside the leading-term ideal of the current basis —
     // which therefore grows strictly. An ascending chain of monomial ideals stabilizes, by
@@ -826,6 +837,22 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
                 CountAction::Proceed => {}
                 CountAction::Reselect => continue,
                 CountAction::Finish => break,
+            }
+        }
+        // The homogeneous stop consults after the count route has spoken, so the route's own
+        // finish — which rests on its certification — is recorded when both apply.
+        if let (Some(stop), Some(degree)) = (homogeneous_stop.as_mut(), next_degree) {
+            if stop.consult(degree, &leads) {
+                // A deferred pair's degree is at most the current one, and the theorem covers
+                // only the degrees above the zero: the run may end only once nothing is
+                // deferred, so anything deferred is promoted and the loop continues with it.
+                let promoted = pending.promote_deferred();
+                if promoted == 0 {
+                    statistics.hilbert.homogeneous_stop = stop.first_zero();
+                    statistics.hilbert.homogeneous_pairs_skipped = pending.len();
+                    break;
+                }
+                statistics.hilbert.pairs_promoted += promoted;
             }
         }
         let predicted_cap = match zero_skip.as_ref().filter(|route| route.is_live()) {
