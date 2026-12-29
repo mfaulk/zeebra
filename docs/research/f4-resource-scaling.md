@@ -1394,7 +1394,7 @@ not the budget's — and
 A live-entry count is a **counter**, so this is exact: identical on any machine and under any load,
 which is what makes it reportable from a box that could not have produced a timing.
 
-> **Re-pinned in #2135, and the figure is now 1 145 545 on one thread.** The test is `#[ignore]`d,
+> **Re-pinned in #2135 at 1 145 545 on one thread, and in #2622 at 728 462.** The test is `#[ignore]`d,
 > so its pin went stale unseen; M43's integration read found it reading about 1.52 million. Two
 > changes lowered the serial peak, each located to a pair of adjacent first-parent commits: the
 > first by `git bisect` from `6d3bba4f` (the default was still serial there), the second by a
@@ -1405,7 +1405,8 @@ which is what makes it reportable from a box that could not have produced a timi
 > |---|---|---:|
 > | before `268d58ff` | §14.2 above | 3 933 045 |
 > | `268d58ff` (#757) | candidate-only backward reduction: only new-leading pivot rows are fully reduced, so the back pass holds far fewer entries (`candidate-only-f4.md`) | 1 164 559 |
-> | `da5b658c` (#841) | symbolic preprocessing seeds each repeated pair multiple once, so the batch carries fewer duplicate rows | **1 145 545** |
+> | `da5b658c` (#841) | symbolic preprocessing seeds each repeated pair multiple once, so the batch carries fewer duplicate rows | 1 145 545 |
+> | `fe51d5a6` (#2459) | `promote_first_on_quadratic` becomes a `conventional` default; found by switching it off on the 0.12.0 tree, where the count returns to 1 145 545, while `uncounted_forward` and the forward lanes leave it unchanged (#2622) | **728 462** |
 >
 > #757 is the 3.4x. The ~1.52 million the integration read saw, 2.6x under the old pin, is the
 > same computation under the **parallel** forward elimination that became the default at
