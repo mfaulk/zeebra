@@ -147,15 +147,17 @@ pub struct F4Limits {
     /// by an entry count, which is reproducible anywhere. Ranking the two together would make a
     /// frontier depend on how busy the box was.
     ///
-    /// The signature engine, which takes graded batches under the default
-    /// [`GradedEngine::Adaptive`](crate::grobner::GradedEngine::Adaptive), also reads it inside a
-    /// batch, every few rows from the second batch on, and abandons that batch whole (#2600).
+    /// Both engines also read it inside a batch from the second batch on, and abandon that batch
+    /// whole. The signature engine, which takes graded batches under the default
+    /// [`GradedEngine::Adaptive`](crate::grobner::GradedEngine::Adaptive), polls it every few rows
+    /// (#2600). Conventional F4's serial symbolic closure, forward kernels and candidate finishing
+    /// read a watchdog's flag between rows, as its passes on workers already did (#2603).
     ///
-    /// It does not replace an external supervisor. A conventional F4 batch can be arbitrarily
-    /// long — the elapsed time at a crossing is the budget *plus* whatever the batch in progress
-    /// still needed — so a caller that must bound its own wall clock keeps a `recv_timeout` or
-    /// equivalent as a hard backstop. What this adds is that the cooperative stop **returns**, and a return carries the
-    /// statistics an abandoned thread cannot.
+    /// It does not replace an external supervisor. Matrix construction is not interrupted, nor is
+    /// anything between final interreduction's own stop points, so the elapsed time at a crossing
+    /// is the budget *plus* whatever of those was in progress; a caller that must bound its own wall clock keeps a
+    /// `recv_timeout` or equivalent as a hard backstop. What this adds is that the cooperative
+    /// stop **returns**, and a return carries the statistics an abandoned thread cannot.
     ///
     /// [`F4Diagnostics::measure_stages`]: crate::grobner::F4Diagnostics::measure_stages
     /// [`F4Error::TimeBudgetExceeded`]: crate::grobner::F4Error::TimeBudgetExceeded

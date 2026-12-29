@@ -7,8 +7,8 @@ use crate::{
             accumulated_sweep_rows_against_pivots, dense_reduce_rows_against_pivots,
             dense_row_echelon,
         },
-        sparse::{row_echelon_within, EliminationStatistics, SparseMatrix, SparseRow},
-        PivotIndex,
+        sparse::{row_echelon_stoppable, EliminationStatistics, SparseMatrix, SparseRow},
+        Halt, PivotIndex, Stop,
     },
     FiniteField,
 };
@@ -61,22 +61,24 @@ pub fn row_echelon_with<F: FiniteField>(
     matrix: &mut SparseMatrix<F>,
     max_nonzeros: usize,
 ) -> Result<EliminationStatistics, usize> {
-    row_echelon_tuned(backend, false, matrix, max_nonzeros)
+    row_echelon_tuned(backend, false, matrix, max_nonzeros, Stop::NEVER).map_err(Halt::entries)
 }
 
 /// [`row_echelon_with`], with `uncounted` asking [`Backend::Adaptive`] to skip the nonzero count
 /// on an application that cannot move the peak (#1818). The result and every statistic are the
-/// same either way; only F4's `F4Reduction::uncounted_forward` sets it.
+/// same either way; only F4's `F4Reduction::uncounted_forward` sets it. `stop` is read before
+/// every row (#2603).
 pub(crate) fn row_echelon_tuned<F: FiniteField>(
     backend: Backend,
     uncounted: bool,
     matrix: &mut SparseMatrix<F>,
     max_nonzeros: usize,
-) -> Result<EliminationStatistics, usize> {
+    stop: Stop<'_>,
+) -> Result<EliminationStatistics, Halt> {
     match backend {
-        Backend::Sparse => row_echelon_within(matrix, max_nonzeros),
-        Backend::Dense => dense_row_echelon(matrix, max_nonzeros),
-        Backend::Adaptive => accumulated_row_echelon(matrix, max_nonzeros, uncounted),
+        Backend::Sparse => row_echelon_stoppable(matrix, max_nonzeros, stop),
+        Backend::Dense => dense_row_echelon(matrix, max_nonzeros, stop),
+        Backend::Adaptive => accumulated_row_echelon(matrix, max_nonzeros, uncounted, stop),
     }
 }
 
@@ -107,17 +109,19 @@ pub fn reduce_rows_against_pivots_with<F: FiniteField>(
     split: usize,
     max_nonzeros: usize,
 ) -> Result<EliminationStatistics, usize> {
-    reduce_rows_against_pivots_tuned(backend, false, matrix, split, max_nonzeros)
+    reduce_rows_against_pivots_tuned(backend, false, matrix, split, max_nonzeros, Stop::NEVER)
+        .map_err(Halt::entries)
 }
 
-/// [`reduce_rows_against_pivots_with`], with `uncounted` as in [`row_echelon_tuned`] (#1818).
+/// [`reduce_rows_against_pivots_with`], with `uncounted` and `stop` as in [`row_echelon_tuned`].
 pub(crate) fn reduce_rows_against_pivots_tuned<F: FiniteField>(
     backend: Backend,
     uncounted: bool,
     matrix: &mut SparseMatrix<F>,
     split: usize,
     max_nonzeros: usize,
-) -> Result<EliminationStatistics, usize> {
+    stop: Stop<'_>,
+) -> Result<EliminationStatistics, Halt> {
     assert!(
         split <= matrix.num_rows(),
         "a split of {} in a matrix of {} rows",
@@ -132,7 +136,7 @@ pub(crate) fn reduce_rows_against_pivots_tuned<F: FiniteField>(
         ..Default::default()
     };
     if initial_nonzeros > max_nonzeros {
-        return Err(initial_nonzeros);
+        return Err(Halt::Entries(initial_nonzeros));
     }
 
     // Validated once, here, rather than once per backend: the preconditions are the interface's,
@@ -146,6 +150,7 @@ pub(crate) fn reduce_rows_against_pivots_tuned<F: FiniteField>(
             &mut pivot_of_column,
             &mut statistics,
             max_nonzeros,
+            stop,
         )?,
         Backend::Dense => dense_reduce_rows_against_pivots(
             matrix,
@@ -153,6 +158,7 @@ pub(crate) fn reduce_rows_against_pivots_tuned<F: FiniteField>(
             &mut pivot_of_column,
             &mut statistics,
             max_nonzeros,
+            stop,
         )?,
         Backend::Adaptive => accumulated_reduce_rows_against_pivots(
             matrix,
@@ -161,6 +167,7 @@ pub(crate) fn reduce_rows_against_pivots_tuned<F: FiniteField>(
             &mut statistics,
             max_nonzeros,
             uncounted,
+            stop,
         )?,
     }
 
@@ -194,6 +201,17 @@ pub fn sweep_rows_against_pivots<F: FiniteField>(
     split: usize,
     max_nonzeros: usize,
 ) -> Result<EliminationStatistics, usize> {
+    sweep_rows_against_pivots_stoppable(matrix, split, max_nonzeros, Stop::NEVER)
+        .map_err(Halt::entries)
+}
+
+/// [`sweep_rows_against_pivots`], reading `stop` before every row (#2603).
+pub(crate) fn sweep_rows_against_pivots_stoppable<F: FiniteField>(
+    matrix: &mut SparseMatrix<F>,
+    split: usize,
+    max_nonzeros: usize,
+    stop: Stop<'_>,
+) -> Result<EliminationStatistics, Halt> {
     assert!(
         split <= matrix.num_rows(),
         "a split of {} in a matrix of {} rows",
@@ -207,7 +225,7 @@ pub fn sweep_rows_against_pivots<F: FiniteField>(
         ..Default::default()
     };
     if initial_nonzeros > max_nonzeros {
-        return Err(initial_nonzeros);
+        return Err(Halt::Entries(initial_nonzeros));
     }
     let pivot_of_column = upper_block_pivots(matrix, split, &mut statistics);
     accumulated_sweep_rows_against_pivots(
@@ -216,6 +234,7 @@ pub fn sweep_rows_against_pivots<F: FiniteField>(
         &pivot_of_column,
         &mut statistics,
         max_nonzeros,
+        stop,
     )?;
     debug_assert_eq!(statistics.final_nonzeros, matrix.nonzeros());
     Ok(statistics)
@@ -263,7 +282,8 @@ fn sparse_reduce_rows_against_pivots<F: FiniteField>(
     pivot_of_column: &mut PivotIndex,
     statistics: &mut EliminationStatistics,
     max_nonzeros: usize,
-) -> Result<(), usize> {
+    stop: Stop<'_>,
+) -> Result<(), Halt> {
     // Nonzero entries held by the rows still in the matrix; the row being worked on is taken out.
     let mut resident = statistics.initial_nonzeros;
     let mut scratch: Vec<(usize, F)> = Vec::new();
@@ -275,6 +295,9 @@ fn sparse_reduce_rows_against_pivots<F: FiniteField>(
     };
 
     for index in split..matrix.num_rows() {
+        if stop.requested() {
+            return Err(Halt::Stopped);
+        }
         let mut row = std::mem::take(&mut matrix.rows_mut()[index]);
         resident -= row.nonzeros();
         #[cfg(feature = "research-work")]
@@ -299,7 +322,7 @@ fn sparse_reduce_rows_against_pivots<F: FiniteField>(
                     let live = resident + row.nonzeros();
                     statistics.peak_nonzeros = statistics.peak_nonzeros.max(live);
                     if live > max_nonzeros {
-                        return Err(live);
+                        return Err(Halt::Entries(live));
                     }
                 }
                 None => {

@@ -6,18 +6,20 @@ use std::mem::size_of;
 use crate::{
     grobner::{
         f4::{
+            batch_stop::{BatchStop, Step},
             macaulay::{BuildBudgetExceeded, MacaulayMatrix},
             observer::{BatchObserver, Ignore},
             options::{BatchOrder, F4Error, F4Options, ReductionStrategy},
             statistics::{BatchStatistics, StageClock, StageTimings},
             structured::{eliminate_to_in, BlockPlan, ForwardLane, RowForm},
             symbolic::{
-                symbolic_preprocessing_seeded, MonicBasis, Preprocessed, ReducerCache, RowKind,
+                symbolic_preprocessing_seeded_stoppable, ClosureHalt, MonicBasis, Preprocessed,
+                ReducerCache, RowKind,
             },
         },
         pairs::CriticalPair,
     },
-    linalg::echelon::Backend,
+    linalg::{echelon::Backend, Halt},
     poly::MonomialOrder,
     FiniteField, Monomial, MultivariatePolynomial,
 };
@@ -150,6 +152,7 @@ pub fn build_batch_matrix<const N: usize, F: FiniteField>(
         &mut clock,
         &mut stages,
         &|| false,
+        &BatchStop::none(),
     )
 }
 
@@ -164,20 +167,26 @@ fn build_batch_matrix_in<const N: usize, F: FiniteField>(
     clock: &mut StageClock,
     stages: &mut StageTimings,
     observer_stop: &dyn Fn() -> bool,
+    stop: &BatchStop,
 ) -> Result<BuiltMatrix<N, F>, F4Error> {
     // Preprocessing bounds rows as it discovers them; construction checks the completed
-    // symbolic layout before allocating coefficient rows.
+    // symbolic layout before allocating coefficient rows. #2603: the serial closure reads the
+    // batch's stop.
     let shipping = |cache: &mut ReducerCache<N>| {
-        symbolic_preprocessing_seeded(
+        symbolic_preprocessing_seeded_stoppable(
             basis,
             pairs,
             options.limits.max_matrix_rows,
             options.reduction.reducer_selection,
             cache,
             options.pairs.pair_multiples,
+            stop.at(Step::Symbolic),
         )
-        .map_err(|exceeded| F4Error::TooManyRows {
-            limit: exceeded.limit,
+        .map_err(|halt| match halt {
+            ClosureHalt::Rows(exceeded) => F4Error::TooManyRows {
+                limit: exceeded.limit,
+            },
+            ClosureHalt::Stopped => stop.error(pairs),
         })
     };
     // #861: the parallel closure serves the batch under `options.parallel_symbolic` (or a
@@ -246,6 +255,8 @@ pub fn reduce_batch_observed_in<const N: usize, F: FiniteField, O: BatchObserver
     // and elimination are checked against a single number and cannot drift apart as either check
     // moves. Which budget produced it decides which error a crossing reports.
     let allowance = options.live_entry_allowance::<F>();
+    // #2603: the batch's stop, read by its serial loops once the batch loop has armed the wall.
+    let stop = BatchStop::armed();
 
     let BuiltMatrix {
         mut matrix,
@@ -260,6 +271,7 @@ pub fn reduce_batch_observed_in<const N: usize, F: FiniteField, O: BatchObserver
         &mut clock,
         &mut stages,
         &|| observer.should_stop(),
+        &stop,
     )?;
 
     // Before elimination, which is in place: an observer that took the matrix afterwards would
@@ -379,12 +391,14 @@ pub fn reduce_batch_observed_in<const N: usize, F: FiniteField, O: BatchObserver
                     &selected,
                     allowance,
                     options.limits.max_live_bytes,
+                    stop.at(Step::Forward),
                 ),
                 _ => super::packed_residual::eliminate(
                     matrix,
                     &selected,
                     allowance,
                     options.limits.max_live_bytes,
+                    stop.at(Step::Forward),
                 ),
             };
             match packed {
@@ -403,9 +417,14 @@ pub fn reduce_batch_observed_in<const N: usize, F: FiniteField, O: BatchObserver
                         limit: options.limits.max_live_bytes,
                     })
                 }
+                Err(super::packed::Refusal::Stopped) => return Err(stop.error(pairs)),
             }
         }
-        let budget = |nonzeros| options.entry_budget_error::<F>(nonzeros);
+        // A stopped kernel abandons the batch with the batch loop's own time stop (#2603).
+        let budget = |halt| match halt {
+            Halt::Entries(nonzeros) => options.entry_budget_error::<F>(nonzeros),
+            Halt::Stopped => stop.error(pairs),
+        };
         if structured && options.reduction.batch_order == BatchOrder::FaugereLachartre {
             let selected = candidate_columns(matrix);
             let (block, report) = super::faugere_lachartre::eliminate(
@@ -419,6 +438,7 @@ pub fn reduce_batch_observed_in<const N: usize, F: FiniteField, O: BatchObserver
                 &mut split_clock,
                 &mut stages,
                 &mut parallel_forward,
+                stop.at(Step::Forward),
             )
             .map_err(budget)?;
             if form == RowForm::Reduced {
@@ -474,6 +494,7 @@ pub fn reduce_batch_observed_in<const N: usize, F: FiniteField, O: BatchObserver
                     options.reduction.uncounted_forward,
                     matrix,
                     allowance,
+                    stop.at(Step::Forward),
                 )
                 .map_err(budget)?
             }
@@ -492,9 +513,16 @@ pub fn reduce_batch_observed_in<const N: usize, F: FiniteField, O: BatchObserver
             let workspace_fits = super::candidate::workspace_bytes::<F>(matrix.num_columns())
                 .is_some_and(|bytes| bytes <= super::candidate::WORKSPACE_LIMIT);
             let mut finishing_workers = 0;
+            let finish = stop.at(Step::Finish);
             let (visits, report) = if has_candidates && !workspace_fits {
-                super::candidate::full(matrix.matrix_mut(), allowance, 0, &mut block.statistics)
-                    .map_err(budget)?
+                super::candidate::full(
+                    matrix.matrix_mut(),
+                    allowance,
+                    0,
+                    &mut block.statistics,
+                    finish,
+                )
+                .map_err(budget)?
             } else if has_candidates {
                 let selected = candidate_columns(matrix);
                 match super::parallel::finish(
@@ -504,17 +532,20 @@ pub fn reduce_batch_observed_in<const N: usize, F: FiniteField, O: BatchObserver
                     &selected,
                     allowance,
                     &mut block.statistics,
+                    finish,
                 ) {
-                    Some((visits, report, workers)) => {
+                    Some(finished) => {
+                        let (visits, report, workers) = finished.map_err(budget)?;
                         finishing_workers = workers;
                         (visits, report)
                     }
-                    None => super::candidate::finish(
+                    None => super::candidate::finish_stoppable(
                         matrix.matrix_mut(),
                         &selected,
                         allowance,
                         super::candidate::WORKSPACE_LIMIT,
                         &mut block.statistics,
+                        finish,
                     )
                     .map_err(budget)?,
                 }

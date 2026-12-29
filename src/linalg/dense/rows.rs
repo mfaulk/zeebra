@@ -10,7 +10,7 @@
 use crate::{
     linalg::{
         sparse::{EliminationStatistics, SparseMatrix, SparseRow},
-        PivotIndex,
+        Halt, PivotIndex, Stop,
     },
     FiniteField,
 };
@@ -163,6 +163,16 @@ impl<F: FiniteField> DenseRows<F> {
         &mut self,
         max_nonzeros: usize,
     ) -> Result<EliminationStatistics, usize> {
+        self.row_echelon_stoppable(max_nonzeros, Stop::NEVER)
+            .map_err(Halt::entries)
+    }
+
+    /// [`Self::row_echelon_within`], reading `stop` before every row (#2603).
+    fn row_echelon_stoppable(
+        &mut self,
+        max_nonzeros: usize,
+        stop: Stop<'_>,
+    ) -> Result<EliminationStatistics, Halt> {
         let initial_nonzeros = self.nonzeros();
         let mut statistics = EliminationStatistics {
             initial_nonzeros,
@@ -170,7 +180,7 @@ impl<F: FiniteField> DenseRows<F> {
             ..Default::default()
         };
         if initial_nonzeros > max_nonzeros {
-            return Err(initial_nonzeros);
+            return Err(Halt::Entries(initial_nonzeros));
         }
 
         let mut pivot_of_column = PivotIndex::new(self.num_columns, self.num_rows());
@@ -181,6 +191,7 @@ impl<F: FiniteField> DenseRows<F> {
             &mut statistics,
             &mut resident,
             max_nonzeros,
+            stop,
         )?;
         statistics.final_nonzeros = resident;
         Ok(statistics)
@@ -196,7 +207,8 @@ impl<F: FiniteField> DenseRows<F> {
         pivot_of_column: &mut PivotIndex,
         statistics: &mut EliminationStatistics,
         max_nonzeros: usize,
-    ) -> Result<(), usize> {
+        stop: Stop<'_>,
+    ) -> Result<(), Halt> {
         let mut resident = statistics.initial_nonzeros;
         self.eliminate_from(
             split,
@@ -204,6 +216,7 @@ impl<F: FiniteField> DenseRows<F> {
             statistics,
             &mut resident,
             max_nonzeros,
+            stop,
         )?;
         statistics.final_nonzeros = resident;
         Ok(())
@@ -221,8 +234,12 @@ impl<F: FiniteField> DenseRows<F> {
         statistics: &mut EliminationStatistics,
         resident: &mut usize,
         max_nonzeros: usize,
-    ) -> Result<(), usize> {
+        stop: Stop<'_>,
+    ) -> Result<(), Halt> {
         for index in first..self.num_rows() {
+            if stop.requested() {
+                return Err(Halt::Stopped);
+            }
             *resident -= self.nonzeros[index];
 
             while let Some(column) = self.leading_column(index) {
@@ -236,7 +253,7 @@ impl<F: FiniteField> DenseRows<F> {
                         let live = *resident + self.nonzeros[index];
                         statistics.peak_nonzeros = statistics.peak_nonzeros.max(live);
                         if live > max_nonzeros {
-                            return Err(live);
+                            return Err(Halt::Entries(live));
                         }
                     }
                     None => {
@@ -379,15 +396,16 @@ fn two_rows_mut<F: FiniteField>(
 pub(crate) fn dense_row_echelon<F: FiniteField>(
     matrix: &mut SparseMatrix<F>,
     max_nonzeros: usize,
-) -> Result<EliminationStatistics, usize> {
+    stop: Stop<'_>,
+) -> Result<EliminationStatistics, Halt> {
     let initial_nonzeros = matrix.nonzeros();
     if initial_nonzeros > max_nonzeros {
-        return Err(initial_nonzeros);
+        return Err(Halt::Entries(initial_nonzeros));
     }
     check_dense_budget(matrix, max_nonzeros)?;
 
     let mut dense = DenseRows::from_sparse(matrix);
-    let statistics = dense.row_echelon_within(max_nonzeros)?;
+    let statistics = dense.row_echelon_stoppable(max_nonzeros, stop)?;
     *matrix = dense.to_sparse();
 
     debug_assert_eq!(statistics.final_nonzeros, matrix.nonzeros());
@@ -403,10 +421,11 @@ pub(crate) fn dense_reduce_rows_against_pivots<F: FiniteField>(
     pivot_of_column: &mut PivotIndex,
     statistics: &mut EliminationStatistics,
     max_nonzeros: usize,
-) -> Result<(), usize> {
+    stop: Stop<'_>,
+) -> Result<(), Halt> {
     check_dense_budget(matrix, max_nonzeros)?;
     let mut dense = DenseRows::from_sparse(matrix);
-    dense.reduce_rows_from(split, pivot_of_column, statistics, max_nonzeros)?;
+    dense.reduce_rows_from(split, pivot_of_column, statistics, max_nonzeros, stop)?;
     *matrix = dense.to_sparse();
     Ok(())
 }
@@ -617,8 +636,8 @@ mod tests {
         // And the backend refuses rather than allocating it.
         let mut copy = matrix.clone();
         assert_eq!(
-            super::dense_row_echelon(&mut copy, 2000),
-            Err(reported),
+            super::dense_row_echelon(&mut copy, 2000, crate::linalg::Stop::NEVER),
+            Err(crate::linalg::Halt::Entries(reported)),
             "the dense path allocated a matrix the budget did not license"
         );
         assert_eq!(
@@ -693,6 +712,6 @@ mod tests {
         );
         assert_eq!(check_dense_budget(&matrix, 64), Ok(()));
         let mut copy = matrix.clone();
-        assert!(super::dense_row_echelon(&mut copy, 64).is_ok());
+        assert!(super::dense_row_echelon(&mut copy, 64, crate::linalg::Stop::NEVER).is_ok());
     }
 }

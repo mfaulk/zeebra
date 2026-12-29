@@ -12,6 +12,8 @@
 //! serial sweep finishes identically, and the concurrent echelon leaves `D'` untouched. An echelon
 //! refused on the live-entry budget after its workers started instead keeps their finished rows
 //! and reduces only the rest serially, falling back from scratch only if that is refused too.
+//!
+//! Every pass, serial or on workers, reads the caller's [`Stop`] between rows (#2603).
 
 use super::{
     candidate,
@@ -24,8 +26,9 @@ use super::{
 use crate::{
     linalg::{
         concurrent,
-        echelon::{row_echelon_with, sweep_rows_against_pivots, Backend},
+        echelon::{row_echelon_tuned, sweep_rows_against_pivots_stoppable, Backend},
         sparse::{EliminationStatistics, SparseMatrix, SparseRow},
+        Halt, Stop,
     },
     FiniteField,
 };
@@ -41,7 +44,8 @@ enum Pass {
 /// Rows `[split..]` of `matrix` through `pass` on workers, or `None` for the serial kernel.
 ///
 /// `None` after a refusal is recorded as a fallback; a worker panic propagates, as for the
-/// forward order.
+/// forward order. `Some(Err)` is `stop` requested during the pass, which the workers read as
+/// their cancel flag.
 #[allow(clippy::too_many_arguments)]
 fn on_workers<F: FiniteField>(
     pass: Pass,
@@ -53,7 +57,8 @@ fn on_workers<F: FiniteField>(
     allowance: usize,
     measure: bool,
     record: &mut ParallelForwardStatistics,
-) -> Option<concurrent::Report> {
+    stop: Stop<'_>,
+) -> Option<Result<concurrent::Report, Halt>> {
     let lower = &matrix.rows()[split..];
     let lower_nonzeros = lower.iter().map(SparseRow::nonzeros).sum();
     let workspace = match pass {
@@ -71,12 +76,13 @@ fn on_workers<F: FiniteField>(
     )?;
     record.fitted_batches = record.fitted_batches.max(usize::from(fitted));
     config.measure_work = measure;
-    let cancel = AtomicBool::new(false);
+    let unwatched = AtomicBool::new(false);
+    let cancel = stop.flag().unwrap_or(&unwatched);
     let result = match pass {
         Pass::Sweep => dispatch
-            .sweep(matrix, split, &config, &cancel)
+            .sweep(matrix, split, &config, cancel)
             .map(concurrent::Outcome::Reduced),
-        Pass::Echelon => dispatch.reduce_retaining(matrix, split, &config, &cancel),
+        Pass::Echelon => dispatch.reduce_retaining(matrix, split, &config, cancel),
     };
     match result {
         Ok(concurrent::Outcome::Reduced(report)) => {
@@ -87,7 +93,7 @@ fn on_workers<F: FiniteField>(
             if measure {
                 record.record_pass(&report, config.workers);
             }
-            Some(report)
+            Some(Ok(report))
         }
         // As for the forward order (#1068): a `D'` pass refused after its workers started keeps
         // their finished rows and reduces the rest serially, unless that continuation is refused
@@ -105,8 +111,9 @@ fn on_workers<F: FiniteField>(
             if measure {
                 record.record_pass(&report, config.workers);
             }
-            Some(report)
+            Some(Ok(report))
         }
+        Err(concurrent::Error::Cancelled) if stop.requested() => Some(Err(Halt::Stopped)),
         Err(concurrent::Error::Entries { .. } | concurrent::Error::Workspace { .. }) => {
             record.fallback_batches = 1;
             None
@@ -128,7 +135,8 @@ fn on_workers<F: FiniteField>(
 /// on workers, recorded in `record`; `fit` shrinks a pass's team to the workspace cap (#2155).
 ///
 /// # Errors
-/// The live entry count, reducer rows included, that crossed `allowance`.
+/// The live entry count, reducer rows included, that crossed `allowance`, or [`Halt::Stopped`]
+/// once `stop` is requested.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn eliminate<const N: usize, F: FiniteField>(
     backend: Backend,
@@ -141,7 +149,8 @@ pub(crate) fn eliminate<const N: usize, F: FiniteField>(
     clock: &mut StageClock,
     stages: &mut StageTimings,
     record: &mut ParallelForwardStatistics,
-) -> Result<(BlockOutcome, candidate::Report), usize> {
+    stop: Stop<'_>,
+) -> Result<(BlockOutcome, candidate::Report), Halt> {
     let split = matrix.partition_reducers_first();
     debug_assert_eq!(
         super::structured::check_reducer_block(matrix.matrix(), split),
@@ -158,12 +167,14 @@ pub(crate) fn eliminate<const N: usize, F: FiniteField>(
         allowance,
         measure,
         record,
+        stop,
     ) {
         Some(report) => {
+            let report = report?;
             record.reserved_entries = record.reserved_entries.max(report.peak_reserved_entries);
             report.statistics
         }
-        None => sweep_rows_against_pivots(matrix.matrix_mut(), split, allowance)?,
+        None => sweep_rows_against_pivots_stoppable(matrix.matrix_mut(), split, allowance, stop)?,
     };
     stages.fl_sweep = clock.lap();
 
@@ -205,6 +216,10 @@ pub(crate) fn eliminate<const N: usize, F: FiniteField>(
     // `D'` is budgeted with the reducer block still resident beside it.
     let within = allowance.saturating_sub(upper);
     let lift = |live: usize| live.saturating_add(upper);
+    let lifted = |halt: Halt| match halt {
+        Halt::Entries(live) => Halt::Entries(lift(live)),
+        Halt::Stopped => Halt::Stopped,
+    };
     let mut inner: EliminationStatistics = match on_workers(
         Pass::Echelon,
         setting,
@@ -215,14 +230,16 @@ pub(crate) fn eliminate<const N: usize, F: FiniteField>(
         within,
         measure,
         record,
+        stop,
     ) {
         Some(report) => {
+            let report = report?;
             record.reserved_entries = record
                 .reserved_entries
                 .max(lift(report.peak_reserved_entries));
             report.statistics
         }
-        None => row_echelon_with(backend, &mut residual, within).map_err(lift)?,
+        None => row_echelon_tuned(backend, false, &mut residual, within, stop).map_err(lifted)?,
     };
     stages.fl_echelon = clock.lap();
     stages.forward = stages.fl_sweep + stages.fl_echelon;
@@ -243,16 +260,17 @@ pub(crate) fn eliminate<const N: usize, F: FiniteField>(
         } else if candidate::workspace_bytes::<F>(residual.num_columns())
             .is_some_and(|bytes| bytes <= candidate::WORKSPACE_LIMIT)
         {
-            candidate::finish(
+            candidate::finish_stoppable(
                 &mut residual,
                 &selected,
                 within,
                 candidate::WORKSPACE_LIMIT,
                 &mut inner,
+                stop,
             )
-            .map_err(lift)?
+            .map_err(lifted)?
         } else {
-            candidate::full(&mut residual, within, 0, &mut inner).map_err(lift)?
+            candidate::full(&mut residual, within, 0, &mut inner, stop).map_err(lifted)?
         };
         back_substituted_rows = Some(visits);
         report = finished;

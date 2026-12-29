@@ -3,7 +3,10 @@
 
 use crate::{
     fields::Zp2,
-    linalg::sparse::{SparseMatrix, SparseRow},
+    linalg::{
+        sparse::{SparseMatrix, SparseRow},
+        Stop,
+    },
     FiniteField, One,
 };
 
@@ -235,7 +238,7 @@ pub fn reduced_row_echelon_packed(matrix: &mut BitMatrix) -> PackedStatistics {
 /// # Panics
 /// If `k` is not in `1..=MAX_TABLE_BITS`.
 pub fn reduced_row_echelon_four_russians(matrix: &mut BitMatrix, k: usize) -> PackedStatistics {
-    four_russians(matrix, k, None)
+    four_russians(matrix, k, None, Stop::NEVER).expect("an unstopped elimination finishes")
 }
 
 /// [`reduced_row_echelon_four_russians`], back-substituting only the pivot rows `selected` names.
@@ -253,16 +256,33 @@ pub fn reduced_row_echelon_four_russians_selected(
     k: usize,
     selected: &[bool],
 ) -> PackedStatistics {
+    reduced_row_echelon_four_russians_stoppable(matrix, k, selected, Stop::NEVER)
+        .expect("an unstopped elimination finishes")
+}
+
+/// [`reduced_row_echelon_four_russians_selected`], reading `stop` before every 64-column word:
+/// `None` once it is requested, with `matrix` partially reduced (#2603).
+pub(crate) fn reduced_row_echelon_four_russians_stoppable(
+    matrix: &mut BitMatrix,
+    k: usize,
+    selected: &[bool],
+    stop: Stop<'_>,
+) -> Option<PackedStatistics> {
     assert!(
         selected.len() >= matrix.num_columns,
         "{} selection flags for {} columns",
         selected.len(),
         matrix.num_columns
     );
-    four_russians(matrix, k, Some(selected))
+    four_russians(matrix, k, Some(selected), stop)
 }
 
-fn four_russians(matrix: &mut BitMatrix, k: usize, selected: Option<&[bool]>) -> PackedStatistics {
+fn four_russians(
+    matrix: &mut BitMatrix,
+    k: usize,
+    selected: Option<&[bool]>,
+    stop: Stop<'_>,
+) -> Option<PackedStatistics> {
     assert!(
         (1..=MAX_TABLE_BITS).contains(&k),
         "table width {k} is outside 1..={MAX_TABLE_BITS}"
@@ -280,6 +300,9 @@ fn four_russians(matrix: &mut BitMatrix, k: usize, selected: Option<&[bool]>) ->
     for word in 0..stride {
         if rank == matrix.num_rows {
             break;
+        }
+        if stop.requested() {
+            return None;
         }
         // Rows from `rank` on are zero left of this word, so the word is their whole leading part.
         window.clear();
@@ -381,7 +404,7 @@ fn four_russians(matrix: &mut BitMatrix, k: usize, selected: Option<&[bool]>) ->
         rank += found;
     }
     statistics.rank = rank;
-    statistics
+    Some(statistics)
 }
 
 /// Clear every pivot's leading column from every row of `target`, up to `k` pivots per table.
@@ -401,6 +424,18 @@ pub fn reduce_against_pivots<F: FiniteField>(
     pivots: &[SparseRow<F>],
     k: usize,
 ) -> PackedStatistics {
+    reduce_against_pivots_stoppable(target, pivots, k, Stop::NEVER)
+        .expect("an unstopped elimination finishes")
+}
+
+/// [`reduce_against_pivots`], reading `stop` before every group of pivots: `None` once it is
+/// requested, with `target` partially reduced (#2603).
+pub(crate) fn reduce_against_pivots_stoppable<F: FiniteField>(
+    target: &mut BitMatrix,
+    pivots: &[SparseRow<F>],
+    k: usize,
+    stop: Stop<'_>,
+) -> Option<PackedStatistics> {
     assert!(
         (1..=MAX_TABLE_BITS).contains(&k),
         "table width {k} is outside 1..={MAX_TABLE_BITS}"
@@ -413,6 +448,9 @@ pub fn reduce_against_pivots<F: FiniteField>(
     let mut leads: Vec<usize> = Vec::with_capacity(k);
 
     for group in pivots.chunks(k) {
+        if stop.requested() {
+            return None;
+        }
         leads.clear();
         leads.extend(
             group
@@ -503,7 +541,7 @@ pub fn reduce_against_pivots<F: FiniteField>(
             }
         }
     }
-    statistics
+    Some(statistics)
 }
 
 /// Bytes [`reduce_against_pivots`] allocates beyond `target`, for `rows` target rows at width `k`.

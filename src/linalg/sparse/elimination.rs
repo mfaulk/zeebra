@@ -3,7 +3,7 @@
 use crate::{
     linalg::{
         sparse::{matrix::SparseMatrix, row::SparseRow},
-        PivotIndex,
+        Halt, PivotIndex, Stop,
     },
     FiniteField,
 };
@@ -97,7 +97,22 @@ pub fn row_echelon_within<F: FiniteField>(
     matrix: &mut SparseMatrix<F>,
     max_nonzeros: usize,
 ) -> Result<EliminationStatistics, usize> {
-    row_echelon_tracked(matrix, max_nonzeros, &mut EntryBufferPeak::default())
+    row_echelon_tracked(
+        matrix,
+        max_nonzeros,
+        &mut EntryBufferPeak::default(),
+        Stop::NEVER,
+    )
+    .map_err(Halt::entries)
+}
+
+/// [`row_echelon_within`], reading `stop` before every row (#2603).
+pub(crate) fn row_echelon_stoppable<F: FiniteField>(
+    matrix: &mut SparseMatrix<F>,
+    max_nonzeros: usize,
+    stop: Stop<'_>,
+) -> Result<EliminationStatistics, Halt> {
+    row_echelon_tracked(matrix, max_nonzeros, &mut EntryBufferPeak::default(), stop)
 }
 
 /// [`row_echelon_within`], folding the row buffers' high-water into `buffers`.
@@ -108,7 +123,8 @@ fn row_echelon_tracked<F: FiniteField>(
     matrix: &mut SparseMatrix<F>,
     max_nonzeros: usize,
     buffers: &mut EntryBufferPeak,
-) -> Result<EliminationStatistics, usize> {
+    stop: Stop<'_>,
+) -> Result<EliminationStatistics, Halt> {
     let initial_nonzeros = matrix.nonzeros();
     let mut statistics = EliminationStatistics {
         initial_nonzeros,
@@ -116,7 +132,7 @@ fn row_echelon_tracked<F: FiniteField>(
         ..Default::default()
     };
     if initial_nonzeros > max_nonzeros {
-        return Err(initial_nonzeros);
+        return Err(Halt::Entries(initial_nonzeros));
     }
 
     // Nonzero entries held by the rows left in the matrix. The row being worked on is taken out of
@@ -137,6 +153,9 @@ fn row_echelon_tracked<F: FiniteField>(
     let mut scratch: Vec<(usize, F)> = Vec::new();
 
     for index in 0..matrix.num_rows() {
+        if stop.requested() {
+            return Err(Halt::Stopped);
+        }
         // Taken out so that the pivot rows, which are still in the matrix, can be read while this
         // one is written. A pivot's index is always one already processed, so never this one.
         let mut row = std::mem::take(&mut matrix.rows_mut()[index]);
@@ -166,7 +185,7 @@ fn row_echelon_tracked<F: FiniteField>(
                         .capacity
                         .max(allocated + row.capacity() + scratch.capacity());
                     if live > max_nonzeros {
-                        return Err(live);
+                        return Err(Halt::Entries(live));
                     }
                 }
                 None => {
@@ -245,8 +264,16 @@ pub fn reduced_row_echelon_tracked<F: FiniteField>(
     max_nonzeros: usize,
 ) -> Result<(EliminationStatistics, EntryBufferPeak), usize> {
     let mut buffers = EntryBufferPeak::default();
-    let mut statistics = row_echelon_tracked(matrix, max_nonzeros, &mut buffers)?;
-    back_substitute_pivots_tracked(matrix, max_nonzeros, &mut statistics, &mut buffers)?;
+    let mut statistics = row_echelon_tracked(matrix, max_nonzeros, &mut buffers, Stop::NEVER)
+        .map_err(Halt::entries)?;
+    back_substitute_pivots_tracked(
+        matrix,
+        max_nonzeros,
+        &mut statistics,
+        &mut buffers,
+        Stop::NEVER,
+    )
+    .map_err(Halt::entries)?;
     Ok((statistics, buffers))
 }
 
@@ -271,6 +298,24 @@ pub fn back_substitute_pivots_within<F: FiniteField>(
         max_nonzeros,
         statistics,
         &mut EntryBufferPeak::default(),
+        Stop::NEVER,
+    )
+    .map_err(Halt::entries)
+}
+
+/// [`back_substitute_pivots_within`], reading `stop` before every pivot column (#2603).
+pub(crate) fn back_substitute_pivots_stoppable<F: FiniteField>(
+    matrix: &mut SparseMatrix<F>,
+    max_nonzeros: usize,
+    statistics: &mut EliminationStatistics,
+    stop: Stop<'_>,
+) -> Result<usize, Halt> {
+    back_substitute_pivots_tracked(
+        matrix,
+        max_nonzeros,
+        statistics,
+        &mut EntryBufferPeak::default(),
+        stop,
     )
 }
 
@@ -284,7 +329,8 @@ fn back_substitute_pivots_tracked<F: FiniteField>(
     max_nonzeros: usize,
     statistics: &mut EliminationStatistics,
     buffers: &mut EntryBufferPeak,
-) -> Result<usize, usize> {
+    stop: Stop<'_>,
+) -> Result<usize, Halt> {
     #[cfg(feature = "research-work")]
     let _phase = crate::linalg::work::backward();
     let mut scratch: Vec<(usize, F)> = Vec::new();
@@ -324,6 +370,9 @@ fn back_substitute_pivots_tracked<F: FiniteField>(
     );
 
     for (slot, &(column, pivot_index)) in pivots.iter().enumerate().rev() {
+        if stop.requested() {
+            return Err(Halt::Stopped);
+        }
         for &index in column_rows.rows_in(slot) {
             if index == pivot_index {
                 continue;
@@ -353,7 +402,7 @@ fn back_substitute_pivots_tracked<F: FiniteField>(
             buffers.capacity = buffers.capacity.max(allocated + scratch.capacity());
             matrix.rows_mut()[index] = row;
             if resident > max_nonzeros {
-                return Err(resident);
+                return Err(Halt::Entries(resident));
             }
         }
     }

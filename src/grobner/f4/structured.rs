@@ -35,7 +35,8 @@ use crate::{
     linalg::{
         echelon::{reduce_rows_against_pivots_tuned, row_echelon_tuned, Backend},
         lane::{wide::WideLane, Lane},
-        sparse::{back_substitute_pivots_within, EliminationStatistics, SparseMatrix},
+        sparse::{back_substitute_pivots_stoppable, EliminationStatistics, SparseMatrix},
+        Halt, Stop,
     },
     FiniteField,
 };
@@ -219,7 +220,17 @@ pub fn eliminate_to<const N: usize, F: FiniteField>(
     matrix: &mut MacaulayMatrix<N, F>,
     max_nonzeros: usize,
 ) -> Result<BlockOutcome, usize> {
-    eliminate_to_in(plan, form, backend, None, false, matrix, max_nonzeros)
+    eliminate_to_in(
+        plan,
+        form,
+        backend,
+        None,
+        false,
+        matrix,
+        max_nonzeros,
+        Stop::NEVER,
+    )
+    .map_err(Halt::entries)
 }
 
 /// The lane a forward pass against the reducer block runs in: a word lane (#1183, #1409) or the
@@ -245,7 +256,9 @@ impl<F> Copy for ForwardLane<'_, F> {}
 /// As [`eliminate`].
 ///
 /// # Errors
-/// As [`eliminate_to`].
+/// As [`eliminate_to`], or [`Halt::Stopped`] once `stop` is requested: every pass reads it before
+/// each row (#2603).
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn eliminate_to_in<const N: usize, F: FiniteField>(
     plan: BlockPlan,
     form: RowForm,
@@ -254,19 +267,22 @@ pub(crate) fn eliminate_to_in<const N: usize, F: FiniteField>(
     uncounted: bool,
     matrix: &mut MacaulayMatrix<N, F>,
     max_nonzeros: usize,
-) -> Result<BlockOutcome, usize> {
+    stop: Stop<'_>,
+) -> Result<BlockOutcome, Halt> {
     debug_assert!(lane.is_none() || backend == Backend::Adaptive);
-    let mut outcome = eliminate_in_echelon(plan, backend, lane, uncounted, matrix, max_nonzeros)?;
+    let mut outcome =
+        eliminate_in_echelon(plan, backend, lane, uncounted, matrix, max_nonzeros, stop)?;
     if form == RowForm::Reduced {
         // The second pass is sparse whatever the backend chose for the first. The dense and
         // accumulated kernels exist for the pivot-discovery sweep over a batch matrix; this pass
         // visits only the rows that hold a pivot column, which is the shape the sparse one is
         // already output-sensitive in, and duplicating it per backend would be three copies of a
         // pass whose cost this issue exists to find out.
-        let rows = back_substitute_pivots_within(
+        let rows = back_substitute_pivots_stoppable(
             matrix.matrix_mut(),
             max_nonzeros,
             &mut outcome.statistics,
+            stop,
         )?;
         outcome.back_substituted_rows = Some(rows);
     }
@@ -282,19 +298,28 @@ fn eliminate_in_echelon<const N: usize, F: FiniteField>(
     uncounted: bool,
     matrix: &mut MacaulayMatrix<N, F>,
     max_nonzeros: usize,
-) -> Result<BlockOutcome, usize> {
+    stop: Stop<'_>,
+) -> Result<BlockOutcome, Halt> {
     let forward = |matrix: &mut SparseMatrix<F>, split| match lane {
-        Some(ForwardLane::Word(lane)) => {
-            lane.kernel()
-                .reduce_rows_against_pivots(lane, matrix, split, max_nonzeros)
-        }
+        Some(ForwardLane::Word(lane)) => lane.kernel().reduce_rows_against_pivots_stoppable(
+            lane,
+            matrix,
+            split,
+            max_nonzeros,
+            stop,
+        ),
         Some(ForwardLane::Wide(lane)) => {
-            lane.reduce_rows_against_pivots(matrix, split, max_nonzeros)
+            lane.reduce_rows_against_pivots_stoppable(matrix, split, max_nonzeros, stop)
         }
-        None => reduce_rows_against_pivots_tuned(backend, uncounted, matrix, split, max_nonzeros),
+        None => {
+            reduce_rows_against_pivots_tuned(backend, uncounted, matrix, split, max_nonzeros, stop)
+        }
+    };
+    let echelon = |matrix: &mut SparseMatrix<F>| {
+        row_echelon_tuned(backend, uncounted, matrix, max_nonzeros, stop)
     };
     if plan == BlockPlan::Baseline {
-        let statistics = row_echelon_tuned(backend, uncounted, matrix.matrix_mut(), max_nonzeros)?;
+        let statistics = echelon(matrix.matrix_mut())?;
         return Ok(BlockOutcome {
             statistics,
             free_pivots: 0,
@@ -316,7 +341,7 @@ fn eliminate_in_echelon<const N: usize, F: FiniteField>(
         // nothing, since the block's leading columns are already distinct. The arrangement is the
         // only difference from the baseline.
         BlockPlan::ReducersFirstEchelon => Ok(BlockOutcome {
-            statistics: row_echelon_tuned(backend, uncounted, matrix.matrix_mut(), max_nonzeros)?,
+            statistics: echelon(matrix.matrix_mut())?,
             free_pivots: 0,
             back_substituted_rows: None,
         }),
@@ -932,7 +957,7 @@ mod tests {
         generators: &[MultivariatePolynomial<N, G>],
         lane: super::ForwardLane<'_, G>,
     ) {
-        use super::{eliminate_to_in, RowForm};
+        use super::{eliminate_to_in, RowForm, Stop};
         let order = MonomialOrder::GradedReverseLexicographic;
         let (_, _, trace) =
             trace_batches(generators, order, &F4Options::conventional()).expect("within limits");
@@ -952,6 +977,7 @@ mod tests {
                             false,
                             &mut matrix,
                             usize::MAX,
+                            Stop::NEVER,
                         )
                         .unwrap();
                         (matrix, outcome)

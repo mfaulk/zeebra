@@ -3,7 +3,7 @@
 use crate::{
     linalg::{
         sparse::{EliminationStatistics, SparseMatrix, SparseRow},
-        PivotIndex,
+        Halt, PivotIndex, Stop,
     },
     FiniteField,
 };
@@ -304,7 +304,8 @@ pub(crate) fn accumulated_row_echelon<F: FiniteField>(
     matrix: &mut SparseMatrix<F>,
     max_nonzeros: usize,
     uncounted: bool,
-) -> Result<EliminationStatistics, usize> {
+    stop: Stop<'_>,
+) -> Result<EliminationStatistics, Halt> {
     let initial_nonzeros = matrix.nonzeros();
     let mut statistics = EliminationStatistics {
         initial_nonzeros,
@@ -312,7 +313,7 @@ pub(crate) fn accumulated_row_echelon<F: FiniteField>(
         ..Default::default()
     };
     if initial_nonzeros > max_nonzeros {
-        return Err(initial_nonzeros);
+        return Err(Halt::Entries(initial_nonzeros));
     }
 
     let mut pivot_of_column = PivotIndex::new(matrix.num_columns(), matrix.num_rows());
@@ -327,6 +328,7 @@ pub(crate) fn accumulated_row_echelon<F: FiniteField>(
         &mut accumulator,
         max_nonzeros,
         uncounted,
+        stop,
     )?;
 
     statistics.final_nonzeros = resident;
@@ -344,7 +346,8 @@ pub(crate) fn accumulated_reduce_rows_against_pivots<F: FiniteField>(
     statistics: &mut EliminationStatistics,
     max_nonzeros: usize,
     uncounted: bool,
-) -> Result<(), usize> {
+    stop: Stop<'_>,
+) -> Result<(), Halt> {
     let mut resident = statistics.initial_nonzeros;
     let mut accumulator = DenseAccumulator::new(matrix.num_columns());
     eliminate_rows(
@@ -356,6 +359,7 @@ pub(crate) fn accumulated_reduce_rows_against_pivots<F: FiniteField>(
         &mut accumulator,
         max_nonzeros,
         uncounted,
+        stop,
     )?;
     statistics.final_nonzeros = resident;
     Ok(())
@@ -372,10 +376,14 @@ pub(crate) fn accumulated_sweep_rows_against_pivots<F: FiniteField>(
     pivot_of_column: &PivotIndex,
     statistics: &mut EliminationStatistics,
     max_nonzeros: usize,
-) -> Result<(), usize> {
+    stop: Stop<'_>,
+) -> Result<(), Halt> {
     let mut resident = statistics.initial_nonzeros;
     let mut accumulator = DenseAccumulator::new(matrix.num_columns());
     for index in split..matrix.num_rows() {
+        if stop.requested() {
+            return Err(Halt::Stopped);
+        }
         // Dropped once scattered, so the live count holds one copy of the row, not two.
         let row = std::mem::take(&mut matrix.rows_mut()[index]);
         resident -= row.nonzeros();
@@ -391,7 +399,7 @@ pub(crate) fn accumulated_sweep_rows_against_pivots<F: FiniteField>(
                     let live = resident + accumulator.nonzeros();
                     statistics.peak_nonzeros = statistics.peak_nonzeros.max(live);
                     if live > max_nonzeros {
-                        return Err(live);
+                        return Err(Halt::Entries(live));
                     }
                 }
             }
@@ -410,7 +418,7 @@ pub(crate) fn accumulated_sweep_rows_against_pivots<F: FiniteField>(
 }
 
 /// Rows `[first..]` through [`eliminate_from`], or with `uncounted` through
-/// [`eliminate_from_uncounted`] (#1818, off at every preset).
+/// [`eliminate_from_uncounted`] (#1818, off at every preset). Both read `stop` before every row.
 #[allow(clippy::too_many_arguments)]
 fn eliminate_rows<F: FiniteField>(
     matrix: &mut SparseMatrix<F>,
@@ -421,7 +429,8 @@ fn eliminate_rows<F: FiniteField>(
     accumulator: &mut DenseAccumulator<F>,
     max_nonzeros: usize,
     uncounted: bool,
-) -> Result<(), usize> {
+    stop: Stop<'_>,
+) -> Result<(), Halt> {
     if uncounted && UNCOUNTED_APPLICATIONS {
         eliminate_from_uncounted(
             matrix,
@@ -431,6 +440,7 @@ fn eliminate_rows<F: FiniteField>(
             resident,
             accumulator,
             max_nonzeros,
+            stop,
         )
     } else {
         eliminate_from(
@@ -441,11 +451,13 @@ fn eliminate_rows<F: FiniteField>(
             resident,
             accumulator,
             max_nonzeros,
+            stop,
         )
     }
 }
 
 /// Rows `[first..]` reduced through `accumulator` against `pivot_of_column`.
+#[allow(clippy::too_many_arguments)]
 fn eliminate_from<F: FiniteField>(
     matrix: &mut SparseMatrix<F>,
     first: usize,
@@ -454,7 +466,8 @@ fn eliminate_from<F: FiniteField>(
     resident: &mut usize,
     accumulator: &mut DenseAccumulator<F>,
     max_nonzeros: usize,
-) -> Result<(), usize> {
+    stop: Stop<'_>,
+) -> Result<(), Halt> {
     #[cfg(feature = "research-work")]
     let mut allocated = if crate::linalg::work::enabled() {
         matrix.entry_capacity()
@@ -470,6 +483,9 @@ fn eliminate_from<F: FiniteField>(
         std::mem::size_of::<(usize, F)>(),
     );
     for index in first..matrix.num_rows() {
+        if stop.requested() {
+            return Err(Halt::Stopped);
+        }
         #[cfg(feature = "research-work")]
         let _discovery = crate::linalg::work::discovery_row(index);
         // Taken out so the pivot rows, which are still in the matrix, can be read while this one
@@ -504,7 +520,7 @@ fn eliminate_from<F: FiniteField>(
                     let live = *resident + accumulator.nonzeros();
                     statistics.peak_nonzeros = statistics.peak_nonzeros.max(live);
                     if live > max_nonzeros {
-                        return Err(live);
+                        return Err(Halt::Entries(live));
                     }
                 }
                 None => {
@@ -548,6 +564,7 @@ fn eliminate_from<F: FiniteField>(
 /// bound stops showing it. Rows, statistics and the budget's error are [`eliminate_from`]'s; the
 /// oracle tests hold it to them. Never reached under `research-work`, whose density trace reads
 /// the count on every application.
+#[allow(clippy::too_many_arguments)]
 fn eliminate_from_uncounted<F: FiniteField>(
     matrix: &mut SparseMatrix<F>,
     first: usize,
@@ -556,11 +573,15 @@ fn eliminate_from_uncounted<F: FiniteField>(
     resident: &mut usize,
     accumulator: &mut DenseAccumulator<F>,
     max_nonzeros: usize,
-) -> Result<(), usize> {
+    stop: Stop<'_>,
+) -> Result<(), Halt> {
     // Every caller has checked the input against the budget, and every later peak passed the
     // check, so an application that cannot pass the peak cannot pass the budget either.
     debug_assert!(statistics.peak_nonzeros <= max_nonzeros);
     for index in first..matrix.num_rows() {
+        if stop.requested() {
+            return Err(Halt::Stopped);
+        }
         // Taken out so the pivot rows, which are still in the matrix, can be read while this one
         // is rewritten. A pivot's index is always one already processed, so never this one.
         let row = std::mem::take(&mut matrix.rows_mut()[index]);
@@ -614,7 +635,7 @@ fn eliminate_from_uncounted<F: FiniteField>(
                     let live = *resident + bound;
                     statistics.peak_nonzeros = statistics.peak_nonzeros.max(live);
                     if live > max_nonzeros {
-                        return Err(live);
+                        return Err(Halt::Entries(live));
                     }
                 }
                 None => {
@@ -904,7 +925,9 @@ mod tests {
                 &mut accumulator,
                 max_nonzeros,
                 uncounted,
+                crate::linalg::Stop::NEVER,
             )
+            .map_err(crate::linalg::Halt::entries)
         } else {
             reference_eliminate_from(
                 &mut matrix,

@@ -2,7 +2,7 @@ use crate::{
     fields::ConcurrentJob,
     linalg::{
         sparse::{EliminationStatistics, SparseMatrix, SparseRow},
-        DenseAccumulator,
+        DenseAccumulator, Halt, Stop,
     },
     FiniteField,
 };
@@ -31,7 +31,8 @@ pub(crate) fn full<F: FiniteField>(
     max_entries: usize,
     mask_bytes: usize,
     statistics: &mut EliminationStatistics,
-) -> Result<(usize, Report), usize> {
+    stop: Stop<'_>,
+) -> Result<(usize, Report), Halt> {
     #[cfg(feature = "research-work")]
     crate::linalg::work::memory(
         matrix.nonzeros(),
@@ -40,8 +41,12 @@ pub(crate) fn full<F: FiniteField>(
         mask_bytes,
         std::mem::size_of::<(usize, F)>(),
     );
-    let visits =
-        crate::linalg::sparse::back_substitute_pivots_within(matrix, max_entries, statistics)?;
+    let visits = crate::linalg::sparse::back_substitute_pivots_stoppable(
+        matrix,
+        max_entries,
+        statistics,
+        stop,
+    )?;
     Ok((
         visits,
         Report {
@@ -63,6 +68,26 @@ pub fn finish<F: FiniteField>(
     max_workspace: usize,
     statistics: &mut EliminationStatistics,
 ) -> Result<(usize, Report), usize> {
+    finish_stoppable(
+        matrix,
+        selected_columns,
+        max_entries,
+        max_workspace,
+        statistics,
+        Stop::NEVER,
+    )
+    .map_err(Halt::entries)
+}
+
+/// [`finish`], reading `stop` before every target (#2603).
+pub(crate) fn finish_stoppable<F: FiniteField>(
+    matrix: &mut SparseMatrix<F>,
+    selected_columns: &[bool],
+    max_entries: usize,
+    max_workspace: usize,
+    statistics: &mut EliminationStatistics,
+    stop: Stop<'_>,
+) -> Result<(usize, Report), Halt> {
     #[cfg(feature = "research-work")]
     use std::mem::size_of;
     debug_assert_eq!(selected_columns.len(), matrix.num_columns());
@@ -85,7 +110,13 @@ pub fn finish<F: FiniteField>(
         .and_then(|bound| bound.checked_add(columns));
     let workspace = workspace_bytes::<F>(columns);
     if reservation.is_none_or(|n| n > max_entries) || workspace.is_none_or(|n| n > max_workspace) {
-        return full(matrix, max_entries, selected_columns.len(), statistics);
+        return full(
+            matrix,
+            max_entries,
+            selected_columns.len(),
+            statistics,
+            stop,
+        );
     }
     let mut report = Report {
         workspace_bytes: workspace.unwrap(),
@@ -110,6 +141,9 @@ pub fn finish<F: FiniteField>(
         let index = pivots[lead];
         if index == usize::MAX || !selected_columns[lead] {
             continue;
+        }
+        if stop.requested() {
+            return Err(Halt::Stopped);
         }
         let original = matrix.row(index);
         let original_len = original.nonzeros();
@@ -192,6 +226,10 @@ pub fn finish<F: FiniteField>(
 /// cut so that retention stays under a sixteenth of the resident entries (or one dense row per
 /// worker, if larger), and the reservation is [`finish`]'s plus that retention plus one dense row
 /// per further worker.
+///
+/// `Some(Err(Halt::Stopped))` once `stop` is requested: each worker reads it before every target
+/// and the caller after every wave (#2603). The matrix is then partially finished and must not be
+/// read.
 pub(crate) fn finish_parallel<F: FiniteField>(
     matrix: &mut SparseMatrix<F>,
     selected_columns: &[bool],
@@ -199,7 +237,8 @@ pub(crate) fn finish_parallel<F: FiniteField>(
     max_workspace: usize,
     workers: usize,
     statistics: &mut EliminationStatistics,
-) -> Option<(usize, Report)> {
+    stop: Stop<'_>,
+) -> Option<Result<(usize, Report), Halt>> {
     debug_assert_eq!(selected_columns.len(), matrix.num_columns());
     crate::linalg::concurrent::Dispatch::<F>::for_field()?;
     let columns = matrix.num_columns();
@@ -216,7 +255,7 @@ pub(crate) fn finish_parallel<F: FiniteField>(
         .map(|lead| pivots[lead])
         .collect();
     if targets.is_empty() {
-        return Some((0, Report::default()));
+        return Some(Ok((0, Report::default())));
     }
     let retention_cap = (matrix.nonzeros() / 16).max(columns.saturating_mul(workers));
     let mut waves = vec![0];
@@ -263,10 +302,15 @@ pub(crate) fn finish_parallel<F: FiniteField>(
             pivots: &pivots,
             targets: wave,
             workers,
+            stop,
         };
         let Ok(finished) = F::run_concurrent(job) else {
             unreachable!("a field with concurrent elimination runs concurrent jobs")
         };
+        // A stopped worker leaves its later targets unfinished, so the wave is not written back.
+        if stop.requested() {
+            return Some(Err(Halt::Stopped));
+        }
         let held: usize = finished.iter().map(|f| f.row.capacity()).sum();
         report.peak_capacity_entries = report
             .peak_capacity_entries
@@ -288,7 +332,7 @@ pub(crate) fn finish_parallel<F: FiniteField>(
         }
     }
     statistics.final_nonzeros = resident;
-    Some((report.targets, report))
+    Some(Ok((report.targets, report)))
 }
 
 /// One target's finished row and what reducing it cost.
@@ -305,6 +349,7 @@ struct Wave<'a, F: FiniteField> {
     pivots: &'a [usize],
     targets: &'a [usize],
     workers: usize,
+    stop: Stop<'a>,
 }
 
 impl<F: FiniteField> Wave<'_, F> {
@@ -339,6 +384,7 @@ impl<F: FiniteField> ConcurrentJob<F> for Wave<'_, F> {
             return self
                 .targets
                 .iter()
+                .take_while(|_| !self.stop.requested())
                 .map(|&index| self.reduce(&mut accumulator, index))
                 .collect();
         }
@@ -356,6 +402,9 @@ impl<F: FiniteField> ConcurrentJob<F> for Wave<'_, F> {
                 let Some(&index) = wave.targets.get(position) else {
                     break done;
                 };
+                if wave.stop.requested() {
+                    break done;
+                }
                 done.push((position, wave.reduce(&mut accumulator, index)));
             }
         })
@@ -365,7 +414,8 @@ impl<F: FiniteField> ConcurrentJob<F> for Wave<'_, F> {
         for (position, finished) in parts.into_iter().flatten() {
             slots[position] = Some(finished);
         }
-        slots.into_iter().map(Option::unwrap).collect()
+        // Every slot is filled unless a worker stopped, and then the caller discards the wave.
+        slots.into_iter().map_while(|slot| slot).collect()
     }
 }
 
@@ -569,7 +619,9 @@ mod tests {
                         usize::MAX,
                         workers,
                         &mut stats,
+                        Stop::NEVER,
                     )
+                    .unwrap()
                     .unwrap();
                     assert_eq!(actual, expected, "seed {seed}, {workers} workers");
                     assert_eq!(targets, visits);
@@ -611,6 +663,7 @@ mod tests {
             usize::MAX,
             4,
             &mut EliminationStatistics::default(),
+            Stop::NEVER,
         );
         assert!(declined.is_none());
         assert_eq!(actual, matrix);

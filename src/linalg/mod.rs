@@ -38,6 +38,7 @@ mod pivots;
 #[cfg(feature = "research-work")]
 pub mod selective;
 pub mod sparse;
+mod stop;
 mod vector;
 mod vector_indexing;
 mod vector_ops;
@@ -51,4 +52,5 @@ pub use echelon::{reduce_rows_against_pivots_with, row_echelon_with, Backend};
 pub use gauss_jordan::gauss_jordan_elimination;
 pub use matrix::*;
 pub(crate) use pivots::PivotIndex;
+pub(crate) use stop::{Halt, Stop};
 pub use vector::{Vector, VectorParams};

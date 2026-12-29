@@ -12,7 +12,7 @@ use crate::{
         concurrent,
         dispatch::{select, Kernel, Request},
         sparse::{EliminationStatistics, SparseMatrix},
-        Backend,
+        Backend, Halt, Stop,
     },
     FiniteField,
 };
@@ -182,6 +182,11 @@ pub(crate) struct Late {
 }
 
 impl Late {
+    /// The armed budget, read as passed (#2603).
+    pub(crate) fn at((clock, budget): (Instant, Duration)) -> Self {
+        Self { clock, budget }
+    }
+
     /// The batch loop's own stop for the batch of `pairs`, at its selection degree.
     #[cold]
     #[inline(never)]
@@ -222,7 +227,7 @@ thread_local! {
 /// without a budget compiles as it did before.
 #[cold]
 #[inline(never)]
-fn watched(deadline: (Instant, Duration)) -> Arc<AtomicBool> {
+pub(super) fn watched(deadline: (Instant, Duration)) -> Arc<AtomicBool> {
     WATCHDOG.with_borrow_mut(|slot| {
         if let Some(watchdog) = slot.as_ref().filter(|w| w.deadline == deadline) {
             return Arc::clone(&watchdog.cancel);
@@ -258,7 +263,8 @@ pub(crate) fn unwatch() {
 }
 
 /// A batch's candidate finishing on worker threads (#845): the visits, the report and the worker
-/// count, or `None`, with the matrix untouched, for the caller's serial kernel.
+/// count, or `None`, with the matrix untouched, for the caller's serial kernel. `Some(Err)` is
+/// `stop` requested during the pass (#2603).
 ///
 /// Gated like the forward pass, with the selected targets as the rows and their entries as the
 /// work.
@@ -269,7 +275,8 @@ pub(crate) fn finish<F: FiniteField>(
     selected: &[bool],
     allowance: usize,
     statistics: &mut EliminationStatistics,
-) -> Option<(usize, super::candidate::Report, usize)> {
+    stop: Stop<'_>,
+) -> Option<Result<(usize, super::candidate::Report, usize), Halt>> {
     let (targets, entries) = matrix
         .rows()
         .iter()
@@ -278,15 +285,16 @@ pub(crate) fn finish<F: FiniteField>(
             (rows + 1, entries + row.nonzeros())
         });
     let (_, config, _) = gate::<F>(setting, backend, targets, entries, allowance, None)?;
-    let (visits, report) = super::candidate::finish_parallel(
+    let finished = super::candidate::finish_parallel(
         matrix,
         selected,
         allowance,
         super::candidate::WORKSPACE_LIMIT,
         config.workers,
         statistics,
+        stop,
     )?;
-    Some((visits, report, config.workers))
+    Some(finished.map(|(visits, report)| (visits, report, config.workers)))
 }
 
 /// The handle and configuration for a block of `lower_rows` rows and `lower_nonzeros` entries to

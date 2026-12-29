@@ -10,6 +10,7 @@ mod elimination;
 mod matrix;
 mod row;
 
+pub(crate) use elimination::{back_substitute_pivots_stoppable, row_echelon_stoppable};
 pub use elimination::{
     back_substitute_pivots_within, reduced_row_echelon, reduced_row_echelon_tracked,
     reduced_row_echelon_within, row_echelon, row_echelon_within, EliminationStatistics,
