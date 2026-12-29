@@ -1,0 +1,156 @@
+{
+  "schema": "extension-field-manifest-v1",
+  "issue": 2010,
+  "qualified_by": "#2006 (PR #2260): docs/research/2006-openf4-binary-extensions.md",
+  "task": "reduced Groebner basis, monic, under grevlex",
+  "order": {
+    "name": "grevlex",
+    "variables": "x1 > x2 > ... > xn, declared to every engine in that order",
+    "engine_names": "OpenF4 receives v000, v001, ... (the adapter's renaming, #2006 section 3); Singular and Zeebra receive x1..xn"
+  },
+  "admitted_moduli_bits": [
+    "0x13",
+    "0x11d",
+    "0x11b"
+  ],
+  "fields": [
+    {
+      "label": "gf16",
+      "characteristic": 2,
+      "degree": 4,
+      "defining_polynomial": "t^4+t+1",
+      "modulus_bits": "0x13",
+      "crate_type": "Gf16 = BinaryFieldElement<X4_X_1>",
+      "singular": "(2^4,a), a checked to be a root of t^4+t+1"
+    },
+    {
+      "label": "gf256-0x11d",
+      "characteristic": 2,
+      "degree": 8,
+      "defining_polynomial": "t^8+t^4+t^3+t^2+1",
+      "modulus_bits": "0x11d",
+      "crate_type": "Gf256Mq = BinaryFieldElement<X8_X4_X3_X2_1>",
+      "singular": "(2^8,a), a checked to be a root of t^8+t^4+t^3+t^2+1"
+    },
+    {
+      "label": "gf256-0x11b",
+      "characteristic": 2,
+      "degree": 8,
+      "defining_polynomial": "t^8+t^4+t^3+t+1",
+      "modulus_bits": "0x11b",
+      "crate_type": "Gf256 = BinaryFieldElement<X8_X4_X3_X_1>",
+      "singular": "refused: Singular's (2^8,a) is 0x11d"
+    },
+    {
+      "label": "gf31",
+      "characteristic": 31,
+      "degree": 1,
+      "crate_type": "Zp31",
+      "singular": "ring (31)",
+      "role": "prime-field control, the denominator of #2006's extension premium"
+    }
+  ],
+  "field_order": [
+    "gf16",
+    "gf256-0x11d",
+    "gf256-0x11b",
+    "gf31"
+  ],
+  "families": [
+    {
+      "name": "mq",
+      "sizes": [
+        8,
+        10,
+        12,
+        14,
+        16,
+        18,
+        20,
+        22
+      ],
+      "size_is": "n variables, m = 2n equations"
+    },
+    {
+      "name": "bilinear",
+      "sizes": [
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+      ],
+      "size_is": "k: 2k variables, m = 2k + 2 equations"
+    }
+  ],
+  "seeds": {
+    "held_out": 2010,
+    "stream": "SHA-256 of '<held_out>/<row>/<field>/<counter>', first 8 bytes little-endian, rejection-sampled below the field's order",
+    "development_excluded": 2006,
+    "development_note": "#2006's rows (seed 2006, Rust StdRng) were the qualification rows; none is reused here"
+  },
+  "digests": {
+    "mq-n8-m16@gf16": "370e4966a9e97c8792ebd8ff65a7029e1aa52e7bd5d8ea75f167c21ed53ba161",
+    "mq-n10-m20@gf16": "be1a614d8ee3514a15873193d660618cdb5dd95d4f7714c34b66fecafcc81a25",
+    "mq-n12-m24@gf16": "8d1b16c972cabb136bcd156834a7ab369132435bd7f558a34d56c02da78a394c",
+    "mq-n14-m28@gf16": "a06cb0fea10c7cd7e7b92ae7d3a21d03a49e8d3fee628dd5fd7a3347d69d84ab",
+    "mq-n16-m32@gf16": "0081b1306a4fc644c3734d6c66505e8a845e8264299cbd0da9bc552b03e37610",
+    "mq-n18-m36@gf16": "8a62eca9501bb0fa1519122de1f1fd12423152aebe68c342dfcb2c7ca68c7ce0",
+    "mq-n20-m40@gf16": "aff4179e0ec28a523fe04da75911c02857c0f1dfbbdb64e3f1ddb968de1d316b",
+    "mq-n22-m44@gf16": "0f36968671c96bb899bf28011eaaf7dc9568a135613705f5239eab5d9a7dd6a0",
+    "mq-n8-m16@gf256-0x11d": "eb180e017c660dda86b045a86b717a31b9a9e5318032c94c91096d882082b46f",
+    "mq-n10-m20@gf256-0x11d": "1b4fd915267fec9e5f12a03b4a1f6621c8b7289a48de884ee6575104addc3464",
+    "mq-n12-m24@gf256-0x11d": "919043abe3493115196d7fc7d649e31160980cee9aa16bb4c928275a79ff0467",
+    "mq-n14-m28@gf256-0x11d": "219bb1572b6ea3f103654c048c950839d7448cbfa54e0a4b9474d8f3d07e450d",
+    "mq-n16-m32@gf256-0x11d": "6f5acecd4e6aa1cc8ce88162edc24d46cb0badb0d9cedbe0d403c2ead8a84be4",
+    "mq-n18-m36@gf256-0x11d": "ce03ef33f57dc24090e091dce7599380c6f0a39b8295b72faf45b4245033a96b",
+    "mq-n20-m40@gf256-0x11d": "010ceec6155403cc86780ba0e8dd107fe268145d7370832f69de38c6160da68d",
+    "mq-n22-m44@gf256-0x11d": "2113e26ccf8ae3cfed7a76796e34cb371a2240070d7c83a84b4a88aca97248c3",
+    "mq-n8-m16@gf256-0x11b": "5c798e76f092086b508d7042af5940ccb31963e1c420681fdfb3a5435bcca277",
+    "mq-n10-m20@gf256-0x11b": "8d59b9d9dfa129d2912b8608c7ce059c5d9afb28f2cd6414d21a9c7cc756291e",
+    "mq-n12-m24@gf256-0x11b": "166046a1104fd2b1b3ac4e8e2e2cbe356f308f283acbe5d24c34b2a78596dd0f",
+    "mq-n14-m28@gf256-0x11b": "8c7f22d2d909eac683e0d84a98022f23d4e097438514af9cdbcde18a62315574",
+    "mq-n16-m32@gf256-0x11b": "aabafd0492cbba8172f157dc782ff1ed7cd37527ff6f36df752c25b9cc0cfd24",
+    "mq-n18-m36@gf256-0x11b": "767c86d9e5e30d3d2ae39d05bf0baabfcfbd477bd5b11ca7689c538cfb704691",
+    "mq-n20-m40@gf256-0x11b": "74b5c0274ed4b13517ddca156ed04cdee35d361af836d47eecc57c912fbacc5b",
+    "mq-n22-m44@gf256-0x11b": "6c763cce6f6d28b9e926cf464b11eae51310d11d0d54e396fda08390b8eaf0cd",
+    "mq-n8-m16@gf31": "cf57ab189c0a4ce128d9a45cc4204fcdf89f365855dad41a7321d54a4c409f30",
+    "mq-n10-m20@gf31": "1f450642d10ad159dc1e3b60b17a1a91d7cd76a27226771eba2299a73def5697",
+    "mq-n12-m24@gf31": "04a9f97ecf0c4383b9af3dff302e44b4f456fae114863caa9630c9af061fbdbe",
+    "mq-n14-m28@gf31": "d48af492f477a103e73a29f9398e4ed4e50ef141385c6989522e989b19bb196b",
+    "mq-n16-m32@gf31": "1e8fd8e4f4cc48694555491aa939cd6c10895d76f8a3155ad3e80fec0ba882a0",
+    "mq-n18-m36@gf31": "26d3fd58cd6936fc9a53edaa3ad4d7541eb0823189689a7b1dbe2a71c5f2c87a",
+    "mq-n20-m40@gf31": "801847c1448a92fa42c656d7f26906dc0b7e323e815da7929c7d242249bf089b",
+    "mq-n22-m44@gf31": "d54a884e1ed7f3e136fd49fd2f567014798440f56fe17828ca746e948c7b0a52",
+    "bilinear-4x4-m10@gf16": "b805a0feda75cdc775bcdec6a8f743c6806d64aa58f9b4c82d3383b718a0895c",
+    "bilinear-5x5-m12@gf16": "435c88113916519cfe4740c1c8495f2ad8a3f82e7842e5fc53c1a41bf297d360",
+    "bilinear-6x6-m14@gf16": "897ecfff3297d57b53afbcec8b0e133071ff7142ae6813307c74a513b01c97c0",
+    "bilinear-7x7-m16@gf16": "1292a1948d12127f8b72570f5af3148bdc7b88c31166ff1de47ea3f5b4a958df",
+    "bilinear-8x8-m18@gf16": "77ff78044fb74faf1540045cfb3f8d946f030f3ab3f69e0ad9364c081135fc1b",
+    "bilinear-9x9-m20@gf16": "ad0c9f9af80ff2e9edfcb7758cca76b4f51c2e1d7a3af82bb0c17ce12a534685",
+    "bilinear-10x10-m22@gf16": "0b9ba348ea77c21edfca1d1442ab3c0e5874e16e90d0af9c3ee87b486944de06",
+    "bilinear-4x4-m10@gf256-0x11d": "ee6f9aaa5322fb7c9972d8982a1b0444397294d413814ffa1b47dd20e26d40b4",
+    "bilinear-5x5-m12@gf256-0x11d": "3a9e7473c5d3b6cfb045807e6aa4284991954582a8d98e4da93216425e8cccdd",
+    "bilinear-6x6-m14@gf256-0x11d": "f33d2d35631058bbc51b9bcefc081ca9884d5fd746d31599e7f1350e90b3da61",
+    "bilinear-7x7-m16@gf256-0x11d": "2cb1ecf87dcb7ec7b38a194ace4c7293869e494a7b0341a68763a51f4c09a2ed",
+    "bilinear-8x8-m18@gf256-0x11d": "187ec8c34b8e6e7726935f78db110d71f058ffa28bf465c0cbe7690e6c1d1820",
+    "bilinear-9x9-m20@gf256-0x11d": "62f08f1d9440614ad374e9d6ebaedbde91fcd379541b2d3f5ce187351f67463d",
+    "bilinear-10x10-m22@gf256-0x11d": "fd1ca43c0b5b0dd690df1849c87457775130b6b10e097389e10f0effade74775",
+    "bilinear-4x4-m10@gf256-0x11b": "b2f8056b9fb35cd9618ce4d8fc8b6a9480d48085fc1f8d1f28715b4ccb664bda",
+    "bilinear-5x5-m12@gf256-0x11b": "6ebd44e12d663b4b3dfba7bbef223ed2f450bddfa03070ddffda0a68a2a2e0b3",
+    "bilinear-6x6-m14@gf256-0x11b": "cb88acb5b8cc7431f88325e9fe6b8338c5e709cc08e68faef5baab63ba4cf766",
+    "bilinear-7x7-m16@gf256-0x11b": "b2eee315fb04dbb2c932cd112c0e8f82fb715cf0c030c45762e766173cb199df",
+    "bilinear-8x8-m18@gf256-0x11b": "428e7ae33164a1ae3d0a1cd91050fb547ba4ede4a2038da2f61afd772453a616",
+    "bilinear-9x9-m20@gf256-0x11b": "4d16507b779fed87e711153c03d1bd46f9f3236496d08dac9535d9f6240a5630",
+    "bilinear-10x10-m22@gf256-0x11b": "0a2674f76c5dadd216128a10eb0c9531f649ceea68a31cbf4b64fc4946af0207",
+    "bilinear-4x4-m10@gf31": "74f9b6a3a6e637972a4d38a252bacefc32b8be576440431730ae47318286f0f3",
+    "bilinear-5x5-m12@gf31": "5d1fc33ea3a64955a4d46147e2a89e855479080f88d16b9f2e0d6b6c86ed5421",
+    "bilinear-6x6-m14@gf31": "0c2b3c7de09149021345f488781143e7a671de0b2ab7b3f67a831e87da4baff8",
+    "bilinear-7x7-m16@gf31": "817ed97db75069647d8d94bd6b59b09d9748d838deaaf345f9785ca2f6fb1cf9",
+    "bilinear-8x8-m18@gf31": "eef479e0454f400c7021dd4d3c842ed70b767f86110417b7476b096ea0686b48",
+    "bilinear-9x9-m20@gf31": "679ffeb66d329a4b99118dc0c3010cfaeabdf377c35dca688799e25427303314",
+    "bilinear-10x10-m22@gf31": "6af577a1653ae4d4585ec1288d1b2d1d9136ef79610caa029afada25762341ea"
+  }
+}

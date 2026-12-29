@@ -34,8 +34,9 @@ use super::{
     binary,
     contract::{canonical_generator, generators_agree},
     process::{Invocation, Supervisor},
-    Answer, ExternalSolver, FieldSpec, Instance, LimitStop, Limits, Measurement, RunFailure,
-    RunReport, RunStatus, Support, Task, ToolVersion, Unsupported, Verification, ZeebraSolver,
+    Answer, ExternalSolver, FieldSpec, Instance, Invariants, LimitStop, Limits, Measurement,
+    RunFailure, RunReport, RunStatus, Support, Task, ToolVersion, Unsupported, Verification,
+    ZeebraSolver,
 };
 use crate::MonomialOrder;
 use std::{
@@ -401,6 +402,7 @@ pub struct OpenF4Solver {
     work_dir: PathBuf,
     runs: u64,
     reference: ZeebraSolver,
+    verifying: bool,
 }
 
 impl OpenF4Solver {
@@ -421,6 +423,7 @@ impl OpenF4Solver {
             work_dir,
             runs: 0,
             reference: ZeebraSolver::new(),
+            verifying: true,
         })
     }
 
@@ -445,6 +448,17 @@ impl OpenF4Solver {
     /// lacks.
     pub fn with_reference(mut self, reference: ZeebraSolver) -> Self {
         self.reference = reference;
+        self
+    }
+
+    /// Return OpenF4's basis as [`RunStatus::Complete`] without computing Zeebra's (#2010).
+    ///
+    /// For a harness that checks the basis itself, outside the attempt: a comparison at the
+    /// largest rungs, where Zeebra may not finish inside the same wall, and where a reference solve
+    /// inside the attempt would be charged to its memory cap. The answer's only invariant is the
+    /// basis cardinality.
+    pub fn unverified(mut self) -> Self {
+        self.verifying = false;
         self
     }
 
@@ -568,6 +582,12 @@ impl ExternalSolver for OpenF4Solver {
             }
             measurement.stages = engine_stages(&text);
             let basis = parse_basis(&std::fs::read_to_string(&basis_path)?, instance)?;
+            if !self.verifying {
+                let invariants = Invariants::none().with_basis_cardinality(basis.len());
+                return Ok(RunStatus::Complete(
+                    Answer::from_invariants(invariants).with_basis(basis),
+                ));
+            }
             let start = Instant::now();
             let trusted = self.reference.clone().run(
                 instance,
@@ -604,7 +624,6 @@ impl ExternalSolver for OpenF4Solver {
 mod tests {
     use super::*;
     use crate::fields::{Gf16, Gf256, Gf256Mq, X4_X_1, X8_X4_X3_X2_1, X8_X4_X3_X_1};
-    use crate::grobner::external::Invariants;
 
     const GREVLEX: MonomialOrder = MonomialOrder::GradedReverseLexicographic;
 
@@ -932,6 +951,40 @@ mod tests {
                 "a basis over the other modulus passed against {modulus}"
             );
         }
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// Unverified, the adapter returns OpenF4's basis as `Complete` without running Zeebra, so a
+    /// reference that cannot serve the row's width is not consulted; the basis is the one the
+    /// verified run returns.
+    #[test]
+    fn test_an_unverified_run_returns_the_basis_without_a_reference() {
+        let dir = std::env::temp_dir().join(format!("openf4-unverified-{}", std::process::id()));
+        let reference = ZeebraSolver::new()
+            .with_binary_instantiation::<6, X4_X_1>()
+            .unwrap();
+        let Some(mut verified) = pinned(&dir, reference) else {
+            return;
+        };
+        let mut unverified = OpenF4Solver::from_env(dir.join("unverified"))
+            .unwrap()
+            .unverified();
+        let (row, _) = binary::planted_dense_mq::<6, Gf16>(2010, gf16());
+        let checked = verified.run(&row, Task::ReducedGrobnerBasis, &limits());
+        let report = unverified.run(&row, Task::ReducedGrobnerBasis, &limits());
+        let RunStatus::Complete(answer) = &report.status else {
+            panic!("{:?}", report.status);
+        };
+        assert_eq!(answer.basis, checked.status.answer().unwrap().basis);
+        assert_eq!(
+            answer.invariants.basis_cardinality,
+            answer.basis.as_ref().map(Vec::len)
+        );
+        assert!(report
+            .measurement
+            .stages
+            .iter()
+            .all(|(stage, _)| stage != "independent-verification"));
         let _ = std::fs::remove_dir_all(dir);
     }
 
