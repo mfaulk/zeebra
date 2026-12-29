@@ -137,12 +137,12 @@ fn field<F: KnownOrder>(name: &str, sizes: &[usize], thresholds: &[usize], reps:
             .map(|(i, d)| (thresholds[i], *d))
             .expect("at least one threshold");
         let mut row = format!(
-            "| {n} | {:.4} | {:.4} |",
+            "| {n} | {:.7} | {:.7} |",
             best[0].as_secs_f64(),
             best[1].as_secs_f64()
         );
         for d in &best[2..] {
-            row.push_str(&format!(" {:.4} |", d.as_secs_f64()));
+            row.push_str(&format!(" {:.7} |", d.as_secs_f64()));
         }
         row.push_str(&format!(
             " {fastest} | {:.3} |",
@@ -168,7 +168,7 @@ fn field<F: KnownOrder>(name: &str, sizes: &[usize], thresholds: &[usize], reps:
                 }
             }
             println!(
-                "| {n} | {label} | {:.4} | {:.4} | {:.4} | {:.4} |",
+                "| {n} | {label} | {:.7} | {:.7} | {:.7} | {:.7} |",
                 best[0].as_secs_f64(),
                 best[1].as_secs_f64(),
                 best[2].as_secs_f64(),

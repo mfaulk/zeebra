@@ -63,35 +63,56 @@ use crate::{
     FiniteField,
 };
 
-/// Point count above which [`interpolate`] builds a tree, for an element of at most 4 bytes.
+/// Point counts above which [`interpolate`] builds a tree, per element width: at most 4 bytes, 5
+/// to 8, wider.
 ///
-/// Measured by `examples/subproduct_crossover.rs`, not derived: the largest swept `n` at which the
-/// tree does **not** win by more than 10%. When measured, the tree could not pay at small `n`
-/// because it allocated `O(n log n)` polynomial objects where the quadratic form works in two flat
-/// arrays — measured at 37 bytes per point against 5 — and because its divisions only reach #193's
-/// Newton route once a node's modulus passes *that* crossover, 1024 coefficients at this width.
-/// #2561 removed the per-node allocations, so this and the other tiers are probably now high
-/// (#2583 re-sweeps them).
-pub(crate) const TREE_CROSSOVER_32_BIT: usize = 64;
+/// Measured by `examples/subproduct_crossover.rs`, not derived. #162 read 64 / 128 / 128 off a tree
+/// that allocated a polynomial per node, 37 bytes per point against the quadratic form's 5. #2561
+/// stored its levels flat, and #2583 re-swept every `n` from 20 to 300 on an M4 Pro: the tree now
+/// wins from 29 points over KoalaBear and 38 over Mersenne-31, and from 26 over Goldilocks and 23
+/// over `2^64 - 59`, so aarch64 takes 40 and 28, the first sizes past which every field's tree is
+/// ahead by more than 3%. x86 keeps #162's values until the bench host re-reads them. The wide
+/// tier was not re-swept.
+#[cfg(target_arch = "aarch64")]
+const TREE_CROSSOVER: [usize; 3] = [40, 28, 128];
+#[cfg(not(target_arch = "aarch64"))]
+const TREE_CROSSOVER: [usize; 3] = [64, 128, 128];
 
-/// The same, for an element of 5 to 8 bytes.
-pub(crate) const TREE_CROSSOVER_64_BIT: usize = 128;
-
-/// The same, for an element wider than 8 bytes. Measured over BN254 `Fr`.
-pub(crate) const TREE_CROSSOVER_WIDE: usize = 128;
-
-/// The measured crossover for `F`, the single source of truth for the dispatch.
+/// The measured interpolation crossover for `F`, the single source of truth for that dispatch.
 ///
-/// Three tiers for the same reason `karatsuba_base_case` has three — but, unlike that base case's
-/// 12x fall across these widths and #193's 8x, this crossover is **nearly flat**: 64 at 4 bytes
-/// and 128 at every width above it. Both arms' cost is field multiplications in roughly the same
-/// proportion, so widening the element scales the two sides together and the crossing barely
-/// moves. The 4-byte tier is kept because it genuinely differs, not for symmetry with the others.
+/// Three tiers for the same reason `karatsuba_base_case` has three. Both arms' cost is field
+/// multiplications in roughly the same proportion, so widening the element scales the two sides
+/// together and the crossing moves much less than that base case's 12x or #193's 8x.
 pub(crate) fn tree_crossover<F: FiniteField>() -> usize {
+    TREE_CROSSOVER[width_tier::<F>()]
+}
+
+/// Point counts above which [`multipoint_evaluate`] builds a tree instead of running Horner at
+/// each point, per element width as [`TREE_CROSSOVER`].
+///
+/// Separate from interpolation's since #2583: once the tree stopped allocating per node, the two
+/// crossings came apart. Interpolation's quadratic form does `n^2` work in two passes; Horner's
+/// `n^2` is one tight loop, so the tree has to be larger before it pays — 49 points over
+/// Mersenne-31, 41 over KoalaBear, 39 over Goldilocks, 30 over `2^64 - 59` on an M4 Pro. aarch64
+/// takes 52 and 40, where every field's tree is ahead by more than 3%; x86 keeps the shared
+/// 64 / 128 until the bench host re-reads it.
+#[cfg(target_arch = "aarch64")]
+const EVALUATION_CROSSOVER: [usize; 3] = [52, 40, 128];
+#[cfg(not(target_arch = "aarch64"))]
+const EVALUATION_CROSSOVER: [usize; 3] = [64, 128, 128];
+
+/// The measured multipoint-evaluation crossover for `F`.
+pub(crate) fn evaluation_crossover<F: FiniteField>() -> usize {
+    EVALUATION_CROSSOVER[width_tier::<F>()]
+}
+
+/// `0` for an element of at most 4 bytes, `1` for 5 to 8, `2` wider: the index into the tiered
+/// crossovers here.
+fn width_tier<F>() -> usize {
     match std::mem::size_of::<F>() {
-        0..=4 => TREE_CROSSOVER_32_BIT,
-        5..=8 => TREE_CROSSOVER_64_BIT,
-        _ => TREE_CROSSOVER_WIDE,
+        0..=4 => 0,
+        5..=8 => 1,
+        _ => 2,
     }
 }
 
@@ -303,16 +324,22 @@ pub(crate) fn derivative<F: FiniteField>(
 /// This is what `fft::evaluate` cannot do: the transform's domain must be the geometric
 /// `1, w, w^2, ...`, and an evaluation–interpolation resultant (#82) needs an arbitrary set.
 ///
-/// Dispatches on the same measured crossover `interpolate` uses, since the cost that decides it
-/// is the tree's; below it, Horner at each point.
+/// Dispatches on its own measured crossover, `evaluation_crossover`; below it, Horner at each
+/// point.
 ///
 /// # Panics
 /// If `points` is empty.
 pub fn multipoint_evaluate<F: FiniteField>(f: &UnivariatePolynomial<F>, points: &[F]) -> Vec<F> {
     assert!(!points.is_empty(), "nothing to evaluate at");
-    if points.len() <= tree_crossover::<F>() {
+    if points.len() <= evaluation_crossover::<F>() {
         return points.iter().map(|x| f.eval(x)).collect();
     }
+    evaluate_by_tree(f, points)
+}
+
+/// The route [`multipoint_evaluate`] takes above [`evaluation_crossover`]: the transform tree where
+/// [`TransformKernel::dispatched`] serves the products, the Karatsuba tree otherwise.
+fn evaluate_by_tree<F: FiniteField>(f: &UnivariatePolynomial<F>, points: &[F]) -> Vec<F> {
     // The top remainder's Newton products reach twice `len f` when `f` outgrows the root.
     let f_len = f.coefficients().len();
     let max_len = if f_len <= points.len() + 1 {
@@ -356,33 +383,28 @@ pub(crate) fn interpolate<F: FiniteField>(points: &[(F, F)]) -> UnivariatePolyno
     tree.combine(&scaled)
 }
 
-/// Zeros above which [`product_of_factors`] beats the naive fold, for an element of at most 4
-/// bytes. Measured by `examples/subproduct_crossover.rs`, not derived.
+/// Zeros above which [`product_of_factors`] beats the naive fold, per element width as
+/// [`TREE_CROSSOVER`]. Measured by `examples/subproduct_crossover.rs`, not derived.
 ///
 /// Separate from [`tree_crossover`] and not reused from it, because the work is different: this
 /// builds the tree and returns the root, where interpolation also evaluates the derivative down it
-/// and accumulates the transposed form back up. A crossover read off one is not the other's — and
-/// measured, they are not: interpolation's is nearly flat across widths at 64/128, where this one
-/// moves by **32x**.
+/// and accumulates the transposed form back up.
 ///
-/// A single constant here would have been a regression. The first version of #560 used 32 for every
-/// width, which over a 4-byte element puts the tree in charge from 33 where the fold is still
-/// **1.6x faster** at 64 and 1.25x at 128.
-pub(crate) const FROM_ZEROS_CROSSOVER_32_BIT: usize = 256;
-
-/// The same, for an element of 5 to 8 bytes. Mersenne-31 in a `u64` and Goldilocks agreed.
-pub(crate) const FROM_ZEROS_CROSSOVER_64_BIT: usize = 32;
-
-/// The same, for an element wider than 8 bytes, measured over BN254 `Fr`.
-pub(crate) const FROM_ZEROS_CROSSOVER_WIDE: usize = 8;
+/// #560 measured 256 / 32 / 8 against the allocating tree, where a single 32 would have made the
+/// 4-byte fold 1.6x faster than the tree at 64. Against #2561's flat tree, #2583's sweep of every
+/// `n` from 20 to 300 on an M4 Pro puts the 4-byte crossing near 23 points, with one exception: 43
+/// zeros, whose odd carries leave an unbalanced root product, still favour the fold by 1.2-1.3x.
+/// aarch64 takes 48, past it; every size from there to 256 is 1.1-2.9x faster on the tree. The
+/// 8-byte tier crosses between 27 and 32 and keeps 32, and x86 keeps #560's values until the
+/// bench host re-reads them.
+#[cfg(target_arch = "aarch64")]
+const FROM_ZEROS_CROSSOVER: [usize; 3] = [48, 32, 8];
+#[cfg(not(target_arch = "aarch64"))]
+const FROM_ZEROS_CROSSOVER: [usize; 3] = [256, 32, 8];
 
 /// The measured crossover for `F`, the single source of truth for `from_zeros`'s dispatch.
 pub(crate) fn from_zeros_crossover<F: FiniteField>() -> usize {
-    match std::mem::size_of::<F>() {
-        0..=4 => FROM_ZEROS_CROSSOVER_32_BIT,
-        5..=8 => FROM_ZEROS_CROSSOVER_64_BIT,
-        _ => FROM_ZEROS_CROSSOVER_WIDE,
-    }
+    FROM_ZEROS_CROSSOVER[width_tier::<F>()]
 }
 
 /// `prod (x - z)` as the tree's root and nothing else.
@@ -432,15 +454,35 @@ pub fn subproduct_evaluate_unstable<F: FiniteField>(
     SubproductTree::build(points).evaluate(f)
 }
 
+/// [`multipoint_evaluate`]'s route above [`evaluation_crossover`], forced at every size, so the sweep
+/// in `examples/subproduct_crossover.rs` times what the crossover actually chooses between.
+///
+/// # Panics
+/// If `points` is empty.
+#[doc(hidden)]
+pub fn tree_evaluate_unstable<F: FiniteField>(f: &UnivariatePolynomial<F>, points: &[F]) -> Vec<F> {
+    assert!(!points.is_empty(), "nothing to evaluate at");
+    evaluate_by_tree(f, points)
+}
+
 /// [`tree_crossover`], reachable from an example binary.
 #[doc(hidden)]
 pub fn tree_crossover_unstable<F: FiniteField>() -> usize {
     tree_crossover::<F>()
 }
 
+/// [`evaluation_crossover`], reachable from an example binary.
+#[doc(hidden)]
+pub fn evaluation_crossover_unstable<F: FiniteField>() -> usize {
+    evaluation_crossover::<F>()
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{derivative, interpolate, multipoint_evaluate, tree_crossover, SubproductTree};
+    use super::{
+        derivative, evaluation_crossover, interpolate, multipoint_evaluate, tree_crossover,
+        SubproductTree,
+    };
     use crate::{
         fields::{Bn254Fr, Mersenne31, PrimeFieldElement64, Zp7},
         identities::{One, Zero},
@@ -736,7 +778,7 @@ mod tests {
     #[test]
     fn test_multipoint_evaluate_dispatches_to_agreeing_routes() {
         type F = PrimeFieldElement64<2_147_483_647>;
-        let crossover = tree_crossover::<F>();
+        let crossover = evaluation_crossover::<F>();
         let mut rng = StdRng::seed_from_u64(0x0016_2009);
         for n in [4usize, crossover, crossover + 1] {
             let xs: Vec<F> = (0..n).map(|_| F::random(&mut rng)).collect();

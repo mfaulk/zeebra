@@ -28,9 +28,9 @@ use crate::poly::univariate::Polynomial;
 ///
 /// `O(n^2)` field operations and `O(n)` memory below the subproduct tree's measured crossover,
 /// `O(M(n) log n)` above it — see `super::subproduct_tree`, which is #162 stage 2. Where the field's
-/// [`FiniteField::transform_root_of_unity`] serves the domain and `n` passes the width's measured
-/// threshold, the tree's large products go through the transform (`super::transform_tree`, #783);
-/// the result is the same polynomial either way.
+/// [`FiniteField::transform_root_of_unity`] serves the domain, `n` passes the width's measured
+/// threshold and the width dispatches there at all, the tree's large products go through the
+/// transform tree (`super::transform_tree`, #783); the result is the same polynomial either way.
 ///
 /// # Arguments
 /// * `points` - Collection of (x,y) points.
@@ -40,12 +40,29 @@ use crate::poly::univariate::Polynomial;
 pub fn interpolate<F: FiniteField>(points: Vec<(F, F)>) -> UnivariatePolynomial<F> {
     assert!(!points.is_empty());
     if points.len() > super::subproduct_tree::tree_crossover::<F>() {
-        if let Some(kernel) = super::TransformKernel::dispatched(points.len() + 1) {
-            return super::transform_tree_interpolate_unstable(&points, &kernel);
-        }
-        return super::subproduct_tree::interpolate(&points);
+        return interpolate_by_tree(&points);
     }
     interpolate_quadratic(points)
+}
+
+/// The route [`interpolate`] takes above the tree crossover: the transform tree where
+/// `TransformKernel::dispatched` serves the products, the Karatsuba tree otherwise.
+fn interpolate_by_tree<F: FiniteField>(points: &[(F, F)]) -> UnivariatePolynomial<F> {
+    if let Some(kernel) = super::TransformKernel::dispatched(points.len() + 1) {
+        return super::transform_tree_interpolate_unstable(points, &kernel);
+    }
+    super::subproduct_tree::interpolate(points)
+}
+
+/// [`interpolate`]'s route above the tree crossover, forced at every size, so the sweep in
+/// `examples/subproduct_crossover.rs` times what the crossover actually chooses between.
+///
+/// # Panics
+/// If `points` is empty, or if two points share an x coordinate.
+#[doc(hidden)]
+pub fn tree_interpolate_unstable<F: FiniteField>(points: &[(F, F)]) -> UnivariatePolynomial<F> {
+    assert!(!points.is_empty());
+    interpolate_by_tree(points)
 }
 
 /// The `O(n^2)` arm of [`interpolate`], reachable directly so the two can be differentially tested

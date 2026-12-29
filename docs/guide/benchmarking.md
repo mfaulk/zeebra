@@ -2205,6 +2205,7 @@ cargo run --release --example frobenius_power      # #1205: x^q mod f on two Pow
 cargo run --release --example frobenius_power -- all stage=roots min_log=12 max_log=14 reps=5
 cargo run --release --example subproduct_crossover  # the subproduct tree against the quadratic forms
 cargo run --release --example subproduct_crossover -- bn254
+cargo run --release --example subproduct_crossover -- koalabear every=20..300  # #2583: every size, the routes the dispatch takes
 cargo run --release --example transform_tree_ab -- all   # #606: transform-kernel subproduct tree vs its Karatsuba control
 cargo run --release --example transform_tree_ab -- koalabear sizes=13123,16384 thresholds=256,1024 reps=5
 cargo run --release --example multiplication_dispatch  # schoolbook vs Karatsuba vs transform, and the crossings

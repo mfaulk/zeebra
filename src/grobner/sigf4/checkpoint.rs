@@ -105,6 +105,8 @@ carried!(
     claim_promotion_fallbacks,
     claim_promotion_kept,
     claim_promotion_ranked,
+    claim_unreached_kept,
+    claim_unreached_redone,
     claim_discarded_products,
     matrix_entries,
     reducer_rows,

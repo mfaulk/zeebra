@@ -49,6 +49,31 @@ pub(crate) const TRANSFORM_TREE_THRESHOLD_64_BIT: usize = 128;
 /// The same, for an element wider than 8 bytes, measured over BN254 `Fr`; flat from 32 to 256.
 pub(crate) const TRANSFORM_TREE_THRESHOLD_WIDE: usize = 128;
 
+/// Whether `lagrange_interpolate` and `multipoint_evaluate` dispatch to this tree at all, per
+/// element width as the thresholds above.
+///
+/// Not over a 4-byte element on aarch64 (#2583). Once #2561 stopped [`super::subproduct_tree`]'s
+/// tree allocating per node, that tree, whose products go through the library's own dispatched
+/// multiplication and so through the transform where it pays, beat this one over KoalaBear at
+/// every size read on an M4 Pro: 1.5-1.9x faster than the shipped 2048 threshold from 2048 to
+/// 65 536 points, and 1.05-1.26x faster than the best threshold tried. Over Goldilocks the same
+/// comparison is mixed, this tree 1-4% ahead at 384-512 points and up to 1.35x behind elsewhere,
+/// so the 8-byte tier keeps dispatching until that is settled. x86 keeps every tier until the
+/// bench host re-reads it.
+#[cfg(target_arch = "aarch64")]
+const DISPATCHED: [bool; 3] = [false, true, true];
+#[cfg(not(target_arch = "aarch64"))]
+const DISPATCHED: [bool; 3] = [true, true, true];
+
+/// [`DISPATCHED`] for `F`.
+pub(crate) fn transform_tree_dispatched<F: FiniteField>() -> bool {
+    DISPATCHED[match std::mem::size_of::<F>() {
+        0..=4 => 0,
+        5..=8 => 1,
+        _ => 2,
+    }]
+}
+
 /// The measured threshold for `F`.
 pub(crate) fn transform_tree_threshold<F: FiniteField>() -> usize {
     match std::mem::size_of::<F>() {
@@ -121,13 +146,14 @@ impl<F: FiniteField> TransformKernel<F> {
     /// The kernel `lagrange_interpolate` and `multipoint_evaluate` dispatch to, for products of up
     /// to `max_len` coefficients, or `None` to keep them on the Karatsuba tree.
     ///
-    /// `None` when no product could reach the measured threshold — the kernel would be the
-    /// Karatsuba control, which the shipped tree already is — or when
+    /// `None` when [`transform_tree_dispatched`] says the width stays on the shipped tree, when no
+    /// product could reach the measured threshold — the kernel would be the Karatsuba control,
+    /// which the shipped tree already is — or when
     /// [`FiniteField::transform_root_of_unity`] has no root for the domain, which is every field
     /// that does not override it, and Mersenne-31 above order two.
     pub(crate) fn dispatched(max_len: usize) -> Option<Self> {
         let threshold = transform_tree_threshold::<F>();
-        if threshold >= max_len {
+        if !transform_tree_dispatched::<F>() || threshold >= max_len {
             return None;
         }
         let log = max_len.next_power_of_two().trailing_zeros();
@@ -595,8 +621,8 @@ pub fn transform_tree_interpolate_unstable<F: FiniteField>(
 #[cfg(test)]
 mod tests {
     use super::{
-        transform_tree_interpolate_unstable, transform_tree_threshold, Scratch, TransformKernel,
-        TransformTree, TRANSFORM_DISPATCHES,
+        transform_tree_dispatched, transform_tree_interpolate_unstable, transform_tree_threshold,
+        Scratch, TransformKernel, TransformTree, TRANSFORM_DISPATCHES,
     };
     use crate::{
         fields::{Bn254Fr, KoalaBear, Mersenne31, PrimeFieldElement64},
@@ -735,9 +761,12 @@ mod tests {
     }
 
     #[test]
-    // The dispatch kernel exists exactly when the domain exceeds the width's threshold and the field has the root.
+    // The dispatch kernel exists exactly when the width dispatches, the domain exceeds its threshold and the field has the root.
     fn test_dispatch_kernel_follows_threshold_and_root() {
-        assert!(TransformKernel::<KoalaBear>::dispatched(2049).is_some());
+        assert_eq!(
+            TransformKernel::<KoalaBear>::dispatched(2049).is_some(),
+            transform_tree_dispatched::<KoalaBear>()
+        );
         assert!(TransformKernel::<KoalaBear>::dispatched(2048).is_none());
         assert!(TransformKernel::<Goldilocks>::dispatched(129).is_some());
         assert!(TransformKernel::<Goldilocks>::dispatched(128).is_none());
@@ -758,10 +787,11 @@ mod tests {
         );
         let bn254 = random_points::<Bn254Fr>(200, &mut rng);
         assert_eq!(dispatches_during(|| drop(lagrange_interpolate(bn254))), 1);
-        // Below the tree crossover the quadratic arm runs, transform or not.
+        // 100 points are under the transform threshold (and, off aarch64, the tree crossover).
         let small = random_points::<Goldilocks>(100, &mut rng);
         assert_eq!(dispatches_during(|| drop(lagrange_interpolate(small))), 0);
-        // KoalaBear's threshold is 2048, so 1000 points stay on the Karatsuba tree.
+        // KoalaBear's threshold is 2048 where it dispatches at all, so 1000 points stay on the
+        // Karatsuba tree.
         let koala = random_points::<KoalaBear>(1000, &mut rng);
         assert_eq!(dispatches_during(|| drop(lagrange_interpolate(koala))), 0);
         // Mersenne-31 has no domain at all.
