@@ -1,5 +1,6 @@
 //! F4 batch matrices span pair relations and reducer multiples; only new-leading rows enter the basis.
 
+mod batch_stop;
 pub mod budget;
 // Public only so `examples/block_density.rs` can time the production backward pass (#803).
 #[doc(hidden)]
@@ -627,6 +628,7 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
     // check below reads nothing. Separate from `total_clock`, whose activation is tied to stage
     // measurement and which a caller may therefore have left off.
     let wall_clock = options.limits.max_wall_time.map(|_| Instant::now());
+    let _disarm = symbolic_intern::Disarm;
 
     // A batch of no pairs makes no progress, so a zero limit is unsatisfiable rather than merely
     // strict. Rejected here, which is also what keeps `PairQueue::select_batch`'s precondition

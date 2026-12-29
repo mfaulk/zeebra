@@ -34,7 +34,10 @@
 use std::marker::PhantomData;
 
 use crate::{
-    linalg::sparse::{EliminationStatistics, SparseMatrix, SparseRow},
+    linalg::{
+        sparse::{EliminationStatistics, SparseMatrix, SparseRow},
+        Halt, Stop,
+    },
     FiniteField,
 };
 
@@ -330,6 +333,18 @@ impl<F: FiniteField> WideLane<F> {
         split: usize,
         max_nonzeros: usize,
     ) -> Result<EliminationStatistics, usize> {
+        self.reduce_rows_against_pivots_stoppable(matrix, split, max_nonzeros, Stop::NEVER)
+            .map_err(Halt::entries)
+    }
+
+    /// [`Self::reduce_rows_against_pivots`], reading `stop` before every target row (#2603).
+    pub(crate) fn reduce_rows_against_pivots_stoppable(
+        &self,
+        matrix: &mut SparseMatrix<F>,
+        split: usize,
+        max_nonzeros: usize,
+        stop: Stop<'_>,
+    ) -> Result<EliminationStatistics, Halt> {
         assert!(
             split <= matrix.num_rows(),
             "a split of {split} in a matrix of {} rows",
@@ -350,7 +365,7 @@ impl<F: FiniteField> WideLane<F> {
             ..Default::default()
         };
         if initial_nonzeros > max_nonzeros {
-            return Err(initial_nonzeros);
+            return Err(Halt::Entries(initial_nonzeros));
         }
 
         let mut pivot_at = vec![NONE; columns];
@@ -388,6 +403,9 @@ impl<F: FiniteField> WideLane<F> {
         // (row index, lead, pivot slot) for each target that became a pivot.
         let mut finished: Vec<(usize, usize, usize)> = Vec::new();
         for index in split..matrix.num_rows() {
+            if stop.requested() {
+                return Err(Halt::Stopped);
+            }
             let row = std::mem::take(&mut matrix.rows_mut()[index]);
             resident -= row.nonzeros();
             let (Some(first), Some(last)) = (row.leading_column(), row.trailing_column()) else {
@@ -447,7 +465,7 @@ impl<F: FiniteField> WideLane<F> {
             resident += pivot.columns.len() + 1;
             statistics.peak_nonzeros = statistics.peak_nonzeros.max(resident);
             if resident > max_nonzeros {
-                return Err(resident);
+                return Err(Halt::Entries(resident));
             }
             pivot_at[column] = pivots.len() as u32;
             finished.push((index, column, pivots.len()));

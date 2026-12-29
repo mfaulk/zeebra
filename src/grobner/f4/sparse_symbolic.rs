@@ -14,10 +14,10 @@ use std::{
 };
 
 use super::symbolic::{
-    MonicBasis, MonomialHandle, MonomialSet, Preprocessed, PreprocessedRow, RowBudgetExceeded,
-    RowKind, SymbolicCounts,
+    ClosureHalt, MonicBasis, MonomialHandle, MonomialSet, Preprocessed, PreprocessedRow,
+    RowBudgetExceeded, RowKind, SymbolicCounts,
 };
-use crate::{poly::BuildMonomialHasher, FiniteField, Monomial};
+use crate::{linalg::Stop, poly::BuildMonomialHasher, FiniteField, Monomial};
 
 /// Entries a sparse key holds: six reach every lcm of two AIR-chain leads (#2092's census).
 pub(crate) const SLOTS: usize = 8;
@@ -247,8 +247,9 @@ impl SparseTerms {
 
 /// What a sparse closure came to.
 pub(crate) enum Closure<const N: usize> {
-    /// The closure, or the row budget's refusal, as the full-width closure would return it.
-    Done(Result<Preprocessed<N>, RowBudgetExceeded>),
+    /// The closure, or the row budget's refusal or the stop, as the full-width closure would
+    /// return it.
+    Done(Result<Preprocessed<N>, ClosureHalt>),
     /// A monomial did not fit: the seed rows and the covered seed, for the full-width closure.
     Overflow(Vec<PreprocessedRow<N>>, MonomialSet<N>),
 }
@@ -262,6 +263,7 @@ pub(crate) fn close_over_rows<const N: usize, F: FiniteField>(
     mut covered: MonomialSet<N>,
     mut counts: SymbolicCounts,
     max_rows: usize,
+    stop: Stop<'_>,
 ) -> Closure<N> {
     debug_assert_eq!(index.len(), basis.len());
     let seeds = rows.len();
@@ -312,6 +314,9 @@ pub(crate) fn close_over_rows<const N: usize, F: FiniteField>(
 
     let mut reducer_leads: Vec<MonomialHandle> = Vec::new();
     while next < keys.len() {
+        if stop.requested() {
+            return Closure::Done(Err(ClosureHalt::Stopped));
+        }
         let key = keys[next];
         let handle = next as MonomialHandle;
         next += 1;
@@ -322,7 +327,7 @@ pub(crate) fn close_over_rows<const N: usize, F: FiniteField>(
             continue;
         };
         if rows.len() == max_rows {
-            return Closure::Done(Err(RowBudgetExceeded { limit: max_rows }));
+            return Closure::Done(Err(RowBudgetExceeded { limit: max_rows }.into()));
         }
         reducer_leads.push(handle);
         for term in index.terms(basis_index) {

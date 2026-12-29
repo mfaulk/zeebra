@@ -14,6 +14,7 @@ use crate::{
         },
         pairs::CriticalPair,
     },
+    linalg::Stop,
     poly::{MonomialMap, MonomialOrder},
     FiniteField, Monomial, MultivariatePolynomial,
 };
@@ -1297,6 +1298,29 @@ pub fn symbolic_preprocessing_seeded<const N: usize, F: FiniteField>(
     cache: &mut ReducerCache<N>,
     multiples: PairMultiples,
 ) -> Result<Preprocessed<N>, RowBudgetExceeded> {
+    symbolic_preprocessing_seeded_stoppable(
+        basis,
+        pairs,
+        max_rows,
+        selection,
+        cache,
+        multiples,
+        Stop::NEVER,
+    )
+    .map_err(ClosureHalt::rows)
+}
+
+/// [`symbolic_preprocessing_seeded`], reading `stop` before every monomial the closure takes from
+/// its queue (#2603).
+pub(crate) fn symbolic_preprocessing_seeded_stoppable<const N: usize, F: FiniteField>(
+    basis: &MonicBasis<N, F>,
+    pairs: &[CriticalPair<N>],
+    max_rows: usize,
+    selection: ReducerSelection,
+    cache: &mut ReducerCache<N>,
+    multiples: PairMultiples,
+    stop: Stop<'_>,
+) -> Result<Preprocessed<N>, ClosureHalt> {
     let mut counts = SymbolicCounts::default();
     let mut rows: Vec<PreprocessedRow<N>> = Vec::with_capacity(2 * pairs.len());
     #[cfg(feature = "research-work")]
@@ -1359,7 +1383,7 @@ pub fn symbolic_preprocessing_seeded<const N: usize, F: FiniteField>(
                 continue;
             }
             if rows.len() == max_rows {
-                return Err(RowBudgetExceeded { limit: max_rows });
+                return Err(RowBudgetExceeded { limit: max_rows }.into());
             }
             rows.push(PreprocessedRow {
                 multiplier,
@@ -1428,6 +1452,7 @@ pub fn symbolic_preprocessing_seeded<const N: usize, F: FiniteField>(
         selection,
         cache,
         reducer_order.as_deref(),
+        stop,
     )
 }
 
@@ -1485,8 +1510,17 @@ pub(crate) fn interreduction_rows<const N: usize, F: FiniteField>(
     }
 
     close_over_rows(
-        basis, rows, covered, counts, max_rows, selection, cache, None,
+        basis,
+        rows,
+        covered,
+        counts,
+        max_rows,
+        selection,
+        cache,
+        None,
+        Stop::NEVER,
     )
+    .map_err(ClosureHalt::rows)
 }
 
 /// Close a seed row set under divisibility, adding a reducer multiple for every reducible monomial
@@ -1502,7 +1536,9 @@ pub(crate) fn interreduction_rows<const N: usize, F: FiniteField>(
 /// point of the pair; for an interreduction row, the element's own leading monomial.
 ///
 /// # Errors
-/// [`RowBudgetExceeded`] if the closure would need more than `max_rows` rows.
+/// [`RowBudgetExceeded`] if the closure would need more than `max_rows` rows, or
+/// [`ClosureHalt::Stopped`] once `stop` is requested; it is read before every monomial taken from
+/// the queue.
 #[allow(clippy::too_many_arguments)]
 fn close_over_rows<const N: usize, F: FiniteField>(
     basis: &MonicBasis<N, F>,
@@ -1513,7 +1549,8 @@ fn close_over_rows<const N: usize, F: FiniteField>(
     selection: ReducerSelection,
     cache: &mut ReducerCache<N>,
     reducer_order: Option<&[usize]>,
-) -> Result<Preprocessed<N>, RowBudgetExceeded> {
+    stop: Stop<'_>,
+) -> Result<Preprocessed<N>, ClosureHalt> {
     // #1939: the same closure on support lists, when the basis indexes them.
     if reducer_order.is_none()
         && cache.mode() == CacheMode::Off
@@ -1521,7 +1558,7 @@ fn close_over_rows<const N: usize, F: FiniteField>(
     {
         if let Some(index) = basis.sparse_terms.as_ref() {
             match super::sparse_symbolic::close_over_rows(
-                basis, index, rows, covered, counts, max_rows,
+                basis, index, rows, covered, counts, max_rows, stop,
             ) {
                 super::sparse_symbolic::Closure::Done(result) => return result,
                 super::sparse_symbolic::Closure::Overflow(seed, seed_covered) => {
@@ -1555,6 +1592,9 @@ fn close_over_rows<const N: usize, F: FiniteField>(
     counts.max_pending_monomials = counts.max_pending_monomials.max(pending.len());
 
     while let Some(monomial) = pending.pop_front() {
+        if stop.requested() {
+            return Err(ClosureHalt::Stopped);
+        }
         if covered.contains(&monomial) {
             continue;
         }
@@ -1583,7 +1623,7 @@ fn close_over_rows<const N: usize, F: FiniteField>(
         }
 
         if rows.len() == max_rows {
-            return Err(RowBudgetExceeded { limit: max_rows });
+            return Err(RowBudgetExceeded { limit: max_rows }.into());
         }
 
         covered.insert(monomial);
@@ -2010,6 +2050,31 @@ pub(crate) fn symbolic_preprocessing_pop_deduplicated<const N: usize, F: FiniteF
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct RowBudgetExceeded {
     pub limit: usize,
+}
+
+/// Why a stoppable closure returned without rows (#2603).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum ClosureHalt {
+    /// The row budget.
+    Rows(RowBudgetExceeded),
+    /// The caller's [`Stop`] was requested.
+    Stopped,
+}
+
+impl From<RowBudgetExceeded> for ClosureHalt {
+    fn from(exceeded: RowBudgetExceeded) -> Self {
+        Self::Rows(exceeded)
+    }
+}
+
+impl ClosureHalt {
+    /// The row budget's refusal of a closure run under [`Stop::NEVER`], which cannot stop.
+    pub(crate) fn rows(self) -> RowBudgetExceeded {
+        match self {
+            Self::Rows(exceeded) => exceeded,
+            Self::Stopped => unreachable!("a closure stopped under Stop::NEVER"),
+        }
+    }
 }
 
 #[cfg(test)]

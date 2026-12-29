@@ -39,7 +39,10 @@
 //! at row boundaries only.
 
 use crate::{
-    linalg::sparse::{EliminationStatistics, SparseMatrix, SparseRow},
+    linalg::{
+        sparse::{EliminationStatistics, SparseMatrix, SparseRow},
+        Halt, Stop,
+    },
     FiniteField,
 };
 
@@ -953,12 +956,26 @@ impl LaneKernel {
         split: usize,
         max_nonzeros: usize,
     ) -> Result<EliminationStatistics, usize> {
+        self.reduce_rows_against_pivots_stoppable(lane, matrix, split, max_nonzeros, Stop::NEVER)
+            .map_err(Halt::entries)
+    }
+
+    /// [`Self::reduce_rows_against_pivots`], reading `stop` before every target row (#2603).
+    pub(crate) fn reduce_rows_against_pivots_stoppable<F: FiniteField>(
+        &self,
+        lane: &Lane<F>,
+        matrix: &mut SparseMatrix<F>,
+        split: usize,
+        max_nonzeros: usize,
+        stop: Stop<'_>,
+    ) -> Result<EliminationStatistics, Halt> {
+        let (m, s, n) = (matrix, split, max_nonzeros);
         match lane.kind {
-            Kind::Small => self.reduce_rows::<Small, F>(lane, matrix, split, max_nonzeros),
-            Kind::ThirtyOne => self.reduce_rows::<Wide, F>(lane, matrix, split, max_nonzeros),
-            Kind::SixtyFour => self.reduce_rows::<Long, F>(lane, matrix, split, max_nonzeros),
-            Kind::Byte => self.reduce_rows::<Byte, F>(lane, matrix, split, max_nonzeros),
-            Kind::Byte16 => self.reduce_rows::<Byte16, F>(lane, matrix, split, max_nonzeros),
+            Kind::Small => self.reduce_rows::<Small, F>(lane, m, s, n, stop),
+            Kind::ThirtyOne => self.reduce_rows::<Wide, F>(lane, m, s, n, stop),
+            Kind::SixtyFour => self.reduce_rows::<Long, F>(lane, m, s, n, stop),
+            Kind::Byte => self.reduce_rows::<Byte, F>(lane, m, s, n, stop),
+            Kind::Byte16 => self.reduce_rows::<Byte16, F>(lane, m, s, n, stop),
         }
     }
 
@@ -968,7 +985,8 @@ impl LaneKernel {
         matrix: &mut SparseMatrix<F>,
         split: usize,
         max_nonzeros: usize,
-    ) -> Result<EliminationStatistics, usize> {
+        stop: Stop<'_>,
+    ) -> Result<EliminationStatistics, Halt> {
         assert!(
             split <= matrix.num_rows(),
             "a split of {split} in a matrix of {} rows",
@@ -986,7 +1004,7 @@ impl LaneKernel {
             ..Default::default()
         };
         if initial_nonzeros > max_nonzeros {
-            return Err(initial_nonzeros);
+            return Err(Halt::Entries(initial_nonzeros));
         }
 
         let mut pivot_at = vec![NONE; columns];
@@ -1032,6 +1050,9 @@ impl LaneKernel {
         // (row index, lead, nonzeros) for each pair row that became a pivot.
         let mut finished: Vec<(usize, usize, usize, usize)> = Vec::new();
         for index in split..matrix.num_rows() {
+            if stop.requested() {
+                return Err(Halt::Stopped);
+            }
             let row = std::mem::take(&mut matrix.rows_mut()[index]);
             resident -= row.nonzeros();
             let (Some(mut column), Some(last)) = (row.leading_column(), row.trailing_column())
@@ -1094,7 +1115,7 @@ impl LaneKernel {
             resident += nonzeros;
             statistics.peak_nonzeros = statistics.peak_nonzeros.max(resident);
             if resident > max_nonzeros {
-                return Err(resident);
+                return Err(Halt::Entries(resident));
             }
             pivot_at[lead] = pivots.len() as u32;
             finished.push((index, lead, nonzeros, pivots.len()));

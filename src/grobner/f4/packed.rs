@@ -14,21 +14,25 @@ use crate::{
     },
     linalg::{
         gf2::{
-            four_russians_workspace, reduce_against_pivots, reduce_against_pivots_workspace,
-            reduced_row_echelon_four_russians_selected, BitMatrix,
+            four_russians_workspace, reduce_against_pivots_stoppable,
+            reduce_against_pivots_workspace, reduced_row_echelon_four_russians_stoppable,
+            BitMatrix,
         },
         sparse::{EliminationStatistics, SparseRow},
+        Stop,
     },
     FiniteField,
 };
 
-/// A budget the packed route crossed while writing its result back.
+/// A budget the packed route crossed while writing its result back, or the caller's stop.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum Refusal {
     /// Live sparse entries crossed the entry allowance.
     Entries(usize),
     /// Live sparse bytes plus the packed matrix crossed `max_live_bytes`.
     Bytes(usize),
+    /// The caller's [`Stop`] was requested (#2603); the matrix must not be read.
+    Stopped,
 }
 
 /// What the packed route did to one batch.
@@ -72,12 +76,15 @@ pub(crate) fn workspace_bytes(pair_rows: usize, columns: usize) -> usize {
 /// which every structured route does anyway.
 ///
 /// # Errors
-/// A [`Refusal`] if writing the result back crosses `max_entries` or `max_bytes`.
+/// A [`Refusal`] if writing the result back crosses `max_entries` or `max_bytes`, or
+/// [`Refusal::Stopped`] once `stop` is requested: both packed passes read it between groups of
+/// columns, and the write-back between rows.
 pub(crate) fn eliminate<const N: usize, F: FiniteField>(
     matrix: &mut MacaulayMatrix<N, F>,
     selected: &[bool],
     max_entries: usize,
     max_bytes: usize,
+    stop: Stop<'_>,
 ) -> Result<Option<Packed>, Refusal> {
     debug_assert!(characteristic_two::<F>());
     let split = matrix.partition_reducers_first();
@@ -110,12 +117,15 @@ pub(crate) fn eliminate<const N: usize, F: FiniteField>(
         return Ok(None);
     };
 
-    let forward = reduce_against_pivots(&mut packed, reducers, FORWARD_TABLE_BITS);
-    let echelon = reduced_row_echelon_four_russians_selected(
+    let forward = reduce_against_pivots_stoppable(&mut packed, reducers, FORWARD_TABLE_BITS, stop)
+        .ok_or(Refusal::Stopped)?;
+    let echelon = reduced_row_echelon_four_russians_stoppable(
         &mut packed,
         pair_table_bits(pair_rows),
         selected,
-    );
+        stop,
+    )
+    .ok_or(Refusal::Stopped)?;
 
     // Written back row by row, each original dropped as its replacement lands, so the live count
     // is exact at every step and a crossing is caught at the row that causes it.
@@ -125,6 +135,9 @@ pub(crate) fn eliminate<const N: usize, F: FiniteField>(
     let mut targets = 0;
     let rows = matrix.matrix_mut().rows_mut();
     for index in 0..pair_rows {
+        if stop.requested() {
+            return Err(Refusal::Stopped);
+        }
         let row = if index < echelon.rank {
             let row: SparseRow<F> = packed.row_to_sparse(index);
             if row.leading_column().is_some_and(|column| selected[column]) {

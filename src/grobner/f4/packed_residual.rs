@@ -22,8 +22,9 @@ use crate::{
         structured::BlockOutcome,
     },
     linalg::{
-        gf2::{four_russians_workspace, reduced_row_echelon_four_russians_selected, BitMatrix},
+        gf2::{four_russians_workspace, reduced_row_echelon_four_russians_stoppable, BitMatrix},
         sparse::{EliminationStatistics, SparseRow},
+        Stop,
     },
     FiniteField,
 };
@@ -394,12 +395,14 @@ pub(crate) fn residual_form<F: FiniteField>(
 /// [`super::packed::eliminate`]'s contract, with the reducer sweep done on the residual columns.
 ///
 /// # Errors
-/// As [`super::packed::eliminate`].
+/// As [`super::packed::eliminate`]. `stop` is read after the residual sweep, inside the echelon
+/// and between written-back rows.
 pub(crate) fn eliminate<const N: usize, F: FiniteField>(
     matrix: &mut MacaulayMatrix<N, F>,
     selected: &[bool],
     max_entries: usize,
     max_bytes: usize,
+    stop: Stop<'_>,
 ) -> Result<Option<Packed>, Refusal> {
     debug_assert!(super::packed::characteristic_two::<F>());
     let split = matrix.partition_reducers_first();
@@ -418,14 +421,19 @@ pub(crate) fn eliminate<const N: usize, F: FiniteField>(
     let Ok(mut form) = residual_form(reducers, pairs, columns, room) else {
         return Ok(None);
     };
+    if stop.requested() {
+        return Err(Refusal::Stopped);
+    }
 
     let clock = Instant::now();
     let local: Vec<bool> = form.original.iter().map(|&c| selected[c]).collect();
-    let echelon = reduced_row_echelon_four_russians_selected(
+    let echelon = reduced_row_echelon_four_russians_stoppable(
         &mut form.matrix,
         pair_table_bits(pair_rows),
         &local,
-    );
+        stop,
+    )
+    .ok_or(Refusal::Stopped)?;
     let mut statistics = form.statistics;
     statistics.echelon_xors = echelon.row_xors;
     statistics.echelon_words = echelon.xor_words;
@@ -439,6 +447,9 @@ pub(crate) fn eliminate<const N: usize, F: FiniteField>(
     let mut targets = 0;
     let rows = matrix.matrix_mut().rows_mut();
     for index in 0..pair_rows {
+        if stop.requested() {
+            return Err(Refusal::Stopped);
+        }
         let row = if index < echelon.rank {
             let entries = form
                 .matrix

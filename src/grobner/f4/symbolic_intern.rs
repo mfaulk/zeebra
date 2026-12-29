@@ -1620,6 +1620,16 @@ pub(crate) fn arm_deadline(armed: Option<(Instant, Duration)>) {
     DEADLINE.set(armed);
 }
 
+/// Disarms this thread's budget when dropped, so a call's wall does not outlive it into a later
+/// batch reduced outside the batch loop, whose serial kernels would read it (#2603).
+pub(crate) struct Disarm;
+
+impl Drop for Disarm {
+    fn drop(&mut self) {
+        arm_deadline(None);
+    }
+}
+
 /// The wall clock and budget [`arm_deadline`] armed on this thread, if any.
 pub(crate) fn armed_deadline() -> Option<(Instant, Duration)> {
     DEADLINE.get()
