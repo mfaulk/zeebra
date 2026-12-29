@@ -8,8 +8,8 @@
 //!
 //! The regression this pins is #361. #243 bounded the multiply's transient by its output and left
 //! `Add` materialising a `Vec` of `|a| + |b|` terms and rebuilding a fresh map through
-//! `MultivariatePolynomial::new` — so the six-round `cico_bivariate` build's MDS layer, which folds
-//! sixteen 266 815-term state words through `acc + word.scale(m)` once per round, allocated each
+//! `MultivariatePolynomial::new` — so a six-round bivariate build's linear layer, which folds
+//! sixteen 266 815-term polynomials through `acc + word.scale(m)` once per round, allocated each
 //! sum two to three times over. Unlike the multiply the cost is a constant factor on the output
 //! rather than a quadratic blow-up, so what is asserted is the gap against the materialising form,
 //! measured here in the same binary rather than quoted. The fold's half of that gap is

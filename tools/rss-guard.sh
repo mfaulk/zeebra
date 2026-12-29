@@ -5,7 +5,7 @@
 #   tools/rss-guard.sh <comm> <id-substring> <ceiling-kb> [--poll <seconds>] [--once]
 #                      [--signal <name>] [--kill-pid <pid>] [--dry-run]
 #
-# `<comm>` is the binary's process name as `/proc/<pid>/comm` spells it — `anemoi_ladder`, not a
+# `<comm>` is the binary's process name as `/proc/<pid>/comm` spells it — `wide_ladder`, not a
 # path and not the command line. `<id-substring>` is then confirmed against that pid's cmdline, so
 # a second concurrent run of the same binary on a different row is not watched.
 #

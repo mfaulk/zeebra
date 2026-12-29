@@ -57,8 +57,8 @@ const PAIR_BUDGET: Duration = Duration::from_millis(2_000);
 
 /// The coefficient polynomials of a bivariate pair read in the eliminated variable.
 ///
-/// `fc[j]` has degree `degree - j`, which is the shape `coefficients_in` produces for a CICO row of
-/// total degree `degree` — see #598.
+/// `fc[j]` has degree `degree - j`, which is the shape `coefficients_in` produces for a bivariate
+/// pair of total degree `degree` — see #598.
 fn coefficient_polynomials<F: FiniteField>(
     degree: usize,
     seed: u64,
@@ -228,7 +228,7 @@ fn main() {
         "\nIssue #598. Both arms produce the same {}-wide columns, asserted before timing.",
         degree + 1
     );
-    println!("\n- `fc[j]` has degree `degree - j`, the shape a CICO row produces");
+    println!("\n- `fc[j]` has degree `degree - j`, the shape of a bivariate pair");
     println!("- the operation count is the same on both arms; only the operation differs");
     println!();
     println!(

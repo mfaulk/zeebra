@@ -47,15 +47,15 @@ export ZEEBRA_RSS_GUARD_PROC="$PROC"
 
 # The binary under measurement, plus the two bash wrappers whose cmdline carries
 # the whole script text — the arrangement from #328.
-fake_process 100 anemoi_ladder "./target/release/examples/anemoi_ladder row anemoi17-cico-n6-fcico" 7340032
-fake_process 200 bash "bash -c for_p_in_pgrep_-f_examples/anemoi_ladder_row_anemoi17-cico-n6-fcico" 3992
-fake_process 300 bash "bash -c anemoi17-cico-n6-fcico" 2492
+fake_process 100 wide_ladder "./target/release/examples/wide_ladder row row-n6-full" 7340032
+fake_process 200 bash "bash -c for_p_in_pgrep_-f_examples/wide_ladder_row_row-n6-full" 3992
+fake_process 300 bash "bash -c row-n6-full" 2492
 
 # --- guard_comm_key --------------------------------------------------------
 
 # /proc/<pid>/comm is truncated to 15 characters, so the key compared against it
 # must be truncated the same way or a longer binary name never matches.
-check "comm key: short name is unchanged" anemoi_ladder "$(guard_comm_key anemoi_ladder)"
+check "comm key: short name is unchanged" wide_ladder "$(guard_comm_key wide_ladder)"
 check "comm key: 16 characters truncate to 15" "sixteen_charact" "$(guard_comm_key sixteen_characters)"
 
 # --- guard_is_wrapper_name -------------------------------------------------
@@ -66,18 +66,18 @@ for wrapper in bash sh timeout env taskset flock; do
   guard_is_wrapper_name "$wrapper"
   check_rc "wrapper name rejected: $wrapper" 0 $?
 done
-guard_is_wrapper_name anemoi_ladder
+guard_is_wrapper_name wide_ladder
 check_rc "a binary name is not a wrapper name" 1 $?
 
 # --- guard_confirms_id -----------------------------------------------------
 
 # A comm match is necessary but not sufficient: the row identity must be
 # confirmed from the cmdline, so a second run of the same binary is not watched.
-guard_confirms_id 100 anemoi17-cico-n6-fcico
+guard_confirms_id 100 row-n6-full
 check_rc "cmdline confirms the row id" 0 $?
-guard_confirms_id 100 anemoi17-cico-n6-pcico
+guard_confirms_id 100 row-n6-part
 check_rc "cmdline rejects a different row id" 1 $?
-guard_confirms_id 999 anemoi17-cico-n6-fcico
+guard_confirms_id 999 row-n6-full
 check_rc "a pid that has exited does not confirm" 1 $?
 
 # --- guard_hwm_kb ----------------------------------------------------------
@@ -94,24 +94,24 @@ check_rc "hwm: a vanished pid is a read failure, not 0 kB" 2 $?
 # The scan picks the binary by comm and ignores both wrappers, even though each
 # wrapper's cmdline contains the id being searched for.
 check "scan: matches the binary, not the wrappers" "100" \
-  "$(ZEEBRA_RSS_GUARD_PIDS="100 200 300" guard_matching_pids anemoi_ladder anemoi17-cico-n6-fcico)"
+  "$(ZEEBRA_RSS_GUARD_PIDS="100 200 300" guard_matching_pids wide_ladder row-n6-full)"
 
 # Above the ceiling, the guard fires and reports the pid it signalled.
-out="$(ZEEBRA_RSS_GUARD_PIDS="100 200 300" guard_scan anemoi_ladder anemoi17-cico-n6-fcico 6291456 --dry-run)"
+out="$(ZEEBRA_RSS_GUARD_PIDS="100 200 300" guard_scan wide_ladder row-n6-full 6291456 --dry-run)"
 rc=$?
 check_rc "scan: over the ceiling exits 3" 3 "$rc"
 check "scan: over the ceiling names the pid and the mark" "OVER pid=100 hwm_kb=7340032 ceiling_kb=6291456" "$out"
 
 # At or below the ceiling it does not fire: the ceiling is a limit, not a target.
-ZEEBRA_RSS_GUARD_PIDS="100 200 300" guard_scan anemoi_ladder anemoi17-cico-n6-fcico 7340032 --dry-run >/dev/null
+ZEEBRA_RSS_GUARD_PIDS="100 200 300" guard_scan wide_ladder row-n6-full 7340032 --dry-run >/dev/null
 check_rc "scan: exactly at the ceiling does not fire" 0 $?
-ZEEBRA_RSS_GUARD_PIDS="100 200 300" guard_scan anemoi_ladder anemoi17-cico-n6-fcico 8388608 --dry-run >/dev/null
+ZEEBRA_RSS_GUARD_PIDS="100 200 300" guard_scan wide_ladder row-n6-full 8388608 --dry-run >/dev/null
 check_rc "scan: under the ceiling does not fire" 0 $?
 
 # The case that made #328 worth filing: nothing matched. A guard that observed
 # no process must say so, because "watched nothing" and "watched and it was
 # fine" are the same output otherwise — and the first is not a guarded run.
-ZEEBRA_RSS_GUARD_PIDS="200 300" guard_scan anemoi_ladder anemoi17-cico-n6-fcico 1024 --dry-run >/dev/null 2>&1
+ZEEBRA_RSS_GUARD_PIDS="200 300" guard_scan wide_ladder row-n6-full 1024 --dry-run >/dev/null 2>&1
 check_rc "scan: no process matched exits 1, distinct from a clean pass" 1 $?
 
 # --- the invariant the script is for --------------------------------------

@@ -27,8 +27,8 @@
 //!
 //! # Scope: the reference characteristic only
 //!
-//! Rungs whose registry pins their own field — the Poseidon and Anemoi CICO rungs, whose round
-//! constants are derived from the prime — are skipped and say so. Covering them would mean
+//! Rungs whose registry pins their own field — round-structured rungs whose constants are derived
+//! from the prime — are skipped and say so. Covering them would mean
 //! monomorphizing F4 over three more fields for rungs whose interreduction stage is under a
 //! millisecond, and the board sweep already carries their timings. What is reported here is the
 //! classical ladder, which is where `#507`'s unmeasured question lives.

@@ -525,8 +525,8 @@ fn describe(row: &CompetitiveRecord) -> String {
 
 /// Append the board's rows to the accumulated history.
 ///
-/// Append-only, like the cryptanalysis history and for the same reason: array position is the only
-/// record of when a row was taken. See `COMPETITIVE_HISTORY_CONTRACT`.
+/// Append-only: array position is the only record of when a row was taken. See
+/// `COMPETITIVE_HISTORY_CONTRACT`.
 fn append(board: &CompetitiveBoard) {
     let root = Path::new(ROOT);
     fs::create_dir_all(root.join("results")).expect("a writable directory");

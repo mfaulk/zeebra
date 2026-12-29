@@ -14,7 +14,7 @@
 //! is measured here rather than quoted from `benches/field_arithmetic.rs`: a figure from another
 //! binary, another build and another minute is not a denominator.
 //!
-//! **Why not KoalaBear alone**, although it is the registered challenge's field: its two-adicity
+//! **Why not KoalaBear alone**, although it is the 31-bit NTT-friendly field: its two-adicity
 //! caps `n` at `2^24`, and `2^24` elements in eight bytes is 134 MB, which never leaves this box's
 //! 256 MB L3. Over KoalaBear the question cannot be asked at all (§6.2). Goldilocks crosses L3 at
 //! `2^25` and BN254 at `2^23`, so they are where the answer lives; KoalaBear stays in the sweep

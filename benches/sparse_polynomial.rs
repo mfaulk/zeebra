@@ -70,7 +70,7 @@ fn exponent_bound<const N: usize>(terms: usize) -> u32 {
 /// The dense total-degree simplex of `degree` in N variables, every coefficient nonzero.
 ///
 /// The shape the symbolic Groebner build actually produces, and the one the specialised
-/// bivariate route is selected for: `cico_bivariate`'s six-round outputs are the dense triangle
+/// bivariate route is selected for: a six-round bivariate build's outputs are the dense triangle
 /// `(729+1)(729+2)/2` with no cancellation anywhere. [`random_poly`]'s independent monomial draws
 /// are sparse in the total-degree sense at every size, so a benchmark built only out of them never
 /// reaches that route.

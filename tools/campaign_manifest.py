@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""#1442 gaps 5 and 7: the challenge campaign's rows and tier presets (research/1442-campaign/).
+"""#1442 gaps 5 and 7: the challenge-size campaign's rows and tiers (research/1442-campaign/).
 
     tools/campaign_manifest.py check
     tools/campaign_manifest.py catalog --bin DIR [--gamba DIR] [--air DIR] [--row ID ...] > catalog.json
@@ -509,7 +509,7 @@ def _comparand(text):
 
 
 def main():
-    parser = argparse.ArgumentParser(description='The challenge campaign manifest (#1442).')
+    parser = argparse.ArgumentParser(description='The challenge-size campaign manifest (#1442).')
     sub = parser.add_subparsers(dest='command', required=True)
     check = sub.add_parser('check', help='validate the manifest and the rows that need no binary')
     check.add_argument('--air', help='directory holding the pinned Poseidon2 chain AIR export')

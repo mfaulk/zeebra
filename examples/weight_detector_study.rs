@@ -209,8 +209,7 @@ fn chain<const N: usize>(d: u32) -> Vec<MultivariatePolynomial<N, F>> {
 }
 
 /// A textbook iterated power map with `N` rounds: `(x_i + c_i)^3 − x_{i+1}`, closed by
-/// `(x_{N-1} + c)^3 − 5`. Each new state is the cube of the previous one, MiMC-style; no
-/// cryptanalytic structure is modelled.
+/// `(x_{N-1} + c)^3 − 5`. Each new state is the cube of the previous one.
 fn power_map<const N: usize>() -> Vec<MultivariatePolynomial<N, F>> {
     let cube = |i: usize, c: u64| {
         format!(

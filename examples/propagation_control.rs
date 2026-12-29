@@ -61,7 +61,7 @@ fn main() {
         row.get("id").unwrap().as_str(),
         Some("pt-poseidon2-rf2-rp2-s0@koalabear")
     );
-    let cico: Vec<_> = row
+    let rounds: Vec<_> = row
         .get("equations")
         .unwrap()
         .items()
@@ -87,5 +87,5 @@ fn main() {
             MultivariatePolynomial::new(&terms)
         })
         .collect();
-    measure("poseidon2", &cico);
+    measure("poseidon2", &rounds);
 }

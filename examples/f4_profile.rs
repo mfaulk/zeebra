@@ -1467,7 +1467,7 @@ fn compare_interreduction_routes() {
 /// The competitive-board MQ instance, profiled per stage — #349.
 ///
 /// `mq-random-10` is the instance M25 measured Zeebra **4.11x slower than Singular** on, and it is
-/// the corpus family closest in shape to a cryptanalytic system. Everything else this example
+/// the dense quadratic family of the corpus. Everything else this example
 /// profiles is a classical benchmark whose stage shares were what the H-series was scoped against;
 /// the losing instance's split was never taken, so the optimization backlog was prioritized from
 /// katsura and cyclic and applied to a gap measured on neither.

@@ -421,7 +421,7 @@ fn print_scope() {
     println!();
     println!(
         "- A working order-2 transform validated against directly squared roots is a **unit \
-         test**. It establishes correctness of one transform and nothing about a challenge."
+         test**. It establishes correctness of one transform and nothing about full size."
     );
     println!(
         "- A degree-3^13 root find completing is a **benchmark of one stage of one family**. Per \
