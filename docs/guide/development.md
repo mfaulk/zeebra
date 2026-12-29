@@ -785,16 +785,36 @@ dyld: Library not loaded: /usr/lib/libiconv.2.dylib
 Under nextest that shows as thousands of SIGABRTs, or exit 104 when the listing itself aborts.
 More than half of the 1.97 GB binary at `335808ed` was `__LINKEDIT`: 5.3 million local symbols
 for monomorphized generics, whose count moves by hundreds of thousands with codegen-unit
-partitioning, and 12 million debug-map entries. So `build.rs` links this package's debug-profile
-executables on Apple targets with `-Wl,-x`, which drops the local symbols and keeps the debug map:
-the binary fell to 1.51 GB (`__LINKEDIT` 1168 MB to 718 MB) and backtraces still name functions
-and carry file and line, read from the object files' DWARF. Release builds keep their local
-symbols, which are a profiler's only function names there; Linux is untouched. If the abort
-comes back, check `size -m` on the binary; `CARGO_PROFILE_TEST_STRIP=symbols` gets it under 1 GB
-at the cost of symbolized backtraces.
+partitioning, and 12 million debug-map entries. `-Wl,-x` (drop the local symbols, keep the debug
+map) took it to 1.51 GB under Apple's linker; the lld link below is 1.57 GB without it. If the
+abort comes back, check `size -m` on the binary; `CARGO_PROFILE_TEST_STRIP=symbols` gets it under
+1 GB at the cost of symbolized backtraces.
 
-Apple `ld` can also assert in `CompactUnwindWriter` with `__eh_frame section too large (max
-16MB)` when linking the same binary incrementally. Build with `CARGO_INCREMENTAL=0` when it does.
+**On macOS the debug profile links with lld** (#2601). Xcode's linker, ld-prime, asserts on the lib
+test harness at random as codegen-unit partitioning moves its layout:
+
+```text
+ld: Assertion failed: (false && "compact unwind compressed function offset doesn't fit in 24 bits"), function operator(), file Layout.cpp, line 7004.
+```
+
+Nearly every function in an unoptimized arm64 build gets a DWARF unwind entry, so `__eh_frame` is
+130 MB and the compact unwind table's widest second-level pages sit within 50 KB of the 16 MB
+their 24-bit offsets reach; ld-prime overruns one now and then. So `build.rs` gives this
+package's debug-profile executables on Apple hosts `-fuse-ld=lld` and `-B` at the `ld64.lld` that
+rustup ships with every toolchain (`$(rustc --print sysroot)/lib/rustlib/<host>/bin/gcc-ld`). lld
+lays the table out correctly, links the harness in seconds, and panics, `#[should_panic]` and
+backtraces with file and line all work. It writes debug-map entries only for symbols it keeps, so
+it does not get `-Wl,-x`. A toolchain without that file falls back to Apple's linker with
+`-Wl,-x`. Release builds and Linux are untouched.
+
+Do not reach for the workarounds: `-Wl,-ld_classic` links, but two `#[should_panic]` tests then
+crash instead of unwinding, and `-Wl,-no_compact_unwind` links but every panic aborts with
+`failed to initiate panic`, because the precompiled standard library has no DWARF unwind for most
+of its functions.
+
+Each ld-prime assertion leaves a crash snapshot of every input, about 5 GB, at
+`/tmp/<output>-<date>.ld-snapshot`; `ld` has no documented switch that turns it off. Read its
+`assert_info` if it matters, then delete it: `rm -rf /tmp/zeebra-*.ld-snapshot`.
 
 **A consumer of this crate inherits none of this.** `.cargo/config.toml` applies only when cargo
 is invoked with this directory as the working directory, and profile settings come from the
