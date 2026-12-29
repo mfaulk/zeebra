@@ -1,0 +1,9 @@
+mq-n18-m36@gf16 wall=10 workers=1 outcome="timeout" engine_wall=32.603567 overshoot=22.604
+mq-n18-m36@gf16 wall=10 workers=8 outcome="completed" engine_wall=4.345254 overshoot=-5.655
+mq-n18-m36@gf256-0x11d wall=10 workers=1 outcome="timeout" engine_wall=36.874093 overshoot=26.874
+bilinear-8x8-m18@gf16 wall=20 workers=1 outcome="timeout" engine_wall=102.129862 overshoot=82.13
+bilinear-8x8-m18@gf16 wall=40 workers=1 outcome="timeout" engine_wall=102.342613 overshoot=62.343
+mq-n20-m40@gf16 wall=20 workers=1 outcome="timeout" engine_wall=159.442587 overshoot=139.443
+mq-n18-m36@gf16 wall=2 workers=8 outcome="timeout" engine_wall=2.006084 overshoot=0.006
+mq-n20-m40@gf16 wall=20 workers=8 outcome="timeout" engine_wall=20.528182 overshoot=0.528
+mq-n20-m40@gf256-0x11d wall=20 workers=1 outcome="timeout" engine_wall=170.697452 overshoot=150.697

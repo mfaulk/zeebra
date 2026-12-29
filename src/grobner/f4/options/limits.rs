@@ -147,10 +147,14 @@ pub struct F4Limits {
     /// by an entry count, which is reproducible anywhere. Ranking the two together would make a
     /// frontier depend on how busy the box was.
     ///
-    /// It does not replace an external supervisor. A batch can be arbitrarily long — the elapsed
-    /// time at a crossing is the budget *plus* whatever the batch in progress still needed — so a
-    /// caller that must bound its own wall clock keeps a `recv_timeout` or equivalent as a hard
-    /// backstop. What this adds is that the cooperative stop **returns**, and a return carries the
+    /// The signature engine, which takes graded batches under the default
+    /// [`GradedEngine::Adaptive`](crate::grobner::GradedEngine::Adaptive), also reads it inside a
+    /// batch, every few rows from the second batch on, and abandons that batch whole (#2600).
+    ///
+    /// It does not replace an external supervisor. A conventional F4 batch can be arbitrarily
+    /// long — the elapsed time at a crossing is the budget *plus* whatever the batch in progress
+    /// still needed — so a caller that must bound its own wall clock keeps a `recv_timeout` or
+    /// equivalent as a hard backstop. What this adds is that the cooperative stop **returns**, and a return carries the
     /// statistics an abandoned thread cannot.
     ///
     /// [`F4Diagnostics::measure_stages`]: crate::grobner::F4Diagnostics::measure_stages
