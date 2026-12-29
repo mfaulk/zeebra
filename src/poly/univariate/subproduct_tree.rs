@@ -119,20 +119,25 @@ fn width_tier<F>() -> usize {
 /// The balanced binary tree of the products of `x - x_i`.
 ///
 /// Levels are stored leaves-first, each one flat (a [`Level`]: its nodes' coefficients end to end)
-/// rather than as nodes with child pointers: both algorithms sweep a whole level at a time, and a
-/// node's children are at `2j` and `2j + 1` of the level below, so the structure is the indexing
-/// and costs nothing to represent. A level is two allocations; a polynomial per node made the tree
-/// allocate about a million times at 2^16 points (#2561).
+/// rather than as nodes with child pointers: both algorithms sweep a whole level at a time, so the
+/// structure is the indexing and costs nothing to represent. A level is two allocations; a
+/// polynomial per node made the tree allocate about a million times at 2^16 points (#2561).
 ///
-/// An odd node at some level is **carried up unchanged** rather than paired with a padding
-/// polynomial. That keeps every node a product of exactly the leaves beneath it, which is the
-/// invariant both algorithms rest on; the cost is that such a node's division is a no-op, which is
-/// cheaper than multiplying by a padding factor would have been.
+/// The shape is the top-down halving of the leaves, `n` into `ceil(n/2)` and `floor(n/2)` and so
+/// on down, so the nodes of one level differ by at most one leaf (#2596). Halving reaches nodes of
+/// one or two leaves at the same depth, so every node above level 1 has exactly two children, at
+/// `2j` and `2j + 1` of the level below, and level 1 alone pairs some leaves and carries the rest
+/// up unchanged; `pairs` records which. A carried leaf keeps every node a product of exactly the
+/// leaves beneath it, which is the invariant both algorithms rest on, and its division is a no-op.
+/// The shape this replaced carried the odd node up at the end of every level, so at 43 points the
+/// root multiplied a 32-leaf node by an 11-leaf one. At a power of two the two shapes coincide.
 ///
 /// Every node is monic, so each is exactly as long as its degree plus one.
 pub(crate) struct SubproductTree<F: FiniteField> {
     /// `levels[0]` holds `x - x_i` at node `i`; the last level holds the single node `M`.
     levels: Vec<Level<F>>,
+    /// Level 1's node `j` is the product of leaves `pairs[j]..pairs[j + 1]`, one or two of them.
+    pairs: Vec<usize>,
 }
 
 /// What one sweep's nodes reuse: the product dispatcher's cache and Karatsuba arena, a buffer for
@@ -142,6 +147,24 @@ struct Scratch<F: FiniteField> {
     cache: ProductCache<F>,
     product: Vec<F>,
     work: Vec<F>,
+}
+
+/// The leaf ranges of level 1's nodes, as boundaries: `n` halved top-down, the larger half first,
+/// until every range holds one leaf or two. Empty for a single leaf, which is the root itself.
+fn leaf_pairs(n: usize) -> Vec<usize> {
+    let mut bounds = vec![0, n];
+    while bounds.windows(2).any(|range| range[1] - range[0] > 2) {
+        bounds = std::iter::once(0)
+            .chain(bounds.windows(2).flat_map(|range| {
+                let (low, high) = (range[0], range[1]);
+                [low + (high - low).div_ceil(2), high]
+            }))
+            .collect();
+    }
+    if n == 1 {
+        bounds.clear();
+    }
+    bounds
 }
 
 impl<F: FiniteField> SubproductTree<F> {
@@ -161,46 +184,61 @@ impl<F: FiniteField> SubproductTree<F> {
         for (i, x) in points.iter().enumerate() {
             leaves.node_mut(i).copy_from_slice(&[x.neg(), F::one()]);
         }
-        let mut levels = vec![leaves];
+        let pairs = leaf_pairs(points.len());
+        let mut tree = Self {
+            levels: vec![leaves],
+            pairs,
+        };
         let mut scratch = Scratch::default();
 
-        while levels
-            .last()
-            .expect("the leaf level was just pushed")
-            .nodes()
-            > 1
-        {
-            let below = levels.last().expect("the loop condition read it");
-            let pairs = below.nodes().div_ceil(2);
-            let mut above = Level::zeroed((0..pairs).map(|j| match 2 * j + 1 < below.nodes() {
-                true => below.node_len(2 * j) + below.node_len(2 * j + 1) - 1,
-                false => below.node_len(2 * j),
+        while tree.top().nodes() > 1 {
+            let level = tree.levels.len();
+            let below = tree.top();
+            let nodes = match level {
+                1 => tree.pairs.len() - 1,
+                _ => below.nodes() / 2,
+            };
+            let mut above = Level::zeroed((0..nodes).map(|j| {
+                tree.children(level, j)
+                    .map(|c| below.node_len(c) - 1)
+                    .sum::<usize>()
+                    + 1
             }));
-            for j in 0..pairs {
+            for j in 0..nodes {
                 let out = above.node_mut(j);
-                if 2 * j + 1 < below.nodes() {
-                    multiply_into_in(
-                        below.node(2 * j),
-                        below.node(2 * j + 1),
+                let children = tree.children(level, j);
+                match children.len() {
+                    2 => multiply_into_in(
+                        below.node(children.start),
+                        below.node(children.start + 1),
                         out,
                         &mut scratch.cache,
-                    );
-                } else {
-                    out.copy_from_slice(below.node(2 * j));
+                    ),
+                    _ => out.copy_from_slice(below.node(children.start)),
                 }
             }
-            levels.push(above);
+            tree.levels.push(above);
         }
 
-        Self { levels }
+        tree
+    }
+
+    /// The highest level built so far.
+    fn top(&self) -> &Level<F> {
+        self.levels.last().expect("a tree always has a leaf level")
+    }
+
+    /// The children, in level `level - 1`, of node `j` at `level`.
+    fn children(&self, level: usize, j: usize) -> std::ops::Range<usize> {
+        match level {
+            1 => self.pairs[j]..self.pairs[j + 1],
+            _ => 2 * j..2 * j + 2,
+        }
     }
 
     /// `M = prod (x - x_i)`, the root, as its coefficients.
     pub(crate) fn root(&self) -> &[F] {
-        self.levels
-            .last()
-            .expect("a tree always has a leaf level")
-            .node(0)
+        self.top().node(0)
     }
 
     /// `f` evaluated at every abscissa, in the order they were supplied.
@@ -226,7 +264,7 @@ impl<F: FiniteField> SubproductTree<F> {
             let mut next = Level::zeroed((0..below.nodes()).map(|j| below.node_len(j) - 1));
             for node in 0..current.nodes() {
                 let remainder = current.node(node);
-                for child in (2 * node..2 * node + 2).take_while(|&c| c < below.nodes()) {
+                for child in self.children(level + 1, node) {
                     rem_monic_into(
                         remainder,
                         below.node(child),
@@ -261,16 +299,14 @@ impl<F: FiniteField> SubproductTree<F> {
         let mut current = Level::of_constants(scaled.to_vec());
         let mut scratch = Scratch::default();
 
-        for below in &self.levels[..self.levels.len() - 1] {
-            let pairs = current.nodes().div_ceil(2);
-            let mut above = Level::zeroed((0..pairs).map(|j| match 2 * j + 1 < current.nodes() {
-                true => below.node_len(2 * j) + below.node_len(2 * j + 1) - 2,
-                false => current.node_len(2 * j),
-            }));
-            for j in 0..pairs {
-                let (left, right) = (2 * j, 2 * j + 1);
+        for (level, below) in self.levels[..self.levels.len() - 1].iter().enumerate() {
+            let parents = &self.levels[level + 1];
+            let mut above = Level::zeroed((0..parents.nodes()).map(|j| parents.node_len(j) - 1));
+            for j in 0..parents.nodes() {
+                let children = self.children(level + 1, j);
+                let (left, right) = (children.start, children.start + 1);
                 let out = above.node_mut(j);
-                if right < current.nodes() {
+                if children.len() == 2 {
                     multiply_into_in(
                         current.node(left),
                         below.node(right),
@@ -568,25 +604,54 @@ mod tests {
     }
 
     /// Every node is the product of exactly the leaves beneath it, which is the invariant both
-    /// algorithms rest on and the thing an odd-node carry could break.
+    /// algorithms rest on and the thing a carried node could break.
+    ///
+    /// Read off the shape rather than assuming one: a level's nodes cover the leaves in order, each
+    /// as many as its degree, so node `j` covers the leaves after those of nodes `0..j`.
     #[test]
     fn test_every_node_is_the_product_of_its_own_leaves() {
         type F = PrimeFieldElement64<2_147_483_647>;
         let mut rng = StdRng::seed_from_u64(0x0016_2002);
-        // Odd sizes at several levels, where the carry happens.
-        for n in [1usize, 2, 3, 5, 7, 9, 11, 13, 17, 23, 31, 33] {
+        // Odd sizes at several levels, where the carry happens, and 43 (#2596).
+        for n in [1usize, 2, 3, 5, 7, 9, 11, 13, 17, 23, 31, 33, 43] {
             let xs: Vec<F> = (0..n).map(|_| F::random(&mut rng)).collect();
             let tree = SubproductTree::build(&xs);
-            // A node at level k index j covers leaves [j * 2^k, min(n, (j+1) * 2^k)).
             for (level, nodes) in tree.levels.iter().enumerate() {
-                let span = 1usize << level;
+                let mut start = 0;
                 for index in 0..nodes.nodes() {
                     let node = UnivariatePolynomial::new(nodes.node(index));
-                    let start = index * span;
-                    let end = (start + span).min(n);
+                    let end = start + nodes.node_len(index) - 1;
                     let expected = crate::test_support::product_of_linear_factors(&xs[start..end]);
                     assert_eq!(node, expected, "n = {}, level {}, node {}", n, level, index);
+                    start = end;
                 }
+                assert_eq!(start, n, "n = {}, level {} covers every leaf", n, level);
+            }
+        }
+    }
+
+    /// The tree is balanced: the nodes of one level differ by at most one leaf, so no product is
+    /// a large node by a small one. With the odd node carried up at the end of each level, 43 zeros
+    /// left a 32-leaf node beside an 11-leaf one under the root, and the root product lost to the
+    /// naive fold (#2596).
+    #[test]
+    fn test_the_nodes_of_a_level_differ_by_at_most_one_leaf() {
+        type F = PrimeFieldElement64<2_147_483_647>;
+        for n in 1..=300usize {
+            let xs: Vec<F> = (0..n as u64).map(F::new).collect();
+            let tree = SubproductTree::build(&xs);
+            // Level 1 pairs leaves or carries one, so its nodes cover one or two.
+            for (level, nodes) in tree.levels.iter().enumerate().skip(1) {
+                let leaves: Vec<usize> =
+                    (0..nodes.nodes()).map(|j| nodes.node_len(j) - 1).collect();
+                let (low, high) = (leaves.iter().min().unwrap(), leaves.iter().max().unwrap());
+                assert!(
+                    high - low <= 1,
+                    "n = {}, level {}: nodes of {:?} leaves",
+                    n,
+                    level,
+                    leaves
+                );
             }
         }
     }
