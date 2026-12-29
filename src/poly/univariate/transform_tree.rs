@@ -670,7 +670,9 @@ mod tests {
     use crate::{
         fields::{Bn254Fr, KoalaBear, Mersenne31, PrimeFieldElement64},
         lagrange_interpolate, multipoint_evaluate,
-        poly::univariate::subproduct_tree::interpolate as karatsuba_interpolate,
+        poly::univariate::subproduct_tree::{
+            evaluation_crossover, interpolate as karatsuba_interpolate, tree_crossover,
+        },
         FiniteField, KnownOrder, Polynomial, UnivariatePolynomial, Zero,
     };
     use rand::{prelude::StdRng, SeedableRng};
@@ -882,10 +884,13 @@ mod tests {
     // `lagrange_interpolate` takes the transform tree over NTT-friendly fields above threshold only.
     fn test_lagrange_interpolate_reaches_the_transform_tree() {
         let mut rng = StdRng::seed_from_u64(783);
-        // From the floor and past the threshold the 8-byte tier dispatches, and one point short of
-        // the floor it does not.
+        // From the floor, past the threshold and past the tree crossover (below which
+        // `lagrange_interpolate` takes the quadratic form and asks for no tree) the 8-byte tier
+        // dispatches, and one point short of the floor it does not.
         let from = transform_tree_dispatch_from::<Goldilocks>(Entry::Interpolation);
-        let first = from.max(transform_tree_threshold::<Goldilocks>());
+        let first = from
+            .max(transform_tree_threshold::<Goldilocks>())
+            .max(tree_crossover::<Goldilocks>() + 1);
         let goldilocks = random_points::<Goldilocks>(first, &mut rng);
         assert_eq!(
             dispatches_during(|| drop(lagrange_interpolate(goldilocks))),
@@ -937,8 +942,12 @@ mod tests {
     fn test_multipoint_evaluate_agrees_with_horner() {
         let mut rng = StdRng::seed_from_u64(7834);
         let n = 300;
-        let dispatches =
-            usize::from(n >= transform_tree_dispatch_from::<Goldilocks>(Entry::Evaluation));
+        // Below the evaluation crossover `multipoint_evaluate` runs Horner and asks for no tree.
+        let dispatches = usize::from(
+            n >= transform_tree_dispatch_from::<Goldilocks>(Entry::Evaluation)
+                && n > evaluation_crossover::<Goldilocks>()
+                && n + 1 > transform_tree_threshold::<Goldilocks>(),
+        );
         let xs: Vec<Goldilocks> = random_points::<Goldilocks>(n, &mut rng)
             .into_iter()
             .map(|(x, _)| x)
