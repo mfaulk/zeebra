@@ -85,8 +85,12 @@ pub(crate) enum Entry {
 /// 65 536 on an M4 Pro. Below about 360 points the kernel's construction and transforms on
 /// products of 129-256 coefficients cost more than they save, up to 1.37x at 129. x86 keeps every
 /// tier at its threshold until the bench host re-reads it (#2594).
+///
+/// Over a wider element on aarch64, from 352 points (#2598). Over BN254, BLS12-381 and Pallas `Fr`
+/// this tree is 1.15-1.3x behind the flat tree from 129 to 192 points and 1.0-1.17x behind from
+/// 257 to 320, and 1-7% ahead from 352 points to 65 536.
 #[cfg(target_arch = "aarch64")]
-const INTERPOLATION_FROM: [usize; 3] = [usize::MAX, 384, 0];
+const INTERPOLATION_FROM: [usize; 3] = [usize::MAX, 384, 352];
 #[cfg(not(target_arch = "aarch64"))]
 const INTERPOLATION_FROM: [usize; 3] = [0, 0, 0];
 
@@ -94,9 +98,11 @@ const INTERPOLATION_FROM: [usize; 3] = [0, 0, 0];
 ///
 /// Never over an 8-byte element on aarch64 (#2595). Evaluation has no combine, and with the
 /// division shared the faster build does not pay for the kernel: over Goldilocks this tree is 1-4%
-/// behind the flat tree from 384 to 1024 points and level with it from 2048 to 8192.
+/// behind the flat tree from 384 to 1024 points and level with it from 2048 to 8192. Never over a
+/// wider element either (#2598): over BN254, BLS12-381 and Pallas `Fr` it is up to 1.25x behind
+/// below 352 points, and within 3% of the flat tree from there to 65 536.
 #[cfg(target_arch = "aarch64")]
-const EVALUATION_FROM: [usize; 3] = [usize::MAX, usize::MAX, 0];
+const EVALUATION_FROM: [usize; 3] = [usize::MAX, usize::MAX, usize::MAX];
 #[cfg(not(target_arch = "aarch64"))]
 const EVALUATION_FROM: [usize; 3] = [0, 0, 0];
 
@@ -870,14 +876,62 @@ mod tests {
     }
 
     #[test]
-    // Over Goldilocks evaluation never dispatches at fewer points than interpolation.
-    fn test_the_8_byte_tier_never_dispatches_evaluation_below_interpolation() {
+    // Over Goldilocks and BN254 evaluation never dispatches at fewer points than interpolation.
+    fn test_no_tier_dispatches_evaluation_below_interpolation() {
         // Evaluation has no combine, which is where this tree gains, so it never dispatches
         // earlier than interpolation does.
-        assert!(
-            transform_tree_dispatch_from::<Goldilocks>(Entry::Evaluation)
-                >= transform_tree_dispatch_from::<Goldilocks>(Entry::Interpolation)
-        );
+        fn check<F: FiniteField>() {
+            assert!(
+                transform_tree_dispatch_from::<F>(Entry::Evaluation)
+                    >= transform_tree_dispatch_from::<F>(Entry::Interpolation)
+            );
+        }
+        check::<Goldilocks>();
+        check::<Bn254Fr>();
+    }
+
+    /// The smallest point count at which `entry` reaches the transform tree over `F` through its
+    /// public function: at least the floor, a domain past the threshold, and past the tree
+    /// crossover, below which the public function asks for no tree. `None` for never.
+    fn first_dispatch<F: FiniteField>(entry: Entry) -> Option<usize> {
+        let from = transform_tree_dispatch_from::<F>(entry);
+        let crossover = match entry {
+            Entry::Interpolation => tree_crossover::<F>(),
+            Entry::Evaluation => evaluation_crossover::<F>(),
+        };
+        (from != usize::MAX).then(|| from.max(transform_tree_threshold::<F>()).max(crossover + 1))
+    }
+
+    #[test]
+    // Over BN254 both public entry points take the transform tree exactly from their floors.
+    fn test_the_wide_tier_dispatches_from_its_floors() {
+        type F = Bn254Fr;
+        let mut rng = StdRng::seed_from_u64(2598);
+        let interpolations = |n: usize, rng: &mut StdRng| {
+            let points = random_points::<F>(n, rng);
+            dispatches_during(|| drop(lagrange_interpolate(points)))
+        };
+        let evaluations = |n: usize, rng: &mut StdRng| {
+            let xs: Vec<F> = (0..n).map(|_| F::random(rng)).collect();
+            let f = UnivariatePolynomial::new(&(0..n).map(|_| F::random(rng)).collect::<Vec<_>>());
+            dispatches_during(|| drop(multipoint_evaluate(&f, &xs)))
+        };
+        for (entry, count) in [
+            (
+                Entry::Interpolation,
+                &interpolations as &dyn Fn(usize, &mut StdRng) -> usize,
+            ),
+            (Entry::Evaluation, &evaluations),
+        ] {
+            match first_dispatch::<F>(entry) {
+                Some(first) => {
+                    assert_eq!(count(first, &mut rng), 1, "{entry:?} at {first}");
+                    assert_eq!(count(first - 1, &mut rng), 0, "{entry:?} at {}", first - 1);
+                }
+                // Never: not even at twice the largest size the floors are read from here.
+                None => assert_eq!(count(1024, &mut rng), 0, "{entry:?} at 1024"),
+            }
+        }
     }
 
     #[test]
@@ -900,8 +954,6 @@ mod tests {
             let short = random_points::<Goldilocks>(from - 1, &mut rng);
             assert_eq!(dispatches_during(|| drop(lagrange_interpolate(short))), 0);
         }
-        let bn254 = random_points::<Bn254Fr>(200, &mut rng);
-        assert_eq!(dispatches_during(|| drop(lagrange_interpolate(bn254))), 1);
         // 100 points are under the transform threshold (and, off aarch64, the tree crossover).
         let small = random_points::<Goldilocks>(100, &mut rng);
         assert_eq!(dispatches_during(|| drop(lagrange_interpolate(small))), 0);
