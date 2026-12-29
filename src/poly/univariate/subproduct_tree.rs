@@ -324,7 +324,7 @@ pub(crate) fn derivative<F: FiniteField>(
 /// This is what `fft::evaluate` cannot do: the transform's domain must be the geometric
 /// `1, w, w^2, ...`, and an evaluation–interpolation resultant (#82) needs an arbitrary set.
 ///
-/// Dispatches on its own measured crossover, [`evaluation_crossover`]; below it, Horner at each
+/// Dispatches on its own measured crossover, `evaluation_crossover`; below it, Horner at each
 /// point.
 ///
 /// # Panics
