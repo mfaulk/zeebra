@@ -72,7 +72,7 @@ pub enum MatrixRefusal {
 
 /// Where the time in a batch, or in a whole computation, went.
 ///
-/// A total says a computation was slow. Only a breakdown says whether to attack preprocessing,
+/// A total says a computation was slow. Only a breakdown says whether to work on preprocessing,
 /// construction, or the linear algebra — and, after a change, whether cost was removed or merely
 /// moved from one stage to another. Zero throughout unless
 /// [`F4Diagnostics::measure_stages`] is set.

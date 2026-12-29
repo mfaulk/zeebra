@@ -3,7 +3,7 @@
 //! `Add`, `Sub` and `Neg` collect into one of their operands' maps rather than materialising a
 //! `Vec` of `|a| + |b|` terms and rebuilding a third map through [`SparseMultiPoly::new`] — the
 //! same change #243 made to `Mul`, one operator over. #243 left `Add` as the binding term in the
-//! six-round `cico_bivariate` build, whose MDS layer folds sixteen 266 815-term state words
+//! six-round structured build, whose linear layer folds sixteen 266 815-term polynomials
 //! through it once per round and so allocated the sum two to three times over.
 //!
 //! Which map is merged into is chosen per ownership spelling, and that is the whole of the
@@ -175,7 +175,7 @@ impl<const N: usize, F: FiniteField> ops::Mul<&SparseMultiPoly<N, F>> for &Spars
     ///
     /// On the operator rather than behind an opt-in, because every form of multiplication in the
     /// crate funnels through here — `impl_mul_variants!`, `MulAssign`, `div_rem`'s `&q * divisor`,
-    /// and a straight-line program's repeated-multiplication S-box — so a caller that had to opt in
+    /// and a straight-line program's repeated multiplications — so a caller that had to opt in
     /// would be a caller that did not. Bit-identical to the materialising loop it
     /// replaces at every size; below the dispatch threshold it *is* that loop.
     fn mul(self, other: &SparseMultiPoly<N, F>) -> Self::Output {

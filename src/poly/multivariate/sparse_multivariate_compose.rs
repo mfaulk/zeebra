@@ -64,8 +64,8 @@ impl<const N: usize, F: FiniteField> SparseMultiPoly<N, F> {
 
     /// Substitute `substitutions[i](x_i)` for `x_i`.
     ///
-    /// The case the callers want: a Poseidon round is an S-box `x -> x^d` per state word followed
-    /// by an affine layer, which is exactly a multivariate polynomial composed with one univariate
+    /// The case the callers want: a power map `x -> x^d` in each variable followed by an affine
+    /// layer, which is exactly a multivariate polynomial composed with one univariate
     /// polynomial per variable. Each `x_i` is replaced by a polynomial in `x_i` alone, so unlike
     /// [`Self::compose`] no variable can leak into another's image.
     pub fn compose_univariate(&self, substitutions: &[UnivariatePolynomial<F>; N]) -> Self {

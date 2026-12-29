@@ -2088,9 +2088,10 @@ mod tests {
 
     /// Over a large field, a degree-9 pair gives a resultant of the Bézout degree.
     ///
-    /// The shape M23-E's CICO instance has: two polynomials of degree 9 in two unknowns, whose
-    /// resultant is bounded by 81. This checks the bound is attained by a generic-looking pair, so
-    /// a *smaller* degree on the real instance is a fact about Poseidon and not about this code.
+    /// The shape of M23-E's structured instance: two polynomials of degree 9 in two unknowns,
+    /// whose resultant is bounded by 81. This checks the bound is attained by a generic-looking
+    /// pair, so a *smaller* degree on a structured instance is a fact about that instance and not
+    /// about this code.
     #[test]
     fn test_the_bezout_degree_is_attained() {
         type Big = PrimeFieldElement64<2_130_706_433>;
@@ -2540,7 +2541,7 @@ mod tests {
         }
     }
 
-    /// A run of coefficient polynomials shaped like a CICO row's: `fc[j]` of degree `degree - j`.
+    /// A run of coefficient polynomials of descending degree: `fc[j]` of degree `degree - j`.
     fn coefficient_run<G: FiniteField>(degree: usize, seed: u64) -> Vec<UnivariatePolynomial<G>> {
         use rand::{prelude::StdRng, SeedableRng};
         let mut rng = StdRng::seed_from_u64(seed);

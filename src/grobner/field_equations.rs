@@ -18,10 +18,10 @@
 //!
 //! **Whether to adjoin them is a judgement about `q`, not a default.** The generator has degree
 //! `q`, so the cost is only acceptable when `q` is below the degree the computation would reach
-//! anyway. Over `GF(2)` that is degree 2 and the answer is essentially always yes. Over `GF(31)`
-//! — Fukuoka MQ types III and VI — it is degree 31, against measured solving degrees of 4 to 9 on
-//! those instances, so the answer is no. Over `GF(65521)`, the Courtois MinRank challenge field,
-//! degree 65521 is absurd and the answer is never. Nothing here chooses for the caller.
+//! anyway. Over `GF(2)` that is degree 2 and the answer is essentially always yes. Over `GF(31)` it
+//! is degree 31, against measured solving degrees of 4 to 9 on dense quadratic systems, so the
+//! answer is no. Over `GF(65521)`, degree 65521 is absurd and the answer is never. Nothing here
+//! chooses for the caller.
 
 use std::fmt::{self, Display, Formatter};
 

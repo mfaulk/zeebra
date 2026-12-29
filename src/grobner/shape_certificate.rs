@@ -60,9 +60,10 @@ pub struct PurePower {
     /// monomial `x_variable^exponent`, with no other term of the same `deg_≺`.
     ///
     /// This is the hypothesis Theorem 4 is actually stated with, and it is strictly stronger than
-    /// "the leading monomial is a pure power". On `ACICO` at `α = 3` over DRL it holds for the `s`
-    /// variables and fails for the `y` variables, whose degree-`α` tails include `y_{j−1}^2 s_j` —
-    /// which is why Corollary 2 argues by back-substitution rather than by inspection.
+    /// "the leading monomial is a pure power". On the paper's system at `α = 3` over DRL it holds
+    /// for the `s` variables and fails for the `y` variables, whose degree-`α` tails include
+    /// `y_{j−1}^2 s_j` — which is why Corollary 2 argues by back-substitution rather than by
+    /// inspection.
     pub strict: bool,
 }
 
@@ -132,7 +133,7 @@ pub enum HypothesisGap {
     ///
     /// Distinct from [`HypothesisGap::SolutionsAtInfinity`] on purpose: a budget being crossed is
     /// not a mathematical property of the ideal, and conflating the two once cost a wrong verdict
-    /// on a cipher-derived family (#668 moved that record out; it is at commit `9532a9a2`).
+    /// on a structured family (#668 moved that record out; it is at commit `9532a9a2`).
     AtInfinityRefused {
         /// What F4 refused with.
         error: F4Error,
@@ -229,7 +230,7 @@ pub fn shape_position_hypotheses<const N: usize, F: FiniteField>(
 ///
 /// Theorem 4 homogenizes with respect to `deg_≺`, so the top form has to be taken in the grading
 /// the order actually uses. Under a weighted order the total-degree top form is a *different*
-/// homogeneous system, and `ACICO` for `α > 3` is stated over a weighted order.
+/// homogeneous system, and the paper's system for `α > 3` is stated over a weighted order.
 fn order_degree<const N: usize>(order: MonomialOrder, m: &Monomial<N>) -> u64 {
     match order {
         MonomialOrder::Weighted(weighted) => weighted.weighted_degree(m),

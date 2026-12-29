@@ -613,7 +613,7 @@ pub(in crate::grobner::external) fn installed_binary() -> Option<String> {
     if found.is_none() {
         // Three outcomes, not two. A test that returns early on an absent tool is
         // indistinguishable in the harness's output from one that ran and agreed, which is
-        // how a panic on the mq/poseidon rungs reached `main` with CI green: CI has no
+        // how a panic on the corpus rungs reached `main` with CI green: CI has no
         // msolve, so the only machine that runs these for real is the one no automated
         // check covers (#333). The line below makes "not checked" say so, and
         // `ZEEBRA_REQUIRE_MSOLVE=1` turns absence into a failure for any environment that

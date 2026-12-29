@@ -39,7 +39,7 @@ pub const SUPPORTED_VARIABLES: &[usize] = &[2, 3, 4, 5];
 /// Singular's prime fields accept.
 ///
 /// **Both degree-8 binary fields are here, and that is not redundancy.** GF(2^8) modulo the AES
-/// polynomial is [`Gf256`], the field HFE is posed over; GF(2^8) modulo
+/// polynomial is [`Gf256`]; GF(2^8) modulo
 /// `x^8+x^4+x^3+x^2+1` is [`Gf256Mq`], the field the **Fukuoka MQ
 /// Challenge** is posed over. They have the same characteristic and the same order and are not the
 /// same field, so a harness that supported one would silently decline the other's systems.

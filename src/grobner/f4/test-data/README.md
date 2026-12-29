@@ -1,7 +1,7 @@
 # F4 resource regression input
 
 `gf65537-10v-live-budget.system` is the exact GF(65537), ten-variable polynomial input for #659's
-reduced-row regression. It is data, with no cipher implementation or solution witness. Its
+reduced-row regression. It is a polynomial system only, with no generator or solution. Its
 producer, source hashes, measurement protocol and completed reference basis digest are documented
 in [the budget study](../../../../docs/research/f4-live-budget.md) and
 [the exporter protocol](../../../../research/live-entry-budget/README.md).

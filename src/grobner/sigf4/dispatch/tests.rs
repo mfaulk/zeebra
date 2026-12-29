@@ -961,7 +961,7 @@ fn test_a_long_small_variable_input_keeps_the_callers_team() {
 }
 
 /// `N` generators `x_i^degree + x_{i+1} + i + 1`: one pure power and two lower terms each, the
-/// sparse high-degree shape of a permutation model's round equations.
+/// sparse high-degree shape of a round-structured system.
 fn sparse_powers<const N: usize, F: FiniteField>(degree: u32) -> Vec<MultivariatePolynomial<N, F>> {
     (0..N)
         .map(|i| {
