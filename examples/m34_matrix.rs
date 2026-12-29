@@ -437,6 +437,8 @@ struct Args {
     /// `None` keeps the library default.
     pairs_team: Option<bool>,
     team_idle: bool,
+    /// #2627: with `--team-idle`, each stage's wall by the number of threads computing.
+    one_thread: bool,
     /// `--band` or `--no-band`: `SigF4Options::band` and `crate::grobner::sigf4::SignatureTuning::band`; `None` keeps
     /// the library defaults.
     band: Option<bool>,
@@ -631,6 +633,18 @@ fn team_idle_json(report: &zeebra::grobner::team_idle::Report) -> Json {
         fields.push(("idle_ns".to_string(), Json::int(s.idle_ns(workers))));
         let alone = s.one_thread(workers);
         fields.push(("one_thread_ns".to_string(), Json::nanos(alone)));
+        if let Some(l) = report.levels.iter().find(|l| l.stage == s.stage) {
+            let int = |ns: u64| Json::int(ns as i128);
+            let list = |ns: &[u64]| Json::Array(ns.iter().map(|&n| int(n)).collect());
+            fields.push(("levels_ns".to_string(), list(&l.levels)));
+            fields.push(("alone_root_ns".to_string(), int(l.alone_root)));
+            fields.push(("alone_tail_ns".to_string(), int(l.alone_tail)));
+            fields.push(("alone_waits_ns".to_string(), list(&l.alone_waits)));
+            fields.push(("alone_guarded_ns".to_string(), int(l.alone_guarded)));
+            fields.push(("tail_only_ns".to_string(), int(l.tail_only)));
+            fields.push(("tail_compute_ns".to_string(), int(l.tail_compute)));
+            fields.push(("guarded_ns".to_string(), int(l.guarded)));
+        }
         Json::object(fields)
     });
     Json::object([
@@ -675,6 +689,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         interreduction_team: None,
         pairs_team: None,
         team_idle: false,
+        one_thread: false,
         band: None,
         band_cascade: None,
         keep_cascade: None,
@@ -799,6 +814,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             "--interreduction-team" => a.interreduction_team = Some(true),
             "--no-interreduction-team" => a.interreduction_team = Some(false),
             "--team-idle" => a.team_idle = true,
+            "--one-thread" => a.one_thread = true,
             "--pairs-team" => a.pairs_team = Some(true),
             "--no-pairs-team" => a.pairs_team = Some(false),
             "--band" => a.band = Some(true),
@@ -993,6 +1009,9 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
     }
     if a.write_basis.is_some() && (a.task != Task::GrevlexBasis || a.column_basis) {
         return Err("--write-basis is for the gb task's polynomial basis".into());
+    }
+    if a.one_thread && (!a.team_idle || !cfg!(feature = "research-one-thread")) {
+        return Err("--one-thread requires the research-one-thread feature and --team-idle".into());
     }
     if a.team_idle
         && (a.route_only
@@ -1882,7 +1901,11 @@ fn run<const N: usize, F: KnownOrder + Sync>(
     let mut staged: Vec<(&'static str, Json)> = Vec::new();
     #[cfg(feature = "research-team-idle")]
     if args.team_idle {
-        zeebra::grobner::team_idle::start(args.workers);
+        if args.one_thread {
+            zeebra::grobner::team_idle::start_levels(args.workers);
+        } else {
+            zeebra::grobner::team_idle::start(args.workers);
+        }
     }
     let engine = if args.frozen_basis {
         FROZEN_BASIS
@@ -5518,6 +5541,7 @@ mod tests {
                     interreduction_team: None,
                     pairs_team: None,
                     team_idle: false,
+                    one_thread: false,
                     band: None,
                     band_cascade: None,
                     keep_cascade: None,

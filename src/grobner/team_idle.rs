@@ -28,12 +28,12 @@
 mod recording;
 
 #[cfg(feature = "research-team-idle")]
-pub(crate) use recording::{enlist, enter, stage, wait};
+pub(crate) use recording::{enlist, enter, span, stage, wait};
 #[cfg(feature = "research-team-idle")]
-pub use recording::{finish, start, Report, StageIdle};
+pub use recording::{finish, start, start_levels, Report, StageIdle, StageLevels};
 
 #[cfg(not(feature = "research-team-idle"))]
-pub(crate) use off::{enlist, enter, stage, wait};
+pub(crate) use off::{enlist, enter, span, stage, wait};
 
 /// A part of a Gröbner call, as the calling thread passes through it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -110,10 +110,39 @@ pub enum Wait {
     Join,
 }
 
+/// #2627: a part of a thread's work that the level sweep tells apart. Not a wait: a thread in a
+/// span still computes unless it is also in a wait.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[repr(u8)]
+pub enum Span {
+    /// A ranked cascade row between publishing its head and publishing its final row.
+    Tail,
+    /// A wait for an earlier row's final row while that row's head exists and does not serve
+    /// the waiting row.
+    Guarded,
+}
+
+impl Span {
+    pub const ALL: [Span; 2] = [Span::Tail, Span::Guarded];
+}
+
 /// The marks of a build without the recording: nothing to arm, so nothing to do.
 #[cfg(not(feature = "research-team-idle"))]
 mod off {
-    use super::{Stage, Wait};
+    use super::{Span, Stage, Wait};
+
+    /// Zero-sized, as [`StageGuard`].
+    pub(crate) struct SpanGuard;
+
+    impl Drop for SpanGuard {
+        #[inline(always)]
+        fn drop(&mut self) {}
+    }
+
+    #[inline(always)]
+    pub(crate) fn span(_span: Span) -> SpanGuard {
+        SpanGuard
+    }
 
     /// Zero-sized. It implements `Drop` so that a call site's `drop(guard)` means the same in
     /// both builds.

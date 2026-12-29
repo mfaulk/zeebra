@@ -28,9 +28,12 @@ use std::{
 
 use super::{backoff, Claim, Kind, Outcome, Shared, WALL};
 use crate::{
-    grobner::sigf4::{
-        engine::{Workspace, NONE},
-        signature::Signature,
+    grobner::{
+        sigf4::{
+            engine::{Workspace, NONE},
+            signature::Signature,
+        },
+        team_idle,
     },
     FiniteField, MonomialOrder,
 };
@@ -234,15 +237,18 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
         mut workspace: Option<Workspace<F>>,
     ) {
         let mut round = 0;
+        let mut idle = None;
         while !shared.stopped() {
             match self.take(ranked) {
                 Work::Exit => break,
                 Work::Wait => {
+                    idle.get_or_insert_with(|| team_idle::wait(team_idle::Wait::Work));
                     if !backoff(shared, &mut round, self.deadline) {
                         break;
                     }
                 }
                 Work::One(slot) => {
+                    idle = None;
                     round = 0;
                     let workspace = workspace.get_or_insert_with(|| self.block.workspace());
                     self.ranked_finish(shared, ranked, workspace, slot);
@@ -302,6 +308,7 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
                 // signature joins before the frontier can pass it.
                 let mut round = 0;
                 let mut waited = false;
+                let mut _waiting = None;
                 loop {
                     if self.known(ranked, &t) {
                         known = true;
@@ -315,6 +322,7 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
                     if !waited {
                         waited = true;
                         shared.announcement_waits.fetch_add(1, Relaxed);
+                        _waiting = Some(team_idle::wait(team_idle::Wait::Announcement));
                     }
                     if !backoff(shared, &mut round, self.deadline) {
                         return None;
@@ -328,9 +336,16 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
                 if pivot.is_none() {
                     shared.final_waits.fetch_add(1, Relaxed);
                 }
+                let _waiting = pivot
+                    .is_none()
+                    .then(|| team_idle::wait(team_idle::Wait::Final));
+                let mut guarded = None;
                 let pivot = loop {
                     if let Some(done) = pivot {
                         break done;
+                    }
+                    if guarded.is_none() && shared.heads[j].get().is_some() {
+                        guarded = Some(team_idle::span(team_idle::Span::Guarded));
                     }
                     if !backoff(shared, &mut round, self.deadline) {
                         return None;
@@ -361,6 +376,7 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
         // The pass stops reducing where the row announces its lead, so that what it returns is
         // the row's head: later rows reduce by it while this one reduces its own tail.
         let mut announced = false;
+        let mut tail_span = None;
         let (mut row, mut later) = workspace.reduce_pivots(&entries, |c| {
             if announced {
                 return None;
@@ -389,6 +405,7 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
                     };
                     let _ = shared.heads[slot].set((outcome, shared.reducer_from(&t, order)));
                 }
+                tail_span = Some(team_idle::span(team_idle::Span::Tail));
                 let (tail, more) = workspace.reduce_pivots(&row, &mut resolve);
                 row = tail;
                 later += more;
@@ -425,5 +442,6 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
             applied: Vec::new(),
         });
         assert!(published.is_ok(), "a row is finished once");
+        drop(tail_span);
     }
 }
