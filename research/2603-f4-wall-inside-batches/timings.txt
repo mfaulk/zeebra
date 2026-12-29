@@ -1,0 +1,41 @@
+threads=1 engine=f4 reps=9
+instance            base s     new s  new/base  same-basis  spread(base,new)
+cyclic-7             0.081     0.082     1.012  True        0.34,7.65
+eco-12               5.127     5.155     1.005  True        0.01,0.01
+hmq-12-s0            4.571     4.569     1.000  True        0.01,0.01
+katsura-11          16.785    16.814     1.002  True        0.01,0.01
+mq10                 0.310     0.326     1.052  True        0.03,0.03
+threads=8 engine=f4 reps=9
+instance            base s     new s  new/base  same-basis  spread(base,new)
+cyclic-7             0.054     0.055     1.005  True        0.15,0.02
+eco-12               1.414     1.411     0.998  True        0.01,0.01
+hmq-12-s0            1.653     1.653     1.000  True        0.03,0.03
+katsura-11           4.930     4.932     1.000  True        0.02,0.01
+mq10                 0.110     0.110     1.002  True        0.05,0.03
+threads=1 engine=f4 reps=9
+instance            base s     new s  new/base  same-basis  spread(base,new)
+katsura-11          17.663    17.540     0.993  True        0.09,0.12
+eco-12               5.059     5.104     1.009  True        0.01,0.01
+hmq-12-s0            4.604     4.611     1.002  True        0.05,0.05
+threads=8 engine=f4 reps=9
+instance            base s     new s  new/base  same-basis  spread(base,new)
+katsura-11           5.212     5.331     1.023  True        0.38,0.41
+eco-12               1.795     1.893     1.055  True        0.24,0.32
+hmq-12-s0            1.786     1.784     0.999  True        0.11,0.30
+
+# rerun of the noisy rows, load lower
+threads=1 engine=f4 reps=21
+instance            base s     new s  new/base  same-basis  spread(base,new)
+mq10                 0.313     0.329     1.051  True        0.10,0.11
+cyclic-7             0.081     0.082     1.013  True        0.08,0.06
+threads=8 engine=f4 reps=9
+instance            base s     new s  new/base  same-basis  spread(base,new)
+katsura-11           4.999     5.015     1.003  True        0.08,0.13
+eco-12               1.543     1.549     1.004  True        0.08,0.06
+hmq-12-s0            1.925     1.978     1.028  True        0.09,0.15
+threads=1 engine=f4 reps=21
+instance            base s     new s  new/base  same-basis  spread(base,new)
+mq10                 0.328     0.343     1.045  True        0.07,0.08
+
+# MQ10, 1 worker, /usr/bin/time -l counters, 12 interleaved runs each, medians
+# instructions base 6735333384 new 6747145960 (1.0018); cycles base 1231276251 new 1294278446 (1.0512)

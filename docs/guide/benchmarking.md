@@ -1842,10 +1842,12 @@ A publication job differs only in `"mode": "publication"`: the same `--release` 
 `"profile": "release"`. A `release-fat` job names that profile in all three and takes its binary
 from `target/release-fat/examples/`.
 
-**The harness bounds its own wall (#1870).** `--wall-s` is the engine's budget, and the engines
-check it between batches, so one long batch can carry an attempt far past it: forced conventional
-F4 on dense MQ-20 at 2³¹ − 1 under `--wall-s 20` returned at 174 s. `m34_matrix` therefore stops
-itself `--wall-grace-s` seconds past the wall (default 10): it prints `status` "stopped" with a
+**The harness bounds its own wall (#1870).** `--wall-s` is the engine's budget. Forced conventional
+F4 on dense MQ-20 at 2³¹ − 1 under `--wall-s 20` once returned at 174 s, one long batch past it;
+both engines now read the wall inside a batch (#2600, #2603) and that run returns within 0.1 s of it
+([`2603-f4-wall-inside-batches.md`](../research/2603-f4-wall-inside-batches.md)), but matrix
+construction and the stretches between final interreduction's stop points still run to their end.
+`m34_matrix` therefore still stops itself `--wall-grace-s` seconds past the wall (default 10): it prints `status` "stopped" with a
 `TimeBudgetExceeded` error and `stopped_by` "harness", and exits 0, which `bench-job` classifies
 as a time stop like the engine's own. Such a reply carries no statistics. Set the job's
 `wall_seconds` above `--wall-s` plus the grace, so the typed stop arrives before the kill.
