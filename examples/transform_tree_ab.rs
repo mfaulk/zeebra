@@ -21,13 +21,15 @@
 //! ```
 //!
 //! `mode=dispatch` (#2595) times the routes the library dispatches to against the flat tree
-//! forced, interpolation and evaluation, rather than the research arms against each other.
+//! forced, interpolation and evaluation, rather than the research arms against each other. Its
+//! fields are `goldilocks`, `p64`, `koalabear`, and the wide tier's `bn254`, `bls12-381` and
+//! `pallas` (#2598).
 
 use std::time::{Duration, Instant};
 
 use rand::{prelude::StdRng, SeedableRng};
 use zeebra::{
-    fields::{Bn254Fr, KoalaBear, PrimeFieldElement64},
+    fields::{Bls12_381Fr, Bn254Fr, KoalaBear, PallasFr, PrimeFieldElement64},
     product_of_factors_unstable, subproduct_evaluate_unstable, subproduct_interpolate_unstable,
     transform_tree_interpolate_unstable, tree_evaluate_unstable, tree_interpolate_unstable,
     KnownOrder, Polynomial, TransformKernel, TransformTree, UnivariatePolynomial,
@@ -356,6 +358,16 @@ fn main() {
         }
         if all || which == "koalabear" {
             dispatch::<KoalaBear>("KoalaBear", &sizes, reps, rounds);
+        }
+        // The wide tier (#2598): every 32-byte field with a deep two-adic subgroup dispatches.
+        if all || which == "bn254" {
+            dispatch::<Bn254Fr>("BN254 Fr", &sizes, reps, rounds);
+        }
+        if all || which == "bls12-381" {
+            dispatch::<Bls12_381Fr>("BLS12-381 Fr", &sizes, reps, rounds);
+        }
+        if all || which == "pallas" {
+            dispatch::<PallasFr>("Pallas Fr", &sizes, reps, rounds);
         }
         return;
     }
