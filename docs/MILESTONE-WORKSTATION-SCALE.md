@@ -1,4 +1,4 @@
-# M41 — Workstation Scale: Cryptographic Rows, 64 Cores, and the Limits That Stop Them
+# M41 — Workstation Scale: Structured Rows, 64 Cores, and the Limits That Stop Them
 
 **Status:** accepted 2026-12-07 with the default in each of §11's decisions; amended the same day
 (§11a): solving is reported on a defined clock, and the tiers are the campaign manifest's.

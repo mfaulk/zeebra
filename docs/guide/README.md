@@ -36,7 +36,7 @@ one table per area, and says what Zeebra does not do yet.
 | [Julia and Oscar](julia.md) | Running Zeebra on an Oscar, Nemo or AbstractAlgebra ideal: bases, points and eliminants, in the same ring |
 | [F4 matrix files](f4-matrix-files.md) | Capturing an F4 matrix once and replaying its elimination offline |
 
-## Cryptographic inputs
+## Constraint systems
 
 | Guide | Covers |
 |---|---|
@@ -60,8 +60,8 @@ BibTeX or APA. For the current release:
 ```bibtex
 @software{zeebra,
   author  = {Faulkner, Matthew},
-  title   = {Zeebra: computational algebra over finite fields for cryptography},
-  version = {0.7.0},
+  title   = {Zeebra: high-performance computational algebra over finite fields},
+  version = {0.11.0},
   year    = {2026},
   url     = {https://github.com/mfaulk/zeebra},
   license = {MIT}
