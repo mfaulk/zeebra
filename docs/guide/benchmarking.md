@@ -2208,6 +2208,7 @@ cargo run --release --example subproduct_crossover -- bn254
 cargo run --release --example subproduct_crossover -- koalabear every=20..300  # #2583: every size, the routes the dispatch takes
 cargo run --release --example transform_tree_ab -- all   # #606: transform-kernel subproduct tree vs its Karatsuba control
 cargo run --release --example transform_tree_ab -- koalabear sizes=13123,16384 thresholds=256,1024 reps=5
+cargo run --release --example transform_tree_ab -- goldilocks mode=dispatch sizes=129,384,4096  # #2595: dispatched routes vs the flat tree
 cargo run --release --example multiplication_dispatch  # schoolbook vs Karatsuba vs transform, and the crossings
 cargo run --release --example multiplication_dispatch -- koalabear max_log=17
 cargo run --release --example multimodular_crossover -- max_log=17  # #1226: Karatsuba vs the CRT product, low-two-adicity fields

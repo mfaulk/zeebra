@@ -57,7 +57,7 @@ use crate::{
     poly::univariate::{
         div_with_remainder::rem_monic_into,
         product::{multiply_into_in, ProductCache},
-        transform_tree::Level,
+        transform_tree::{Entry, Level},
         Polynomial, TransformKernel, TransformTree, UnivariatePolynomial,
     },
     FiniteField,
@@ -347,7 +347,7 @@ fn evaluate_by_tree<F: FiniteField>(f: &UnivariatePolynomial<F>, points: &[F]) -
     } else {
         2 * f_len
     };
-    if let Some(kernel) = TransformKernel::dispatched(max_len) {
+    if let Some(kernel) = TransformKernel::dispatched(Entry::Evaluation, points.len(), max_len) {
         return TransformTree::build(points, &kernel).evaluate(f.coefficients());
     }
     SubproductTree::build(points).evaluate(f)

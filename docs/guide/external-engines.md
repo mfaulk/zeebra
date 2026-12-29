@@ -638,6 +638,12 @@ let openf4 = OpenF4Solver::from_env(&work_dir).unwrap().with_reference(reference
 # let _ = (openf4, std::fs::remove_dir_all(work_dir));
 ```
 
+`OpenF4Solver::unverified()` skips that reference solve and returns the basis as `Complete`
+(#2010). It is for a harness that checks bases itself, outside the attempt: at the top of a
+ladder Zeebra may not finish inside the same wall, and a reference solve inside the attempt would
+count against the attempt's memory cap. #2010's
+[`run.py`](../../research/2010-extension-field-compare/README.md) uses it.
+
 The serial build serves one worker and fails a run that asks for more; the `openmp` variant is
 unqualified until #2010 checks it. The live tests skip with `NOT CHECKED` when the driver is
 absent, and `ZEEBRA_REQUIRE_OPENF4=1` turns that into a failure:
