@@ -10,6 +10,130 @@ the release folds them in below.
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-29
+
+Provenance: library code identical to the measured tree `fdc3dc22`
+(`docs/MILESTONE-WORKING-CORES.md` §6); one test pin updated, the MQ10 live-entry count in
+`src/grobner/external/corpus_contracts.rs` (#2622).
+
+### Added
+
+- `ProductOptions` (#2550), a worker count for the transform product, taken by `multiply_with`,
+  `multiply_over_domain_with`, `try_multiply_multimodular_with` and `div_with_remainder_with`.
+  Same results; the entry points without `_with` are one worker as before
+  (`docs/research/2550-product-workers.md`). Breaking: none.
+- `grobner::resultant::resultant_points` and `resultant_points_on_slice` (#2482): the resultant
+  route to a verified point set, with typed outcomes `ResultantPoints`, budgets `ResultantBudget`
+  and a per-row report. Eliminant, base-field roots, gcd back-substitution, lift, then
+  verification against the original system. Opt-in. Breaking: none.
+- `ResultantError::{NotAPair, NotBivariate, IdenticallyZero, PositiveDimensionalFibre}` (#2482):
+  the point route's refusals. Breaking: an exhaustive match on `ResultantError` gains four arms.
+- `ResultantOptions::early_termination` and `EarlyTermination` (#2481): the consecutive-abscissae
+  resultant route may stop once `stable_samples` further samples leave the interpolant unchanged,
+  validated off the domain against a dense determinant; `DegreeSource::EarlyStopHeld` and
+  `EarlyStopFalsified` record it. Off by default. Breaking: `ResultantOptions` gained a field.
+- `grobner::resultant::random_bivariate_of_total_degree` (#2480): the seeded generator of a dense
+  random bivariate polynomial of a given total degree, previously test-only, so a caller can build
+  the corpus-shaped pairs the resultant notes measure on. Breaking: none.
+- `grobner::benchmark_systems::homogeneous_mq` (#2479): `N` seeded quadratic forms in `N`
+  variables with every degree-2 monomial present, over any field, and
+  `homogeneous_mq::is_regular`, whether a computed basis has the generic Hilbert series
+  `(1 + z)^N`. Breaking: none.
+- Shape rules (#2459): `SignatureTuning::coprime_stop_on_overdetermined`,
+  `interreduction_lane_by_occupancy`, `sparse_bilinear_parallel` and
+  `F4Reduction::promote_first_on_quadratic`; `SignatureDispatch` reports the first. Breaking: a
+  struct literal naming every field of one of those three types.
+- `F4Reduction::admits_quadratic` (#2459): the promotion rule's admission. Breaking: none.
+- `SigF4Statistics::claim_head_pivots` (#2457): reductions by a row's head. Breaking: none.
+- `MultivariatePolynomial::exact_div_with(divisor, DivisionRoute)` and `HEAP_DIVISION_FROM`
+  (#2450): exact division by a chosen route. Breaking: none.
+- `grobner::WeightedHilbertSeries` (#2427): the Hilbert series of a monomial ideal or a basis
+  under a positive integer grading, with `of_regular_sequence`, `values` and
+  `quotient_dimension`. Breaking: none.
+- `grobner::specialization_certificate` (#2426): a `Certificate` (system, reduced grevlex basis,
+  cofactors), `check` establishing the Kudo–Yokoyama one-example criterion for Fröberg's and
+  Moreno-Socías' conjectures without trusting an engine, `produce` (a cofactor-tracking
+  Buchberger), `weakly_reverse_lexicographic` and `froberg_series`. Breaking: none.
+- `FactorizeBudget::with_linear_recombination` / `linear_recombination` (#2411): whether the
+  factors of a bivariate image are found by linear algebra where the subset search does not end
+  quickly. `false` is the subset search alone, kept as the reference. Breaking: none.
+- `DependenceTeam`, `FglmOptions::dependence_team`, `with_sized_dependence_team` and
+  `dependence_workers_at` (#2374): an opt-in size rule for the classical walk's dependence team.
+  Breaking: `FglmOptions` has a new public field, so a struct literal without `..` must name it.
+
+### Changed
+
+- The multi-modular product (`try_multiply_multimodular`, and `multiply` over fields such as
+  `2^64 - 59` and Mersenne-31, #2570) runs over five 31-bit primes where their transform has a
+  packed kernel (aarch64), up to `2^22` points. Same results, about 2.2× faster at `2^16`
+  (`docs/research/2570-multimodular-product.md`). Breaking: none.
+- Newton division (`div_with_remainder`, `/`, `%`, #2567) runs on cyclic products above the
+  transform's crossover: a middle-product inversion step, a Karp–Markstein quotient and a remainder
+  on `deg g` points. Same results, about 3× faster at 2^16 over Goldilocks
+  (`docs/research/2567-middle-product-division.md`). Breaking: none.
+- The classical routes of `gcd`, `xgcd` and `partial_bezout` (#2565) step in two reused buffers,
+  as half-GCD's base case does, and run 1.1–1.7× faster below their half-GCD crossovers with the
+  same results (`docs/research/2565-classical-euclid-buffers.md`). Breaking: none.
+- `lagrange_interpolate` and `multipoint_evaluate` over fields without a transform root, such as
+  2^64 − 59 and Mersenne-31 (#2561), allocate 18–125× less at 2^16 points and run 1.07–1.6× faster,
+  with the same results (`docs/research/2561-karatsuba-tree-allocations.md`). Breaking: none.
+- On aarch64, the half-GCD base case is 256 for 4- and 8-byte fields, and the `gcd`, `xgcd`,
+  `partial_bezout`, `resultant` and Berlekamp–Massey crossovers to half-GCD are lower (#2560).
+  Same results, faster at those degrees. Other targets are unchanged. Breaking: none.
+- `gcd`, `squarefree_decomposition` and `squarefree_part` prove coprime primitive parts by images
+  at points before the subresultant PRS (#2552), over an extension where the field is too small:
+  #2501's degree-32 shape goes from minutes to milliseconds. Breaking: none.
+- `gcd`, `xgcd`, the half-GCD `resultant`, `lagrange_interpolate` and `multipoint_evaluate`
+  (#2549) allocate 12–85× less at degree 2^16 over KoalaBear and Goldilocks and run 1.1–1.5×
+  faster, with the same results (`docs/research/2549-allocation-churn.md`). Breaking: none.
+- `resultant` takes the half-GCD kernel once the smaller degree reaches
+  `half_gcd_resultant_crossover_unstable::<F>()`, now 3072 / 3584 / 1024 by element width, and
+  its Euclidean path runs in two reused buffers (#2548). Values are unchanged. Breaking: none.
+- Transform products a few coefficients past a power of two wrap onto it and are corrected
+  (#2547): `multiply` at degree `2^k` no longer pads to `2^(k+2)` points. `multiply_over_domain`
+  accepts a domain up to `min(64, sqrt n)` points short of the product. Breaking: none.
+- `evaluate_parallel` and `interpolate_parallel` (#2546) run the field's own butterfly row (the
+  packed one over BabyBear and KoalaBear on aarch64) on a team that grows with the domain, so a
+  team is never slower than one thread on a small transform. Same values; `workers` is now an upper
+  bound (`docs/research/2546-parallel-ntt-row.md`). Breaking: none.
+- The serial transform over `PrimeFieldElement64` on aarch64 (#2545) runs the cache-blocked
+  layout, over Goldilocks from 2^7 points and over other moduli from 2^15, so `evaluate`,
+  `interpolate` and transform products get faster there. Same values; x86-64 unchanged
+  (`docs/research/2545-blocked-64-bit.md`). Breaking: none.
+- Known regression (#2460, #2590): Katsura-13 over BabyBear at 8 workers reads 1.020 of 0.11.0
+  on the release tree (median of nine pairs, interval 1.014–1.024); 1.010 at one worker and 1.005
+  at 32. The other 71 guard cells are inside 1.02. Breaking: none.
+- The four shape rules, `F4Reduction::uncounted_forward` and `F4Lanes::prime31_lane` and
+  `prime64_lane` are on at `F4Options::recommended()` and `conventional()` (#2459); `baseline()`
+  keeps them off. Bases are unchanged; routes, counters and timings move. Breaking: none.
+- `FglmOptions::recommended()` sizes the dependence team by rule, `DependenceTeam::Sized` at 16
+  (#2374, #2459); `with_dependence_workers(1)` restores one thread. Breaking: none.
+- The signature engine's ranked cascade (#2457) takes one row to a claim and lets a row serve
+  later rows from its announcement. Bases are unchanged; `coefficient_products` now depends on
+  the schedule above one worker on ranked batches. Breaking: none.
+- `MultivariatePolynomial::exact_div` (#2450) takes the heap division where the dividend has at
+  least 16 times the divisor's terms. Same quotient; the multivariate GCD is up to 5 times
+  faster on the measured shapes (`docs/research/2450-heap-exact-division.md`). Breaking: none.
+- `MultivariatePolynomial::factorize` (#2445): the factor search multiplies the factors it finds
+  back together, and divides only when that product is not the polynomial. Same factors; up to
+  12 times faster on products of many factors
+  (`docs/research/2445-division-free-search.md`). Breaking: none.
+- `MultivariatePolynomial::factorize` (#2411) answers on polynomials whose images split into
+  many more factors than they have, where it was slow or `RecombinationBudgetExceeded`, and a
+  budget too small for the subset search no longer refuses where the linear recombination
+  settles it. Same factors (`docs/research/2411-linear-recombination.md`). Breaking: none.
+
+### Fixed
+
+- `first_irreducible` refuses after `2^17` candidates with the new
+  `PolynomialSearchError::CandidateBudgetExhausted` (#2551), where it ran for ever at even degrees
+  over the binary towers `GF(2^64)` and `GF(2^128)`; `random_irreducible` answers there.
+  Breaking: an exhaustive `match` on `PolynomialSearchError` needs the new arm.
+- `MultivariatePolynomial::factorize` (#2501) answers where no image over the coefficient field
+  is squarefree, as on a degree-32 polynomial over GF(3) or GF(5) it did not return on: the
+  separability is certified at a point of an extension and the squarefree decomposition's GCD
+  skipped (`docs/research/2501-small-characteristic-certificate.md`). Breaking: none.
+
 ## [0.11.0] - 2026-12-26
 
 ### Added
@@ -1265,6 +1389,7 @@ breaking changes below matter only to anyone who built against a git revision.
 - **Breaking:** `grobner::research` — the cryptanalysis research moved out of the crate into a
   separate repository (#671).
 
+[0.12.0]: https://github.com/mfaulk/zeebra/releases/tag/v0.12.0
 [0.11.0]: https://github.com/mfaulk/zeebra/releases/tag/v0.11.0
 [0.10.0]: https://github.com/mfaulk/zeebra/releases/tag/v0.10.0
 [0.9.0]: https://github.com/mfaulk/zeebra/releases/tag/v0.9.0

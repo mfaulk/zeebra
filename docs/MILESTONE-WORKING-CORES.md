@@ -313,8 +313,10 @@ C with its scored sessions and I together are over their planned 24 hours becaus
 - **The census instrument left before the freeze** (#2523), not after the read, so that the released tree is the measured tree.
 - **The bilinear cells read 1.4–2.5% slower on the final tree than on the first** (8×8 at BabyBear 481.6 s against 469.5 s, Z0 unchanged). Not explained.
 - **F filed no issue**: its go rule is met by `coprime_stop`, which R made a default by rule.
+- **The release tree is the measured tree plus one test pin.** 0.12.0 is cut from `fdc3dc22` with this report's documents, not from `main` at the report's merge, which had moved 20 commits past the measured tree. The ignored nightly test of MQ10's serial live-entry count pinned 1,145,545 and the tree reads 728,462: with `promote_first_on_quadratic` off (a `conventional` default since `fe51d5a6`, #2459) it reads 1,145,545 again, and `uncounted_forward` and the forward lanes do not move it. The constant is re-pinned on the release branch (#2622); `git diff fdc3dc22 v0.12.0 -- src` is that test alone.
+- **The nightly-only jobs were red on the release commit and did not hold it**: the default research set fails on a module #2533 removed (#2621), and four research sets ended in a runner shutdown (exit 143) and pass on the bench host. Both are red on `main` since before the freeze (#2386). Every job a pull request runs passed.
 - **Session 2 added one job after staging**, `guards-reread-s2`, the once-more read of four cells with a flagged attempt.
 
 ### 6.11 Release
 
-0.12.0 is cut from the commit that merges this report, per [`guide/development.md`](guide/development.md#releasing). The standing paragraph of [`guide/status.md`](guide/status.md) is rewritten and the research index regenerated.
+0.12.0 is cut from the measured tree `fdc3dc22` with this report's documents and one test pin (§6.10), per [`guide/development.md`](guide/development.md#releasing). The standing paragraph of [`guide/status.md`](guide/status.md) is rewritten and the research index regenerated.
