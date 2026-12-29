@@ -433,8 +433,8 @@ Both are simultaneous rather than sequential: a substitution's own variables are
 substituted. `from_univariate(i, &g)` is the lift the univariate form is built on — the same `g`
 read as a polynomial in variable `i` alone.
 
-A round of a sponge permutation is exactly this shape: an S-box `x -> x^d` per state word followed
-by an affine layer.
+A common case is a power map in every variable followed by an affine change of coordinates:
+`x_i -> x_i^d`, then a linear substitution.
 
 ```rust
 use zeebra::{fields::Zp13, FiniteField, MultivariatePolynomial, Polynomial, UnivariatePolynomial};
@@ -1089,8 +1089,7 @@ immutable inputs, so fixing and folding include Zeebra's copy and ark-poly's int
 Input generation and conversion between field representations are outside the timers.
 
 ## Permutation Polynomials
-An arithmetization-friendly hash is built from a **power permutation**: Poseidon's S-box is
-`x -> x^d`, and that map is a bijection of GF(q) exactly when `gcd(d, q - 1) = 1` — it fixes zero,
+The **power map** `x -> x^d` is a bijection of GF(q) exactly when `gcd(d, q - 1) = 1` — it fixes zero,
 and on the multiplicative group, which is cyclic of order `q - 1`, raising to the `d`th power is
 injective precisely when `d` is invertible modulo the group order. That inverse is the exponent of
 the **compositional inverse**, since `(x^d)^e = x^{de} = x` when `de = 1 (mod q - 1)`. The test, the
@@ -1104,20 +1103,19 @@ use zeebra::{
     PowerPermutation,
 };
 
-// KoalaBear, the field the 2026 Poseidon challenges use: p - 1 = 2^24 * 127, which 3 does not
-// divide, so the challenge's `alpha = 3` is admissible.
+// KoalaBear: p - 1 = 2^24 * 127, which 3 does not divide, so the cube map is a permutation.
 let q = KoalaBear::order_u128().unwrap();
 assert!(is_permutation_exponent(3, q));
 assert_eq!(inverse_exponent(3, q), Some(1420470955));
 
-// The S-box, and the map an attacker inverts.
-let sbox = PowerPermutation::<KoalaBear>::new(3).unwrap();
+// The cube map and its compositional inverse.
+let cube = PowerPermutation::<KoalaBear>::new(3).unwrap();
 let x = KoalaBear::new(12345);
-assert_eq!(sbox.invert(&sbox.apply(&x)), x);
-assert_eq!(sbox.inverse().apply(&x), sbox.invert(&x));
+assert_eq!(cube.invert(&cube.apply(&x)), x);
+assert_eq!(cube.inverse().apply(&x), cube.invert(&x));
 
 // BabyBear factors differently -- p - 1 = 2^27 * 3 * 5 -- so the cube map is not a permutation
-// there, and the smallest S-box exponent above the identity is 7.
+// there, and the smallest admissible exponent above the identity is 7.
 let q = BabyBear::order_u128().unwrap();
 assert!(!is_permutation_exponent(3, q));
 assert_eq!(permutation_exponents(q).find(|&d| d > 1), Some(7));
@@ -1125,7 +1123,7 @@ assert_eq!(permutation_exponents(q).find(|&d| d > 1), Some(7));
 
 `permutation_exponents` is lazy and yields one representative per distinct map — the admissible
 residues in `1..=q-2` — which over a 31-bit field is around `2^31` items, so a caller after the
-small exponents an S-box would use should stop early rather than collect.
+small exponents should stop early rather than collect.
 
 Exponents are `u128` because `FiniteField::pow` takes a `u128` exponent, so a power map over a
 field whose order exceeds that is not expressible in the first place. `PowerPermutation::new`
@@ -1157,9 +1155,8 @@ let f = UnivariatePolynomial::<Zp7>::new(&[Zp7::new(0), Zp7::new(1), Zp7::new(0)
 assert_eq!(is_permutation_polynomial(&f), None);
 ```
 
-A cipher's S-box exponent is part of its specification: a different exponent is a different
-cryptographic problem, not a variation on the same one. What these utilities are for is a sweep that varies `alpha` deliberately and measures what the
-solving degree does.
+These utilities support experiments that vary the exponent `d` deliberately, for example to
+measure how the solving degree of a system built from power maps changes with it.
 
 ### Intermediate-size diagnostics
 

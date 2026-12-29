@@ -79,8 +79,8 @@ assert_eq!(interpolate(&values, &domain), p);
 report the same s.
 
 **Mersenne-31 admits no power-of-two transform above size two**, which matters because it is the
-field most of this crate's F4 benchmarks use. `BabyBear` and `KoalaBear` — the latter being the
-prime the 2026 Poseidon challenges are over — are NTT-friendly by construction and are what to
+field most of this crate's F4 benchmarks use. `BabyBear` and `KoalaBear` are NTT-friendly by
+construction and are what to
 reach for when a transform is wanted over a small field. Sizes drawn from the *odd* part of `q - 1`
 are a separate matter and are available on Mersenne-31 too, as the next section shows.
 
@@ -522,7 +522,7 @@ tools/benchlock.sh ntt-access cargo run --release --example ntt_access -- budget
 ```
 
 Mersenne-31 is excluded and the exclusion printed: two-adicity 1, so no power-of-two transform above
-size 2. KoalaBear is swept as the registered challenge's field but **cannot** answer the access
+size 2. KoalaBear is swept as the 31-bit NTT-friendly field but **cannot** answer the access
 question on this box — its two-adicity caps `n` at `2^24`, which is 128 MB in eight bytes and inside
 the L3 — so Goldilocks and BN254 are the fields that reach past it.
 `benches/field_arithmetic.rs` gained `p31_koalabear` and `p64_goldilocks` arms for the same reason:
@@ -700,9 +700,9 @@ reaches is `O(M(n) log n)` with a Karatsuba `M` and not `O(n log^2 n)`, because 
 
 The published Graeffe-transform root finder that those stages serve is read and scoped in
 [`docs/research/graeffe-root-finding-findings.md`](../research/graeffe-root-finding-findings.md), with the algorithm
-as pseudocode, the transform size each registered challenge requires against the ceilings above, and
+as pseudocode, the transform sizes its motivating instances require against the ceilings above, and
 a measured answer to whether this crate's NTT is access-bound. That document's §7.2 no-go was
-retracted in part: the disclosed solve's working degree is `3^13`, not a resultant's `3^18`, and it
+retracted in part: the motivating instance's working degree is `3^13`, not a resultant's `3^18`, and it
 fits inside KoalaBear's `2^24`. The next section is the implementation.
 
 ## Root finding by the Graeffe transform
@@ -757,7 +757,7 @@ measured.
 more than it moved anything else: the same rows were **13.85 s and 384 MB** before the iterative
 kernel landed, so `3^13` is **4.45x faster and 1.97x smaller** for a change in a file this module
 only calls. `docs/research/graeffe-root-finding-findings.md` §4.4 keeps both revisions and §4.4.3 is the
-difference. The `u32`-backed KoalaBear — the registered challenge's own type — is **2.27 s and
+difference. The `u32`-backed KoalaBear is **2.27 s and
 97 MB**.
 
 **Only over a field whose odd part is small.** KoalaBear's is 127; Goldilocks' is `2^32 - 1`, so the

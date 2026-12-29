@@ -1,0 +1,27 @@
+threads=1 engine=adaptive reps=9
+instance            base s     new s  new/base  same-basis  spread(base,new)
+katsura-11           0.910     0.911     1.001  True        0.04,0.92
+cyclic-7             0.081     0.081     1.006  True        0.26,0.05
+eco-12               0.542     0.542     1.000  True        0.01,0.03
+mq10                 0.094     0.094     1.004  True        0.10,0.02
+hmq-12-s0            0.574     0.577     1.005  True        0.01,0.01
+threads=8 engine=adaptive reps=9
+instance            base s     new s  new/base  same-basis  spread(base,new)
+katsura-11           0.333     0.332     0.998  True        0.04,0.02
+cyclic-7             0.057     0.058     1.017  True        0.12,0.05
+eco-12               0.275     0.275     1.000  True        0.01,0.01
+mq10                 0.109     0.109     1.004  True        0.06,0.01
+hmq-12-s0            0.146     0.146     1.003  True        0.04,0.02
+threads=8 engine=adaptive reps=21
+instance            base s     new s  new/base  same-basis  spread(base,new)
+cyclic-7             0.054     0.054     1.005  True        0.04,0.04
+threads=1 engine=adaptive reps=9
+instance            base s     new s  new/base  same-basis  spread(base,new)
+katsura-11           0.909     0.907     0.998  True        0.02,0.01
+eco-12               0.542     0.543     1.001  True        0.01,0.01
+hmq-12-s0            0.577     0.579     1.004  True        0.02,0.02
+threads=8 engine=adaptive reps=9
+instance            base s     new s  new/base  same-basis  spread(base,new)
+katsura-11           0.332     0.335     1.011  True        0.02,0.03
+eco-12               0.274     0.275     1.003  True        0.01,0.01
+hmq-12-s0            0.146     0.147     1.005  True        0.02,0.04
