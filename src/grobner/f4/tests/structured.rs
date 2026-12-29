@@ -483,9 +483,9 @@ fn test_structured_elimination_enforces_the_budgets() {
     ));
 
     // #322, end to end: raising the entry budget while the byte budget stays tight must not
-    // produce a refusal that names the entry budget. The caller who did this on Anemoi `N = 6`
-    // was told "over the limit of 200000000" while the real ceiling was `max_live_bytes / 16`,
-    // and the message pointed away from the cause.
+    // produce a refusal that names the entry budget. The caller who did this on a six-variable
+    // corpus row was told "over the limit of 200000000" while the real ceiling was `max_live_bytes
+    // / 16`, and the message pointed away from the cause.
     match f4_with_options(
         &generators,
         order,

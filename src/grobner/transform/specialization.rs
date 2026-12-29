@@ -1,7 +1,7 @@
 //! Fixing some variables, so that a positive-dimensional system has a zero-dimensional slice.
 //!
-//! The reason M21 needs this: the interesting systems are underdetermined. A
-//! Poseidon CICO instance may constrain two outputs and leave fourteen inputs free, so the
+//! The reason this is needed: many interesting systems are underdetermined. A system may
+//! constrain two outputs of a sixteen-variable map and leave fourteen inputs free, so the
 //! unspecialized ideal generally has positive dimension and **classical FGLM does not apply to it
 //! at all**. Fixing `x_i = a_i` for `i ∈ S` gives `I_a`, which may be zero-dimensional, and a
 //! point of `I_a` combined with the fixed assignments is a candidate point of `I`.

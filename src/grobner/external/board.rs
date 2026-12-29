@@ -42,7 +42,7 @@ use crate::{
 
 /// What `research/competitive/results/history.json` promises a consumer.
 ///
-/// Append-only for the same reason the cryptanalysis history is: array position is the only record
+/// Append-only because array position is the only record
 /// of when a row was taken. This board has no order-dependent tie-break today, but a renderer that
 /// reported "the latest figure per library" would acquire one, and a history that had already been
 /// reordered would make it wrong silently.
@@ -371,7 +371,7 @@ impl CompetitiveRecord {
     /// The row as JSON.
     ///
     /// Absent optional figures are **omitted**, never `null`: "not measured" is not zero, and a key
-    /// holding `null` invites being coerced to one. Same rule as the cryptanalysis records.
+    /// holding `null` invites being coerced to one.
     pub fn to_json(&self) -> Json {
         let mut fields = vec![
             ("schema", Json::int(self.schema)),
@@ -1208,7 +1208,7 @@ impl CompetitiveBoard {
     /// The board as Markdown, grouped by family then problem.
     ///
     /// Generated rather than hand-maintained, so the human-readable table cannot drift from the
-    /// data — the same reason the cryptanalysis `SCOREBOARD.md` is generated.
+    /// data.
     pub fn to_markdown(&self) -> String {
         let mut out = String::new();
         out.push_str("# Competitive board: Zeebra against external Gröbner engines\n\n");

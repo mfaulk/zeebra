@@ -43,7 +43,7 @@ fn big_uint_to_u128(value: &BigUInt) -> u128 {
 /// behind over the largest 64-bit prime, where the dependency chain does — so there is no single
 /// crossover to sit on. `2` is the widest threshold every field agrees about, and nothing in the
 /// crate uses an exponent between 8 and 2^30 anyway: the small sites are monomial degrees and
-/// Poseidon's `alpha`, the wide ones are `q`-sized. `docs/MILESTONE-LARGE-PRIME-FIELDS.md` §4.1.2
+/// power-map exponents, the wide ones are `q`-sized. `docs/MILESTONE-LARGE-PRIME-FIELDS.md` §4.1.2
 /// has the table.
 const NARROW_EXPONENT_BITS: usize = 2;
 

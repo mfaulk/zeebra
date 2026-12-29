@@ -100,7 +100,7 @@ pub type Gf13Pow4 = ExtensionFieldElement<13, 4, Modulus13Pow4>;
 // does over the 64-bit-backed type of the same modulus. See `docs/guide/finite-fields.md`,
 // "A 32-bit prime field", for what that is worth measured, and `examples/field_width.rs` for the instrument.
 
-/// GF(2). The coefficient field of Fukuoka MQ Challenge types I and IV, and of LowMC and HFE.
+/// GF(2), the coefficient field of Boolean polynomial systems.
 ///
 /// The one declared modulus that is not odd, so it keeps the wide-remainder multiplication path
 /// rather than reaching Montgomery form — `2^32` is not invertible modulo an even number. The
@@ -108,7 +108,7 @@ pub type Gf13Pow4 = ExtensionFieldElement<13, 4, Modulus13Pow4>;
 /// extensions of this field, reached through a different type.
 pub type Zp2 = PrimeFieldElement32<2>;
 
-/// Z mod 31. The coefficient field of Fukuoka MQ Challenge types III and VI.
+/// Z mod 31, a small odd prime for dense quadratic systems.
 pub type Zp31 = PrimeFieldElement32<31>;
 
 /// Z mod 32003, the 15-bit prime every published Gröbner timing table uses.
@@ -142,7 +142,7 @@ pub type Mersenne31 = PrimeFieldElement32<2147483647>;
 /// BabyBear, 2^31 - 2^27 + 1 = 2013265921. NTT-friendly: 2^27 divides p - 1.
 pub type BabyBear = PrimeFieldElement32<2013265921>;
 
-/// KoalaBear, 2^31 - 2^24 + 1 = 2130706433, the prime the 2026 Poseidon challenges use.
+/// KoalaBear, 2^31 - 2^24 + 1 = 2130706433, a 31-bit prime with two-adicity 24.
 pub type KoalaBear = PrimeFieldElement32<2130706433>;
 
 // === Binomial extensions of the STARK primes (#1371) ===
@@ -238,7 +238,7 @@ pub type Zp65537 = PrimeFieldElement64<65537>;
 /// Z mod 2147483647, Mersenne prime 2^31 - 1.
 pub type Zp2147483647 = PrimeFieldElement64<2147483647>;
 
-/// Z mod 1481823929, the 31-bit prime of the `ACICO` experiments in eprint 2025/814.
+/// Z mod 1481823929, the 31-bit prime of the shape-certificate experiments (ePrint 2025/814).
 pub type Zp1481823929 = PrimeFieldElement64<1481823929>;
 
 /// 2^62 - 111 * 2^39 + 1 = 4611624995532046337
@@ -250,7 +250,7 @@ pub type Zp18446744069414584321 = PrimeFieldElement64<18446744069414584321>;
 /// 2^64 - 59 = 18446744073709551557 is the largest 64-bit prime.
 pub type Zp18446744073709551557 = PrimeFieldElement64<18446744073709551557>;
 
-/// 2^64 - 353 = 18446744073709551263, the 64-bit prime the Anemoi reference data is over.
+/// 2^64 - 353 = 18446744073709551263, a full-width 64-bit prime.
 pub type Zp18446744073709551263 = PrimeFieldElement64<18446744073709551263>;
 
 // A prime between 2^64 and 2^128 is a two-limb `PrimeModulus256`: see `Proth68Fr`. The `u128`

@@ -1252,8 +1252,8 @@ mod tests {
     #[test]
     fn test_the_box_is_tighter_than_the_simplex_when_one_variable_is_low_degree() {
         type F = PrimeFieldElement64<541>;
-        // Dense in x and y to degree 30, linear in z — the shape a symbolic CICO build has when
-        // one state word enters only linearly.
+        // Dense in x and y to degree 30, linear in z — the shape a symbolic build of a
+        // round-structured system has when one variable enters only linearly.
         let mut terms: Vec<(Monomial<3>, F)> = Vec::new();
         for x in 0..=30u32 {
             for y in 0..=30u32 {
