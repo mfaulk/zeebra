@@ -385,8 +385,7 @@ at construction rather than producing a quietly wrong basis:
 use zeebra::{Monomial, MonomialOrder, WeightedOrderError, WeightedTieBreak};
 use std::cmp::Ordering;
 
-// The FreeLunch order for Griffin at r = 5: weights (1, 7, 49), ties to the larger exponent at
-// the highest differing index.
+// Weights (1, 7, 49), ties to the larger exponent at the highest differing index.
 let order = MonomialOrder::weighted(&[1, 7, 49], WeightedTieBreak::LastVariableFirst).unwrap();
 
 // x_2 outranks x_0^48 despite 48 times the total degree, which no unweighted order does.
@@ -417,8 +416,9 @@ invalid one then fails to compile:
 ```rust
 use zeebra::{MonomialOrder, WeightedOrder, WeightedTieBreak};
 
-static GRIFFIN_R5: WeightedOrder = WeightedOrder::new(&[1, 7, 49], WeightedTieBreak::LastVariableFirst);
-let order = MonomialOrder::Weighted(&GRIFFIN_R5);
+static POWERS_OF_SEVEN: WeightedOrder =
+    WeightedOrder::new(&[1, 7, 49], WeightedTieBreak::LastVariableFirst);
+let order = MonomialOrder::Weighted(&POWERS_OF_SEVEN);
 assert_eq!(order.arity(), Some(3));
 ```
 
@@ -502,8 +502,8 @@ If the supplied basis really is a Gröbner basis under the order, the result is 
 independent of the basis permutation, zero exactly on members of the ideal, and linear in the
 dividend. `grobner::leading_monomials_are_pairwise_coprime` is a sufficient certificate that costs
 no reduction — Buchberger's first criterion disposes of every S-pair when the leading monomials
-share no variable — and it is how the FreeLunch route establishes a Gröbner basis without running
-one. `false` means *not certified by this criterion*, never *not a Gröbner basis*.
+share no variable — so an input whose leading monomials are coprime under a suitable weighted
+order is certified as a Gröbner basis without running one. `false` means *not certified by this criterion*, never *not a Gröbner basis*.
 
 `normal_form_with` and `multi_div_rem_with` take a `DivisionRoute`. The default, `Merge`, is what
 `normal_form` and every caller in the crate use; `Heap` is Monagan and Pearce's heap division and

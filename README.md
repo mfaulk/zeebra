@@ -6,28 +6,14 @@
 [![crates.io](https://img.shields.io/crates/v/zeebra.svg)](https://crates.io/crates/zeebra)
 [![docs.rs](https://docs.rs/zeebra/badge.svg)](https://docs.rs/zeebra)
 
-**Polynomial system solving over finite fields for cryptanalysis.**
+**High-performance computational algebra over finite fields.**
 
-Zeebra is a Rust library for computing Gröbner bases and finding solutions to polynomial systems.
-Use it to study reduced-round hashes, check constraints in zero-knowledge proofs, or measure
-the cost of solving MQ and MinRank instances. It checks each recovered point against the original equations.
+Zeebra is a Rust library for fast finite-field arithmetic, polynomials, NTTs, linear algebra and
+Gröbner bases. Its parallel F4, signature F4 and FGLM engines compute bases and solve polynomial
+systems on many cores, under explicit resource limits. It checks each recovered point against the
+original equations.
 
 [Get started](#getting-started) · [Performance](#performance) · [Research](#research) · [API](https://docs.rs/zeebra)
-
-## Time to a verified solution
-
-How long does it take to find **one point** on a reduced-round Poseidon2 system?
-These runs include basis computation, order conversion, solution recovery and verification.
-Both engines used eight workers on an AMD Threadripper PRO 5995WX.
-
-| Field | Full / partial rounds | Quotient dimension | Zeebra | grobx (exact lex) | Paired runs |
-|---|---:|---:|---:|---:|---|
-| Goldilocks | 2 / 2 | 2,401 | **4.22 s** | 28.96 s | [9 pairs](docs/MILESTONE-SOLVING-AT-SCALE.md#133-p-time-to-one-verified-point-against-the-frozen-baseline) at `73c40399` |
-| KoalaBear | 2 / 3 | 2,187 | **7.84 s** | 13.77 s | [3 development pairs](docs/research/sparse-cubic-dispatch.md#6-bench-host-the-rule-as-the-default-from-one-worker-1895) at `a666f95b` |
-
-On Goldilocks, order conversion accounted for most of the gap. It took 2.2 s in Zeebra and
-24.5 s in grobx. These measurements apply only to the listed instances and say nothing about
-the security of full-round Poseidon2.
 
 ## Getting started
 
@@ -105,7 +91,7 @@ Use an operating-system limit for a hard cap on process memory.
 
 ## Research
 
-- [Weighted monomial orders](docs/research/weighted-order-tie-break.md) show how a weighted order can eliminate the F4 step.
+- [The Goldilocks transform tree](docs/research/2595-goldilocks-transform-tree.md) shows why the transform tree lost to the flat tree over Goldilocks, and where it now wins.
 - [Small-prime elimination](docs/research/1787-small-field-gap.md) separates arithmetic throughput from parallel scaling.
 - The [research index](docs/research/README.md) includes experiments, rejected optimizations and open questions.
 

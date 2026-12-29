@@ -3,12 +3,13 @@ message: >-
   If you use Zeebra in your work, please cite it as below, and name the
   version and commit you used.
 type: software
-title: "Zeebra: computational algebra over finite fields for cryptography"
+title: "Zeebra: high-performance computational algebra over finite fields"
 abstract: >-
   A Rust library for computational algebra over finite fields: prime, binary
   and extension fields, polynomials, the NTT, linear algebra, Gröbner bases
-  (Buchberger, F4, FGLM) and polynomial system solving, for measuring the
-  cost of algebraic attacks on cryptographic constructions.
+  (Buchberger, F4, signature F4, FGLM) and polynomial system solving, built
+  for speed on many cores, with every recovered point checked against the
+  original equations.
 authors:
   - given-names: Matthew
     family-names: Faulkner
@@ -20,6 +21,6 @@ keywords:
   - Gröbner bases
   - finite fields
   - polynomial system solving
-  - cryptanalysis
+  - high-performance computing
 version: 0.11.0
 date-released: "2026-12-26"
