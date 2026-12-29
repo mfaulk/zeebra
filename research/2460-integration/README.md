@@ -71,7 +71,7 @@ jobs; every manifest was committed and pushed before its first attempt.
 
 Unattended under the drain, which reserved CCDs 1–4 for each job. `tables-s1.md` and
 `tables-s2.md` §0 are the ledgers; `jobs/<label>-<job id>.json` is each manifest as submitted.
-Session 1 is 2026-12-28, 05:43 to 13:09 local; session 2 is @S2DATE@, @S2SPAN@ local.
+Session 1 is 2026-12-28, 05:43 to 13:09 local; session 2 is 2026-12-29, 00:00 to 05:50, 05:00Z to 10:50Z local.
 
 | Job | Id | Session | Attempts | Flagged | Child wall (s) |
 |---|---|--:|--:|--:|--:|
@@ -85,7 +85,11 @@ Session 1 is 2026-12-28, 05:43 to 13:09 local; session 2 is @S2DATE@, @S2SPAN@ l
 | `guards-reread` | `ec81cc469b22` | 1 | 36 | 4 | 30 |
 | `guards-near` (second) | `fbb619c1ad83` | 1 | 48 | 0 | 162 |
 | `air-reread` | `98fff6a2838f` | 1 | 18 | 0 | 51 |
-@S2JOBROWS@
+| `guards-s2` | `41adb1d8e48c` | 2 | 144 | 4 | 467 |
+| `scored-h412-s2` | `ed3efc831c06` | 2 | 36 | 0 | 532 |
+| `guards-reread-s2` | `9823da5b35e4` | 2 | 24 | 0 | 25 |
+| `scored-b8bb-s2` | `8b81b13f58b5` | 2 | 10 | 0 | 6,723 |
+| `scored-b8gl-s2` | `966b0fa648e6` | 2 | 6 | 0 | 11,718 |
 
 The #2339 decision's two jobs (`6dcc121fcc26`, `2f75a0aaede6`) ran on 2026-12-27 with the first
 final tree's session; their records are in `preview/records.jsonl.gz`.
@@ -105,7 +109,8 @@ final tree's session; their records are in `preview/records.jsonl.gz`.
   job cannot give a row two worker sets; `tables.py` pools them with `guards`' cells. A pair is
   always two attempts of one repetition of one job. The sessions are kept apart by file:
   `records-s1.jsonl.gz` and `records-s2.jsonl.gz`.
-@S2CHANGEDREADME@
+- **`guards-reread-s2`**, added after `guards-s2` was scored: its four cells with a flagged attempt,
+  three more pairs each.
 
 ## K's re-read
 

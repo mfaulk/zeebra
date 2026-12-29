@@ -52,9 +52,9 @@ twenty cells on another day and each ranks the same in both
   cores; two sessions on different days for every 32-worker cell; grobx 0.202.2 and msolve 0.12.0):
   - A census of the signature engine's ranked cascade found one worker of 32 computing for 72.5%
     of the pass on bilinear 8×8. A second lane, which lets a row serve later rows from its
-    announcement, takes bilinear 8×8 at 32 workers to 0.592 and @BBS2@ of 0.11.0 at BabyBear
-    (813 s to 482 s) and 0.427 and @GLS2@ at Goldilocks (2,681 s to 1,147 s). Held-out bilinear
-    4×12 reads 0.886 and @H32S2@ against a bar of 0.80: missed.
+    announcement, takes bilinear 8×8 at 32 workers to 0.592 and 0.592 of 0.11.0 at BabyBear
+    (813 s to 482 s) and 0.427 and 0.433 at Goldilocks (2,681 s to 1,147 s). Held-out bilinear
+    4×12 reads 0.886 and 0.886 against a bar of 0.80: missed.
   - Six changes to conventional F4's bookkeeping on wide rings make the Poseidon2 AIR chain's
     basis 2.35, 2.56, 2.65 and 2.71 times faster at heights 1–4 at 8 workers, at the same peak
     memory. Against msolve as it ships it reads 1.43, 1.01, 0.63 and 0.59; against grobx

@@ -162,9 +162,9 @@ research index, tags the measured commits and releases 0.12.0.
 
 ## 6. Integration report (#2460)
 
-**Measured at:** the final tree `fdc3dc22f6ebabe0b97a06c65af65274c140dca4` (tag `measured/m46-final-tree`, `m34_matrix` SHA-256 `1203e360e17b63af960f9c395a48d544d50799a14064ae05639d9634f45b7d77`) beside Z0 `4d6333aef628e448ea94102e3d7349cbfdd85b01` (tag `v0.11.0`, `13aef68b…441b`); the bench host, `--release`, `tools/bench-job` publication mode, CCDs 1–4 reserved, unattended; grobx 0.202.2 `4062aef6`, msolve 0.12.0 `ee8e27aa`. Session 1 on 2026-12-28, session 2 on @S2DATE@. The packages' own figures are measured at the commits their notes name. Every figure below is from [`m46-i-integration.md`](research/m46-i-integration.md) or the note cited beside it.
+**Measured at:** the final tree `fdc3dc22f6ebabe0b97a06c65af65274c140dca4` (tag `measured/m46-final-tree`, `m34_matrix` SHA-256 `1203e360e17b63af960f9c395a48d544d50799a14064ae05639d9634f45b7d77`) beside Z0 `4d6333aef628e448ea94102e3d7349cbfdd85b01` (tag `v0.11.0`, `13aef68b…441b`); the bench host, `--release`, `tools/bench-job` publication mode, CCDs 1–4 reserved, unattended; grobx 0.202.2 `4062aef6`, msolve 0.12.0 `ee8e27aa`. Session 1 on 2026-12-28, session 2 on 2026-12-29. The packages' own figures are measured at the commits their notes name. Every figure below is from [`m46-i-integration.md`](research/m46-i-integration.md) or the note cited beside it.
 
-**M46 scores Minimum, with one guard cell over its bar.** The cascade got a second lane and bilinear 8×8 runs at 0.59 of Z0 at BabyBear and 0.43 at Goldilocks at 32 workers; the AIR chain's basis is 2.4–2.7 times faster at 8 workers; five opt-in switches became defaults behind a rule. Held-out bilinear 4×12 at 32 workers reads 0.886 and @H32S2@ against a bar of 0.80, which is the one clause *Successful* misses.
+**M46 scores Minimum, with one guard cell over its bar.** The cascade got a second lane and bilinear 8×8 runs at 0.59 of Z0 at BabyBear and 0.43 at Goldilocks at 32 workers; the AIR chain's basis is 2.4–2.7 times faster at 8 workers; five opt-in switches became defaults behind a rule. Held-out bilinear 4×12 at 32 workers reads 0.886 and 0.886 against a bar of 0.80, which is the one clause *Successful* misses.
 
 ### 6.1 Frozen revisions and pins
 
@@ -188,7 +188,7 @@ Comparands: grobx 0.202.2 `4062aef6` through the scored driver `eba286ec…456d`
 | (b) wider claims | 1.00× (24 more held rows add 0.38 computing workers) | no |
 | a second lane: a row serves later rows from its announcement | 1.64× bound; 1.66× at most by the tail count | **yes**, #2518 |
 
-Neither posed candidate met the 1.25× build gate. The second lane did, was built with a guard that keeps every digest, and read 0.621 of `main` on the 8×8 call in development. Scored (§6.7): 0.592 and @BBS2@ at BabyBear, 0.427 and @GLS2@ at Goldilocks, 0.886 and @H32S2@ on held-out 4×12. K's blocked sweep, re-read once on the new scheduler, is 0.993 of the shipped sweep: no kernel lands, and K's attribution to starved workers is neither confirmed nor refuted, because the lane removed the ranked band sweep it was measured on.
+Neither posed candidate met the 1.25× build gate. The second lane did, was built with a guard that keeps every digest, and read 0.621 of `main` on the 8×8 call in development. Scored (§6.7): 0.592 and 0.592 at BabyBear, 0.427 and 0.433 at Goldilocks, 0.886 and 0.886 on held-out 4×12. K's blocked sweep, re-read once on the new scheduler, is 0.993 of the shipped sweep: no kernel lands, and K's attribution to starved workers is neither confirmed nor refuted, because the lane removed the ranked band sweep it was measured on.
 
 ### 6.3 Wide rings in conventional F4 (W)
 
@@ -239,7 +239,7 @@ Eight options became defaults, five of them behind a rule on the input; nothing 
 | 1 | 1 | 24 | 0.880 | 0.994 | 1.015 | 0 |
 | 8 | 1 | 24 | 0.913 | 0.996 | 1.020 | 1 |
 | 32 | 1 | 24 | 0.963 | 1.000 | 1.010 | 0 |
-| 32 | 2 | @G32S2ROW@ |
+| 32 | 2 | 24 | 0.981 | 0.998 | 1.015 | 0 | |
 
 - **71 of 72 cells pass; `katsura-13@babybear` at 8 workers is over by median, 1.0204 [1.014, 1.024]** on nine pairs. Its interval reaches below the bar, so it is over and not a whole-interval fail. The same row is 1.010 at one worker and 1.005 at 32. The first final tree had a different row over at the same count (`katsura-12@babybear`, 1.021), which reads 0.977 here, and [`2555-setup-peak.md`](research/2555-setup-peak.md) saw that row move by 1.019 for a change off its route: the excess is the size of a binary-layout move. That is an inference; the row also read 1.015 on the first tree's three pairs, and no build varied layout alone (#2590).
 - **Memory.** Worst median paired peak ratio 1.036 on the guards, 1.003 on the scored bilinear cells at BabyBear, 1.023 at Goldilocks (worst pair 1.062) and 1.000 on the AIR chain: inside 1.10. One guard pair is above 1.25, the executable-mapping excursion of #2470 (the solver's own peak unchanged), on a cell whose median is 1.026.
@@ -247,16 +247,16 @@ Eight options became defaults, five of them behind a rule on the input; nothing 
 
 ### 6.7 Both sessions of every 32-worker ranking
 
-Final ÷ Z0, session 1 on 2026-12-28 and session 2 on @S2DATE@:
+Final ÷ Z0, session 1 on 2026-12-28 and session 2 on 2026-12-29:
 
 | Cell at 32 workers | Pairs a session | Session 1 [95%] | Session 2 [95%] | Bar | Same side in both |
 |---|--:|--:|--:|---|---|
-| held-out bilinear 4×12 s8014, BabyBear | 9 | 0.886 [0.883, 0.892] | @H32S2CI@ | 0.80 | yes: missed |
-| bilinear 8×8 s1, BabyBear | 5 | 0.592 [0.588, 0.594] | @BBS2CI@ | 0.80, 0.67 | yes: inside |
-| bilinear 8×8 s1, Goldilocks | 3 | 0.427 [0.425, 0.428] | @GLS2CI@ | 0.67 | yes: inside |
-| the 24 guard rows | 3 | highest 1.010, none over | @G32S2SHORT@ | 1.02 | @G32SAME@ |
+| held-out bilinear 4×12 s8014, BabyBear | 9 | 0.886 [0.883, 0.892] | 0.886 [0.885, 0.889] | 0.80 | yes: missed |
+| bilinear 8×8 s1, BabyBear | 5 | 0.592 [0.588, 0.594] | 0.592 [0.589, 0.595] | 0.80, 0.67 | yes: inside |
+| bilinear 8×8 s1, Goldilocks | 3 | 0.427 [0.425, 0.428] | 0.433 [0.431, 0.434] | 0.67 | yes: inside |
+| the 24 guard rows | 3 | highest 1.010, none over | highest 1.015, none over | 1.02 | yes: none over |
 
-Held-out 4×12 at 8 workers reads 0.960 and @H8S2@; T32 ÷ T8 on that row is 0.625 on the final tree and 0.678 on Z0 and scores nothing. The standing panel's 32-worker cells had their second session in A (#2439): every one of the twenty cells ranks the same in both.
+Held-out 4×12 at 8 workers reads 0.960 and 0.957; T32 ÷ T8 on that row is 0.625 on the final tree and 0.678 on Z0 and scores nothing. The standing panel's 32-worker cells had their second session in A (#2439): every one of the twenty cells ranks the same in both.
 
 ### 6.8 Tier clauses
 
@@ -268,10 +268,10 @@ Held-out 4×12 at 8 workers reads 0.960 and @H8S2@; T32 ÷ T8 on that row is 0.6
 | Minimum | #1916's counts published | met |
 | Minimum | the panel's 32-worker columns have their second session | met, the AIR rows' 32-worker panel cells excepted (§6.10) |
 | Minimum | Phase 0 merged, no scored read beside a compile | met |
-| Successful | held-out 4×12 at 32 workers ≤ 0.80, nine pairs | **missed**: 0.886 and @H32S2@ |
-| Successful | 8×8 at BabyBear at 32 workers ≤ 0.80, five pairs | met: 0.592 and @BBS2@ |
+| Successful | held-out 4×12 at 32 workers ≤ 0.80, nine pairs | **missed**: 0.886 and 0.886 |
+| Successful | 8×8 at BabyBear at 32 workers ≤ 0.80, five pairs | met: 0.592 and 0.592 |
 | Successful | AIR heights 1 and 2 at least 2× at 8 workers, digests unchanged | met: 2.35× and 2.56× |
-| Strong | 8×8 ≤ 0.67 at BabyBear and at Goldilocks | met: 0.592 and @BBS2@; 0.427 and @GLS2@ |
+| Strong | 8×8 ≤ 0.67 at BabyBear and at Goldilocks | met: 0.592 and 0.592; 0.427 and 0.433 |
 | Strong | AIR heights 1–4 at least 4× and not behind msolve as it ships | **missed**: 2.35–2.71×; behind at height 1, level at 2, ahead at 3 and 4 |
 | Strong | three switches leave R as rule-gated defaults | met: five |
 | Exceptional | 9×9 inside 4 h, or F's go rule with the panel mean projected at or below 1.0 | not attempted |
@@ -296,8 +296,8 @@ Child wall on the bench host, each attempt counted once, against a ceiling of 60
 | Re-reads after the three overlap incidents, and smaller reads | | about 3.1 |
 | **Before the final tree's sessions** | | **about 26.5** |
 | I: session 1 on the final tree | | 6.59 |
-| I: session 2 on the final tree | | @S2H@ |
-| **M46** | 48 of 60 | **about @TOTALH@** |
+| I: session 2 on the final tree | | 5.41 |
+| **M46** | 48 of 60 | **about 38.5** |
 
 C with its scored sessions and I together are over their planned 24 hours because the scored read was taken twice; the milestone is inside the ceiling.
 
@@ -313,7 +313,7 @@ C with its scored sessions and I together are over their planned 24 hours becaus
 - **The census instrument left before the freeze** (#2523), not after the read, so that the released tree is the measured tree.
 - **The bilinear cells read 1.4–2.5% slower on the final tree than on the first** (8×8 at BabyBear 481.6 s against 469.5 s, Z0 unchanged). Not explained.
 - **F filed no issue**: its go rule is met by `coprime_stop`, which R made a default by rule.
-- @S2DEV@
+- **Session 2 added one job after staging**, `guards-reread-s2`, the once-more read of four cells with a flagged attempt.
 
 ### 6.11 Release
 
