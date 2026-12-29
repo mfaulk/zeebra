@@ -251,6 +251,7 @@ impl Snapshot {
                 band_rows: crate::linalg::lane::BAND_ROWS,
                 promote: None,
                 promote_capacity: 0,
+                record_applied: false,
                 #[cfg(test)]
                 adversary: None,
             };

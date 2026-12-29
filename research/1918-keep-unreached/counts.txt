@@ -1,0 +1,21 @@
+# workers id basis_sha256[:12] claim_promotion_fallbacks claim_promotion_kept claim_unreached_kept claim_unreached_redone claim_discarded_products
+2 bilinear-5x5-s1@babybear 9c83bef9c6f0 4 0 415 151 6319344
+2 bilinear-6x6-s1@babybear 4563f2b1161d 5 0 1698 537 366467229
+2 katsura-11@m31 c6d8e8669948 3 0 73 6 54551
+2 cyclic-7@m31 b20be81117db 16 0 94 506 12250335
+2 eco-12@m31 2170d65c80a3 2 6 11 46 30496
+2 eco-13@m31 6f68124ace9d 2 7 12 56 51565
+4 bilinear-5x5-s1@babybear 9c83bef9c6f0 4 0 415 151 6319344
+4 bilinear-6x6-s1@babybear 4563f2b1161d 5 0 1698 537 366467229
+4 katsura-11@m31 c6d8e8669948 3 0 73 6 54551
+4 cyclic-7@m31 b20be81117db 16 0 94 506 12250335
+4 eco-12@m31 2170d65c80a3 2 6 11 46 30496
+4 eco-13@m31 6f68124ace9d 2 7 12 56 51565
+8 bilinear-5x5-s1@babybear 9c83bef9c6f0 4 0 415 151 6319344
+8 bilinear-6x6-s1@babybear 4563f2b1161d 5 0 1698 537 366467229
+8 katsura-11@m31 c6d8e8669948 3 0 73 6 54551
+8 cyclic-7@m31 b20be81117db 16 0 94 506 12250335
+8 eco-12@m31 2170d65c80a3 2 6 11 46 30496
+8 eco-13@m31 6f68124ace9d 2 7 12 56 51565
+8 bilinear-7x7-s1@babybear 375d583ce717 6 0 7061 1954 19040955664
+8 bilinear-4x12-s1@babybear 4067d57a284e 11 3 6731 3181 -
