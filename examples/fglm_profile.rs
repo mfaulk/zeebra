@@ -1,7 +1,7 @@
 //! Where an FGLM conversion's time and memory go, and how much of the border work repeats.
 //!
 //! M17 established that operator construction is almost all of a katsura conversion. It could not
-//! say what inside it to attack, because one counter covered the monomial lookup, the reduction,
+//! say what inside it to work on, because one counter covered the monomial lookup, the reduction,
 //! and the coordinate-vector assembly together. This reports them separately, alongside the
 //! structure of the border — the number of nonstandard products against the number of *distinct*
 //! nonstandard monomials, whose gap is the duplicated reduction M18-1 removes.

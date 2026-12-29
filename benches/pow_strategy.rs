@@ -29,9 +29,9 @@
 //! seen 0.8 ns apart. Read those cells as "both are about 2 ns" rather than as a ratio; the
 //! differences this benchmark exists to price are 1.2x to 41x and sit well clear of it.
 //!
-//! The exponent widths are the ones in the tree, plus two that are not. `d1` through `d5` are
-//! every small-exponent site — `Monomial::eval`, `SparseMultiPoly::substitute`, Poseidon's
-//! `x^alpha` — which are all literally `x.pow(d)` for a degree of 1 to 5. `e31` is the width of
+//! The exponent widths are the ones in the tree, plus two that are not. `d1` through `d5` are every
+//! small-exponent site — `Monomial::eval`, `SparseMultiPoly::substitute`, a power map's `x^alpha` —
+//! which are all literally `x.pow(d)` for a degree of 1 to 5. `e31` is the width of
 //! `PowerPermutation`'s `inverse_exponent`, `d^-1 mod q - 1`, which is as wide as the field; the
 //! `power_permutation` group runs the real `invert` at the real inverse exponent, and the
 //! microbench cells hold the width fixed across fields so the per-field multiply cost is what

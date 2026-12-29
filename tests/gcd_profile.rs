@@ -159,9 +159,10 @@ fn solver_census_planning_and_resultant() {
     println!("CENSUS resultant: degree=2, roots=1,2; gcd_calls=0");
 }
 
-// The frozen Anemoi CICO input reaches its declared F4 batch stop without multivariate GCD calls.
+// The frozen GF(65537) ten-variable input reaches its declared F4 batch stop without multivariate
+// GCD calls.
 #[test]
-fn solver_census_anemoi_prefix() {
+fn solver_census_live_budget_prefix() {
     use zeebra::{
         fields::PrimeFieldElement64,
         grobner::{f4_reported, F4Error, F4Limits, F4Options},

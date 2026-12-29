@@ -2,9 +2,9 @@
 """The finite-field primes of the benchmark panels, in one neutral module.
 
 The corpus tools read these moduli for capability bounds and row inputs. They are the AO-field
-primes of `src/grobner/external/corpus.rs` and the guides; the permutation models that used to
-declare some of them moved out of this repository (#2533), and this module is what the campaign
-tools read instead (#2532). It holds no cipher implementation beside the numbers.
+primes of `src/grobner/external/corpus.rs` and the guides; the generators that used to declare
+some of them moved out of this repository (#2533), and this module is what the campaign tools read
+instead (#2532). It holds the numbers only.
 """
 
 BABYBEAR = 2**31 - 2**27 + 1

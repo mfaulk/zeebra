@@ -63,11 +63,11 @@ type K = PrimeFieldElement64<2_130_706_433>;
 
 /// The orders swept by default: `2 · 3^r` for `r = 2, 4, 5, 6, 7`.
 ///
-/// These are the Sylvester orders the CICO ladder actually produces — a row of `r` rounds gives two
-/// polynomials of degree `3^r` and a matrix of order `2 · 3^r` — plus 486, which no measured row
-/// reaches but which sits in the gap between the 162 and 1 458 already on record. 4 374 is in the
-/// default sweep rather than behind a flag because its 153 MB matrix is where L3 stops holding the
-/// working set, and that was the suspected mechanism for the curvature. It is **not** the
+/// These are the Sylvester orders the round-structured ladder produces — a row of `r` rounds gives
+/// two polynomials of degree `3^r` and a matrix of order `2 · 3^r` — plus 486, which no measured
+/// row reaches but which sits in the gap between the 162 and 1 458 already on record. 4 374 is in
+/// the default sweep rather than behind a flag because its 153 MB matrix is where L3 stops holding
+/// the working set, and that was the suspected mechanism for the curvature. It is **not** the
 /// mechanism: its local exponent is 3.045, no different from the orders below it. Crout LU does
 /// `O(n³)` work on `O(n²)` data, about 180 operations per byte of matrix at this order, so it is
 /// compute-bound at every level of the hierarchy.
@@ -217,16 +217,16 @@ fn draw(
     // `deg_y(f) + deg_y(g)`, and a linear coefficient keeps the pair small enough that building it
     // is not itself the measurement.
     //
-    // **`--shape cico` changes that, and #598 is why.** A linear coefficient makes each of the
+    // **`--shape equal` changes that, and #598 is why.** A linear coefficient makes each of the
     // `order / 2 + 1` coefficient polynomials degree 1, so specializing the pair at a sample point
     // is `order` multiply-adds against the remainder sequence's `order^2` — about `1/order` of the
     // work. The sweep is therefore *blind by construction* to any change to the specialization,
-    // which is what #598 optimizes and what #412 measured at two thirds of the per-determinant
-    // cost on a real CICO row. A CICO row has degree `3^R` in **both** free inputs, so the shape
-    // below reproduces that: equal degree in the surviving and the eliminated variable.
+    // which is what #598 optimizes and what #412 measured at two thirds of the per-determinant cost
+    // on a real round-structured row. Such a row has degree `3^R` in **both** free inputs, so the
+    // shape below reproduces that: equal degree in the surviving and the eliminated variable.
     let surviving = match shape {
         Shape::Linear => 1,
-        Shape::Cico => half,
+        Shape::Equal => half,
     };
     let f = random_bivariate::<K, _>(surviving, half, &mut rng);
     let g = random_bivariate::<K, _>(surviving, half, &mut rng);
@@ -270,15 +270,15 @@ enum Shape {
     /// Degree 1, the shape every figure in this sweep's history was taken at.
     Linear,
 
-    /// Equal degree in both variables, as a CICO row of `3^R` rounds produces.
-    Cico,
+    /// Equal degree in both variables, as a round-structured row of `3^R` rounds produces.
+    Equal,
 }
 
 impl std::fmt::Display for Shape {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Linear => write!(formatter, "linear"),
-            Self::Cico => write!(formatter, "cico"),
+            Self::Equal => write!(formatter, "equal"),
         }
     }
 }
@@ -288,8 +288,9 @@ fn shape_flag() -> Shape {
     match arguments.iter().position(|a| a == "--shape") {
         Some(index) => match arguments.get(index + 1).map(String::as_str) {
             Some("linear") => Shape::Linear,
-            Some("cico") => Shape::Cico,
-            other => panic!("--shape wants linear or cico, got {other:?}"),
+            // `cico` is the name this shape had when structured-sylvester.md recorded its runs.
+            Some("equal" | "cico") => Shape::Equal,
+            other => panic!("--shape wants linear or equal, got {other:?}"),
         },
         None => Shape::Linear,
     }
@@ -309,7 +310,7 @@ fn main() {
 
     println!("# M25 #289: the Sylvester determinant cost law, measured\n");
     println!("Surviving-variable shape: **{shape}**. `linear` is every historical figure here;");
-    println!("`cico` gives the pair equal degree in both variables, which is what a CICO row has");
+    println!("`equal` gives both variables equal degree, which is what a round-structured row has");
     println!("and what makes the specialization term visible at all (#598).\n");
     println!(
         "Random bivariate pairs over KoalaBear, degree 1 in the surviving variable and `order / 2` \

@@ -25,7 +25,7 @@
 #                          log that a branch switch can remove is not an audit trail.
 #
 # An END that cannot distinguish its own cause (#344). An `END status=0` used to be the only
-# evidence that a measurement completed, and it could not carry that weight: a 1.5-hour Anemoi run
+# evidence that a measurement completed, and it could not carry that weight: a 1.5-hour corpus run
 # was killed at 3 177 s of a 5 400 s budget when the shell that launched it was stopped, and the log
 # recorded `END status=0 elapsed=3177s`. From the lock's side the measurement had simply finished.
 # The only way to know otherwise was that the output file held eleven header lines and no stage

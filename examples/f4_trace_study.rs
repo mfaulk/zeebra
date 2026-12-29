@@ -3,7 +3,7 @@
 //! For each family, learns a trace on seed 0 and compares it with the trace of seeds
 //! `1..=--seeds` (default 30). Two variants per family: `coefficients` redraws every coefficient
 //! on the template's support; `constants` keeps the seed-0 coefficients and changes only the
-//! constants (for dense MQ, a fresh planted point — the guessed-value / CICO-target analogue).
+//! constants (for dense MQ, a fresh planted point — a new target for the same system).
 //! Prints one Markdown row per family: how many instances the trace replays on exactly, the
 //! first divergence of the rest by kind, and the share of pair rows and of pair-row products that
 //! end zero — what a replay skips in elimination. Counts are deterministic; nothing is timed.

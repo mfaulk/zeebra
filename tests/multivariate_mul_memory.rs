@@ -30,9 +30,9 @@ fn measure<T>(work: impl FnOnce() -> T) -> (T, usize) {
 
 /// The dense bivariate triangle of total degree `degree`, every coefficient nonzero.
 ///
-/// The shape `cico_bivariate` actually builds: no cancellation anywhere, so the product's term
-/// count is exactly the triangle of the summed degree and the gap between the product count and
-/// the output size is the whole of the effect being measured.
+/// The shape a six-round bivariate build actually produces: no cancellation anywhere, so the
+/// product's term count is exactly the triangle of the summed degree and the gap between the
+/// product count and the output size is the whole of the effect being measured.
 fn dense_triangle(degree: u32) -> MultivariatePolynomial<2, F> {
     let mut terms: Vec<(Monomial<2>, F)> = Vec::new();
     for i in 0..=degree {
