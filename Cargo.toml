@@ -3,7 +3,7 @@
 
 [package]
 name = "zeebra"
-description = "Computational algebra over finite fields for cryptography: fields, polynomials, NTT, linear algebra, Gröbner bases (F4, FGLM) and polynomial system solving"
+description = "High-performance computational algebra over finite fields: field arithmetic, polynomials, NTT, linear algebra, parallel Gröbner bases (F4, signature F4, FGLM) and polynomial system solving"
 repository = "https://github.com/mfaulk/zeebra"
 homepage = "https://github.com/mfaulk/zeebra"
 documentation = "https://docs.rs/zeebra"
@@ -15,7 +15,7 @@ license = "MIT"
 readme = "README.md"
 default-run = "zeebra"
 keywords = ["algebra", "grobner", "finite-field", "polynomial", "zero-knowledge"]
-categories = ["mathematics", "cryptography", "science"]
+categories = ["mathematics", "science", "algorithms"]
 # What a consumer does not need: this repository's measurement records and research notes, its
 # agent and CI tooling, editor settings, and the check on committed records (whose data is excluded
 # with it). `docs/guide/` stays: `src/lib.rs` compiles every guide page as a doctest.
