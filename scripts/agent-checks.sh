@@ -119,6 +119,9 @@ check regenerates research/transform-tree-gate/table.md python3 research/transfo
 unit_tests research/2002-groebner-jl-apply
 check regenerates research/2002-groebner-jl-apply/laptop/summary.md \
     python3 research/2002-groebner-jl-apply/harness.py summarize research/2002-groebner-jl-apply/laptop/*.jsonl.gz
+unit_tests research/2010-extension-field-compare
+check regenerates research/2010-extension-field-compare/laptop/summary.md \
+    python3 research/2010-extension-field-compare/run.py summarize research/2010-extension-field-compare/laptop/attempts.jsonl.gz
 
 # These read the repository's own documents and manifests: a finding is a document, a driver
 # `Cargo.toml`, a changelog fragment, a feature comment or a research note's header to fix, not

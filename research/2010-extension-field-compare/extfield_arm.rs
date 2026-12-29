@@ -190,7 +190,9 @@ fn status_text(status: &RunStatus) -> String {
 
 fn run(args: &Args, n: usize, label: &str, instance: &Instance) -> RunReport {
     let mut limits = Limits::wall(args.wall).with_workers(args.workers);
-    if let Some(bytes) = args.rss_bytes {
+    // The supervisor enforces a comparand's ceiling only where it can read the child's RSS, and
+    // refuses to start one elsewhere; on macOS the ceiling is Zeebra's own and nothing else's.
+    if let (Some(bytes), true) = (args.rss_bytes, cfg!(target_os = "linux")) {
         limits = limits.with_max_rss_bytes(bytes);
     }
     let task = Task::ReducedGrobnerBasis;
@@ -215,8 +217,9 @@ fn run(args: &Args, n: usize, label: &str, instance: &Instance) -> RunReport {
             .run(instance, task, &limits),
         "singular" => {
             let binary = std::env::var("ZEEBRA_SINGULAR").unwrap_or_else(|_| "Singular".into());
-            let mut solver = SingularSolver::with_binary(binary, args.work.join("singular"), args.wall)
-                .expect("a scratch directory");
+            let mut solver =
+                SingularSolver::with_binary(binary, args.work.join("singular"), args.wall)
+                    .expect("a scratch directory");
             let version = solver.probe_version().ok();
             let report = solver.run(instance, task, &limits);
             match version {
@@ -282,8 +285,16 @@ fn main() {
         quote(outcome),
         limit.as_deref().map_or("null".to_string(), quote),
         quote(&detail),
-        optional(measurement.filter(|m| !m.is_unmeasured()).map(|m| format!("{:.6}", m.wall.as_secs_f64()))),
-        optional(measurement.and_then(|m| m.cpu).map(|c| format!("{:.6}", c.as_secs_f64()))),
+        optional(
+            measurement
+                .filter(|m| !m.is_unmeasured())
+                .map(|m| format!("{:.6}", m.wall.as_secs_f64()))
+        ),
+        optional(
+            measurement
+                .and_then(|m| m.cpu)
+                .map(|c| format!("{:.6}", c.as_secs_f64()))
+        ),
         optional(measurement.and_then(|m| m.peak_rss_bytes)),
         measurement.map_or("null".to_string(), |m| quote(&format!("{:?}", m.rss_basis))),
         parsed.as_secs_f64(),
@@ -292,7 +303,12 @@ fn main() {
         report
             .as_ref()
             .and_then(|r| r.version.as_ref())
-            .map_or("null".to_string(), |v| quote(&format!("{} {} {}", v.tool, v.version, v.build.clone().unwrap_or_default()))),
+            .map_or("null".to_string(), |v| quote(&format!(
+                "{} {} {}",
+                v.tool,
+                v.version,
+                v.build.clone().unwrap_or_default()
+            ))),
         report
             .as_ref()
             .and_then(|r| r.command_line.as_deref())
