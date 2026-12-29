@@ -40,8 +40,6 @@ mod root_stream;
 pub use root_stream::{RootStream, RootStreamCounters, RootStreamError};
 mod roots;
 mod subproduct_tree;
-// TEMPORARY (#2596): the carried shape, for the A/B only.
-mod subproduct_tree_carried;
 pub use subproduct_tree::multipoint_evaluate;
 mod transform_tree;
 mod univariate_parser;
@@ -124,10 +122,6 @@ pub mod unstable {
         evaluation_crossover_unstable, from_zeros_crossover_unstable, product_of_factors_unstable,
         subproduct_evaluate_unstable, subproduct_interpolate_unstable, tree_crossover_unstable,
         tree_evaluate_unstable,
-    };
-    pub use super::subproduct_tree_carried::{
-        carried_evaluate_unstable, carried_interpolate_unstable,
-        carried_product_of_factors_unstable,
     };
     pub use super::transform_tree::{
         transform_tree_interpolate_unstable, TransformKernel, TransformTree,

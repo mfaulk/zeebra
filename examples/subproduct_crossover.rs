@@ -45,12 +45,10 @@ use std::time::{Duration, Instant};
 
 use rand::{prelude::StdRng, SeedableRng};
 use zeebra::{
-    carried_evaluate_unstable, carried_interpolate_unstable, carried_product_of_factors_unstable,
     evaluation_crossover_unstable,
     fields::{Bn254Fr, KoalaBear, Mersenne31, PrimeFieldElement64},
     from_zeros_crossover_unstable, interpolate_quadratic_unstable, product_of_factors_unstable,
-    subproduct_evaluate_unstable, subproduct_interpolate_unstable, tree_crossover_unstable,
-    tree_evaluate_unstable, tree_interpolate_unstable,
+    tree_crossover_unstable, tree_evaluate_unstable, tree_interpolate_unstable,
     util::peak_resident_bytes,
     FiniteField, Polynomial, UnivariatePolynomial,
 };
@@ -529,80 +527,6 @@ fn from_zeros<F: FiniteField>(seed: u64, sizes: &[usize]) {
     );
 }
 
-/// TEMPORARY (#2596): the carried shape against the balanced one, every arm of the Karatsuba tree,
-/// interleaved in one process and checked equal first. Ratios are carried / balanced, so above 1
-/// the balanced shape is faster; `fold/bal` is the naive fold against the balanced root.
-fn shape_ab<F: FiniteField>(seed: u64, sizes: &[usize]) {
-    println!("\nshape A/B: carried / balanced, fastest of {MAX_REPETITIONS}");
-    println!("| n | from_zeros | interpolation | evaluation | fold/bal | fold/carried |");
-    println!("|---:|---:|---:|---:|---:|---:|");
-    for &n in sizes {
-        let sample = points::<F>(n, seed ^ n as u64);
-        let xs: Vec<F> = sample.iter().map(|(x, _)| *x).collect();
-        let mut rng = StdRng::seed_from_u64(seed ^ 0x5eed ^ n as u64);
-        let f = UnivariatePolynomial::<F>::rand(n as u64 - 1, &mut rng);
-        let fold = |z: &[F]| -> UnivariatePolynomial<F> {
-            z.iter().fold(UnivariatePolynomial::<F>::one(), |p, x| {
-                p * UnivariatePolynomial::new(&[x.neg(), F::one()])
-            })
-        };
-        assert_eq!(
-            carried_product_of_factors_unstable(&xs),
-            product_of_factors_unstable(&xs)
-        );
-        assert_eq!(carried_product_of_factors_unstable(&xs), fold(&xs));
-        assert_eq!(
-            carried_interpolate_unstable(&sample),
-            subproduct_interpolate_unstable(&sample)
-        );
-        assert_eq!(
-            carried_evaluate_unstable(&f, &xs),
-            subproduct_evaluate_unstable(&f, &xs)
-        );
-        let mut best = [Duration::MAX; 7];
-        let mut spent = Duration::ZERO;
-        let mut taken = 0;
-        let with_fold = n <= 512;
-        while taken < MAX_REPETITIONS && spent < 4 * PAIR_BUDGET {
-            let times = [
-                per_call(|| {
-                    drop(std::hint::black_box(carried_product_of_factors_unstable(
-                        &xs,
-                    )))
-                }),
-                per_call(|| drop(std::hint::black_box(product_of_factors_unstable(&xs)))),
-                per_call(|| drop(std::hint::black_box(carried_interpolate_unstable(&sample)))),
-                per_call(|| {
-                    drop(std::hint::black_box(subproduct_interpolate_unstable(
-                        &sample,
-                    )))
-                }),
-                per_call(|| drop(std::hint::black_box(carried_evaluate_unstable(&f, &xs)))),
-                per_call(|| drop(std::hint::black_box(subproduct_evaluate_unstable(&f, &xs)))),
-                if with_fold {
-                    per_call(|| drop(std::hint::black_box(fold(&xs))))
-                } else {
-                    Duration::ZERO
-                },
-            ];
-            for (slot, time) in best.iter_mut().zip(times) {
-                *slot = (*slot).min(time);
-                spent += time;
-            }
-            taken += 1;
-        }
-        let ratio = |a: Duration, b: Duration| a.as_secs_f64() / b.as_secs_f64();
-        println!(
-            "| {n} | {:.3} | {:.3} | {:.3} | {:.3} | {:.3} |",
-            ratio(best[0], best[1]),
-            ratio(best[2], best[3]),
-            ratio(best[4], best[5]),
-            ratio(best[6], best[1]),
-            ratio(best[6], best[0]),
-        );
-    }
-}
-
 /// One field's sweeps, with its element width stated.
 fn measure_field<F: FiniteField>(name: &str, seed: u64, sweep: &Sweep) {
     println!("\n\n## {name}");
@@ -626,9 +550,6 @@ fn measure_field<F: FiniteField>(name: &str, seed: u64, sweep: &Sweep) {
     }
     if sweep.sweeps.contains("from_zeros") {
         from_zeros::<F>(seed ^ 0x0560, &from_zeros_sizes);
-    }
-    if sweep.sweeps.contains("shape") {
-        shape_ab::<F>(seed ^ 0x2596, &tree_sizes);
     }
 }
 
