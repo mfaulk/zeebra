@@ -758,7 +758,7 @@ mod tests {
         );
         let bn254 = random_points::<Bn254Fr>(200, &mut rng);
         assert_eq!(dispatches_during(|| drop(lagrange_interpolate(bn254))), 1);
-        // Below the tree crossover the quadratic arm runs, transform or not.
+        // 100 points are under the transform threshold (and, off aarch64, the tree crossover).
         let small = random_points::<Goldilocks>(100, &mut rng);
         assert_eq!(dispatches_during(|| drop(lagrange_interpolate(small))), 0);
         // KoalaBear's threshold is 2048, so 1000 points stay on the Karatsuba tree.

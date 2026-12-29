@@ -119,8 +119,9 @@ pub mod unstable {
     };
     pub use super::roots::roots_with_frobenius_route as roots_with_frobenius_route_unstable;
     pub use super::subproduct_tree::{
-        from_zeros_crossover_unstable, product_of_factors_unstable, subproduct_evaluate_unstable,
-        subproduct_interpolate_unstable, tree_crossover_unstable, tree_evaluate_unstable,
+        evaluation_crossover_unstable, from_zeros_crossover_unstable, product_of_factors_unstable,
+        subproduct_evaluate_unstable, subproduct_interpolate_unstable, tree_crossover_unstable,
+        tree_evaluate_unstable,
     };
     pub use super::transform_tree::{
         transform_tree_interpolate_unstable, TransformKernel, TransformTree,

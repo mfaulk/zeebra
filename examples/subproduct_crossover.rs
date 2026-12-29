@@ -33,6 +33,7 @@
 //! cargo run --release --example subproduct_crossover -- bn254
 //! cargo run --release --example subproduct_crossover -- all max_log=14
 //! cargo run --release --example subproduct_crossover -- koalabear min_log=5 max_log=9 steps=4
+//! cargo run --release --example subproduct_crossover -- p64 every=20..300 sweeps=from_zeros
 //! ```
 //!
 //! `steps=k` takes `k` sizes per octave, `2^(j + i/k)` rounded, for locating a crossover between
@@ -44,6 +45,7 @@ use std::time::{Duration, Instant};
 
 use rand::{prelude::StdRng, SeedableRng};
 use zeebra::{
+    evaluation_crossover_unstable,
     fields::{Bn254Fr, KoalaBear, Mersenne31, PrimeFieldElement64},
     from_zeros_crossover_unstable, interpolate_quadratic_unstable, product_of_factors_unstable,
     tree_crossover_unstable, tree_evaluate_unstable, tree_interpolate_unstable,
@@ -391,6 +393,11 @@ fn evaluation<F: FiniteField>(seed: u64, sizes: &[usize]) {
         tree_points.push((n, best.1));
     }
 
+    println!(
+        "- the compiled-in constant is {}, so `multipoint_evaluate` takes the tree from n = {}",
+        evaluation_crossover_unstable::<F>(),
+        evaluation_crossover_unstable::<F>() + 1
+    );
     match crossover {
         Some(n) => println!(
             "- measured: the tree is first faster than n-Horner by more than 10% at n = {n}"
@@ -524,12 +531,17 @@ fn from_zeros<F: FiniteField>(seed: u64, sizes: &[usize]) {
 fn measure_field<F: FiniteField>(name: &str, seed: u64, sweep: &Sweep) {
     println!("\n\n## {name}");
     println!("\n- an element is {} bytes", std::mem::size_of::<F>());
-    let tree_sizes = sizes(
-        sweep.min_log.unwrap_or(FIRST_LOG),
-        sweep.max_log,
-        sweep.steps,
-    );
-    let from_zeros_sizes = sizes(sweep.min_log.unwrap_or(1), sweep.max_log, sweep.steps);
+    let (tree_sizes, from_zeros_sizes) = match sweep.every {
+        Some((low, high)) => ((low..=high).collect(), (low..=high).collect()),
+        None => (
+            sizes(
+                sweep.min_log.unwrap_or(FIRST_LOG),
+                sweep.max_log,
+                sweep.steps,
+            ),
+            sizes(sweep.min_log.unwrap_or(1), sweep.max_log, sweep.steps),
+        ),
+    };
     if sweep.sweeps.contains("interpolation") {
         interpolation::<F>(seed, &tree_sizes);
     }
@@ -546,6 +558,8 @@ struct Sweep {
     min_log: Option<u32>,
     max_log: u32,
     steps: u32,
+    /// `every=low..high`: every size in the range, for the odd shapes a per-octave grid skips.
+    every: Option<(usize, usize)>,
     sweeps: String,
 }
 
@@ -555,6 +569,7 @@ fn main() {
         min_log: None,
         max_log: 13,
         steps: 1,
+        every: None,
         sweeps: "interpolation,evaluation,from_zeros".to_string(),
     };
     let mut which = "all".to_string();
@@ -566,6 +581,12 @@ fn main() {
             sweep.min_log = Some(parse(value));
         } else if let Some(value) = argument.strip_prefix("steps=") {
             sweep.steps = parse(value).max(1);
+        } else if let Some(value) = argument.strip_prefix("every=") {
+            let (low, high) = value.split_once("..").expect("every=low..high");
+            sweep.every = Some((
+                low.parse().expect("an integer"),
+                high.parse().expect("an integer"),
+            ));
         } else if let Some(value) = argument.strip_prefix("sweeps=") {
             sweep.sweeps = value.to_string();
         } else {
