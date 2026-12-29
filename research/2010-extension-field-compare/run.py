@@ -316,6 +316,15 @@ def cgroup_usable(rss_bytes):
     return probe.returncode == 0
 
 
+def killed_outcome(engine):
+    """An attempt the parent killed at wall + grace. Zeebra's wall is its own deadline inside the
+    process, so a Zeebra attempt still running then is a time stop, as bench-job types a Zeebra arm
+    killed at its job wall (a batch in progress overran the deadline). A comparand's is
+    `unattributed`: with no reply the solve and the output cannot be told apart, so it is rerun
+    and is not a time stop (external-comparison-protocol.md section 3, rule 5)."""
+    return 'timeout' if engine == 'zeebra' else 'unattributed'
+
+
 def attempt(args, plan, cell, engine, workers, work):
     """One attempt in its own process; the arm's JSON plus the parent's measurements."""
     fixture = Path(args.fixtures) / f'{cell["cell"]}.sys'
@@ -360,7 +369,7 @@ def attempt(args, plan, cell, engine, workers, work):
                 pass
     if record is None:
         record = {'cell': cell['cell'], 'engine': engine, 'workers': workers,
-                  'outcome': 'unattributed' if killed else 'error',
+                  'outcome': killed_outcome(engine) if killed else 'error',
                   'detail': ('killed by the parent at wall + grace' if killed
                              else f'no arm record; exit {status}; stderr tail: {stderr[-800:]}')}
     if cgroup and cgroup.get('outcome') == 'memory-cap':

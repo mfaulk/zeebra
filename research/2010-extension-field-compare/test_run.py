@@ -135,6 +135,10 @@ class Ladder(unittest.TestCase):
         self.assertEqual(len(climbs), 2 * 4 * 3 * 2)
         self.assertEqual(climbs[0]['cells'][-1]['size'], 22)
 
+    def test_a_parent_kill_is_a_time_stop_only_for_zeebra(self):
+        self.assertEqual(run.killed_outcome('zeebra'), 'timeout')
+        self.assertEqual(run.killed_outcome('openf4'), 'unattributed')
+
     def test_a_resumed_stream_keeps_its_stops(self):
         base = {'record': 'attempt', 'engine': 'singular', 'workers': 1}
         with tempfile.TemporaryDirectory() as d:
