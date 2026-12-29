@@ -18,7 +18,11 @@
 
 use std::collections::HashSet;
 
-use crate::{fields::batch_invert, poly::univariate::UnivariatePolynomial, FiniteField};
+use crate::{
+    fields::batch_invert,
+    poly::univariate::{transform_tree::Entry, UnivariatePolynomial},
+    FiniteField,
+};
 
 // Only the `#[cfg(test)]` reference implementation below needs the trait's methods.
 #[cfg(test)]
@@ -48,7 +52,9 @@ pub fn interpolate<F: FiniteField>(points: Vec<(F, F)>) -> UnivariatePolynomial<
 /// The route [`interpolate`] takes above the tree crossover: the transform tree where
 /// `TransformKernel::dispatched` serves the products, the Karatsuba tree otherwise.
 fn interpolate_by_tree<F: FiniteField>(points: &[(F, F)]) -> UnivariatePolynomial<F> {
-    if let Some(kernel) = super::TransformKernel::dispatched(points.len() + 1) {
+    if let Some(kernel) =
+        super::TransformKernel::dispatched(Entry::Interpolation, points.len(), points.len() + 1)
+    {
         return super::transform_tree_interpolate_unstable(points, &kernel);
     }
     super::subproduct_tree::interpolate(points)

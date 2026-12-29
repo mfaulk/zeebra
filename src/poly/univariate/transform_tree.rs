@@ -18,8 +18,16 @@
 //!   product's domain;
 //! - a monic product of degree exactly `m = 2^j` is formed cyclically on `m` points and unwrapped,
 //!   instead of on `2m`;
-//! - a remainder is recovered as `f - q g mod (x^m - 1)` with `m >= deg g`, on half the points the
-//!   full `q g` product would need, and `combine`'s two products share one inverse transform.
+//! - `combine`'s two products share one inverse transform.
+//!
+//! A transform kernel's remainders are the library's own division
+//! ([`rem_monic_into`](super::div_with_remainder::rem_monic_into)), the same one
+//! [`super::subproduct_tree`]'s tree takes (#2595). Since #2567 that division's Newton route forms
+//! its quotient from cyclic products on `k` points with the inverse's transform reused, where
+//! [`TransformKernel::rem`]'s Newton iteration takes two linear products per doubling; down the
+//! tree over Goldilocks at 16 384 points the library's took `M'`'s evaluation from 28 ms to 18 ms.
+//! The control kernel keeps [`TransformKernel::rem`], so the research A/B still has an arm with no
+//! transform anywhere.
 
 use rand::{CryptoRng, RngCore};
 
@@ -27,7 +35,10 @@ use crate::{
     fft::transform::transform_in_place,
     fields::{batch_invert, RootOfUnityError},
     poly::univariate::{
-        div_with_remainder::{divide_long, newton_is_cheaper, reduce_monic_in_place},
+        div_with_remainder::{
+            divide_long, newton_is_cheaper, reduce_monic_in_place,
+            rem_monic_into as library_rem_monic_into,
+        },
         karatsuba::{multiply_karatsuba, multiply_karatsuba_into},
         subproduct_tree::derivative,
         Polynomial, UnivariatePolynomial,
@@ -49,25 +60,53 @@ pub(crate) const TRANSFORM_TREE_THRESHOLD_64_BIT: usize = 128;
 /// The same, for an element wider than 8 bytes, measured over BN254 `Fr`; flat from 32 to 256.
 pub(crate) const TRANSFORM_TREE_THRESHOLD_WIDE: usize = 128;
 
-/// Whether `lagrange_interpolate` and `multipoint_evaluate` dispatch to this tree at all, per
-/// element width as the thresholds above.
+/// The public entry point asking for a dispatch kernel.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Entry {
+    /// `lagrange_interpolate`: build, `M'` down the tree, combine.
+    Interpolation,
+    /// `multipoint_evaluate`: build and the remainders down the tree.
+    Evaluation,
+}
+
+/// The point count from which `lagrange_interpolate` dispatches to this tree, per element width as
+/// the thresholds above; `usize::MAX` for never. The threshold applies as well: a domain no product
+/// can take the transform on gets no kernel.
 ///
 /// Not over a 4-byte element on aarch64 (#2583). Once #2561 stopped [`super::subproduct_tree`]'s
 /// tree allocating per node, that tree, whose products go through the library's own dispatched
 /// multiplication and so through the transform where it pays, beat this one over KoalaBear at
 /// every size read on an M4 Pro: 1.5-1.9x faster than the shipped 2048 threshold from 2048 to
-/// 65 536 points, and 1.05-1.26x faster than the best threshold tried. Over Goldilocks the same
-/// comparison is mixed, this tree 1-4% ahead at 384-512 points and up to 1.35x behind elsewhere,
-/// so the 8-byte tier keeps dispatching until that is settled. x86 keeps every tier until the
-/// bench host re-reads it.
+/// 65 536 points, and 1.05-1.26x faster than the best threshold tried.
+///
+/// Over an 8-byte element on aarch64, from 384 points (#2595). With the library's division in
+/// place of [`TransformKernel::rem`] this tree builds and combines faster than the flat tree and
+/// divides at the same cost, so interpolation over Goldilocks is 2-6% faster from 384 points to
+/// 65 536 on an M4 Pro. Below about 360 points the kernel's construction and transforms on
+/// products of 129-256 coefficients cost more than they save, up to 1.37x at 129. x86 keeps every
+/// tier at its threshold until the bench host re-reads it (#2594).
 #[cfg(target_arch = "aarch64")]
-const DISPATCHED: [bool; 3] = [false, true, true];
+const INTERPOLATION_FROM: [usize; 3] = [usize::MAX, 384, 0];
 #[cfg(not(target_arch = "aarch64"))]
-const DISPATCHED: [bool; 3] = [true, true, true];
+const INTERPOLATION_FROM: [usize; 3] = [0, 0, 0];
 
-/// [`DISPATCHED`] for `F`.
-pub(crate) fn transform_tree_dispatched<F: FiniteField>() -> bool {
-    DISPATCHED[match std::mem::size_of::<F>() {
+/// [`INTERPOLATION_FROM`] for `multipoint_evaluate`.
+///
+/// Never over an 8-byte element on aarch64 (#2595). Evaluation has no combine, and with the
+/// division shared, the faster build alone is within 1% of the flat tree from 384 to 65 536 points
+/// over Goldilocks and behind it below, so the kernel buys nothing there.
+#[cfg(target_arch = "aarch64")]
+const EVALUATION_FROM: [usize; 3] = [usize::MAX, usize::MAX, 0];
+#[cfg(not(target_arch = "aarch64"))]
+const EVALUATION_FROM: [usize; 3] = [0, 0, 0];
+
+/// The point count from which `entry` dispatches to this tree over `F`, `usize::MAX` for never.
+pub(crate) fn transform_tree_dispatch_from<F: FiniteField>(entry: Entry) -> usize {
+    let table = match entry {
+        Entry::Interpolation => INTERPOLATION_FROM,
+        Entry::Evaluation => EVALUATION_FROM,
+    };
+    table[match std::mem::size_of::<F>() {
         0..=4 => 0,
         5..=8 => 1,
         _ => 2,
@@ -143,17 +182,17 @@ thread_local! {
 }
 
 impl<F: FiniteField> TransformKernel<F> {
-    /// The kernel `lagrange_interpolate` and `multipoint_evaluate` dispatch to, for products of up
-    /// to `max_len` coefficients, or `None` to keep them on the Karatsuba tree.
+    /// The kernel `entry` dispatches to over `points` points, for products of up to `max_len`
+    /// coefficients, or `None` to keep it on the Karatsuba tree.
     ///
-    /// `None` when [`transform_tree_dispatched`] says the width stays on the shipped tree, when no
+    /// `None` below [`transform_tree_dispatch_from`] for the entry, when no
     /// product could reach the measured threshold — the kernel would be the Karatsuba control,
     /// which the shipped tree already is — or when
     /// [`FiniteField::transform_root_of_unity`] has no root for the domain, which is every field
     /// that does not override it, and Mersenne-31 above order two.
-    pub(crate) fn dispatched(max_len: usize) -> Option<Self> {
+    pub(crate) fn dispatched(entry: Entry, points: usize, max_len: usize) -> Option<Self> {
         let threshold = transform_tree_threshold::<F>();
-        if !transform_tree_dispatched::<F>() || threshold >= max_len {
+        if points < transform_tree_dispatch_from::<F>(entry) || threshold >= max_len {
             return None;
         }
         let log = max_len.next_power_of_two().trailing_zeros();
@@ -391,11 +430,16 @@ impl<F: FiniteField> TransformKernel<F> {
         }
     }
 
-    /// [`Self::rem`] by a monic `g`, written into `out`, which is `deg g` long.
+    /// [`Self::rem`] by a monic `g`, written into `out`, which is `deg g` long: the library's
+    /// division for a transform kernel, [`Self::rem`]'s route for the control.
     ///
     /// Every tree node is monic, so long division needs no inverse here.
     fn rem_monic_into(&self, f: &[F], g: &[F], out: &mut [F], scratch: &mut Scratch<F>) {
         debug_assert!(g.last().is_some_and(|lead| lead.is_one()));
+        if !self.tables.is_empty() {
+            library_rem_monic_into(f, g, out, &mut scratch.work);
+            return;
+        }
         if f.len() < g.len() {
             out[..f.len()].copy_from_slice(f);
             out[f.len()..].fill(F::zero());
@@ -528,12 +572,10 @@ impl<'k, F: FiniteField> TransformTree<'k, F> {
     /// `f` at every abscissa, for `deg f < n`.
     pub fn evaluate(&self, f: &[F]) -> Vec<F> {
         let top = self.levels.len() - 1;
-        let root = self.kernel.rem(f, self.root());
-        let mut current = Level {
-            starts: vec![0, root.len()],
-            coefficients: root,
-        };
         let mut scratch = Scratch::default();
+        let mut current = Level::zeroed(std::iter::once(self.root().len() - 1));
+        self.kernel
+            .rem_monic_into(f, self.root(), current.node_mut(0), &mut scratch);
         for level in (0..top).rev() {
             let below = &self.levels[level];
             // A remainder modulo a node has one coefficient fewer than the node.
@@ -621,8 +663,9 @@ pub fn transform_tree_interpolate_unstable<F: FiniteField>(
 #[cfg(test)]
 mod tests {
     use super::{
-        transform_tree_dispatched, transform_tree_interpolate_unstable, transform_tree_threshold,
-        Scratch, TransformKernel, TransformTree, TRANSFORM_DISPATCHES,
+        transform_tree_dispatch_from, transform_tree_interpolate_unstable,
+        transform_tree_threshold, Entry, Scratch, TransformKernel, TransformTree,
+        TRANSFORM_DISPATCHES,
     };
     use crate::{
         fields::{Bn254Fr, KoalaBear, Mersenne31, PrimeFieldElement64},
@@ -705,6 +748,34 @@ mod tests {
     }
 
     #[test]
+    // A transform kernel's Newton remainders take the library's division, whose cyclic products are counted, and agree with Horner.
+    fn test_transform_kernel_divides_through_the_library() {
+        use crate::poly::univariate::product::transform_products;
+        let mut rng = StdRng::seed_from_u64(2595);
+        let n = 2048;
+        let xs: Vec<Goldilocks> = random_points::<Goldilocks>(n, &mut rng)
+            .into_iter()
+            .map(|(x, _)| x)
+            .collect();
+        let f: Vec<Goldilocks> = (0..n).map(|_| Goldilocks::random(&mut rng)).collect();
+        let expected: Vec<Goldilocks> = {
+            let f = UnivariatePolynomial::new(&f);
+            xs.iter().map(|x| f.eval(x)).collect()
+        };
+        let kernel = TransformKernel::<Goldilocks>::new(n + 1, 128, &mut rng).unwrap();
+        let tree = TransformTree::build(&xs, &kernel);
+        let before = transform_products();
+        assert_eq!(tree.evaluate(&f), expected);
+        assert!(transform_products() > before);
+        // The control kernel keeps its own Karatsuba Newton route, which takes no transform.
+        let control = TransformKernel::<Goldilocks>::new(n + 1, usize::MAX, &mut rng).unwrap();
+        let tree = TransformTree::build(&xs, &control);
+        let before = transform_products();
+        assert_eq!(tree.evaluate(&f), expected);
+        assert_eq!(transform_products(), before);
+    }
+
+    #[test]
     // The cyclic monic product on exactly `deg` points unwraps to the true product.
     fn test_monic_wrapped_product_is_exact() {
         let mut rng = StdRng::seed_from_u64(610);
@@ -761,30 +832,69 @@ mod tests {
     }
 
     #[test]
-    // The dispatch kernel exists exactly when the width dispatches, the domain exceeds its threshold and the field has the root.
-    fn test_dispatch_kernel_follows_threshold_and_root() {
-        assert_eq!(
-            TransformKernel::<KoalaBear>::dispatched(2049).is_some(),
-            transform_tree_dispatched::<KoalaBear>()
+    // The dispatch kernel exists exactly from the entry's point floor, past the threshold, where the field has the root.
+    fn test_dispatch_kernel_follows_floor_threshold_and_root() {
+        fn check<F: FiniteField>() {
+            for entry in [Entry::Interpolation, Entry::Evaluation] {
+                let from = transform_tree_dispatch_from::<F>(entry);
+                let threshold = transform_tree_threshold::<F>();
+                // The smallest point count with both: at least the floor, a domain past the threshold.
+                let first = from.max(threshold);
+                if first > 1 << 20 {
+                    assert!(TransformKernel::<F>::dispatched(entry, 1 << 20, 1 << 21).is_none());
+                    continue;
+                }
+                assert!(
+                    TransformKernel::<F>::dispatched(entry, first, first + 1).is_some(),
+                    "{entry:?} at {first}"
+                );
+                assert!(TransformKernel::<F>::dispatched(entry, first - 1, first).is_none());
+                // The floor counts points, apart from the domain's length.
+                if from > 0 {
+                    let below = from - 1;
+                    assert!(TransformKernel::<F>::dispatched(entry, below, 4 * from).is_none());
+                }
+            }
+        }
+        check::<KoalaBear>();
+        check::<Goldilocks>();
+        check::<Bn254Fr>();
+        for entry in [Entry::Interpolation, Entry::Evaluation] {
+            assert!(TransformKernel::<Mersenne31>::dispatched(entry, 1 << 16, 1 << 16).is_none());
+            // Beyond the two-adicity (28 for BN254) no domain exists, so there is no kernel either.
+            let past = (1 << 28) + 1;
+            assert!(TransformKernel::<Bn254Fr>::dispatched(entry, past, past).is_none());
+        }
+    }
+
+    #[test]
+    // Over Goldilocks evaluation never dispatches at fewer points than interpolation.
+    fn test_the_8_byte_tier_never_dispatches_evaluation_below_interpolation() {
+        // Evaluation has no combine, which is where this tree gains, so it never dispatches
+        // earlier than interpolation does.
+        assert!(
+            transform_tree_dispatch_from::<Goldilocks>(Entry::Evaluation)
+                >= transform_tree_dispatch_from::<Goldilocks>(Entry::Interpolation)
         );
-        assert!(TransformKernel::<KoalaBear>::dispatched(2048).is_none());
-        assert!(TransformKernel::<Goldilocks>::dispatched(129).is_some());
-        assert!(TransformKernel::<Goldilocks>::dispatched(128).is_none());
-        assert!(TransformKernel::<Bn254Fr>::dispatched(129).is_some());
-        assert!(TransformKernel::<Mersenne31>::dispatched(1 << 16).is_none());
-        // Beyond the two-adicity (28 for BN254) no domain exists, so there is no kernel either.
-        assert!(TransformKernel::<Bn254Fr>::dispatched((1 << 28) + 1).is_none());
     }
 
     #[test]
     // `lagrange_interpolate` takes the transform tree over NTT-friendly fields above threshold only.
     fn test_lagrange_interpolate_reaches_the_transform_tree() {
         let mut rng = StdRng::seed_from_u64(783);
-        let goldilocks = random_points::<Goldilocks>(300, &mut rng);
+        // From the floor and past the threshold the 8-byte tier dispatches, and one point short of
+        // the floor it does not.
+        let from = transform_tree_dispatch_from::<Goldilocks>(Entry::Interpolation);
+        let first = from.max(transform_tree_threshold::<Goldilocks>());
+        let goldilocks = random_points::<Goldilocks>(first, &mut rng);
         assert_eq!(
             dispatches_during(|| drop(lagrange_interpolate(goldilocks))),
             1
         );
+        if from > transform_tree_threshold::<Goldilocks>() {
+            let short = random_points::<Goldilocks>(from - 1, &mut rng);
+            assert_eq!(dispatches_during(|| drop(lagrange_interpolate(short))), 0);
+        }
         let bn254 = random_points::<Bn254Fr>(200, &mut rng);
         assert_eq!(dispatches_during(|| drop(lagrange_interpolate(bn254))), 1);
         // 100 points are under the transform threshold (and, off aarch64, the tree crossover).
@@ -816,17 +926,19 @@ mod tests {
                 );
             }
         }
-        check::<Goldilocks>(&[129, 130, 256, 257, 777], 7830);
+        check::<Goldilocks>(&[129, 130, 256, 257, 383, 384, 777], 7830);
         check::<Bn254Fr>(&[129, 300], 7831);
         check::<KoalaBear>(&[2048, 2100], 7832);
         check::<Mersenne31>(&[300], 7833);
     }
 
     #[test]
-    // `multipoint_evaluate` takes the transform tree and matches Horner, for `f` below and above `n` in degree.
+    // `multipoint_evaluate` takes the transform tree where its floor says, and matches Horner, for `f` below and above `n` in degree.
     fn test_multipoint_evaluate_agrees_with_horner() {
         let mut rng = StdRng::seed_from_u64(7834);
         let n = 300;
+        let dispatches =
+            usize::from(n >= transform_tree_dispatch_from::<Goldilocks>(Entry::Evaluation));
         let xs: Vec<Goldilocks> = random_points::<Goldilocks>(n, &mut rng)
             .into_iter()
             .map(|(x, _)| x)
@@ -840,7 +952,7 @@ mod tests {
             let expected: Vec<Goldilocks> = xs.iter().map(|x| f.eval(x)).collect();
             let mut actual = Vec::new();
             let count = dispatches_during(|| actual = multipoint_evaluate(&f, &xs));
-            assert_eq!(count, 1, "degree {degree}");
+            assert_eq!(count, dispatches, "degree {degree}");
             assert_eq!(actual, expected, "degree {degree}");
         }
         let zero = UnivariatePolynomial::new(&[Goldilocks::zero()]);
