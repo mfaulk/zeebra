@@ -164,7 +164,9 @@ fn test_every_zero_dimensional_rung_declares_a_quotient_dimension() {
 /// policy. #575's defaults changed the computation underneath that: with each batch left reduced
 /// the matrices are smaller, and the peak fell to 3 933 045. Candidate-only backward reduction
 /// (`268d58ff`, #757) took it to 1 164 559, and seeding each repeated pair multiple once
-/// (`da5b658c`, #841) to **1 145 545** on one thread, 17.5x under the cap (#2135).
+/// (`da5b658c`, #841) to 1 145 545 on one thread (#2135). Promoting the first candidate on a
+/// quadratic batch, a `conventional` default since `fe51d5a6` (#2459), takes it to **728 462**,
+/// 27x under the cap; with `promote_first_on_quadratic` off it reads 1 145 545 again (#2622).
 ///
 /// So the question #490 asks of this workload is answered and the answer is that there is no
 /// longer anything to answer: the cap does not bind here at any of the three settings below, and
@@ -201,7 +203,7 @@ fn test_mq_random_10_no_longer_approaches_the_live_entry_cap() {
     // would mean the budget was shaping the work rather than bounding it. Serial, because the
     // count is exact only on one thread: under the default parallel forward elimination (#813)
     // how many rows are live at once depends on scheduling, and four runs at `56d2eb18` read
-    // 1 513 608 to 1 518 297. The pin was set by `da5b658c` (#841); see the doc comment.
+    // 1 513 608 to 1 518 297. The pin is `fe51d5a6`'s (#2459, #2622); see the doc comment.
     for entries in [20_000_000usize, 25_000_000, 64_000_000] {
         let options = F4Options::conventional()
             .with_live_entries::<G>(entries)
@@ -213,7 +215,7 @@ fn test_mq_random_10_no_longer_approaches_the_live_entry_cap() {
             "the default cap no longer binds on this instance, so no setting of it should refuse"
         );
         assert_eq!(
-            statistics.max_live_nonzeros, 1_145_545,
+            statistics.max_live_nonzeros, 728_462,
             "the peak is the computation's, not the cap's, at cap {entries}"
         );
     }
