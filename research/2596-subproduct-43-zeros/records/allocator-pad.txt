@@ -1,0 +1,11 @@
+/dev/disk3s5   460Gi   344Gi    92Gi    80%    2.6M  960M    0%   /System/Volumes/Data
+    Finished `release` profile [optimized] target(s) in 3m 53s
+pad    0 B: n=41 1673ns n=42 1725ns n=43 2517ns n=44 1853ns n=45 1852ns n=47 1899ns
+pad   48 B: n=41 1675ns n=42 1689ns n=43 2183ns n=44 1782ns n=45 1820ns n=47 2013ns
+pad   96 B: n=41 1684ns n=42 1688ns n=43 2371ns n=44 1805ns n=45 1831ns n=47 1959ns
+pad  160 B: n=41 1655ns n=42 1687ns n=43 2081ns n=44 1797ns n=45 1821ns n=47 2082ns
+pad  320 B: n=41 1659ns n=42 1687ns n=43 2089ns n=44 1772ns n=45 1834ns n=47 2267ns
+pad  640 B: n=41 1810ns n=42 1679ns n=43 1931ns n=44 1764ns n=45 1812ns n=47 2063ns
+pad 1200 B: n=41 1710ns n=42 1645ns n=43 1951ns n=44 1775ns n=45 1819ns n=47 1924ns
+
+[exited with code 0]
