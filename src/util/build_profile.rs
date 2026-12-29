@@ -13,6 +13,10 @@
 #[path = "build_profile/resolve.rs"]
 mod resolve;
 
+#[cfg(test)]
+#[path = "build_profile/link.rs"]
+mod link;
+
 /// The concrete build profile, e.g.
 /// `profile=release; opt-level=3; lto=fat; codegen-units=1; debug-assertions=false;
 /// incremental=false; rustflags=-C target-cpu=x86-64-v3`. A build with the `m34-narrow-shapes` feature ends with
@@ -269,5 +273,103 @@ lto = "off"
             cfg!(feature = "m34-narrow-shapes"),
             "{stamp}"
         );
+    }
+
+    // #2601: on Apple targets the debug profile links with the toolchain's bundled lld, because
+    // Xcode's ld-prime asserts on the lib test harness's compact unwind table. Release builds and
+    // every other target keep the system linker.
+    mod link_args {
+        use super::super::link::{link_args, lld_dir};
+        use std::path::Path;
+
+        fn env<'a>(vars: &'a [(&'a str, &'a str)]) -> impl Fn(&str) -> Option<String> + 'a {
+            move |name| {
+                vars.iter()
+                    .find(|(key, _)| *key == name)
+                    .map(|(_, value)| value.to_string())
+            }
+        }
+
+        const APPLE_DEBUG: [(&str, &str); 4] = [
+            ("CARGO_CFG_TARGET_VENDOR", "apple"),
+            ("HOST", "aarch64-apple-darwin"),
+            ("PROFILE", "debug"),
+            ("DEBUG", "true"),
+        ];
+
+        #[test]
+        fn test_apple_debug_links_with_bundled_lld_and_keeps_local_symbols() {
+            // lld writes debug-map entries only for symbols it keeps, so `-x` would cost
+            // backtraces their names.
+            let lld = Path::new("/sysroot/lib/rustlib/aarch64-apple-darwin/bin/gcc-ld");
+            assert_eq!(
+                link_args(&env(&APPLE_DEBUG), Some(lld)),
+                [
+                    "-fuse-ld=lld",
+                    "-B/sysroot/lib/rustlib/aarch64-apple-darwin/bin/gcc-ld",
+                ]
+            );
+        }
+
+        #[test]
+        fn test_apple_debug_without_debuginfo_still_links_with_lld() {
+            let vars = [
+                ("CARGO_CFG_TARGET_VENDOR", "apple"),
+                ("HOST", "aarch64-apple-darwin"),
+                ("PROFILE", "debug"),
+                ("DEBUG", "false"),
+            ];
+            let lld = Path::new("/gcc-ld");
+            assert_eq!(
+                link_args(&env(&vars), Some(lld)),
+                ["-fuse-ld=lld", "-B/gcc-ld"]
+            );
+        }
+
+        #[test]
+        fn test_apple_debug_without_bundled_lld_keeps_the_system_linker() {
+            assert_eq!(link_args(&env(&APPLE_DEBUG), None), ["-Wl,-x"]);
+        }
+
+        #[test]
+        fn test_release_and_other_targets_get_no_link_args() {
+            let lld = Path::new("/gcc-ld");
+            let release = [
+                ("CARGO_CFG_TARGET_VENDOR", "apple"),
+                ("HOST", "aarch64-apple-darwin"),
+                ("PROFILE", "release"),
+                ("DEBUG", "true"),
+            ];
+            assert!(link_args(&env(&release), Some(lld)).is_empty());
+            let linux = [
+                ("CARGO_CFG_TARGET_VENDOR", "unknown"),
+                ("HOST", "x86_64-unknown-linux-gnu"),
+                ("PROFILE", "debug"),
+                ("DEBUG", "true"),
+            ];
+            assert!(link_args(&env(&linux), Some(lld)).is_empty());
+        }
+
+        #[test]
+        fn test_a_cross_build_to_apple_keeps_the_configured_linker() {
+            let vars = [
+                ("CARGO_CFG_TARGET_VENDOR", "apple"),
+                ("HOST", "x86_64-unknown-linux-gnu"),
+                ("PROFILE", "debug"),
+                ("DEBUG", "true"),
+            ];
+            assert_eq!(
+                link_args(&env(&vars), Some(Path::new("/gcc-ld"))),
+                ["-Wl,-x"]
+            );
+        }
+
+        #[test]
+        fn test_lld_dir_is_the_hosts_gcc_ld_directory() {
+            assert_eq!(
+                lld_dir(Path::new("/sysroot"), "aarch64-apple-darwin"),
+                Path::new("/sysroot/lib/rustlib/aarch64-apple-darwin/bin/gcc-ld")
+            );
+        }
     }
 }

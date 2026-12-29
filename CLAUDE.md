@@ -66,6 +66,8 @@ The rules below are written for the Linux bench host. Some sessions run on a mac
   `scripts/preflight --docker` runs it in a Linux container.
 - `clippy -D warnings` on the whole lib reports Linux-gated code in `external/process.rs` as
   unused. Lint the targets you touched and let CI confirm.
+- The debug profile links with the toolchain's bundled lld (`build.rs`, #2601). Do not add
+  `-Wl,-ld_classic`. An `ld` assertion leaves a ~5 GB `/tmp/zeebra-*.ld-snapshot`: delete it.
 
 ## Multi-agent coordination (claiming work)
 

@@ -6,14 +6,19 @@
 //! is incremental from `CARGO_INCREMENTAL` and the profile (#1629); it lives under
 //! `src/` so the library's tests exercise the same code.
 //!
-//! It also links this package's own debug executables on Apple targets with `-Wl,-x` (#2563).
+//! It also chooses the linker and link flags for this package's own debug executables on Apple
+//! targets (#2563, #2601).
 
 #[path = "src/util/build_profile/resolve.rs"]
 mod resolve;
 
+#[path = "src/util/build_profile/link.rs"]
+mod link;
+
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-changed=src/util/build_profile/resolve.rs");
+    println!("cargo:rerun-if-changed=src/util/build_profile/link.rs");
     println!("cargo:rerun-if-changed=Cargo.toml");
     println!("cargo:rerun-if-env-changed=CARGO_ENCODED_RUSTFLAGS");
 
@@ -47,16 +52,23 @@ fn main() {
     }
     println!("cargo:rustc-env=ZEEBRA_BUILD_PROFILE={stamp}");
 
-    // The macOS debug lib test binary passed 1.9 GB, half of it the symbol table, and near 2 GB
-    // dyld cannot map the shared cache beside it and aborts the process before `main` (#2563).
-    // `-x` drops the local symbols and keeps the debug map, so backtraces still resolve names and
-    // file:line from the object files' DWARF. Only for a debug-info `debug` profile: a release
-    // build has no debug map and its local symbols are what a profiler names functions by. A
+    // Apple debug builds link with the toolchain's bundled lld, because ld-prime asserts on the lib
+    // test harness's compact unwind table (#2601). Without lld they fall back to ld-prime with
+    // `-Wl,-x`, which keeps the harness under the size where dyld aborts it (#2563). Release builds
+    // and other targets get nothing, and Linux does not run `rustc --print sysroot`. A
     // `rustc-link-arg` reaches only this package's binaries, tests and examples, never a consumer.
-    if env("CARGO_CFG_TARGET_VENDOR").as_deref() == Some("apple")
-        && env("PROFILE").as_deref() == Some("debug")
-        && env("DEBUG").as_deref() == Some("true")
-    {
-        println!("cargo:rustc-link-arg=-Wl,-x");
+    let apple = env("CARGO_CFG_TARGET_VENDOR").as_deref() == Some("apple");
+    let lld = env("HOST").filter(|_| apple).and_then(|host| {
+        let rustc = env("RUSTC")?;
+        let output = std::process::Command::new(rustc)
+            .args(["--print", "sysroot"])
+            .output()
+            .ok()?;
+        let sysroot = String::from_utf8(output.stdout).ok()?;
+        let dir = link::lld_dir(std::path::Path::new(sysroot.trim()), &host);
+        dir.join("ld64.lld").is_file().then_some(dir)
+    });
+    for arg in link::link_args(&env, lld.as_deref()) {
+        println!("cargo:rustc-link-arg={arg}");
     }
 }
