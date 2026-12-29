@@ -171,7 +171,11 @@ model holds, and that is the quantity Sakata–Takagi's `SelectPairLimited` caps
 
 1. **Cap pairs within a degree; do not truncate degrees.** `d_reg` is tight on the inhomogeneous
    instances, and §3 shows what truncating at it costs. Within-degree limiting on `N_d + slack` is
-   the only form of the idea the data supports.
+   the only form of the idea the data supports. The constraint's **homogeneous exception** is
+   implemented since #2497 as `F4Pairs::homogeneous_stop`, on at `recommended`: where the input is
+   homogeneous, the degree loop truncates at the first degree whose Hilbert count of the leading
+   ideal in hand is zero, which is exact by Lazard and skips the one batch at `d_reg + 1` that
+   §2 measured yields nothing.
 2. **The reference is a capped run, not the uncapped baseline.** M22-A measured a plain cap of 64
    pairs per batch at 3.6x on Fukuoka III `n=10` and 2.2x at `n=15`, with 24%–64% less peak memory,
    and with no prediction and no certification. The predicted `N_3` on that instance is **65**. A

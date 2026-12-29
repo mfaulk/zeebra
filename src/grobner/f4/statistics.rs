@@ -335,12 +335,15 @@ impl StageClock {
 
 /// What a Hilbert-driven selection predicted and what happened.
 ///
-/// Zero throughout unless [`F4Pairs::hilbert`] is active. The two
-/// element counts are the comparison the strategy has to be judged on: a prediction that is
-/// consistently *below* what a degree yields is capping too hard and costing batches, and one that
-/// is consistently above is inert.
+/// Zero throughout unless [`F4Pairs::hilbert`] is active, except the two fields of the
+/// homogeneous stop ([`Self::homogeneous_stop`] and [`Self::homogeneous_pairs_skipped`]), which
+/// depend on [`F4Pairs::homogeneous_stop`] and not on a prediction. The two element counts are the
+/// comparison the strategy has to be judged on: a prediction that is consistently *below* what a
+/// degree yields is capping too hard and costing batches, and one that is consistently above is
+/// inert.
 ///
 /// [`F4Pairs::hilbert`]: crate::grobner::F4Pairs::hilbert
+/// [`F4Pairs::homogeneous_stop`]: crate::grobner::F4Pairs::homogeneous_stop
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct HilbertCounts {
     /// Degrees at which the predicted quota was smaller than the pairs available.
@@ -383,6 +386,16 @@ pub struct HilbertCounts {
 
     /// Pairs the count route discarded as certified zeros, unreduced.
     pub pairs_certified_zero: usize,
+
+    /// The degree at which the homogeneous stop (#2497) ended the run: the first degree whose
+    /// Hilbert count of the leading ideal in hand was zero, found below the next selection
+    /// degree. `None` when the input was not homogeneous, the option was off, or no such degree
+    /// was found.
+    pub homogeneous_stop: Option<u64>,
+
+    /// Pairs left pending when the homogeneous stop ended the run — every pair of lcm degree
+    /// above [`Self::homogeneous_stop`]'s degree, all of which the theorem says reduce to zero.
+    pub homogeneous_pairs_skipped: usize,
 }
 
 impl HilbertCounts {

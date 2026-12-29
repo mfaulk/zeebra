@@ -136,8 +136,21 @@ fn test_certified_zeros_skips_work_where_it_applies() {
 
     fn check<const N: usize>(label: &str, system: Vec<MultivariatePolynomial<N, G>>) {
         let order = MonomialOrder::GradedReverseLexicographic;
-        let (expected, plain) =
-            f4_with_options(&system, order, &F4Options::conventional()).expect("within limits");
+        // The comparison plain run has the homogeneous stop off (#2497): the count route and the
+        // stop end a homogeneous run at the same zero, so against a plain run that stops there
+        // too a slack generous enough to never cap would show no savings.
+        let (expected, plain) = f4_with_options(
+            &system,
+            order,
+            &F4Options {
+                pairs: F4Pairs {
+                    homogeneous_stop: false,
+                    ..F4Pairs::recommended()
+                },
+                ..F4Options::conventional()
+            },
+        )
+        .expect("within limits");
         for slack in [0, 4, 1_000_000] {
             let (actual, statistics) = f4_with_options(
                 &system,

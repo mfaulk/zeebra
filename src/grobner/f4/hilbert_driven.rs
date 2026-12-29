@@ -42,6 +42,18 @@
 //! see [`super::certify`] — because the plan's §8.3 asks for the result to be established
 //! independently of the strategy having run, and because reporting its cost is the only way to
 //! answer §8.5's question honestly.
+//!
+//! # The homogeneous exception to constraint 1
+//!
+//! Constraint 1 (`docs/research/hilbert-functions.md` §5) forbids truncating degrees, and it was
+//! stated for inhomogeneous input. On a **homogeneous** input the exception is exact, and
+//! `HomogeneousStop` implements it: once the leading ideal of the basis in hand contains every
+//! monomial of some degree `D` — its Hilbert function is zero at `D` — every pair of lcm degree
+//! above `D` reduces to zero and the basis is complete through `D` (Lazard). The degree loop then
+//! truncates there, which is what #2497 asks for: conventional F4 otherwise builds one batch at
+//! `d_reg + 1` that yields nothing. The rule is exact, not a prediction — the count is computed
+//! from the leading monomials in hand, and no regularity assumption is made — so it needs no
+//! certification to be correct, only to be reported.
 
 use crate::{
     grobner::hilbert::{monomials_of_degree, HilbertError, HilbertSeries, SemiregularSeries},
@@ -250,9 +262,91 @@ impl SelectionLimits {
     }
 }
 
+/// The homogeneous degree truncation (#2497): on a homogeneous input, once the leading ideal of
+/// the basis in hand contains every monomial of some degree `D` — its Hilbert function is zero at
+/// `D` — every pair of lcm degree above `D` reduces to zero and the basis is complete through `D`
+/// (Lazard). The degree loop may truncate there instead of building a batch that yields nothing.
+///
+/// The argument is the one in the issue: an S-polynomial of degree above `D` is homogeneous, and
+/// each of its terms is divisible by a leading monomial — every monomial of degree above `D` is
+/// divisible by some degree-`D` monomial, and those are all in the leading ideal — so a full
+/// reduction cannot leave a nonzero remainder. No prediction and no regularity assumption enter:
+/// the count is the exact Hilbert function of the leading ideal in hand, and the stop is the
+/// homogeneous exception to constraint 1 (`docs/research/hilbert-functions.md` §5), which forbids
+/// truncating degrees on inhomogeneous input.
+///
+/// # Cost
+///
+/// The exact Hilbert series is recomputed only when the basis has grown since the previous
+/// consultation — at most once per batch that added an element — and the scan stops at the
+/// current degree. A series the recursion budget refuses disables the rule for the rest of the
+/// run; it is an optimization and nothing may depend on it.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct HomogeneousStop {
+    /// The length of `leads` at the last series computation; a new lead invalidates the scan.
+    leads_seen: usize,
+    /// Degrees checked without a zero, valid while `leads_seen == leads.len()`.
+    scanned: u64,
+    /// The first degree at which the Hilbert function is zero, if one has been found.
+    first_zero: Option<u64>,
+    /// The series computation failed; the rule lapses for the rest of the run.
+    disabled: bool,
+}
+
+impl HomogeneousStop {
+    /// Whether the run may stop before selecting pairs at `degree`: true exactly when the leading
+    /// ideal of `leads` covers every monomial of some degree below `degree`.
+    ///
+    /// Pairs at lcm degree `D` itself are still processed — the theorem covers the degrees above
+    /// `D`, and the batch at `D` is part of establishing the basis is complete through it.
+    pub(crate) fn consult<const N: usize>(&mut self, degree: u64, leads: &[Monomial<N>]) -> bool {
+        if self.disabled {
+            return false;
+        }
+        if leads.len() != self.leads_seen {
+            // The ideal only grew, so an earlier zero stays a zero — but a new lead can create one
+            // at a lower degree, so the scan restarts from the bottom.
+            self.leads_seen = leads.len();
+            self.scanned = 0;
+            self.first_zero = None;
+        }
+        if let Some(zero) = self.first_zero {
+            return zero < degree;
+        }
+        if self.scanned >= degree {
+            return false;
+        }
+        let Ok(series) = HilbertSeries::of_monomial_ideal(leads) else {
+            self.disabled = true;
+            return false;
+        };
+        while self.scanned < degree {
+            let current = self.scanned;
+            match series.function(current) {
+                Ok(0) => {
+                    self.first_zero = Some(current);
+                    return current < degree;
+                }
+                Ok(_) => self.scanned = current + 1,
+                Err(_) => {
+                    self.disabled = true;
+                    return false;
+                }
+            }
+        }
+        false
+    }
+
+    /// The degree whose zero Hilbert count ended the run, once [`Self::consult`] has returned
+    /// true.
+    pub(crate) fn first_zero(&self) -> Option<u64> {
+        self.first_zero
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{HilbertSelection, SelectionLimits};
+    use super::{HilbertSelection, HomogeneousStop, SelectionLimits};
     use crate::{
         fields::Zp2147483647,
         grobner::{benchmark_systems::katsura, f4},
@@ -262,6 +356,88 @@ mod tests {
 
     type F = Zp2147483647;
     const GREVLEX: MonomialOrder = MonomialOrder::GradedReverseLexicographic;
+
+    fn m<const N: usize>(exponents: [u32; N]) -> Monomial<N> {
+        Monomial::new(&exponents)
+    }
+
+    /// `(x², y², z²)` in three variables has `H = 1, 3, 3, 1, 0`: the count reaches zero first at
+    /// degree 4, so the stop fires for selections above 4 and never at or below it.
+    #[test]
+    fn test_the_homogeneous_stop_fires_only_above_the_first_zero() {
+        let (x2, y2, z2) = (m([2, 0, 0]), m([0, 2, 0]), m([0, 0, 2]));
+        let mut stop = HomogeneousStop::default();
+        let leads = [x2, y2, z2];
+
+        for degree in 1..=3u64 {
+            assert!(!stop.consult(degree, &leads), "degree {}", degree);
+        }
+        // The degree of the zero itself is still processed: the scan only looks below it.
+        assert!(!stop.consult(4, &leads));
+        assert_eq!(stop.first_zero(), None);
+        assert!(stop.consult(5, &leads));
+        assert!(stop.consult(6, &leads));
+        // Cached without a recomputation: the scan above 4 was never needed.
+        assert_eq!(stop.first_zero(), Some(4));
+    }
+
+    /// A partial basis has no zero yet; the scan resumes where it stopped while nothing grew.
+    #[test]
+    fn test_the_homogeneous_stop_waits_for_the_basis_to_cover_a_degree() {
+        let (x2, y2, z2) = (m([2, 0, 0]), m([0, 2, 0]), m([0, 0, 2]));
+        let mut stop = HomogeneousStop::default();
+        assert!(!stop.consult(2, &[x2]));
+        assert!(!stop.consult(3, &[x2, y2]));
+        assert_eq!(stop.first_zero(), None);
+        // Growth restarts the scan, and the complete ideal reaches zero at 4 as above.
+        assert!(!stop.consult(4, &[x2, y2, z2]));
+        assert!(!stop.consult(4, &[x2, y2, z2]));
+        assert!(stop.consult(5, &[x2, y2, z2]));
+    }
+
+    /// A new lead can create a zero at a *lower* degree than the one already found, and the
+    /// restarting scan must find it: `(x², y², z²)` is zero first at 4, and adding `x`, `y` and
+    /// `z` brings it down to 1.
+    #[test]
+    fn test_a_lower_zero_found_after_growth() {
+        let (x2, y2, z2, x, y, z) = (
+            m([2, 0, 0]),
+            m([0, 2, 0]),
+            m([0, 0, 2]),
+            m([1, 0, 0]),
+            m([0, 1, 0]),
+            m([0, 0, 1]),
+        );
+        let mut stop = HomogeneousStop::default();
+        assert!(!stop.consult(4, &[x2, y2, z2]));
+        assert_eq!(stop.first_zero(), None);
+        assert!(stop.consult(3, &[x2, y2, z2, x, y, z]));
+        assert_eq!(stop.first_zero(), Some(1));
+        assert!(stop.consult(2, &[x2, y2, z2, x, y, z]));
+        assert!(!stop.consult(1, &[x2, y2, z2, x, y, z]));
+    }
+
+    /// A constant lead makes the ideal the unit ideal: the count is zero at degree 0, and every
+    /// selection above it may stop.
+    #[test]
+    fn test_the_unit_ideal_stops_at_degree_zero() {
+        let mut stop = HomogeneousStop::default();
+        let one = [m([0, 0, 0])];
+        assert!(!stop.consult(0, &one));
+        assert!(stop.consult(1, &one));
+        assert_eq!(stop.first_zero(), Some(0));
+    }
+
+    /// A series the budgets refuse disables the rule for the rest of the run instead of stopping
+    /// anything: the truncation is an optimization, and a failed computation must not guess.
+    #[test]
+    fn test_a_refused_series_disables_the_rule() {
+        let mut stop = HomogeneousStop::default();
+        let huge = [m([u32::MAX / 2, 0, 0])];
+        assert!(!stop.consult(2, &huge));
+        assert!(!stop.consult(2, &huge));
+        assert_eq!(stop.first_zero(), None);
+    }
 
     /// The modes report what they are, and the default is off.
     #[test]

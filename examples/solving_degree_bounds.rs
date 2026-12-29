@@ -6,7 +6,8 @@
 //! ```text
 //! cargo run --release --features research-sigf4 --example solving_degree_bounds -- \
 //!     --field gf2|gf7|gf31|m31|goldilocks --row ROW [--seed S] [--catalog FILE] \
-//!     [--engine f4|sigf4|both] [--field-equations auto|on|off] [--wall-s S] [--workers W]
+//!     [--engine f4|sigf4|both] [--field-equations auto|on|off] [--wall-s S] [--workers W] \
+//!     [--homogeneous-stop on|off]
 //! ```
 //!
 //! `ROW` is `mq-homogeneous-N` (#2479's `m = n` quadratic forms at `--seed`), `mq-dense-N` (#945's
@@ -103,6 +104,7 @@ struct Args {
     field_equations: String,
     workers: usize,
     wall: Duration,
+    homogeneous_stop: bool,
 }
 
 fn parse_args(raw: &[String]) -> Result<Args, String> {
@@ -115,6 +117,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         field_equations: "auto".into(),
         workers: 1,
         wall: Duration::from_secs(600),
+        homogeneous_stop: true,
     };
     let mut it = raw.iter();
     while let Some(flag) = it.next() {
@@ -129,6 +132,13 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             "--field-equations" => args.field_equations = value.clone(),
             "--workers" => args.workers = number()?.max(1) as usize,
             "--wall-s" => args.wall = Duration::from_secs(number()?),
+            "--homogeneous-stop" => {
+                args.homogeneous_stop = match value.as_str() {
+                    "on" => true,
+                    "off" => false,
+                    _ => return Err("--homogeneous-stop on|off".into()),
+                };
+            }
             _ => return Err(format!("unknown flag {flag}")),
         }
     }
@@ -272,6 +282,7 @@ fn limits(args: &Args) -> F4Limits {
 fn conventional_options(args: &Args) -> F4Options {
     (F4Options::conventional()).configured(|options| {
         options.limits = limits(args);
+        options.pairs.homogeneous_stop = args.homogeneous_stop;
         options.parallel = F4Parallel {
             forward: match args.workers {
                 1 => ParallelForward::Serial,
@@ -616,7 +627,7 @@ fn main() {
     let report = dispatch!(
         "gf2" => (Zp2, 2, [8, 10, 12, 14]),
         "gf7" => (Zp7, 7, [5, 6, 7, 8, 9]),
-        "gf31" => (Zp31, 31, [5, 6, 7, 8, 9, 10]),
+        "gf31" => (Zp31, 31, [5, 6, 7, 8, 9, 10, 15]),
         "m31" => (Zp2147483647, 2147483647, [6, 7, 8, 9, 10, 11, 12]),
         "goldilocks" => (Goldilocks, 18446744069414584321, [6, 7, 8, 9, 10, 11])
     );
@@ -637,6 +648,7 @@ mod tests {
             field_equations: field_equations.into(),
             workers: 1,
             wall: Duration::from_secs(60),
+            homogeneous_stop: true,
         }
     }
 
@@ -697,6 +709,24 @@ mod tests {
         assert!(parse_args(&list(&["--field", "gf31", "--row", "katsura-6"])).is_ok());
         assert!(parse_args(&list(&["--field", "gf31"])).is_err());
         assert!(parse_args(&list(&["--row", "x", "--engine", "buchberger"])).is_err());
+        assert!(parse_args(&list(&[
+            "--field",
+            "gf31",
+            "--row",
+            "katsura-6",
+            "--homogeneous-stop",
+            "off",
+        ]))
+        .is_ok());
+        assert!(parse_args(&list(&[
+            "--field",
+            "gf31",
+            "--row",
+            "katsura-6",
+            "--homogeneous-stop",
+            "maybe",
+        ]))
+        .is_err());
         assert_eq!(variables_of("mq-dense-10", None), Ok(10));
         assert!(variables_of("poseidon2-rf2-rp1-s0@goldilocks", None).is_err());
     }
