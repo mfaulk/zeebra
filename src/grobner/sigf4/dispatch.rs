@@ -105,11 +105,11 @@ pub const SIGNATURE_SPARSE_MIN_DEGREE: u64 = 5;
 pub const SIGNATURE_SPARSE_DENSITY: u64 = 100;
 
 /// #1878: under [`SignatureTuning::sparse_cubic`](super::SignatureTuning::sparse_cubic), on by
-/// default since #1895, [`SIGNATURE_SPARSE_MIN_DEGREE`]'s rule holds from this degree, at the
-/// same density, from [`SIGNATURE_SPARSE_CUBIC_WORKERS`] workers. Poseidon2 at KoalaBear has a cubic S-box and holds
-/// 0.6-0.8% of a dense input's terms (`docs/research/sparse-cubic-dispatch.md`). The
-/// cubic rows the signature engine wins, Noon (4.5%) and Feistel-MiMC (2.6-6.7%), are denser. No
-/// sparse quartic has been measured.
+/// default since #1895, [`SIGNATURE_SPARSE_MIN_DEGREE`]'s rule holds from this degree, at the same
+/// density, from [`SIGNATURE_SPARSE_CUBIC_WORKERS`] workers. Poseidon2 at KoalaBear has cubic round
+/// equations and holds 0.6-0.8% of a dense input's terms
+/// (`docs/research/sparse-cubic-dispatch.md`). The cubic rows the signature engine wins, Noon
+/// (4.5%) and Feistel-MiMC (2.6-6.7%), are denser. No sparse quartic has been measured.
 pub const SIGNATURE_SPARSE_CUBIC_MIN_DEGREE: u64 = 3;
 
 /// #1878: the fewest workers at which [`DispatchFeatures::sparse_cubic`] sends an input to the

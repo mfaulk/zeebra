@@ -101,8 +101,8 @@ use crate::{
 /// the paragraph above predicts they must be.
 ///
 /// **4096 is the vectorized figure, and it is shipped because that is the state the library is
-/// normally in**: `univariate_scaling`, `karatsuba_crossover`, `field_width` and
-/// `cryptanalysis_ladder` all carry `vpmuludq` at this commit. A consumer whose own binary loses
+/// normally in**: `univariate_scaling`, `karatsuba_crossover` and `field_width` all carry
+/// `vpmuludq` at this commit. A consumer whose own binary loses
 /// the vectorization will see the transform win from product degree 1024 rather than 4096, and
 /// Karatsuba at most 2.00x behind it in between. `multiply_above` takes an explicit threshold for
 /// exactly this kind of caller. Tracked as #244.

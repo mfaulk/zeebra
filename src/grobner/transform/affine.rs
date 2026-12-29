@@ -1,9 +1,9 @@
 //! Eliminating the variables an affine generator determines, and putting them back.
 //!
-//! A CICO system's `k` output constraints are affine, and so is nothing else in it — the S-box
-//! equations are `v - s^alpha`. An affine generator `c + Σ a_i x_i` with some `a_j` invertible
-//! determines `x_j` as an affine function of the others, so the system has `k` variables it does
-//! not really need. Removing them is M22-E's §10.3, and it is bounded on purpose: this is
+//! Structured systems often have `k` affine generators and nothing else affine — the rest are
+//! power-map equations such as `v - s^alpha`. An affine generator `c + Σ a_i x_i` with some `a_j`
+//! invertible determines `x_j` as an affine function of the others, so the system has `k` variables
+//! it does not really need. Removing them is M22-E's §10.3, and it is bounded on purpose: this is
 //! **Gaussian elimination on the affine part of a generating set**, not a general preprocessor and
 //! not nonlinear elimination.
 //!
@@ -271,8 +271,8 @@ impl<const N: usize, F: FiniteField> AffineElimination<N, F> {
 /// invertible, so "mentions a variable" is the whole condition.
 ///
 /// Highest-indexed rather than arbitrary because the layouts this is applied to put derived
-/// variables last: a CICO instance is free inputs then S-box outputs, so eliminating from the top
-/// removes S-box outputs and keeps the free inputs — which are the coordinates a recovered witness
+/// variables last: free inputs first, then intermediate variables, so eliminating from the top
+/// removes intermediates and keeps the free inputs — which are the coordinates a recovered point
 /// is read from.
 ///
 /// It is a sweep and not a complete affine reduction: an affine relation that only appears after
@@ -304,11 +304,11 @@ pub fn eliminate_affine<const N: usize, F: FiniteField>(
                 if polynomial.degree() != 1 {
                     return None;
                 }
-                // The **highest-indexed** eligible variable. Deterministic, and chosen that way rather
-                // than arbitrarily: every research layout in this module puts the variables a caller
-                // reads off first — a CICO instance's free inputs, a specialization's targets — and the
-                // derived ones last, so eliminating from the top removes derived variables and leaves
-                // the interesting coordinates in the projected system.
+                // The **highest-indexed** eligible variable. Deterministic, and chosen that way
+                // rather than arbitrarily: every research layout in this module puts the variables
+                // a caller reads off first — a system's free inputs, a specialization's targets —
+                // and the derived ones last, so eliminating from the top removes derived variables
+                // and leaves the interesting coordinates in the projected system.
                 let variable = (0..N).rev().find(|variable| {
                     record.kept[*variable] && !coefficient_of(polynomial, *variable).is_zero()
                 })?;

@@ -1,5 +1,4 @@
-//! Power permutations `x -> x^d` of a finite field, which is what an arithmetization-friendly
-//! S-box is.
+//! Power permutations `x -> x^d` of a finite field.
 //!
 //! The map is a bijection of GF(q) exactly when `gcd(d, q - 1) = 1`: it fixes zero, and on the
 //! multiplicative group — cyclic of order `q - 1` — raising to the `d`th power is injective
@@ -8,16 +7,16 @@
 //! the enumeration of admissible exponents, and the inverse map are all the same piece of
 //! arithmetic modulo `q - 1`.
 //!
-//! This is the whole of what the hash work needs: Poseidon's S-box is `x^alpha`, and a model of it
-//! carries `alpha` as a parameter whose admissibility needs checking. Which exponents a field admits is also what a parameter sweep over `alpha` has to
-//! know before it starts.
+//! An algebraic model built from power maps carries the exponent as a parameter whose
+//! admissibility needs checking, and a parameter sweep over the exponent has to know which
+//! exponents a field admits before it starts.
 //!
 //! # What is deliberately not here
 //!
 //! Deciding whether an *arbitrary* polynomial permutes GF(q) — Hermite's criterion, and families
-//! such as the Dickson polynomials — is a much larger subject than the S-box question, and none of
-//! it is implemented. [`is_permutation_polynomial`] therefore returns `Option<bool>`, and answers
-//! only for the shapes that need no work: monomials and affine polynomials.
+//! such as the Dickson polynomials — is a much larger subject than the power-map question, and none
+//! of it is implemented. [`is_permutation_polynomial`] therefore returns `Option<bool>`, and
+//! answers only for the shapes that need no work: monomials and affine polynomials.
 //!
 //! # Exponents and the `u128` ceiling
 //!
@@ -53,7 +52,7 @@ pub fn is_permutation_exponent(d: u128, q: u128) -> bool {
 /// `q = 2`, where that range is empty and `1` is the only residue modulo `q - 1 = 1`.
 ///
 /// Lazy, and `q` may be large: over a 31-bit field the iterator has around `2^31` items, so a
-/// caller after the small exponents an S-box would use should stop early rather than collect.
+/// caller after the small exponents should stop early rather than collect.
 ///
 /// # Panics
 /// Panics if `q < 2`.
@@ -298,10 +297,10 @@ mod tests {
         assert_eq!(inverse_exponent(0, 7), None);
     }
 
-    /// KoalaBear admits the Poseidon challenge's S-box exponent: p - 1 = 2^24 * 127, which 3 does
-    /// not divide, and 3 * 1420470955 = 1 (mod p - 1).
+    /// KoalaBear admits the cube map: p - 1 = 2^24 * 127, which 3 does not divide, and
+    /// 3 * 1420470955 = 1 (mod p - 1).
     #[test]
-    fn test_koalabear_admits_the_poseidon_sbox_exponent() {
+    fn test_koalabear_admits_the_cube_map() {
         let q = KoalaBear::order_u128().unwrap();
         assert_eq!(q - 1, (1 << 24) * 127);
         assert!(is_permutation_exponent(3, q));
@@ -323,7 +322,7 @@ mod tests {
         assert_eq!(
             permutation_exponents(q).find(|&d| d > 1),
             Some(7),
-            "the smallest S-box exponent above the identity"
+            "the smallest admissible exponent above the identity"
         );
     }
 
@@ -341,11 +340,11 @@ mod tests {
     #[test]
     fn test_power_permutation_round_trips_over_koalabear() {
         let mut rng = StdRng::seed_from_u64(0);
-        let sbox = PowerPermutation::<KoalaBear>::new(3).unwrap();
+        let cube = PowerPermutation::<KoalaBear>::new(3).unwrap();
         for _ in 0..1000 {
             let x = KoalaBear::random(&mut rng);
-            assert_eq!(sbox.invert(&sbox.apply(&x)), x);
-            assert_eq!(sbox.apply(&sbox.invert(&x)), x);
+            assert_eq!(cube.invert(&cube.apply(&x)), x);
+            assert_eq!(cube.apply(&cube.invert(&x)), x);
         }
     }
 
@@ -359,15 +358,15 @@ mod tests {
     /// The compositional inverse is itself a power permutation, with the exponents exchanged.
     #[test]
     fn test_power_permutation_inverse_exchanges_the_exponents() {
-        let sbox = PowerPermutation::<KoalaBear>::new(3).unwrap();
-        let inverse = sbox.inverse();
-        assert_eq!(inverse.exponent(), sbox.inverse_exponent());
-        assert_eq!(inverse.inverse_exponent(), sbox.exponent());
+        let cube = PowerPermutation::<KoalaBear>::new(3).unwrap();
+        let inverse = cube.inverse();
+        assert_eq!(inverse.exponent(), cube.inverse_exponent());
+        assert_eq!(inverse.inverse_exponent(), cube.exponent());
 
         let mut rng = StdRng::seed_from_u64(1);
         for _ in 0..100 {
             let x = KoalaBear::random(&mut rng);
-            assert_eq!(inverse.apply(&x), sbox.invert(&x));
+            assert_eq!(inverse.apply(&x), cube.invert(&x));
         }
     }
 

@@ -1,4 +1,4 @@
-//! #1442 gap 8: the engines carry the challenge campaign's 26 variables and its degrees.
+//! #1442 gap 8: the engines carry the challenge-size campaign's 26 variables and its degrees.
 
 use super::{dispatch::f4_signature, sig_f4, SigF4Error};
 use crate::{

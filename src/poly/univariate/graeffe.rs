@@ -954,7 +954,7 @@ mod tests {
         FFTDomain, FiniteField, KnownOrder, One, Zero,
     };
 
-    /// KoalaBear in a `u32`, the field the registered 2026 Poseidon challenges are over.
+    /// KoalaBear in a `u32`, whose `p - 1` has odd part 127.
     type Koala = KoalaBear;
     /// Goldilocks, `2^64 - 2^32 + 1`, whose odd part is `2^32 - 1`.
     type Goldilocks = Zp18446744069414584321;
@@ -1180,7 +1180,7 @@ mod tests {
         }
     }
 
-    /// Over KoalaBear, the registered challenge's field, at the degrees the gcd finder reaches.
+    /// Over KoalaBear, at the degrees the gcd finder reaches.
     #[test]
     fn test_planted_roots_are_recovered_over_koala_bear() {
         planted_roots_are_recovered::<Koala>(&[256, 512, 1024, 2048, 4096], 11);
