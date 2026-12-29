@@ -22,8 +22,8 @@ commit reachable after a squash merge. Records:
 [`research/2595-goldilocks-transform-tree/`](../../research/2595-goldilocks-transform-tree/README.md).
 
 **Issue:** #2595, from #2583 ([`2583-subproduct-crossovers.md`](2583-subproduct-crossovers.md) §3).
-**Follow-ups:** #2594 (the x86 read, unchanged here). The BN254 tier on aarch64 has the same
-small-size loss (§4) and is left for its own issue.
+**Follow-ups:** #2594 (the x86 read, unchanged here), #2598 (the BN254 tier on aarch64, which
+has the same small-size loss, §4).
 
 ## 1. Where the time went
 
