@@ -176,8 +176,8 @@ characteristic-two measurement taken with it, so
 `grobner::tests::test_planted_degenerates_to_a_square_in_characteristic_two` pins it.
 
 A system over `F_q` has two different solution sets — the points of the variety over the algebraic
-closure, and the points with coordinates in `F_q` itself. Cryptanalysis asks for the second, which
-is cut out by adjoining the field equations `x_i^q - x_i`:
+closure, and the points with coordinates in `F_q` itself. Most applications ask for the second,
+which is cut out by adjoining the field equations `x_i^q - x_i`:
 
 ```rust
 use zeebra::{
@@ -207,9 +207,9 @@ times they occur in `I`. That makes a solution count a machine-independent invar
 
 **Adjoining them is a judgement about `q`, not a default, and nothing here chooses for the caller.**
 The generator has degree `q`, so it only pays when `q` is below the degree the computation would
-reach anyway. Over GF(2) that is degree 2 and the answer is essentially always yes. Over GF(31) —
-Fukuoka MQ types III and VI — it is degree 31 against measured solving degrees of 4 to 9, so the
-answer is no. Over GF(65521), the Courtois MinRank challenge field, degree 65521 is absurd.
+reach anyway. Over GF(2) that is degree 2 and the answer is essentially always yes. Over GF(31) it
+is degree 31 against measured solving degrees of 4 to 9 on dense quadratic systems, so the answer
+is no. Over GF(65521), degree 65521 is absurd.
 `field_equations` refuses outright only when `q` exceeds a monomial exponent, which is a
 representation limit rather than a policy.
 
@@ -265,10 +265,10 @@ assert_eq!(a.pow(2).value(), 1651245630);   // the canonical residue, whatever i
 assert_eq!(BabyBear::order_u128(), Some(2013265921));
 ```
 
-Declared: `Zp2` (GF(2) — Fukuoka MQ types I and IV, LowMC, HFE), `Zp31` (Fukuoka MQ types III and
-VI), `Zp32003` (the cross-library corpus's small-prime reference characteristic, and the field every
+Declared: `Zp2` (GF(2), Boolean systems), `Zp31` (a small odd prime for dense quadratic systems),
+`Zp32003` (the cross-library corpus's small-prime reference characteristic, and the field every
 published Gröbner timing table uses), `Zp65537_32`, `Mersenne31`, `BabyBear` (`2^31 - 2^27 + 1`) and
-`KoalaBear` (`2^31 - 2^24 + 1`, the 2026 Poseidon challenge prime). The two Bear fields are NTT-friendly;
+`KoalaBear` (`2^31 - 2^24 + 1`). The two Bear fields are NTT-friendly;
 `Zp65537_32` and `Zp2147483647` are the same mathematical fields as `Zp65537` and `Mersenne31`'s
 64-bit twin, so a caller picks a width rather than a field. `Zp2` is the one declared modulus that
 is not odd, so it keeps the wide-remainder path rather than reaching Montgomery form.
