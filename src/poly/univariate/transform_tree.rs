@@ -86,11 +86,12 @@ pub(crate) enum Entry {
 /// products of 129-256 coefficients cost more than they save, up to 1.37x at 129. x86 keeps every
 /// tier at its threshold until the bench host re-reads it (#2594).
 ///
-/// Over a wider element on aarch64, from 352 points (#2598). Over BN254, BLS12-381 and Pallas `Fr`
-/// this tree is 1.15-1.3x behind the flat tree from 129 to 192 points and 1.0-1.17x behind from
-/// 257 to 320, and 1-7% ahead from 352 points to 65 536.
+/// Over a wider element on aarch64, from 336 points (#2598). Over BN254, BLS12-381 and Pallas `Fr`
+/// on an M4 Pro this tree is up to 1.33x behind the flat tree from 129 to 192 points and up to
+/// 1.18x from 257 to 320, and 2-9% ahead from 336 points to 65 536, except just past a power of
+/// two. It is also 1-6% ahead from 208 to 256 points, which a single floor gives up.
 #[cfg(target_arch = "aarch64")]
-const INTERPOLATION_FROM: [usize; 3] = [usize::MAX, 384, 352];
+const INTERPOLATION_FROM: [usize; 3] = [usize::MAX, 384, 336];
 #[cfg(not(target_arch = "aarch64"))]
 const INTERPOLATION_FROM: [usize; 3] = [0, 0, 0];
 
@@ -99,8 +100,9 @@ const INTERPOLATION_FROM: [usize; 3] = [0, 0, 0];
 /// Never over an 8-byte element on aarch64 (#2595). Evaluation has no combine, and with the
 /// division shared the faster build does not pay for the kernel: over Goldilocks this tree is 1-4%
 /// behind the flat tree from 384 to 1024 points and level with it from 2048 to 8192. Never over a
-/// wider element either (#2598): over BN254, BLS12-381 and Pallas `Fr` it is up to 1.25x behind
-/// below 352 points, and within 3% of the flat tree from there to 65 536.
+/// wider element either (#2598): over BN254, BLS12-381 and Pallas `Fr` it is up to 1.23x behind
+/// below 336 points and up to 1.07x just past a power of two, and at most 2.5% ahead anywhere up
+/// to 65 536.
 #[cfg(target_arch = "aarch64")]
 const EVALUATION_FROM: [usize; 3] = [usize::MAX, usize::MAX, usize::MAX];
 #[cfg(not(target_arch = "aarch64"))]
