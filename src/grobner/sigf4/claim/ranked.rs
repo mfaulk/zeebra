@@ -385,6 +385,7 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
                         },
                         products: 0,
                         lane,
+                        applied: Vec::new(),
                     };
                     let _ = shared.heads[slot].set((outcome, shared.reducer_from(&t, order)));
                 }
@@ -421,6 +422,7 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
             row,
             products: early + later,
             lane,
+            applied: Vec::new(),
         });
         assert!(published.is_ok(), "a row is finished once");
     }

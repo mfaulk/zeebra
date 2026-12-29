@@ -129,6 +129,9 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
         let mut known = false;
         let mut polls = 0;
         let mut led = [false; MAX_BAND_ROWS];
+        // #1918: the earlier targets each row applied, outside the band; its own band's rows
+        // are in the sweep's `applied` bits.
+        let mut applied: [Vec<u32>; MAX_BAND_ROWS] = std::array::from_fn(|_| Vec::new());
         let swept = band.sweep(
             &rows,
             |i, c| {
@@ -196,6 +199,9 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
                         "an earlier target must have a smaller signature"
                     );
                 }
+                if self.record_applied {
+                    applied[i].push(j as u32);
+                }
                 Some(
                     pivot
                         .lane
@@ -243,6 +249,14 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
                 .filter(|j| swept.applied >> j & 1 == 1)
                 .map(|j| lengths[j])
                 .sum();
+            let mut applied = std::mem::take(&mut applied[i]);
+            if self.record_applied {
+                applied.extend(
+                    (0..i)
+                        .filter(|j| swept.applied >> j & 1 == 1)
+                        .map(|j| (first + j) as u32),
+                );
+            }
             let mut row = swept.out;
             let kind = self.block.classify(t, &row);
             if kind == Kind::Element {
@@ -267,6 +281,7 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
                 row,
                 products: early + swept.products + own,
                 lane,
+                applied,
             });
             assert!(published.is_ok(), "a target is finished once");
         }

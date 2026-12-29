@@ -469,6 +469,7 @@ impl<F: FiniteField> Synthetic<F> {
             band_rows: crate::linalg::lane::BAND_ROWS,
             promote: Some(&promote as &Promote<'_, 1>),
             promote_capacity: self.reducer_rows.len(),
+            record_applied: false,
             adversary,
         };
         let report = ConcurrentJob::run(job).expect("no budget is set");

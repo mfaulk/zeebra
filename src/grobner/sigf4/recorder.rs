@@ -482,6 +482,9 @@ mod rounds {
 /// #1918's count of a batch the parallel cascade gave up at a promotion: what the cascade left,
 /// then each row of the serial pass that redoes the batch.
 pub(super) trait PromotionReach<const N: usize, F: FiniteField>: Sized + Default {
+    /// Compiled in: the redo then reduces every row, so a kept row (#1918) does not hide one.
+    const ON: bool = false;
+
     /// `Engine::claim` gives the batch up; `outcomes` are the cascade's rows, about to be dropped.
     #[inline]
     fn abandoned(
@@ -562,6 +565,8 @@ mod reach {
     }
 
     impl<const N: usize, F: FiniteField> PromotionReach<N, F> for Batch<N, F> {
+        const ON: bool = true;
+
         fn abandoned(
             engine: &Engine<'_, N, F>,
             block: &ReducerBlock<'_, N, F>,
