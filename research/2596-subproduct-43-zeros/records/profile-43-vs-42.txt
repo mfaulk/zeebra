@@ -1,0 +1,33 @@
+xctrace Time Profiler, examples/zz_loop_2596 (the version before the allocator pad: KoalaBear,
+seeds round*7919 ^ n, 1 s per round, 3 rounds), built at origin/main 9d4cad33 plus that example.
+About 3000 samples per run. Self time by function:
+
+n = 42 (2999 samples)
+ 38.1% zeebra::poly::univariate::karatsuba::multiply_into_with_base_case
+  9.3% _nanov2_free
+  6.6% zeebra::poly::univariate::subproduct_tree::product_of_factors
+  6.0% _platform_memset
+  4.4% zeebra::poly::univariate::product::multiply_into_in
+  3.7% zeebra::poly::univariate::transform_tree::Level<F>::zeroed
+
+n = 43 (3001 samples)
+ 48.7% zeebra::poly::univariate::karatsuba::multiply_into_with_base_case
+  7.4% _nanov2_free
+  7.1% zeebra::poly::univariate::subproduct_tree::product_of_factors
+  5.7% zeebra::poly::univariate::product::multiply_into_in
+  4.4% _platform_memset
+  2.6% zeebra::poly::univariate::transform_tree::Level<F>::zeroed
+
+Samples inside multiply_into_with_base_case by offset from the function's start (1142 at n = 42,
+1461 at n = 43). The function is the schoolbook loop inlined (every product here has a short
+operand below the 4-byte Karatsuba base case of 48):
+
+offset  instruction (disassembly of the profiled binary)    n=42  n=43
+0x1c5   str q6,[x24],#16 / subs (vector body: store out)      236   245
+0x191   umlal (vector body: Montgomery product)                 90   217
+0x1ad   ldr q7,[x24] (vector body: load out[i+k..])            115   199
+0x20d   str w2 (scalar tail: store out)                        198   166
+0x179   mov.d (vector body)                                     22    78
+
+The extra samples at 43 sit in the vector body, around the read-modify-write of `out`, and not in
+allocation, the tail loop or the dispatch.
