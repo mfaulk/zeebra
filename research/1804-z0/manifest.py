@@ -31,7 +31,6 @@ ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
 import campaign_manifest as campaign  # noqa: E402
 import m34_public_corpus as public  # noqa: E402
-import permutation_corpus  # noqa: E402
 
 CPUS = '8-39'
 COUNTS = [1, 8, 16, 32]
@@ -87,15 +86,22 @@ def name(rid):
 
 
 def record_of(rid, rows, a):
-    """The row's record: from the campaign manifest, or a `T-PT1` permutation row built from its name."""
+    """The row's record: from the campaign manifest, or a `T-PT1` permutation row from the frozen
+    catalog (#2532). The generator that built a row from its name left with #2533, and 2c8467f2 is
+    the last commit that carried it: a row the catalog does not hold cannot be rebuilt here."""
     if rid in rows:
         record = campaign.build(rows[rid], a.bin, a.gamba, a.air)
         if record is None:
             raise SystemExit(f'{rid}: its generator needs --bin, --gamba or --air')
         campaign.check_identity(rows[rid], record)
         return record
-    model, field = rid.removeprefix('pt-').split('@')
-    return dict(permutation_corpus.record(model, field, a.commit, task='T-PT1'), id=rid)
+    try:
+        record = campaign.frozen_record(rid)
+    except ValueError as error:
+        raise SystemExit(f'{error}, and its generator left the repository (#2533)') from None
+    if record['task'] != 'T-PT1':
+        raise SystemExit(f"{rid}: the frozen catalog holds it under {record['task']}, not T-PT1")
+    return record
 
 
 def grobx_request(record, order, threads, limits):
