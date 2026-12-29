@@ -393,7 +393,8 @@ pub(crate) fn interpolate<F: FiniteField>(points: &[(F, F)]) -> UnivariatePolyno
 /// #560 measured 256 / 32 / 8 against the allocating tree, where a single 32 would have made the
 /// 4-byte fold 1.6x faster than the tree at 64. Against #2561's flat tree, #2583's sweep of every
 /// `n` from 20 to 300 on an M4 Pro puts the 4-byte crossing near 23 points, with one exception: 43
-/// zeros, whose odd carries leave an unbalanced root product, still favour the fold by 1.2-1.3x.
+/// zeros still favour the fold by 1.2-1.5x. #2596 traced that to the schoolbook kernel under the
+/// tree's buffer placement, not to the tree's shape, which a balanced tree did not improve (#2614).
 /// aarch64 takes 48, past it; every size from there to 256 is 1.1-2.9x faster on the tree. The
 /// 8-byte tier crosses between 27 and 32 and keeps 32, and x86 keeps #560's values until the
 /// bench host re-reads them.
