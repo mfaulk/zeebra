@@ -1,0 +1,154 @@
+{
+ "schema": "bench-job-manifest-v1",
+ "mode": "publication",
+ "context": {
+  "issue": 2460,
+  "agent": "agent-a2f9d8d6ef9b3fa9b@research/2460-integration",
+  "job": "m46-i-guards-reread-s2"
+ },
+ "arms": [
+  {
+   "name": "guard32-z0",
+   "library": "zeebra",
+   "contract": "T-GB",
+   "configuration": "dispatcher",
+   "commit": "4d6333aef628e448ea94102e3d7349cbfdd85b01",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/13aef68bbaa3bf997c985d1891aa9bd98f4e4e011f7ea18ae872030d4c0c441b/m34_matrix",
+   "sha256": "13aef68bbaa3bf997c985d1891aa9bd98f4e4e011f7ea18ae872030d4c0c441b",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 4d6333aef628e448ea94102e3d7349cbfdd85b01 | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix (research/2457-second-lane/build.sh; Z0: research/2456-baseline/build.sh)"
+   },
+   "workers": [
+    32
+   ],
+   "instances": [
+    "babybear/mq-full-11-s0",
+    "w59/eco-12",
+    "w59/eco-13",
+    "w59/gen-chandrasekhar-h-11"
+   ],
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--wall-s",
+    "300",
+    "--engine",
+    "adaptive"
+   ]
+  },
+  {
+   "name": "guard32-final",
+   "library": "zeebra",
+   "contract": "T-GB",
+   "configuration": "dispatcher",
+   "commit": "fdc3dc22f6ebabe0b97a06c65af65274c140dca4",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/1203e360e17b63af960f9c395a48d544d50799a14064ae05639d9634f45b7d77/m34_matrix",
+   "sha256": "1203e360e17b63af960f9c395a48d544d50799a14064ae05639d9634f45b7d77",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive fdc3dc22f6ebabe0b97a06c65af65274c140dca4 | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix (research/2457-second-lane/build.sh; Z0: research/2456-baseline/build.sh)"
+   },
+   "workers": [
+    32
+   ],
+   "instances": [
+    "babybear/mq-full-11-s0",
+    "w59/eco-12",
+    "w59/eco-13",
+    "w59/gen-chandrasekhar-h-11"
+   ],
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--wall-s",
+    "300",
+    "--engine",
+    "adaptive"
+   ]
+  }
+ ],
+ "instances": [
+  {
+   "name": "babybear/mq-full-11-s0",
+   "params": {
+    "id": "mq-full-11-s0@babybear"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/f83ce82a0da9e85181562f7324d1d82f85a89118d7a848361005db330a0f4c14/babybear__mq-full-11-s0.record.record.json",
+     "sha256": "f83ce82a0da9e85181562f7324d1d82f85a89118d7a848361005db330a0f4c14"
+    }
+   }
+  },
+  {
+   "name": "w59/eco-12",
+   "params": {
+    "id": "eco-12@w59"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/2d543343679a8f60513a9ca3c50975ecfb739cc1710984bb4eaab8485773f71f/w59__eco-12.record.record.json",
+     "sha256": "2d543343679a8f60513a9ca3c50975ecfb739cc1710984bb4eaab8485773f71f"
+    }
+   }
+  },
+  {
+   "name": "w59/eco-13",
+   "params": {
+    "id": "eco-13@w59"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/f8d7c502da90ceb6967635a3c2cd79ab75a095dffb652ad97bf1e15b886dc0b1/w59__eco-13.record.record.json",
+     "sha256": "f8d7c502da90ceb6967635a3c2cd79ab75a095dffb652ad97bf1e15b886dc0b1"
+    }
+   }
+  },
+  {
+   "name": "w59/gen-chandrasekhar-h-11",
+   "params": {
+    "id": "gen-chandrasekhar-h-11@w59"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/b6ba7cc21f2917e3b4da815fbdcac47999c5c3866b35e58ef5783728e46a1bab/w59__gen-chandrasekhar-h-11.record.record.json",
+     "sha256": "b6ba7cc21f2917e3b4da815fbdcac47999c5c3866b35e58ef5783728e46a1bab"
+    }
+   }
+  }
+ ],
+ "run": {
+  "workers": [
+   32
+  ],
+  "cpus": "8-39",
+  "placement": "whole-ccd",
+  "repetitions": 3,
+  "interleave": "rotate",
+  "seeds": [
+   0
+  ],
+  "retries": 0,
+  "mode_wait_seconds": 1800,
+  "limits": {
+   "wall_seconds": 330,
+   "kill_after_seconds": 30,
+   "rss_bytes": 68719476736,
+   "memory_max_bytes": 73014444032,
+   "live_bytes": null,
+   "output_bytes": 1073741824,
+   "aggregate_wall_seconds": 560
+  }
+ }
+}
