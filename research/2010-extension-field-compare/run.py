@@ -58,7 +58,7 @@ GIB = 1 << 30
 # 1,740 s solver wall inside a 30 min job, a 64 GiB ceiling. The laptop plan is a development read.
 PLANS = {
     'laptop': {'workers': [1], 'wall_s': 120.0, 'rss_bytes': 16 * GIB, 'repetitions': 3,
-               'repeat_below_s': 10.0, 'max_size': {'mq': 18, 'bilinear': 9}},
+               'repeat_below_s': 10.0, 'max_size': {'mq': 20, 'bilinear': 9}},
     'bench': {'workers': [1, 8], 'wall_s': 1740.0, 'rss_bytes': 64 * GIB, 'repetitions': 3,
               'repeat_below_s': 60.0, 'max_size': {}},
 }
@@ -384,6 +384,18 @@ def attempt(args, plan, cell, engine, workers, work):
     return record
 
 
+def resumed(path):
+    """(cell, engine, workers) -> the outcome a stream already holds for it: a stop wins over a
+    completion, so a resumed climb stops where the interrupted one did."""
+    done = {}
+    for r in fixtures_records(path):
+        if r.get('record') == 'attempt':
+            key = (r['cell'], r['engine'], r['workers'])
+            if done.get(key) not in STOPS:
+                done[key] = r['outcome']
+    return done
+
+
 def run(args):
     manifest = fixtures.load_manifest()
     args.manifest = manifest
@@ -404,11 +416,7 @@ def run(args):
     work = out / 'work'
     work.mkdir(exist_ok=True)
     stream_path = out / 'attempts.jsonl'
-    done = set()
-    if args.resume and stream_path.exists():
-        for r in fixtures_records(stream_path):
-            if r.get('record') == 'attempt':
-                done.add((r['cell'], r['engine'], r['workers']))
+    done = resumed(stream_path) if args.resume and stream_path.exists() else {}
     header = {'record': 'header', 'schema': 'extfield-run-v1', 'issue': 2010, 'plan': args.plan,
               'limits': {k: plan[k] for k in ('wall_s', 'rss_bytes', 'repetitions', 'repeat_below_s')},
               'memory_cap': 'cgroup' if plan['cgroup'] else 'not enforced',
@@ -430,6 +438,7 @@ def run(args):
             for cell in climb['cells']:
                 key = (cell['cell'], climb['engine'], climb['workers'])
                 if key in done:
+                    outcomes.append(done[key])
                     continue
                 if not climb_outcomes(outcomes):
                     stream.write(json.dumps({

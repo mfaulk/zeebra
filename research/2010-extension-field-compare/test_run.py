@@ -129,11 +129,25 @@ class Ladder(unittest.TestCase):
 
     def test_the_plan_bounds_the_sizes(self):
         climbs = run.ladder(MANIFEST, run.PLANS['laptop'], ['mq'], ['gf16'], ['zeebra'], [1], None)
-        self.assertEqual([c['size'] for c in climbs[0]['cells']], [8, 10, 12, 14, 16, 18])
+        self.assertEqual([c['size'] for c in climbs[0]['cells']], [8, 10, 12, 14, 16, 18, 20])
         climbs = run.ladder(MANIFEST, run.PLANS['bench'], ['mq', 'bilinear'], MANIFEST['field_order'],
                             list(run.ENGINES), [1, 8], None)
         self.assertEqual(len(climbs), 2 * 4 * 3 * 2)
         self.assertEqual(climbs[0]['cells'][-1]['size'], 22)
+
+    def test_a_resumed_stream_keeps_its_stops(self):
+        base = {'record': 'attempt', 'engine': 'singular', 'workers': 1}
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / 'attempts.jsonl'
+            path.write_text(''.join(json.dumps(r) + '\n' for r in [
+                {**base, 'cell': 'a', 'outcome': 'completed'},
+                {**base, 'cell': 'b', 'outcome': 'timeout'},
+                {**base, 'cell': 'b', 'outcome': 'completed'},
+            ]))
+            done = run.resumed(path)
+        self.assertEqual(done[('a', 'singular', 1)], 'completed')
+        self.assertEqual(done[('b', 'singular', 1)], 'timeout')
+        self.assertFalse(run.climb_outcomes(list(done.values())))
 
     def test_an_unchecked_rung_is_not_the_frontier(self):
         base = {'record': 'attempt', 'family': 'mq', 'field': 'gf16', 'engine': 'openf4', 'workers': 1}
