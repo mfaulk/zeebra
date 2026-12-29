@@ -81,7 +81,7 @@ pub(crate) enum Entry {
 ///
 /// Over an 8-byte element on aarch64, from 384 points (#2595). With the library's division in
 /// place of [`TransformKernel::rem`] this tree builds and combines faster than the flat tree and
-/// divides at the same cost, so interpolation over Goldilocks is 2-6% faster from 384 points to
+/// divides at the same cost, so interpolation over Goldilocks is 1-6% faster from 384 points to
 /// 65 536 on an M4 Pro. Below about 360 points the kernel's construction and transforms on
 /// products of 129-256 coefficients cost more than they save, up to 1.37x at 129. x86 keeps every
 /// tier at its threshold until the bench host re-reads it (#2594).
@@ -93,8 +93,8 @@ const INTERPOLATION_FROM: [usize; 3] = [0, 0, 0];
 /// [`INTERPOLATION_FROM`] for `multipoint_evaluate`.
 ///
 /// Never over an 8-byte element on aarch64 (#2595). Evaluation has no combine, and with the
-/// division shared, the faster build alone is within 1% of the flat tree from 384 to 65 536 points
-/// over Goldilocks and behind it below, so the kernel buys nothing there.
+/// division shared the faster build does not pay for the kernel: over Goldilocks this tree is 1-4%
+/// behind the flat tree from 384 to 1024 points and level with it from 2048 to 8192.
 #[cfg(target_arch = "aarch64")]
 const EVALUATION_FROM: [usize; 3] = [usize::MAX, usize::MAX, 0];
 #[cfg(not(target_arch = "aarch64"))]
