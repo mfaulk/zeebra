@@ -19,6 +19,7 @@ use super::{
     claim::{Claim, Kind, Outcome, Report, Stop},
     signature::{divides, mask, Signature, SyzygySource, SyzygyStore},
     stages::{share, QueryClock},
+    step_wall::{self, Step, StepWall},
     symbolic_team,
     table::{hash, MonomialTable},
     SigF4Error, SigF4Options, SigF4Statistics,
@@ -901,6 +902,18 @@ fn overdue(
     })
 }
 
+/// #2600: the wall's stop inside a batch, from a [`StepWall`] that saw it pass.
+#[cold]
+#[inline(never)]
+fn step_stop(wall: Option<(Instant, Duration)>, degree: u64) -> SigF4Error {
+    let (start, budget) = wall.expect("a step polls only under a wall");
+    SigF4Error::Budget(F4Error::TimeBudgetExceeded {
+        degree,
+        elapsed_millis: millis(start.elapsed()),
+        budget_millis: millis(budget),
+    })
+}
+
 fn sorted_monic<const N: usize, F: FiniteField>(
     p: &MultivariatePolynomial<N, F>,
     order: MonomialOrder,
@@ -1096,6 +1109,14 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         }
         self.table.set_reducer(id, (best, total));
         best
+    }
+
+    /// #2600: where the loops of the batch in progress stop: the wall's end, once a batch before
+    /// it has been reduced (the batch loop's one-batch rule), and `None` without a wall.
+    fn step_end(&self) -> Option<Instant> {
+        let (start, budget) = self.wall?;
+        // `batches` already counts the batch in progress.
+        (self.stats.batches - self.resumed_batches > 1).then(|| start + budget)
     }
 
     /// The syzygy criterion, counted with the pair-creation queries or the selection ones.
@@ -1319,7 +1340,12 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         }
         let mut reducers = 0;
         let mut next = 0;
+        let mut wall = StepWall::new(Step::Symbolic, self.step_end());
         while next < work.len() {
+            if wall.passed() {
+                self.stats.symbolic += clock.elapsed();
+                return Err(step_stop(self.wall, targets[0].sig.degree()));
+            }
             let column = work[next];
             let lead = next as u32;
             next += 1;
@@ -1447,6 +1473,8 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             mult: t.mult,
             source: t.source,
         }));
+        let mut wall = StepWall::new(Step::Symbolic, self.step_end());
+        let mut late = false;
         std::thread::scope(|scope| {
             let mut helpers = Vec::new();
             let finish = symbolic_team::Finish(&team);
@@ -1454,6 +1482,10 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             let mut terms: Vec<usize> = Vec::new();
             let mut searched = 0;
             loop {
+                if wall.passed_now() {
+                    late = true;
+                    break;
+                }
                 terms.clear();
                 let mut readable = true;
                 for &(source, _, _, lead) in &round {
@@ -1509,6 +1541,10 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                 let end = work.len();
                 let _stage = team_idle::stage(team_idle::Stage::SymbolicSearch);
                 for next in searched..end {
+                    if wall.passed() {
+                        late = true;
+                        break;
+                    }
                     let column = work[next];
                     let id = self.reducer(column);
                     if id == NONE {
@@ -1535,7 +1571,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                 }
                 searched = end;
                 Rounds::round(&terms, readable, pieces, end);
-                if round.is_empty() {
+                if round.is_empty() || late {
                     break;
                 }
             }
@@ -1543,6 +1579,11 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             crate::util::team::join_all(helpers);
         });
         Rounds::lap(RoundPart::Join);
+        if late {
+            Rounds::close(rows.len());
+            self.stats.symbolic += clock.elapsed();
+            return Err(step_stop(self.wall, targets[0].sig.degree()));
+        }
         team_idle::enter(team_idle::Stage::SymbolicOrder);
         let ids = work;
         let monos: Vec<Monomial<N>> = ids.iter().map(|&id| *self.table.mono(id)).collect();
@@ -1819,6 +1860,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                 targets: &targets,
                 workers: phase_a_workers,
                 band: self.bands(&block),
+                deadline: step_wall::deadline(Step::Prereduce, self.step_end()),
             };
             if job.band {
                 self.stats.band_rows += targets.len();
@@ -1828,6 +1870,11 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                 Err(job) => job.serial(),
             };
             self.stats.elimination_prereduce += prereducing.elapsed();
+            // #2600: the wall passed during the pass; nothing of the batch is settled yet.
+            let Some(done) = done else {
+                let stop = step_stop(self.wall, targets[0].0.degree());
+                return Err(self.abandon(&live, clock, stop));
+            };
             done
         } else {
             Vec::new()
@@ -1888,7 +1935,13 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         let mut new_lead: Vec<bool> = vec![false; if cascade.is_some() { ncols } else { 0 }];
         let mut new_leads = 0usize;
         let mut next = 0;
+        let mut wall = StepWall::new(Step::Elimination, self.step_end());
         loop {
+            // #2600: abandoned whole, as a live-budget crossing is, before any row is settled.
+            if wall.passed() {
+                let stop = step_stop(self.wall, targets[0].0.degree());
+                return Err(self.abandon(&live, clock, stop));
+            }
             let from_targets = match (targets.get(next), promoted.last()) {
                 (None, None) => break,
                 (Some((t, _)), Some((p, _))) => t.cmp_in(p, order) == Ordering::Less,
@@ -3548,6 +3601,8 @@ struct PhaseA<'a, const N: usize, F> {
     workers: usize,
     /// #1607: reduce the targets four to a sweep ([`super::SignatureTuning::band`]).
     band: bool,
+    /// #2600: the wall's end, once armed; the pass gives up, returning `None`, once it passes.
+    deadline: Option<Instant>,
 }
 
 impl<const N: usize, F: FiniteField> PhaseA<'_, N, F> {
@@ -3589,22 +3644,31 @@ impl<const N: usize, F: FiniteField> PhaseA<'_, N, F> {
     }
 
     /// The same pass on one thread, for a field that cannot cross threads.
-    fn serial(self) -> Vec<Reduced<F>> {
+    fn serial(self) -> Option<Vec<Reduced<F>>> {
+        let mut wall = StepWall::resolved(Step::Prereduce, self.deadline);
+        let mut done = Vec::with_capacity(self.targets.len());
         if let Some(mut band) = self.band() {
-            return (0..self.targets.len())
-                .step_by(BAND_ROWS)
-                .flat_map(|first| self.reduce_band(&mut band, first))
-                .collect();
+            for first in (0..self.targets.len()).step_by(BAND_ROWS) {
+                if wall.passed() {
+                    return None;
+                }
+                done.extend(self.reduce_band(&mut band, first));
+            }
+            return Some(done);
         }
         let mut workspace = self.block.workspace();
-        (0..self.targets.len())
-            .map(|k| self.reduce_one(&mut workspace, k))
-            .collect()
+        for k in 0..self.targets.len() {
+            if wall.passed() {
+                return None;
+            }
+            done.push(self.reduce_one(&mut workspace, k));
+        }
+        Some(done)
     }
 }
 
 impl<const N: usize, F: FiniteField> ConcurrentJob<F> for PhaseA<'_, N, F> {
-    type Output = Vec<Reduced<F>>;
+    type Output = Option<Vec<Reduced<F>>>;
 
     fn run(self) -> Self::Output
     where
@@ -3618,8 +3682,13 @@ impl<const N: usize, F: FiniteField> ConcurrentJob<F> for PhaseA<'_, N, F> {
             let mut members = Vec::new();
             for _ in 0..workers {
                 members.push(crate::util::team::spawn(scope, || {
+                    // #2600: a worker that sees the wall pass leaves its slots empty.
+                    let mut wall = StepWall::resolved(Step::Prereduce, self.deadline);
                     if let Some(mut band) = self.band() {
                         loop {
+                            if wall.passed() {
+                                return;
+                            }
                             let first = next.fetch_add(BAND_ROWS, AtomicOrdering::Relaxed);
                             if first >= n {
                                 break;
@@ -3634,6 +3703,9 @@ impl<const N: usize, F: FiniteField> ConcurrentJob<F> for PhaseA<'_, N, F> {
                     }
                     let mut workspace = self.block.workspace();
                     loop {
+                        if wall.passed() {
+                            return;
+                        }
                         let k = next.fetch_add(1, AtomicOrdering::Relaxed);
                         if k >= n {
                             break;
@@ -3645,13 +3717,10 @@ impl<const N: usize, F: FiniteField> ConcurrentJob<F> for PhaseA<'_, N, F> {
             }
             crate::util::team::join_all(members);
         });
+        // `None` once a worker gave up on the wall: then some target was not reduced.
         slots
             .into_iter()
-            .map(|slot| {
-                slot.into_inner()
-                    .expect("a slot is never poisoned")
-                    .expect("every target was reduced")
-            })
+            .map(|slot| slot.into_inner().expect("a slot is never poisoned"))
             .collect()
     }
 }

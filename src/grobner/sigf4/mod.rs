@@ -59,6 +59,7 @@ pub mod sketch;
 #[cfg(test)]
 mod stage_tests;
 mod stages;
+mod step_wall;
 mod symbolic_team;
 mod table;
 #[cfg(test)]
