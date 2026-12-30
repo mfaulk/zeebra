@@ -285,6 +285,11 @@ fn karatsuba_into<F: FiniteField>(
 ///
 /// The product is symmetric, so which operand is outer is free to choose; `out` must be
 /// `a.len() + b.len() - 1` long either way.
+///
+/// **Each row reads back what the row before it stored**, and inside a subproduct tree that costs
+/// 1.3-1.6x at some sizes (43 and 47 zeros over a 4-byte field) and nothing at their neighbours.
+/// A kernel that stores each output once removes it, but no generic form found so far does that
+/// without losing elsewhere at some width: `docs/research/2614-schoolbook-layout.md`.
 fn schoolbook_into<F: FiniteField>(a: &[F], b: &[F], out: &mut [F]) {
     let (outer, inner) = if a.len() <= b.len() { (a, b) } else { (b, a) };
     for (i, x) in outer.iter().enumerate() {
@@ -308,8 +313,8 @@ fn add_into<F: FiniteField>(x: &[F], y: &[F], out: &mut [F]) {
 #[cfg(test)]
 mod tests {
     use super::{
-        karatsuba_base_case, karatsuba_unstable, multiply_karatsuba, KARATSUBA_BASE_CASE_32_BIT,
-        KARATSUBA_BASE_CASE_64_BIT, KARATSUBA_BASE_CASE_WIDE,
+        karatsuba_base_case, karatsuba_unstable, multiply_karatsuba, schoolbook_into,
+        KARATSUBA_BASE_CASE_32_BIT, KARATSUBA_BASE_CASE_64_BIT, KARATSUBA_BASE_CASE_WIDE,
     };
     use crate::{
         fields::{Bn254Fr, KoalaBear, Mersenne31, Zp18446744069414584321},
@@ -340,6 +345,60 @@ mod tests {
     fn random_coefficients<F: FiniteField>(len: usize, seed: u64) -> Vec<F> {
         let mut rng = StdRng::seed_from_u64(seed);
         (0..len).map(|_| F::random(&mut rng)).collect()
+    }
+
+    /// `schoolbook_into` against the definition for every pair of lengths up to `max_len`, in both
+    /// operand orders, accumulating onto an `out` that starts full of random coefficients rather
+    /// than zeros: the kernel's contract is `out += a * b`.
+    fn check_schoolbook_kernel<F: FiniteField>(max_len: usize, seed: u64) {
+        for la in 1..=max_len {
+            for lb in 1..=max_len {
+                let a: Vec<F> = random_coefficients(la, seed ^ ((la as u64) << 8));
+                let b: Vec<F> = random_coefficients(lb, seed ^ ((lb as u64) << 20));
+                let start: Vec<F> = random_coefficients(la + lb - 1, seed ^ 0x5eed);
+                let expected: Vec<F> = naive(&a, &b)
+                    .iter()
+                    .zip(&start)
+                    .map(|(product, initial)| *product + *initial)
+                    .collect();
+                let mut out = start.clone();
+                schoolbook_into(&a, &b, &mut out);
+                assert_eq!(out, expected, "{} x {}", la, lb);
+                let mut out = start;
+                schoolbook_into(&b, &a, &mut out);
+                assert_eq!(out, expected, "{} x {}", lb, la);
+            }
+        }
+    }
+
+    /// The schoolbook kernel adds the product onto `out` over both 4-byte fields, at every pair of
+    /// lengths a little past the 4-byte base case. A replacement kernel (#2614) has to pass this
+    /// unchanged, whatever loop order it takes.
+    #[test]
+    fn test_the_schoolbook_kernel_accumulates_the_product_over_the_4_byte_fields() {
+        check_schoolbook_kernel::<KoalaBear>(KARATSUBA_BASE_CASE_32_BIT + 5, 0x2614);
+        check_schoolbook_kernel::<Mersenne31>(KARATSUBA_BASE_CASE_32_BIT + 5, 0x2615);
+    }
+
+    /// The same over the 8-byte and the 32-byte widths, past their base cases.
+    #[test]
+    fn test_the_schoolbook_kernel_accumulates_the_product_over_the_wider_fields() {
+        check_schoolbook_kernel::<Goldilocks>(2 * KARATSUBA_BASE_CASE_64_BIT + 3, 0x2616);
+        check_schoolbook_kernel::<Bn254Fr>(4 * KARATSUBA_BASE_CASE_WIDE + 3, 0x2617);
+    }
+
+    /// Long operands against short ones, the `from_zeros` fold's shape and the chunked recursion's,
+    /// over a 4-byte field.
+    #[test]
+    fn test_the_schoolbook_kernel_handles_a_long_operand_against_a_short_one() {
+        type F = KoalaBear;
+        for (la, lb) in [(1, 513), (2, 512), (3, 300), (4, 257), (5, 1000), (47, 301)] {
+            let a: Vec<F> = random_coefficients(la, la as u64);
+            let b: Vec<F> = random_coefficients(lb, lb as u64 + 1);
+            let mut out = vec![F::zero(); la + lb - 1];
+            schoolbook_into(&a, &b, &mut out);
+            assert_eq!(out, naive(&a, &b), "{} x {}", la, lb);
+        }
     }
 
     /// An empty operand on either side yields an empty product rather than a `[0]`.
