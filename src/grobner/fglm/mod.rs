@@ -9,6 +9,7 @@
 //! wrong choice are in `docs/MILESTONE-FGLM-SOLVING.md`.
 
 mod batch;
+mod block_wiedemann;
 mod border;
 mod checkpoint;
 mod control;
@@ -18,6 +19,7 @@ mod dependence_team;
 mod errors;
 mod incremental_span;
 mod isolated;
+mod matrix_generator;
 mod module_census;
 mod multiplication;
 mod options;
@@ -38,6 +40,7 @@ pub use batch::{
     measure_border_reduction, BatchOverflow, BorderBatch, BorderBatchSize, BorderBatchStatistics,
     BorderReduction, ClosureRows,
 };
+pub use block_wiedemann::BlockWiedemannFallback;
 pub use border::{BorderIndex, ColumnTarget};
 pub use checkpoint::{
     fglm_to_lex_checkpointed, fglm_to_lex_resumable, FglmResumableError, WiedemannCheckpoint,

@@ -103,7 +103,9 @@ fn split<const N: usize, F: FiniteField>(
     }
     let mut out = convert(&core, order, options, control, &mut stats.core, None)?;
     let stage = match stats.core.conversion_route {
-        super::ConversionRoute::Wiedemann => FglmStage::Wiedemann,
+        super::ConversionRoute::Wiedemann | super::ConversionRoute::BlockWiedemann => {
+            FglmStage::Wiedemann
+        }
         super::ConversionRoute::Classical => FglmStage::ClassicalWalk,
     };
     // The core ideal contains each replaced variable. Its reduced basis contains
