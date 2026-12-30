@@ -18,7 +18,7 @@ share of each batch that is not products, beside msolve 0.12.0 `--signature-f4 0
   reservation and one profile at a time.
 - **Rows:** the bytes of M45's panel (`research/2279-panel/inputs.json`). Products by round are
   #2458's counts (`research/2458-msolve-f4-products/records/`), checked against the staged
-  replies' matrices; Zeebra's totals are re-read here by the count arms.
+  replies' matrices (the count arms that would have re-read the totals were refused, below).
 - **Machine:** the bench host (Threadripper PRO 5995WX), CPUs 8–39 (CCDs 1–4), publication mode.
 
 ## What happened to the plan
