@@ -66,6 +66,9 @@ JOBS = {
     'prefreeze-b8': (1, 1000, 3630, [('b8', B8, [32], ARMS, lambda: [C.B8])]),
     # Session 1: planted MQ-20 at 2^31 - 1 and the held-out 4x12 at 8 and 32 workers, nine pairs.
     'wide-s1': (9, 900, 270, [('wide', C.WIDE, [8, 32], ARMS, WIDE_ROWS)]),
+    # Added after `wide-s1` was scored: two attempts of MQ-20 at 32 workers were flagged on the bench
+    # clock, leaving seven pairs; that cell read once more, two pairs, in session 1.
+    'wide-s1-reread': (2, 60, 270, [('wide', C.WIDE, [32], ARMS, lambda: [M31])]),
     # Session 2: their 32-worker cells, submitted on a later local day than session 1's last attempt.
     'wide-s2': (9, 350, 270, [('wide', C.WIDE, [32], ARMS, WIDE_ROWS)]),
     # The AIR chain's basis, heights 1-4 at 8 workers, nine pairs (66 s of process wall a repetition).
@@ -89,7 +92,7 @@ GUARDS = {
     # M46 read its 32-worker guards in two sessions. A cell it leaves due gets one layout read.
     'guards-s2': ('screen', [32], 500),
 }
-ORDER = ['prefreeze', 'prefreeze-layout', 'prefreeze-b8', 'wide-s1', 'air', 'air-comparands', 'b8bb-s1', 'b8gl-s1',
+ORDER = ['prefreeze', 'prefreeze-layout', 'prefreeze-b8', 'wide-s1', 'wide-s1-reread', 'air', 'air-comparands', 'b8bb-s1', 'b8gl-s1',
          'wide-s2', 'guards-s2', 'b8bb-s2', 'b8gl-s2']
 
 
