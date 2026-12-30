@@ -12,7 +12,7 @@ M47 package B. The paper is Irene Di Muzio and Igor Semaev, *On the solving degr
 of Gröbner Basis computation over finite fields*, IACR ePrint 2026/3007. The copy read is the one
 `scripts/fetch-eprint 2026/3007` serves, installed from arXiv 2611.32456 v1 (24 November 2026),
 24 pages; the arXiv version was not compared with the ePrint one. Page numbers below are the
-PDF's. Scope follows #668: the computational algebra is evaluated, no attack code is carried.
+PDF's. Scope follows #668: the computational algebra is evaluated.
 
 The question (#2431): do the paper's bounds on the solving degree and on the pairs processed
 describe what Zeebra's engines do, and where they do not, is the slack in the bound or in the
@@ -171,7 +171,9 @@ counter is missing the row says what would be counted; nothing inside the engine
 
 49 records, one call of `examples/solving_degree_bounds` each, one worker, 600 s engine wall
 limit, every count read from counters the engines already publish
-(`research/2431-solving-degree-bounds/README.md` for the full list and hashes):
+(`research/2431-solving-degree-bounds/README.md` for the full list and hashes). Three of the 49,
+structured degree-7 rows over Goldilocks, stay in the records; their discussion moved out in
+#2608 (the last commit that carried it is `d9fdab76`), and the tables below omit them:
 
 - **Dense homogeneous MQ, `m = n`** (#2479's generator): `n = 6..10` over GF(31), 2^31 − 1 and
   Goldilocks, and `n = 6..9` over GF(7) with the field equations adjoined (`q ≤ d_reg`, the
@@ -180,8 +182,6 @@ limit, every count read from counters the engines already publish
   `n = 8, 10, 12` over 2^31 − 1, `n = 10, 12, 14` at half density over GF(2) with the field
   equations.
 - **Katsura** 6–12 over 2^31 − 1.
-- **Poseidon2** CICO rungs `rf2-rp0`, `rf2-rp1`, `rf2-rp2`, seed 0, over Goldilocks (9, 10 and
-  11 variables of degree 7), from `tools/permutation_corpus.py`, below the frontier.
 - One `mq-homogeneous-6` over GF(31) with the field equations forced on, to see what pairing
   `x_i^31 − x_i` costs when `q > d_reg`.
 
@@ -223,9 +223,6 @@ produced `d_reg` (columns, batches).
 | katsura-10 | 2^31 − 1 | 10 | 10 | off | 10 | 10 | 11 | 11 | 14 | 1646, 10 |
 | katsura-11 | 2^31 − 1 | 11 | 11 | off | 11 | 11 | 12 | 12 | 16 | 4223, 11 |
 | katsura-12 | 2^31 − 1 | 12 | 12 | off | 12 | 12 | 13 | 13 | 18 | 9501, 12 |
-| poseidon2-rf2-rp0 | Goldilocks | 9 | 9 | off | none | 55 | 9 | 9 | 16 | 0, 0 |
-| poseidon2-rf2-rp1 | Goldilocks | 10 | 10 | off | none | 61 | 15 | 15 | 28 | 2, 1 |
-| poseidon2-rf2-rp2 | Goldilocks | 11 | 11 | off | none | 67 | 21 | 21 | 23, stopped | 3, 1 |
 | mq-homogeneous-6, FE forced | 31 | 6 | 6 | on | not read | 7 | 31, stopped | 8 | 37 | — |
 
 ### 3.3 What the degrees say
@@ -289,9 +286,6 @@ criterion, then `targets` reduced.
 | katsura-10 | 2^31 − 1 | 10 | 184,756 | 2,187,900 | 2.16e8 | 0 | 2.18e8 | 1,975 | 35,427 | 1,974 | 110,000 | 40,214 | 8,009 | 21,508 | 7,988 | 1,302 | 357 |
 | katsura-11 | 2^31 − 1 | 11 | 705,432 | 1.02e7 | 1.83e9 | 0 | 1.84e9 | 4,465 | 140,527 | 4,464 | 412,000 | 152,351 | 24,627 | 86,602 | 32,267 | 4,371 | 699 |
 | katsura-12 | 2^31 − 1 | 12 | 2,704,156 | 4.66e7 | 1.55e10 | 0 | 1.56e10 | 9,851 | 542,977 | 9,849 | 1.58e6 | 577,860 | — | — | — | — | 1,351 |
-| poseidon2-rf2-rp0 | Goldilocks | none | — | — | — | — | — | 132 | 863 | 127 | — | 741 | 552 | 98 | 16 | 17 | 65 |
-| poseidon2-rf2-rp1 | Goldilocks | none | — | — | — | — | — | 476 | 4,094 | 466 | — | 6,553 | 3,072 | 2,266 | 748 | 291 | 159 |
-| poseidon2-rf2-rp2 | Goldilocks | none | — | — | — | — | — | 2,542 | 60,664 | 2,526 | — | 64,959 | 17,137 | 25,524 | 16,629 | 2,217 | 502, stopped |
 
 (A dash in a signature-engine column means the split is in the record and not repeated here.)
 
@@ -327,7 +321,6 @@ yielded. No batch had a column above its lcm degree.
 | mq-dense-12, 2^31 − 1 | 4 | 4 | 755 | 1,774 × 1,260 | 867 | 240 |
 | katsura-11 | 11 | 12 | 9 | 9,098 × 10,112 | 10 | 0 |
 | katsura-12 | 12 | 13 | 10 | 22,553 × 24,590 | 11 | 0 |
-| poseidon2-rf2-rp2 | none | 21 | 48 | 8,740 × 11,093 | 39 | 0 |
 
 On the `m = 2n` rows the top batch is the degree-`d_reg` batch itself, the one that finds the
 linear basis (the planted rows have one solution; the reduced basis is `n` linear forms), and it
@@ -338,15 +331,9 @@ polynomials' tails are of degree 1.
 
 ### 3.6 Rows where `d_reg` does not exist
 
-The Poseidon2 CICO models' leading forms are `c · x_j^7` for **two** variables only: the first
-round's S-box inputs are affine in the single free input, and every later equation's top form is
-the seventh power of one auxiliary variable, so the top-form basis has 2 elements and the
-leading forms' ideal is positive-dimensional. `d_reg` does not exist in the polynomial ring, and
-with the field equations it is of the order of `n(q − 1)` over Goldilocks. The semiregular model
-says 55, 61, 67. Conventional F4 finished at lcm degree 9, 15, 21 — six more for each partial
-round, every step a degree fall from the seventh powers — with leading ideals of
-`7^2, 7^3, 7^4` standard monomials. The paper's theorem is true and empty here: it describes an
-algorithm whose stage 1 would never finish. The same holds for the non-regular seed
+Where the leading forms' ideal is positive-dimensional, `d_reg` does not exist in the
+polynomial ring, and the paper's theorem is true and empty: it describes an algorithm whose
+stage 1 would never finish. One discussed row is of this kind, the non-regular seed
 (`mq-homogeneous-8` seed 1 over GF(31), one of #2479's two non-generic `n = 8` seeds): no
 `d_reg`, prediction 9, F4 finished at 9.
 
@@ -373,8 +360,7 @@ rows the top-form computation *is* the solve. On the inhomogeneous rows it is of
 `katsura-11`'s top forms took 11 batches, 4,464 pairs reduced and a 4,223-column largest matrix
 against the solve's 12 batches, 4,464 pairs and 13,218 columns; `katsura-12` 9,501 against 33,988
 columns; the `m = 2n` dense rows 395 against 631 and 867 against 1,260 columns. A feature that
-costs a third of the solve, before the solve, is not a planning feature. (The Poseidon2 top forms
-cost nothing, and the answer there is that `d_reg` does not exist; §3.6.)
+costs a third of the solve, before the solve, is not a planning feature.
 
 **Predicted, it already is one, and the panel says how good the prediction is.** The
 semiregular prediction `SemiregularSeries::degree_of_regularity` (`src/grobner/hilbert.rs`),
@@ -382,10 +368,9 @@ computed from `(n, degrees)` alone and, with the field equations, from the degre
 `n` copies of `q`, **equals the computed `d_reg` on every row of the panel where `d_reg`
 exists** — 44 rows: square MQ over four fields including GF(7) in `R^h`, `m = 2n` MQ over three
 fields including GF(2) in `R^h`, and Katsura 6–12. Where it is wrong it is wrong in one
-direction: it names a finite degree (9 for the non-regular `mq-homogeneous-8` seed 1 over GF(31),
-55/61/67 for the three Poseidon2 rungs) where no `d_reg` exists because the leading forms'
-ideal is positive-dimensional; on those rows F4 finished at 9 and at 9/15/21, below or far below
-the prediction. So the usable planning statement from this paper is the one the planner already
+direction: it names a finite degree (9 for the non-regular `mq-homogeneous-8` seed 1 over GF(31))
+where no `d_reg` exists because the leading forms' ideal is positive-dimensional; F4 finished
+there at 9, not above the prediction. So the usable planning statement from this paper is the one the planner already
 has: on a row where the semiregular model holds, conventional F4's last lcm degree is `d_reg` or
 `d_reg + 1` and its last polynomial degree `d_reg`, and the model's failure on structured rows is
 toward predicting too high a degree, not too low. That is consistent with the sign analysis of
@@ -394,11 +379,11 @@ panel rows here, all of which the model got right. #1878's rows, where a predict
 wrong, are not in this panel and are not addressed by it.
 
 A cheaper exact test exists for one thing only: whether `d_reg` exists at all. The leading
-forms' ideal is zero-dimensional exactly when its radical contains every variable, and for the
-pure-power top forms of a CICO model (§3.6) that is a count of distinct variables among the
-leading monomials, which is free. It is not computed anywhere today and would tell the planner
-"the semiregular degree is meaningless here" on the Poseidon2 rows; it is not filed, since
-dispatch already classifies those rows by other features and nothing in M47 reads the degree.
+forms' ideal is zero-dimensional exactly when its radical contains every variable, and when the
+top forms are pure powers of variables that is a count of distinct variables among the leading
+monomials, which is free. It is not computed anywhere today and would tell the planner "the
+semiregular degree is meaningless here" on such rows; it is not filed, since dispatch already
+classifies those rows by other features and nothing in M47 reads the degree.
 
 ## 5. What was filed, and what was not
 
@@ -421,15 +406,15 @@ dispatch already classifies those rows by other features and nothing in M47 read
 - The degree bound is off by one lcm degree on the homogeneous and Katsura rows and exact on the
   `m = 2n` rows (§3.3); the one lcm degree is bookkeeping on Katsura (10 pivot columns of 10,112)
   and the `n`-column batch of #2497 on the homogeneous rows.
-- The bound does not exist on the Poseidon2 rows and on the non-regular MQ seed (§3.6), where
-  the engines finish at degrees far below the semiregular figure; nothing to fix.
+- The bound does not exist on the non-regular MQ seed (§3.6), where F4 finishes at the
+  semiregular figure; nothing to fix.
 
 **Two other things the panel showed**, filed because they are findings about the engines and
 not about the paper:
 
 - [#2499](https://github.com/mfaulk/zeebra/issues/2499), Medium: the signature engine at one
-  worker under default options exceeded its 3 GB live-entry limit on
-  `poseidon2-rf2-rp2-s0@goldilocks` (signature degree 23, a 918,780-column matrix) where
+  worker under default options exceeded its 3 GB live-entry limit on one of the three
+  structured degree-7 rows (§3.1; signature degree 23, a 918,780-column matrix) where
   conventional F4 completed with 11,093 columns. The dispatching entry point was not run; M47
   package D runs it.
 - [#2500](https://github.com/mfaulk/zeebra/issues/2500), Low, `opportunity`: adjoining
@@ -454,12 +439,8 @@ All four are on the board with a Priority. None blocks #2425 or #2426.
 export CARGO_TARGET_DIR=... RUSTC_WRAPPER=""
 CARGO_PROFILE_RELEASE_LTO=thin CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 \
   cargo build --release --features research-sigf4 --example solving_degree_bounds
-python3 tools/permutation_corpus.py catalog poseidon2-rf2-rp0-s0@goldilocks \
-  poseidon2-rf2-rp1-s0@goldilocks poseidon2-rf2-rp2-s0@goldilocks \
-  > research/2431-solving-degree-bounds/poseidon2.json
 python3 research/2431-solving-degree-bounds/panel.py run \
   --example $CARGO_TARGET_DIR/release/examples/solving_degree_bounds \
-  --catalog research/2431-solving-degree-bounds/poseidon2.json \
   --output research/2431-solving-degree-bounds/panel.jsonl
 python3 research/2431-solving-degree-bounds/bounds.py research/2431-solving-degree-bounds/panel.jsonl
 cargo test --release --features research-sigf4 --example solving_degree_bounds

@@ -1,0 +1,95 @@
+{
+ "schema": "bench-job-manifest-v1",
+ "mode": "publication",
+ "context": {
+  "issue": 2627,
+  "agent": "agent-a828844602100aebd@worktree-agent-a828844602100aebd",
+  "job": "m48-s-census-s8"
+ },
+ "arms": [
+  {
+   "name": "b8-levels",
+   "library": "zeebra",
+   "contract": "T-GB",
+   "configuration": "dispatcher",
+   "commit": "04571a22b0cbc6e796f2eeb4a49bba400819a179",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/830404831cd7c50fa140b5f378d008aab3a263d34f1e0a5b9126f017a2bf022c/m34_matrix",
+   "sha256": "830404831cd7c50fa140b5f378d008aab3a263d34f1e0a5b9126f017a2bf022c",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 04571a22b0cbc6e796f2eeb4a49bba400819a179 | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --features research-one-thread --example m34_matrix (research/2627-one-thread/build.sh)"
+   },
+   "workers": [
+    32
+   ],
+   "instances": [
+    "babybear/bilinear-8x8-s1"
+   ],
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--task",
+    "gb",
+    "--engine",
+    "adaptive",
+    "--wall-s",
+    "3600",
+    "--live-budget-mb",
+    "68720",
+    "--matrix-side",
+    "100000000",
+    "--conversion-mb",
+    "68720",
+    "--conversion-dimension",
+    "40000",
+    "--memory-ceiling",
+    "{rss_bytes}",
+    "--stages",
+    "--team-idle",
+    "--one-thread"
+   ]
+  }
+ ],
+ "instances": [
+  {
+   "name": "babybear/bilinear-8x8-s1",
+   "params": {
+    "id": "bilinear-8x8-s1@babybear"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/ee00d7f2cfbffbf70d7007301ba088dc48902c341a748db96f9ab5761412bc91/babybear__bilinear-8x8-s1.record.json",
+     "sha256": "ee00d7f2cfbffbf70d7007301ba088dc48902c341a748db96f9ab5761412bc91"
+    }
+   }
+  }
+ ],
+ "run": {
+  "workers": [
+   32
+  ],
+  "cpus": "8-39",
+  "placement": "whole-ccd",
+  "repetitions": 1,
+  "interleave": "rotate",
+  "seeds": [
+   0
+  ],
+  "retries": 0,
+  "mode_wait_seconds": 1800,
+  "limits": {
+   "wall_seconds": 3630,
+   "kill_after_seconds": 30,
+   "rss_bytes": 68719476736,
+   "memory_max_bytes": 73014444032,
+   "live_bytes": null,
+   "output_bytes": 1073741824,
+   "aggregate_wall_seconds": 4360
+  }
+ }
+}

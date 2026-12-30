@@ -24,20 +24,19 @@ others in the polynomial ring.
 The rows (`panel.py rows`): `mq-homogeneous-n` (#2479's `m = n` quadratic forms; `n = 6..9`
 seeds 0 and 1 and `n = 10` seed 0 over GF(31), 2^31 − 1 and Goldilocks; `n = 6..9` over GF(7)),
 `mq-dense-n` (#945's planted `m = 2n` family; `n = 8, 10` over GF(31), `n = 8, 10, 12` over
-2^31 − 1, `n = 10, 12, 14` at half density over GF(2)), `katsura-6..12` over 2^31 − 1, the
-Poseidon2 CICO rungs `poseidon2-rf2-rp{0,1,2}-s0@goldilocks` from `poseidon2.json`
-(`tools/permutation_corpus.py catalog`, below the frontier), and one `mq-homogeneous-6` over
-GF(31) with the field equations forced on. 49 records.
+2^31 − 1, `n = 10, 12, 14` at half density over GF(2)), `katsura-6..12` over 2^31 − 1, and one
+`mq-homogeneous-6` over GF(31) with the field equations forced on. The panel as run also read
+three structured degree-7 rows over Goldilocks from a catalog file; that file and the rows'
+discussion moved out in #2608 (the last commit that carried them is `d9fdab76`), and their
+records stay in `panel.jsonl` and `bounds.jsonl`. 49 records.
 
 ## What was run
 
 ```bash
 CARGO_PROFILE_RELEASE_LTO=thin CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 \
   cargo build --release --features research-sigf4 --example solving_degree_bounds
-python3 tools/permutation_corpus.py catalog poseidon2-rf2-rp0-s0@goldilocks \
-  poseidon2-rf2-rp1-s0@goldilocks poseidon2-rf2-rp2-s0@goldilocks > poseidon2.json
 python3 panel.py run --example $CARGO_TARGET_DIR/release/examples/solving_degree_bounds \
-  --catalog poseidon2.json --output panel.jsonl --wall-s 600
+  --output panel.jsonl --wall-s 600
 python3 bounds.py panel.jsonl --json > bounds.jsonl
 python3 bounds.py panel.jsonl        # the tables in the note
 ```
@@ -48,10 +47,9 @@ python3 bounds.py panel.jsonl        # the tables in the note
 |---|---|---|
 | `panel.jsonl` | one `solving-degree-bounds-v1` record a row, with `argv`, `exit` and the process wall | `e1125a8d1e6e7c2329f1812082f138315f583804d24a3a0b23c2051e3f5042c8` |
 | `bounds.jsonl` | the same rows summarised, with the paper's `N`, `N_1`, `N_2`, field-pair and `ρ` figures from `(n, q, d_reg)` | `297d17177760579d88ecf02b051cfbe3c166e25ddaa4f8c1f81e67eb28539f6a` |
-| `poseidon2.json` | the three `corpus-instance-v1` Poseidon2 records the panel read | `f3424a9d9e467fc5067ac298d66aebe7ecf60c9f10820e465712fe295d33b30b` |
 | `panel.py`, `bounds.py` | the runner and the bound formulas (paper pages cited in the docstring) | — |
 
 Two rows did not complete on both engines, and both records say so in their `status` fields: the
-signature engine stopped on `poseidon2-rf2-rp2-s0@goldilocks` over its live-entry limit, and
+signature engine stopped on the largest structured degree-7 row over its live-entry limit, and
 conventional F4 stopped on the field-equations-forced `mq-homogeneous-6` over GF(31) at the
 symbolic-preprocessing row limit. Neither was retried under larger limits.

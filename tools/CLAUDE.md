@@ -19,12 +19,13 @@ a new script: most needs already have one.
 | Run grobx or msolve on a rung under a tier's limits, with a typed outcome | `campaign_manifest.py comparand-arms`, which runs `examples/comparand_arm` |
 | Audit saved frontier coverage | `frontier-audit.py JOB_DIR [--json]` or `frontier-audit.py jobs/JOB.json --records records.jsonl.gz` |
 | Keep the split of an attempt killed at its wall | `{heartbeat}` in an arm's argv (`campaign_manifest.py arms --stages --heartbeat`); `bench-job` copies the last beat into the exit metadata |
+| Decide a guard cell: a layout move or an engine regression | `guard_protocol.py build` (one tree in three links), `manifest` (the floor, screen and layout jobs), then `floor`, `due` and `gate` over a study's records (#2590; protocol section 7.6) |
 | Statistics over attempts; campaign manifests and records | `bench_stats.py`, `campaign_manifest.py`, `campaign_record.py`, `bench_campaign.py` |
 | A frozen permutation row: its committed record, its point rows, or verifying a point | `research/1442-campaign/catalog/` (`campaign_manifest.py check`), `point_pipeline.py run`; the generators that wrote the rows moved out (#2533) |
 | A planted MinRank pencil: Kipnis–Shamir, minors or support-minors equations, or checking a point | `minrank_corpus.py` (catalog, msolve input, planted assignment), `minrank_pencil.py verify` |
 | Install or drive another engine | `external/provision*.sh`, `external/env.sh`, the `external/*-driver` crates |
 | What a diff makes CI run | `ci-scope.sh`; research feature sets are in `ci-research.sh` |
-| Repository checks | `check-agent-authorship.sh`, `check-measurement-provenance.sh`, `check-driver-profiles.py`, `check-research-features.py`, `changelog.py check`, `research-index.py --check` |
+| Repository checks | `check-agent-authorship.sh`, `check-measurement-provenance.sh`, `check-driver-profiles.py`, `check-research-features.py`, `check-research-imports.py`, `changelog.py check`, `research-index.py --check` |
 | Size and readers of `research/` | `records-inventory.py` |
 
 Conventions:
