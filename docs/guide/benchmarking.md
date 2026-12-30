@@ -1990,6 +1990,89 @@ bs.win_verdict(ci, anomaly=bs.msolve_anomaly(msolve_by_workers, w))
 `tools/test/bench-stats-test.py` reprints published cells from `research/m32-qualification/` and
 `research/m31-final/` through the module. Its replays must match to the printed digit.
 
+### The guard gate: layout variants and the floor (#2590)
+
+A guard cell is decided by [`tools/guard_protocol.py`](../../tools/guard_protocol.py) under
+[the protocol's section 7.6](../research/external-comparison-protocol.md#76-a-guard-cell-a-layout-move-is-not-an-engine-regression-2590),
+which separates a move of the binary's layout from a regression of the engine. The rule and its
+constants are fixed there; this is how a read runs it.
+
+**Build each tree in three layouts.** One compile, three links, checked and pinned:
+
+```sh
+R=research/<issue>-<slug>; mkdir -p $R/jobs; G="python3 tools/guard_protocol.py"; ID=$(scripts/agent/zb-claim.sh id)
+tools/bench-job quiet-needed     # exit 1: nothing needs the box quiet
+$G build v0.12.0 --tree z0 --dir /buildcache/cargo-target/zeebra-<issue>/layout-z0 \
+  --out $R/build-z0.json --expect-sha256 <the pinned Z0's SHA-256>
+```
+
+`build` extracts the commit into the empty `--dir`, builds `m34_matrix` with the study recipe
+(`l0`), then relinks the example with `-C link-arg=-Wl,--shuffle-sections=.text*=N` for `l1` and
+`l2`, each under `bench-job build-lock`. Each relink recompiles the example crate, not the
+library: about 14 minutes at `-j24`, so a tree takes about 45. It stops on a variant whose function
+symbols differ from `l0`'s in name or size, or sit in `l0`'s order. It puts the three binaries in
+the pinned store and writes `{"tree", "commit", "sha256", "layouts": {"l0", "l1", "l2"}, "recipe"}`,
+where `sha256` is `l0`'s. `--expect-sha256` records whether `l0` reproduces a binary pinned
+earlier (`reproduces_expected`); a mismatch is recorded and is not an error. It exits 2 on any
+refusal, and when `quiet-needed` lists a job.
+
+**Write each job with `manifest`.** Rows, command line, limits and placement are M46's guard
+job's (`research/2460-integration/jobs/guards-67392ef6aeac.json`); only the arms differ. An arm is
+`<group>-<tree>[.l<N>]`, the group starts with `guard`, and an arm with no suffix is `l0`.
+
+| Stage | Arms | Rows | Repetitions |
+|---|---|---|--:|
+| `floor` (one `--build`) | `guard-z0.l0`, `.l1`, `.l2` | the 24 at `--workers` | 3 |
+| `screen` (two) | `guard-z0`, `guard-final` | the 24 at `--workers` | 3 |
+| `layout` (two) | `guard<W>-<tree>.l<N>`, six a worker count | `--rows ROW:WORKERS,...` | 9 |
+
+`--mode dev` puts a job of 16 workers or fewer on the `8-23` lane shape. The aggregate wall is 1.5
+times M46's attempt walls on the same cells (`research/2460-integration/records-s1.jsonl.gz`) plus
+one attempt cap. It exits 2 on an unreadable build file, a binary missing from the pinned store, or
+a row outside the 24.
+
+**Read in this order,** every job through `bench-job`:
+
+```sh
+T="python3 research/2460-integration/tables.py"    # `extract` cuts one record an attempt from a job's journal
+$G manifest floor --build $R/build-z0.json --agent "$ID" --issue <issue> > $R/jobs/floor.json
+FLOOR=$(tools/bench-job submit $R/jobs/floor.json) && tools/bench-job run "$FLOOR"   # submit prints the id
+$T extract /buildcache/bench-jobs/$FLOOR --out $R/floor-records.jsonl.gz
+$G floor $R/floor-records.jsonl.gz --tree z0 --out $R/floor.json
+$G manifest screen --build $R/build-z0.json --build $R/build-final.json --agent "$ID" --issue <issue> > $R/jobs/screen.json
+SCREEN=$(tools/bench-job submit $R/jobs/screen.json) && tools/bench-job run "$SCREEN"   # submit prints the id
+$T extract /buildcache/bench-jobs/$SCREEN --out $R/records.jsonl.gz
+$G due $R/records.jsonl.gz --num final --den z0                     # ROW:WORKERS,... ; rc 1: none
+$G manifest layout --build $R/build-z0.json --build $R/build-final.json --rows "<due's line>" \
+  --agent "$ID" --issue <issue> > $R/jobs/layout.json
+LAYOUT=$(tools/bench-job submit $R/jobs/layout.json) && tools/bench-job run "$LAYOUT"   # submit prints the id
+$T extract /buildcache/bench-jobs/$SCREEN /buildcache/bench-jobs/$LAYOUT --out $R/records.jsonl.gz
+$G gate $R/records.jsonl.gz --num final --den z0 --floor $R/floor.json
+```
+
+- `floor` exits 0 and writes one floor a worker count, or 2 when a row lacks three repetitions
+  holding all three layouts. The floor is measured once a baseline and committed with the study.
+- `due` exits 0 with the cells owed a layout read, 1 when none is, 2 when it could not read.
+- `gate` prints one line a cell and one a worker count. It exits 0 when every cell and set
+  passes, 1 when one fails, and 2 while a cell is `due`, `short` (fewer than three clean pairs) or
+  `read` (a layout read with no floor), or the floor file lacks a worker count a layout read
+  needs. Several record files pool; a pair is always inside one job. A flagged or incomplete
+  attempt is left out, and a cell that falls under nine full repetitions because of one stays
+  `due` until its one re-read.
+- Outcomes: `pass`, `layout-move` and `inside-floor` pass; `fail` and `digest` fail.
+
+A cell can be declared straight into a layout read, as `katsura-13@babybear` at 8 workers against
+`v0.11.0` is in M48. Build `v0.11.0` as tree `m46` (`--expect-sha256 13aef68b…`, the pinned M46
+Z0), then:
+
+```sh
+$G manifest layout --build $R/build-m46.json --build $R/build-z0.json --rows babybear/katsura-13:8 \
+  --agent "$ID" --issue <issue> > $R/jobs/k13.json
+K13=$(tools/bench-job submit $R/jobs/k13.json) && tools/bench-job run "$K13"   # submit prints the id
+$T extract /buildcache/bench-jobs/$K13 --out $R/k13-records.jsonl.gz
+$G gate $R/k13-records.jsonl.gz --num z0 --den m46 --floor $R/floor.json
+```
+
 ## Which commit a figure came from
 
 A measurement published under `docs/` states the commit it was taken at. The field has always
