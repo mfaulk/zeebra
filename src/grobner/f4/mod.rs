@@ -1105,8 +1105,9 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
             pending.check(&leads);
         }
 
-        // #2522: once the sparse closure has given up, the full-width one reads every element.
-        if !monic.indexes_sparse_terms() {
+        // #2522: once the sparse closure has given up, the full-width one reads every element,
+        // and so does an observer that reads the basis.
+        if !monic.indexes_sparse_terms() || observer.reads_basis() {
             monic.spill();
         }
         observer.batch(&monic, &batch);
@@ -1717,6 +1718,7 @@ fn stores_sparse_terms<const N: usize>(options: &F4Options) -> bool {
         && reduction.reducer_selection == ReducerSelection::FirstApplicable
         && reduction.reducer_cache == CacheMode::Off
         && !options.diagnostics.measure_divmask
+        && options.verification.monte_carlo.is_none()
         && N >= sparse_symbolic::MIN_VARIABLES
 }
 

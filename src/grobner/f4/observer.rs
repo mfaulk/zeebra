@@ -51,6 +51,13 @@ pub trait BatchObserver<const N: usize, F: FiniteField> {
     fn should_stop(&self) -> bool {
         false
     }
+
+    /// Whether [`Self::batch`] reads the basis's elements. F4 on a wide ring keeps the basis's
+    /// terms as sparse keys (`F4Reduction::sparse_basis_terms`, #2522) and writes them at full
+    /// width before it calls an observer that does. Defaulted to true, which is always safe.
+    fn reads_basis(&self) -> bool {
+        true
+    }
 }
 
 /// An observer that does nothing, for the ordinary path.
@@ -60,6 +67,10 @@ pub struct Ignore;
 impl<const N: usize, F: FiniteField> BatchObserver<N, F> for Ignore {
     #[inline]
     fn batch(&mut self, _basis: &MonicBasis<N, F>, _pairs: &[CriticalPair<N>]) {}
+
+    fn reads_basis(&self) -> bool {
+        false
+    }
 }
 
 /// One batch as F4 encountered it.
@@ -151,6 +162,10 @@ impl<const N: usize, F: FiniteField> BatchObserver<N, F> for Cancel<'_> {
 
     fn should_stop(&self) -> bool {
         (self.0)()
+    }
+
+    fn reads_basis(&self) -> bool {
+        false
     }
 }
 
