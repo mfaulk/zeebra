@@ -122,6 +122,19 @@ def means_table(ratios, m45, second):
                 s2_text = f'{T.geomean(s2):.3f} ({len(s2)})' if s2 else '–'
                 print(f"| {label} | {comparand} | {w} | {len(keys)} | {new:.3f} | {old:.3f} | {new / old:.2f} | "
                       f"{s2_text} | {kinds['win']} | {kinds['level']} | {kinds['loss']} |")
+    print('\n### 3.1 Over every cell each panel holds\n')
+    print("M45 §2.1's form: each panel's mean over all of its own cells with a ratio on the workstation rows, "
+          'so the two columns can be over different cells (M45 also ran the conditional one-worker jobs on MQ-14 '
+          "and Poseidon2, which this panel's plan does not repeat).\n")
+    print('| Comparand | Workers | Cells, M48 | Geometric mean, M48 | Cells, M45 | Geometric mean, M45 |')
+    print('|---|--:|--:|--:|--:|--:|')
+    for comparand in T.COMPARANDS:
+        for w in T.COUNTS:
+            new = [ratios[r, w, comparand][0] for r in WORKSTATION if (r, w, comparand) in ratios]
+            old = [m45[r, w, comparand][0] for r in WORKSTATION if (r, w, comparand) in m45]
+            if new or old:
+                print(f"| {comparand} | {w} | {len(new)} | {f'{T.geomean(new):.3f}' if new else '–'} | {len(old)} | "
+                      f"{f'{T.geomean(old):.3f}' if old else '–'} |")
     print()
 
 
