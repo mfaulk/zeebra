@@ -1276,6 +1276,18 @@ serial path's at every count. A member needs 50,000 of the operator's cells, so 
 100,000 stays on the calling thread, as does a field that does not prove `Send + Sync` through
 `FiniteField::run_concurrent`.
 
+`FglmOptions::wiedemann_block_width` (0 in every preset, the scalar route alone) is an
+experimental block Wiedemann route (#1964): `with_wiedemann_block_width(4)` runs four
+independent projections of `2 ceil(D / 4) + 4` terms each on quarters of the Wiedemann team,
+computes their matrix generator, recovers the shape basis from it and certifies it with the
+forward certificate, before the scalar attempts. The lex basis is the scalar route's;
+`ConversionRoute::BlockWiedemann` reports it, the `block_*` stage timings split it, and any
+rejection, recorded as `block_wiedemann_fallback`, hands the conversion to the scalar attempts.
+A checkpointed conversion stays scalar. It is off because it pays the forward certificate where
+the scalar route pays the moment one: on a synthetic D = 2,401 system it was 0.75–0.79 of the
+scalar route's speed on a laptop
+([`1964-block-wiedemann.md`](../research/1964-block-wiedemann.md) §10).
+
 `FglmOptions::dependence_workers` (1 in every preset) does the same for the classical walk's
 dependence stage when a caller asks: `with_dependence_workers(16)`. On the pinned read a team of
 16 took Katsura-13's forced walk to 0.36–0.41 of the serial walk's call

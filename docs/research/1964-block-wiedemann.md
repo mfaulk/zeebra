@@ -1,9 +1,10 @@
 # Block Wiedemann with a matrix generator, re-gated: the count, the generator measured in isolation, and the theory (#1964)
 
-**Verdict:** pending. Go to step 3, as a laptop prediction: at D = 16,807 the measured matrix generator costs 0.4–3.0 s on 8 threads against a sequence saving of 76–79 s at 32 workers, so the reject rule is not met at any block width, and the predicted conversion is 1.51–1.63 times faster than today's scalar team against a gate of 1.5; the bench host's read of a barrier-free block sequence, and step 3 itself, remain.
+**Verdict:** pending, and weaker than the laptop stage predicted. Step 3 is built (§10): at w = 4 the block route returns the scalar route's lex basis, and on a synthetic D = 2,401 stand-in it is 0.75–0.79 times as fast as the scalar route at 1, 4 and 8 workers, because the block route pays the forward certificate (0.21 s at 8 workers) where the scalar route's moment certificate, a default since #2330, costs 1 ms. Re-derived against those defaults, the D = 16,807 prediction at 32 workers falls from 1.51–1.63 to at most 1.00–1.07 against a gate of 1.5; a block certificate as cheap as the moment certificate would make it 2.1–2.4. The bench host's D = 16,807 read remains.
 
-**Status:** laptop stage of #1964, steps 1, 2 and 4, done 2026-12-24. Step 3 (the block route) is
-not built. No default moved and nothing under `src/` changed.
+**Status:** laptop stage of #1964, steps 1, 2 and 4, done 2026-12-24. Step 3, the block route
+behind `FglmOptions::wiedemann_block_width` (default 0), built and read on a synthetic stand-in
+2026-12-30 (§10). No default moved.
 
 **LinBox on the same sequences:** [#2003's laptop stage](2003-linbox-block-krylov.md) ran LinBox
 1.7.1's two matrix generators on this note's planted sequences and its block sequence on three
@@ -12,19 +13,20 @@ exported operators; the generators agree with `matrix_generator`'s and are slowe
 **The baseline has moved since.** Every figure of today's conversion below is quoted from notes
 pinned before #2330, which made the moment certificate, parked products and the dependence team
 defaults. The certificate is 29–34% of the baseline quoted here and the ceiling of the model
-(§5), so the prediction is to be re-derived against a split read at the new defaults before
-step 3 is entered. Nothing here re-reads it.
+(§5), so the prediction is to be re-derived against a split read at the new defaults. §10 does so
+from a laptop split of a synthetic stand-in; the bench host's split remains.
 
 **Measured at:** Zeebra `33ca34bba0c1616b3f1ffc728a4aef49221e4def` (tag
-`measured/1964-block-wiedemann`), 2026-12-24, Apple M4 Pro (10 performance and 4 efficiency
+`measured/1964-block-wiedemann`), 2026-12-24, for §§2–9; Zeebra
+`721d978ad464319613d022dab02fb3951f8383c2`, 2026-12-30, for §10; both Apple M4 Pro (10 performance and 4 efficiency
 cores, 48 GB), macOS 15.7.3 arm64, rustc 1.95.0, `--release` (thin LTO, 16 codegen units).
 **Development figures, unpinned, laptop:** direct invocation on a shared machine while another
-session was timing, at a one-minute load of 4.7–13.2. Every figure of today's conversion is
+session was timing, at a one-minute load of 4.7–13.2 (§10: 4.0–5.6). Every figure of today's conversion is
 quoted from a pinned note at that note's commit on the bench host, and is named where it is used.
 [Records, tables and reproduction](../../research/1964-block-wiedemann/README.md).
 
 Three kinds of figure are kept apart below. **Quoted**: the bench host's, from other notes.
-**Measured**: `examples/matrix_generator` on this laptop. **Modelled**: the two combined by the
+**Measured**: `examples/matrix_generator` on this laptop (§10: `examples/fglm_block_wiedemann`). **Modelled**: the two combined by the
 rules in §5, which mix machines and are a prediction, not a result.
 
 ## 1. What was asked, and what was done
@@ -441,6 +443,81 @@ What should be read on the bench host before step 3 is built, in this order:
   1.2–1.6 times against its own clock.
 - Katsura-14 and `pquad-12-1` are not predicted; Katsura-13 in one cell.
 - Nothing at 16 or 32 threads was measured here, and no memory figure was taken.
+
+## 10. Step 3: the block route, read on a synthetic stand-in (2026-12-30)
+
+**What was built.** `FglmOptions::wiedemann_block_width` (0, the scalar route alone, in every
+preset; `with_wiedemann_block_width(w)`) puts a block attempt before the scalar attempts wherever
+those would run, except in a checkpointed conversion. Design as in §7: a fixed-seed dense left
+block `U` and right block `V`; each column's `u_i M^s` for `2 ceil(D / w) + 4` terms on its own
+share of `wiedemann_workers` (`w` columns on `min(w, workers)` threads, `workers / w` product
+members a column), with no barrier between columns; the quadratic generator of §3, moved from the
+example into `src/grobner/fglm/matrix_generator.rs`, rejected unless it is row reduced, of
+determinant degree `D` and right on the four held-out terms; `det P` and the first adjugate row
+interpolated from `D + 1` points, numerators `a_1 · N_c` (§7.5), then the scalar route's `xgcd`
+and `PreparedDivisor`; the forward certificate. Any rejection is recorded as
+`FglmStatistics::block_wiedemann_fallback` and hands the conversion to the scalar attempts. The
+tests (`src/grobner/fglm/block_wiedemann.rs`) assert the scalar route's lex basis at widths 1–4 on
+1, 3 and 8 workers on dense systems of D = 27, 64 and 125 and on Katsura-5, a fallback on a
+corrupted held-out term, on two operators off shape position and over GF(13), and unchanged
+defaults.
+
+**The stand-in.** `benchmark_systems::dense_random::<4, Goldilocks>(7, 1964)`: four dense
+equations of degree 7, D = 2,401 in shape position, last operator 554,631 cells (231 a column).
+It shares a dimension and a field with §2 and nothing else; nothing below says how any row of §2
+would read. Forced `ConversionStrategy::Wiedemann`, the default control,
+three runs a cell, medians. Of the 45 runs, 39 were within 3% of their cell's median and six
+were 1.06–1.55 times slower, five of them in the forward set.
+[Records](../../research/1964-block-wiedemann/step3/README.md).
+
+| Workers | Scalar (s) | Block w = 4 (s) | Block w = 8 (s) | Scalar ÷ block w = 4 | Both on the forward certificate: scalar / block w = 4 (s) | Ratio |
+|--:|--:|--:|--:|--:|--:|--:|
+| 1 | 3.420 | 4.526 | 4.730 | 0.76 | 4.394 / 4.523 | 0.97 |
+| 4 | 0.985 | 1.306 | 1.462 | 0.75 | 1.281 / 1.317 | 0.97 |
+| 8 | 0.638 | 0.812 | 0.938 | 0.79 | 0.838 / 0.815 | 1.03 |
+
+The conversion's split at 8 workers (s; operators and the quotient basis are 0.015 on both):
+
+| Route | Sequence | Recurrence or generator | Recovery | Certificate |
+|---|--:|--:|--:|--:|
+| Scalar, moment certificate | 0.597 | 0.024 (with recovery) | | 0.001 |
+| Scalar, forward certificate | 0.596 | 0.025 (with recovery) | | 0.202 |
+| Block, w = 4 | 0.469 | 0.060 | 0.061 | 0.207 |
+| Block, w = 8 | 0.454 | 0.114 | 0.145 | 0.203 |
+
+- **The certificate decides it, not the sequence or the generator.** The block sequence is 1.27
+  times faster than the scalar team's at 8 workers and 1.08 times at 4, and the generator and the
+  recovery together cost 0.12 s. But the moment certificate does not carry over (§7.4), so the
+  block route pays the forward certificate, 0.21 s, where the scalar route pays 1 ms. Put both on
+  the forward certificate and the block route is 1.03 times faster at 8 workers: the §5 model's
+  comparison, and within its 1.00–1.04 for 8 workers.
+- **Columns did not slow one another here.** Four single-thread columns ran at 0.98 of four times
+  one column's speed, and four columns of two members at 0.92 of eight times; the scalar team ran
+  at 0.89 on 4 and 0.71 on 8. That is §5's assumption 1 on a 0.55-million-cell operator on a
+  laptop, not on 27 million cells and 32 threads.
+- **w = 8 is worse than w = 4** at every count: its sequence is no faster and its generator and
+  recovery double, as §5 expected.
+- At one worker the block route pays for the `w² D` dense projections a term and the slightly
+  longer sequence (4,820 products against 4,801): 3.45 s against 3.38 s.
+
+**The prediction, re-derived (modelled).** §5 charged both sides the forward certificate, 66.6 s of
+the quoted 196.8 s at D = 16,807 and 32 workers. At the post-#2330 defaults the scalar route
+certifies from its moments instead; on the stand-in that costs 0.5% of the forward certificate.
+Taking that share, and nothing else from the new defaults, today's conversion is at most
+196.8 − 66.6 × 0.995 = 130.5 s: parked products and #1969 can only lower it. The block route keeps
+§5's figure, 121.6 s ideal and 129.5 s with #731's overhead at w = 4, plus a recovery §5 did not
+charge (0.06 s here; at most about 1 s at seven times the dimension, since it is quasi-linear).
+So the block route is **at most 1.07 times faster ideal and 1.00 with the overhead**, against a
+gate of 1.5. With a block certificate as cheap as the moment certificate it would be 2.35 ideal
+and 2.06 with the overhead, since the certificate would leave both sides. The open question has
+moved from the columns (§8, step 1) to the certificate: a block form of §7.4's argument. The
+obvious one, checking each relation against `u_i M^s` for `s < ceil(D / w)`, needs the class of
+1's moments to `ceil(D / w) + D` in every column, which is `w D + D` products: more than the
+scalar sequence saves.
+
+**What remains.** The bench host's read at D = 16,807 (the §8 order, with the certificate split
+read at today's defaults), and a decision on whether a block certificate is worth working out
+before it. The route stays opt-in and off.
 
 ## Reproducing
 
