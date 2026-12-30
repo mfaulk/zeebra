@@ -1,11 +1,12 @@
 // Research instrument for #1964, step 3: the block Wiedemann route against the scalar route on a
 // synthetic dense system, stage by stage. `dense_random::<4, Goldilocks>(degree, seed)` is put in
 // grevlex by F4 once, then converted to lex by each arm at each worker count, with the
-// conversion's default control (parked products, the moment certificate). Every arm's lex basis
-// is asserted equal to the first. One JSON line per run on stdout.
+// conversion's default control (parked products, the moment certificate), or with the forward
+// certificate on both routes under `--forward-certificate 1`. Every arm's lex basis is asserted
+// equal to the first. One JSON line per run on stdout.
 //
 //   fglm_block_wiedemann [--degree 7] [--seed 1964] [--workers 1,4,8] [--widths 0,4]
-//                        [--repeats 3]
+//                        [--repeats 3] [--forward-certificate 0|1]
 //
 // Width 0 is the scalar route. `docs/research/1964-block-wiedemann.md` §10 holds the read.
 use std::{env, time::Instant};
@@ -15,7 +16,7 @@ use zeebra::{
     grobner::{
         benchmark_systems::dense_random,
         f4,
-        fglm::{fglm_to_lex_with_options, ConversionStrategy, FglmOptions},
+        fglm::{fglm_to_lex_with_control, ConversionStrategy, FglmControl, FglmOptions},
     },
     MonomialOrder,
 };
@@ -30,6 +31,7 @@ fn list(value: &str) -> Vec<usize> {
 fn main() {
     let (mut degree, mut seed, mut workers, mut widths, mut repeats) =
         (7u32, 1964u64, vec![1, 4, 8], vec![0, 4], 3usize);
+    let mut forward = false;
     let mut args = env::args().skip(1);
     while let Some(flag) = args.next() {
         let value = args.next().expect("every flag takes a value");
@@ -39,6 +41,7 @@ fn main() {
             "--workers" => workers = list(&value),
             "--widths" => widths = list(&value),
             "--repeats" => repeats = value.parse().expect("repeats"),
+            "--forward-certificate" => forward = value == "1",
             other => panic!("unknown flag {other}"),
         }
     }
@@ -58,8 +61,13 @@ fn main() {
                 .with_wiedemann_workers(k)
                 .with_wiedemann_block_width(width);
                 let start = Instant::now();
-                let (lex, stats) =
-                    fglm_to_lex_with_options(&source, order, &options).expect("conversion");
+                let control = if forward {
+                    FglmControl::default().without_moment_certificate()
+                } else {
+                    FglmControl::default()
+                };
+                let (lex, stats) = fglm_to_lex_with_control(&source, order, &options, &control);
+                let lex = lex.expect("conversion");
                 let seconds = start.elapsed().as_secs_f64();
                 match &reference {
                     None => reference = Some(lex),
@@ -68,7 +76,7 @@ fn main() {
                 let t = stats.timings;
                 let s = |d: std::time::Duration| d.as_secs_f64();
                 println!(
-                    "{{\"degree\":{degree},\"seed\":{seed},\"D\":{},\"width\":{width},\"workers\":{k},\"repeat\":{repeat},\"route\":\"{:?}\",\"block_fallback\":\"{:?}\",\"seconds\":{seconds:.4},\"operator\":{:.4},\"dependence\":{:.4},\"scalar_sequence\":{:.4},\"scalar_reconstruction\":{:.4},\"scalar_certificate\":{:.4},\"block_sequence\":{:.4},\"block_generator\":{:.4},\"block_recovery\":{:.4},\"block_certificate\":{:.4},\"operator_cells\":{},\"scalar_products\":{},\"block_products\":{}}}",
+                    "{{\"degree\":{degree},\"seed\":{seed},\"D\":{},\"width\":{width},\"workers\":{k},\"repeat\":{repeat},\"forward\":{forward},\"route\":\"{:?}\",\"block_fallback\":\"{:?}\",\"seconds\":{seconds:.4},\"operator\":{:.4},\"dependence\":{:.4},\"scalar_sequence\":{:.4},\"scalar_reconstruction\":{:.4},\"scalar_certificate\":{:.4},\"block_sequence\":{:.4},\"block_generator\":{:.4},\"block_recovery\":{:.4},\"block_certificate\":{:.4},\"operator_cells\":{},\"scalar_products\":{},\"block_products\":{}}}",
                     stats.quotient_dimension,
                     stats.conversion_route,
                     stats.block_wiedemann_fallback,
