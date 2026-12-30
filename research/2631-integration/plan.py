@@ -76,6 +76,10 @@ JOBS = {
     # The same rows, the final tree beside grobx and msolve as it ships, nine repetitions: the
     # comparand arms are added below, as M46's `air-comparands` job did.
     'air-comparands': (9, 1800, 2070, [('airc', AIR, [8], [('final', 'final', [])], lambda: list(C.F4.AIR))]),
+    # Added after `air-comparands` stopped on its aggregate wall at 95 of 108 attempts (the budget
+    # holds back one attempt cap, 2,070 s, which the estimate did not cover): the two repetitions
+    # it did not finish, the same arms, so every cell holds nine complete repetitions.
+    'air-comparands-rest': (2, 700, 2070, [('airc', AIR, [8], [('final', 'final', [])], lambda: list(C.F4.AIR))]),
     # Bilinear 8x8 at BabyBear, 32 workers, three pairs a session (plan section 3: a long row).
     'b8bb-s1': (3, 3000, 3630, [('b8', B8, [32], ARMS, lambda: [C.B8])]),
     'b8bb-s2': (3, 3000, 3630, [('b8', B8, [32], ARMS, lambda: [C.B8])]),
@@ -92,7 +96,7 @@ GUARDS = {
     # M46 read its 32-worker guards in two sessions. A cell it leaves due gets one layout read.
     'guards-s2': ('screen', [32], 500),
 }
-ORDER = ['prefreeze', 'prefreeze-layout', 'prefreeze-b8', 'wide-s1', 'wide-s1-reread', 'air', 'air-comparands', 'b8bb-s1', 'b8gl-s1',
+ORDER = ['prefreeze', 'prefreeze-layout', 'prefreeze-b8', 'wide-s1', 'wide-s1-reread', 'air', 'air-comparands', 'air-comparands-rest', 'b8bb-s1', 'b8gl-s1',
          'wide-s2', 'guards-s2', 'b8bb-s2', 'b8gl-s2']
 
 
@@ -120,7 +124,7 @@ def zeebra(name, agent, mode, reps):
         m['run']['mode_wait_seconds'] = 3600
     limits = m['run']['limits']
     limits['aggregate_wall_seconds'] = JOBS[name][1] + limits['wall_seconds'] + limits['kill_after_seconds']
-    if name == 'air-comparands':
+    if name.startswith('air-comparands'):
         comparands = json.loads(COMPARAND_ARMS.read_text())
         for arm in comparands:
             arm = copy.deepcopy(arm)
