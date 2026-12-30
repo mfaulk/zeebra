@@ -494,13 +494,13 @@ struct Avx2Constants {
 #[target_feature(enable = "avx2")]
 unsafe fn constants<const W: usize>(k: &Multipliers) -> Avx2Constants {
     use core::arch::x86_64::*;
-    let lanes = |of: &[u32; MAX_BAND_ROWS]| -> __m256i {
-        let at: [u32; 8] = std::array::from_fn(|i| of[i % W]);
-        _mm256_loadu_si256(at.as_ptr().cast())
-    };
-    let quotients = lanes(&k.quotients);
+    let (n, q): ([u32; 8], [u32; 8]) = (
+        std::array::from_fn(|i| k.n[i % W]),
+        std::array::from_fn(|i| k.quotients[i % W]),
+    );
+    let quotients = _mm256_loadu_si256(q.as_ptr().cast());
     Avx2Constants {
-        n: lanes(&k.n),
+        n: _mm256_loadu_si256(n.as_ptr().cast()),
         even: quotients,
         odd: _mm256_srli_epi64::<32>(quotients),
         p: _mm256_set1_epi32(k.p as i32),
