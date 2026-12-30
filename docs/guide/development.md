@@ -248,6 +248,12 @@ pilot. It is a matrix with one runner per set in `tools/ci-research.sh` — `def
 recompiles the whole crate, and run in one job they took 15–38 minutes (#922). A set compiles only
 under its own feature, and a new `research-*` feature needs a set of its own;
 `tools/test/ci-research-test.sh` enforces both and that the workflow matrix matches the script.
+The sets run nightly, so a pull request does not see one fail. `tools/check-research-imports.py`,
+which the `agent-scripts` job runs on every pull request, reads the Python the sets run and every
+repository file it reaches, and fails when a module-level import names a module the tree no
+longer has (#2621): deleting a tool a committed study still imports is caught before the merge.
+It does not read an import deferred into a function, so run the set itself for a change to a
+study's scripts.
 `Swatinem/rust-cache` saves caches only from `main` (scheduled runs included): PR saves overflowed
 the repository's 10 GB cache quota and evicted `main`'s, which every PR restores from.
 
