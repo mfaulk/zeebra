@@ -47,8 +47,11 @@ JOBS = {
     # Bilinear 8x8 at BabyBear, 482 s a call on 0.12.0: the levels arm once, for the stages a
     # 4x12 build would touch.
     's8': (1, 700, 3600, [('b8', [32], ['levels'], [B8])]),
+    # Added after s412: its 32-worker cells lost five attempts to the harness's flags, so they
+    # are read once more. 4 arms x 2 rows x 10.4 s a repetition.
+    's32r': (3, 450, 240, [('bb', [32], ['z0', 'base', 'idle', 'levels'], [HELD, S1])]),
 }
-ORDER = ['s412', 's8']
+ORDER = ['s412', 's8', 's32r']
 
 
 def store_path(digest):
@@ -85,7 +88,8 @@ def manifest(name, agent, mode, reps=None):
             recipe = (f'git archive {commit} | tar -x; RUSTC_WRAPPER="" CARGO_INCREMENTAL=0 cargo build --release '
                       f'--locked -j24{features} --example m34_matrix (research/2627-one-thread/build.sh)')
             if which == 'z0':
-                recipe = 'Z0 of M48, v0.12.0 as released, pinned by #2624'
+                recipe = (f'git archive {commit} | tar -x; RUSTC_WRAPPER="" CARGO_INCREMENTAL=0 cargo build --release '
+                          '--locked -j24 --example m34_matrix (Z0 of M48, v0.12.0, pinned by #2624)')
             arms.append(dict(name=f'{prefix}-{arm}', library='zeebra', contract='T-GB', configuration='dispatcher',
                              commit=commit, binary=store_path(digest), sha256=digest,
                              build=dict(profile='release', flags='thin LTO, codegen-units 16 (Cargo.toml)',

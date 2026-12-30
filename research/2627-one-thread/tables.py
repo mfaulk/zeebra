@@ -24,6 +24,10 @@ HERE = pathlib.Path(__file__).resolve().parent
 _spec = importlib.util.spec_from_file_location('census_2443', HERE.parent / '2443-census' / 'tables.py')
 census = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(census)
+# The engine's own clocks of the calling thread's parts (#1907), read beside the sweep.
+census.KEEP = census.KEEP + ('remainder_stages',)
+REMAINDER = ('selection_ns', 'criteria_ns', 'pairs_ns', 'pairs_team_ns', 'elimination_setup_ns',
+             'elimination_settle_ns', 'extraction_ns', 'update_ns')
 
 WAITS = ('work', 'barrier', 'announcement', 'final', 'helpers', 'join')
 # The issue's stages, each a list of the recording's.
@@ -34,11 +38,16 @@ GROUPS = [
     ('setup', ['setup']),
     ('phase A', ['phase_a']),
     ('ranked pass', ['cascade']),
-    ('promotion', ['promoted', 'prereduce', 'serial_pass']),
+    ('promotion', ['promoted', 'prereduce']),
+    # The rest of `eliminate`: on a ranked batch, settling the rows in signature order, the
+    # batch's new elements as terms, and dropping the batch's block.
+    ('serial pass', ['serial_pass']),
     ('settle', ['settle']),
     ('insert', ['insert']),
     ('interreduction, rest', ['interreduction_rest']),
     ('interreduction, sweep', ['interreduction_sweep']),
+    ('conventional F4', ['f4_setup', 'f4_select', 'f4_criteria', 'f4_update', 'f4_pairs', 'f4_symbolic',
+                         'f4_construction', 'f4_elimination', 'f4_backward', 'f4_extraction', 'f4_interreduction']),
     ('other', ['other']),
 ]
 SUMS = ('wall_ns', 'alone_root_ns', 'alone_tail_ns', 'alone_guarded_ns', 'tail_only_ns', 'tail_compute_ns',
@@ -123,7 +132,7 @@ def ratio(records, top, bottom):
         pairs = []
         for x in a[key]:
             for y in b.get(key, []):
-                if x['repetition'] == y['repetition'] and x['job'] == y['job']:
+                if x['rep'] == y['rep'] and x['job'] == y['job']:
                     pairs.append(x['reply']['call_ns'] / y['reply']['call_ns'])
         out[key] = pairs
     return out
@@ -138,17 +147,29 @@ def tables(records):
     put = lines.append
     base, levels = cells(records, 'base'), cells(records, 'levels')
     idle_base, levels_base = ratio(records, 'idle', 'base'), ratio(records, 'levels', 'base')
+    base_z0, z0 = ratio(records, 'base', 'z0'), cells(records, 'z0')
     put('## Calls\n')
-    put('| Row | Workers | `base` call (s), median | Attempts | `idle` ÷ `base` | `levels` ÷ `base` | Digests |')
-    put('|---|--:|--:|--:|--:|--:|---|')
+    put('| Row | Workers | Z0 call (s), median | `base` call (s), median | Attempts | `base` ÷ Z0 | `idle` ÷ `base` |'
+        ' `levels` ÷ `base` | Digests |')
+    put('|---|--:|--:|--:|--:|--:|--:|--:|---|')
     for key in sorted(set(base) | set(levels)):
         digests = {r['reply'].get('basis_sha256') for r in records
                    if (r['instance'], r['workers']) == key and (r.get('reply') or {}).get('status') == 'complete'}
         med = lambda pairs: f'{statistics.median(pairs):.3f} ({len(pairs)})' if pairs else '–'
         walls = [r['reply']['call_ns'] / 1e9 for r in base.get(key, [])]
-        put(f"| {key[0]} | {key[1]} | {fmt(statistics.median(walls)) if walls else '–'} | {len(walls)} | "
+        zw = [r['reply']['call_ns'] / 1e9 for r in z0.get(key, [])]
+        put(f"| {key[0]} | {key[1]} | {fmt(statistics.median(zw)) if zw else '–'} | "
+            f"{fmt(statistics.median(walls)) if walls else '–'} | {len(walls)} | {med(base_z0.get(key, []))} | "
             f"{med(idle_base.get(key, []))} | {med(levels_base.get(key, []))} | "
             f"{'one' if len(digests) == 1 else len(digests)} |")
+    put('\n## Engine clocks, `base` arm, mean (s)\n')
+    put('| Row | Workers | ' + ' | '.join(f'`{k[:-3]}`' for k in REMAINDER) + ' |')
+    put('|---|--:|' + '--:|' * len(REMAINDER))
+    for key in sorted(base):
+        have = [r['reply']['remainder_stages'] for r in base[key] if r['reply'].get('remainder_stages')]
+        if have:
+            put(f'| {key[0]} | {key[1]} | '
+                + ' | '.join(fmt(statistics.mean(h.get(k, 0) for h in have) / 1e9) for k in REMAINDER) + ' |')
     for name, cell in summary(records).items():
         workers = int(name.rsplit('@', 1)[1])
         call = cell['call']
