@@ -10,9 +10,9 @@ use crate::{
             macaulay::{BuildBudgetExceeded, MacaulayMatrix},
             observer::{BatchObserver, Ignore},
             options::{BatchOrder, F4Error, F4Options, ReductionStrategy},
+            sparse_symbolic::SparseKey,
             statistics::{BatchStatistics, StageClock, StageTimings},
             structured::{eliminate_to_in, BlockPlan, ForwardLane, RowForm},
-            sparse_symbolic::SparseKey,
             symbolic::{
                 symbolic_preprocessing_seeded_stoppable, ClosureHalt, MonicBasis, Preprocessed,
                 ReducerCache, RowKind, SparseTerm,
@@ -745,11 +745,7 @@ pub(crate) fn sparse_terms_degree<F>(terms: &[SparseTerm<F>], order: MonomialOrd
         MonomialOrder::GradedLexicographic | MonomialOrder::GradedReverseLexicographic => {
             terms.first().map_or(0, |(key, _)| key.degree())
         }
-        _ => terms
-            .iter()
-            .map(|(key, _)| key.degree())
-            .max()
-            .unwrap_or(0),
+        _ => terms.iter().map(|(key, _)| key.degree()).max().unwrap_or(0),
     }
 }
 
