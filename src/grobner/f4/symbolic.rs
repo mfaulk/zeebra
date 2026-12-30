@@ -535,7 +535,6 @@ impl<const N: usize, F: FiniteField> crate::fields::ConcurrentJob<F>
     }
 }
 
-
 /// A calibration and the mask of each basis element's leading monomial.
 ///
 /// The masks are cached because the scan asks about the same leading monomials once per monomial
@@ -796,8 +795,8 @@ impl<const N: usize, F: FiniteField> MonicBasis<N, F> {
     pub(crate) fn push_sparse(&mut self, terms: Vec<SparseTerm<F>>) {
         assert!(!terms.is_empty(), "a zero row has no leading monomial");
         debug_assert!(
-            (terms.windows(2)).all(|pair| pair[0].0.cmp_in(&pair[1].0, self.order)
-                == Some(Ordering::Greater)),
+            (terms.windows(2))
+                .all(|pair| pair[0].0.cmp_in(&pair[1].0, self.order) == Some(Ordering::Greater)),
             "terms are not strictly descending under {}",
             self.order.name()
         );
@@ -876,7 +875,10 @@ impl<const N: usize, F: FiniteField> MonicBasis<N, F> {
             for (index, element) in self.elements.iter().enumerate() {
                 assert!(element.terms.is_empty(), "element {index} holds full terms");
             }
-            let stored = keys.len().checked_sub(1).map_or(0, |last| keys.element_range(last).end);
+            let stored = keys
+                .len()
+                .checked_sub(1)
+                .map_or(0, |last| keys.element_range(last).end);
             assert_eq!(
                 store.coefficients.len(),
                 stored,
@@ -885,15 +887,20 @@ impl<const N: usize, F: FiniteField> MonicBasis<N, F> {
             // The same checks as below, on the keys: each element monic, nonzero and strictly
             // descending, its lead the first key's monomial.
             for (index, element) in self.elements.iter().enumerate() {
-                let (terms, coefficients) =
-                    (keys.element_keys(index), &store.coefficients[keys.element_range(index)]);
+                let (terms, coefficients) = (
+                    keys.element_keys(index),
+                    &store.coefficients[keys.element_range(index)],
+                );
                 assert!(!terms.is_empty(), "MonicBasis element {index}: no terms");
                 assert_eq!(
                     element.leading_monomial,
                     terms[0].monomial(),
                     "MonicBasis element {index}: leading_monomial disagrees with its first key"
                 );
-                assert!(coefficients[0].is_one(), "MonicBasis element {index}: not monic");
+                assert!(
+                    coefficients[0].is_one(),
+                    "MonicBasis element {index}: not monic"
+                );
                 assert!(
                     coefficients.iter().all(|c| !c.is_zero()),
                     "MonicBasis element {index}: a zero coefficient"
@@ -1418,7 +1425,10 @@ impl<const N: usize, F: FiniteField> MonicBasis<N, F> {
         let (stored, full) = match (&self.store, &self.sparse_terms) {
             (Some(store), Some(keys)) => {
                 let coefficients = &store.coefficients[keys.element_range(index)];
-                (Some(keys.element_keys(index).iter().zip(coefficients)), None)
+                (
+                    Some(keys.element_keys(index).iter().zip(coefficients)),
+                    None,
+                )
             }
             _ => (None, Some(self.elements[index].terms.iter())),
         };
@@ -1673,10 +1683,9 @@ pub(crate) fn symbolic_preprocessing_seeded_stoppable<const N: usize, F: FiniteF
                 let mut indices: Vec<_> = (0..basis.len()).collect();
                 let end = count.min(indices.len());
                 indices[..end].sort_by(|&i, &j| {
-                    basis.order().cmp(
-                        &basis.leading_monomial(i),
-                        &basis.leading_monomial(j),
-                    )
+                    basis
+                        .order()
+                        .cmp(&basis.leading_monomial(i), &basis.leading_monomial(j))
                 });
                 indices
             })

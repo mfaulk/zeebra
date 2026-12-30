@@ -1200,7 +1200,12 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
         });
 
         let candidates = (outcome.candidates.into_iter().map(Candidate::Polynomial))
-            .chain(outcome.ordered_candidates.into_iter().map(Candidate::Ordered))
+            .chain(
+                outcome
+                    .ordered_candidates
+                    .into_iter()
+                    .map(Candidate::Ordered),
+            )
             .chain(outcome.sparse_candidates.into_iter().map(Candidate::Sparse));
         for candidate in candidates {
             let added = monic.len();

@@ -493,11 +493,16 @@ mod tests {
             assert_eq!(ka.degree(), a.degree());
             for order in orders {
                 assert!(SparseKey::orders(order));
-                assert_eq!(ka.cmp_in(&kb, order), Some(order.cmp(&a, &b)), "{a} {b} {order:?}");
+                assert_eq!(
+                    ka.cmp_in(&kb, order),
+                    Some(order.cmp(&a, &b)),
+                    "{a} {b} {order:?}"
+                );
             }
         }
-        let weighted = MonomialOrder::weighted(&[1; 36], crate::WeightedTieBreak::ReverseLexicographic)
-            .expect("positive weights");
+        let weighted =
+            MonomialOrder::weighted(&[1; 36], crate::WeightedTieBreak::ReverseLexicographic)
+                .expect("positive weights");
         assert!(!SparseKey::orders(weighted));
         let one = SparseKey::of(&Monomial::<36>::one()).unwrap();
         assert_eq!(one.cmp_in(&one, weighted), None);

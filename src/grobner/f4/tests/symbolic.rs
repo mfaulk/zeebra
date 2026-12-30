@@ -1260,17 +1260,37 @@ fn assert_same_elements<const W: usize>(
     let mut spilled = sparse.clone();
     spilled.spill();
     for index in 0..full.len() {
-        assert_eq!(sparse.leading_monomial(index), full.leading_monomial(index), "{name} {index}");
-        assert_eq!(sparse.term_count(index), full.term_count(index), "{name} {index}");
+        assert_eq!(
+            sparse.leading_monomial(index),
+            full.leading_monomial(index),
+            "{name} {index}"
+        );
+        assert_eq!(
+            sparse.term_count(index),
+            full.term_count(index),
+            "{name} {index}"
+        );
         if let Some(coefficients) = sparse.stored_coefficients(index) {
             let expected: Vec<Zp2147483647> =
                 full.element(index).terms.iter().map(|&(_, c)| c).collect();
             assert_eq!(coefficients, expected, "{name} {index}");
         }
-        assert_eq!(sparse.polynomial(index), full.polynomial(index), "{name} {index}");
-        assert_eq!(spilled.element(index), full.element(index), "{name} {index}");
+        assert_eq!(
+            sparse.polynomial(index),
+            full.polynomial(index),
+            "{name} {index}"
+        );
+        assert_eq!(
+            spilled.element(index),
+            full.element(index),
+            "{name} {index}"
+        );
         assert!(
-            sparse.shifted_terms(index, &Monomial::one()).eq(full.element(index).terms.iter().copied()),
+            sparse.shifted_terms(index, &Monomial::one()).eq(full
+                .element(index)
+                .terms
+                .iter()
+                .copied()),
             "{name} {index}"
         );
     }
@@ -1313,18 +1333,33 @@ fn test_setup_on_keys_is_refused_where_keys_do_not_serve() {
         matches!(setup, SparseSetup::Refused)
     }
     let narrow = katsura::<5, Zp2147483647>();
-    assert!(refused(MonicBasis::from_generators_sparse(&narrow, order, 1, &|| false)));
+    assert!(refused(MonicBasis::from_generators_sparse(
+        &narrow,
+        order,
+        1,
+        &|| false
+    )));
     let chain = wide_chain::<40>();
     let weighted = MonomialOrder::weighted(&[2; 40], crate::WeightedTieBreak::Lexicographic)
         .expect("positive weights");
-    assert!(refused(MonicBasis::from_generators_sparse(&chain, weighted, 1, &|| false)));
+    assert!(refused(MonicBasis::from_generators_sparse(
+        &chain,
+        weighted,
+        1,
+        &|| false
+    )));
     let mut exponents = [0u32; 40];
     exponents[..9].fill(1);
     let wide = MultivariatePolynomial::new(&[
         (Monomial::<40>::new(&exponents), Zp2147483647::new(1)),
         (Monomial::one(), Zp2147483647::new(1)),
     ]);
-    assert!(refused(MonicBasis::from_generators_sparse(&[wide], order, 1, &|| false)));
+    assert!(refused(MonicBasis::from_generators_sparse(
+        &[wide],
+        order,
+        1,
+        &|| false
+    )));
     assert!(matches!(
         MonicBasis::from_generators_sparse(&chain, order, 1, &|| true),
         SparseSetup::Stopped
@@ -1383,7 +1418,10 @@ fn test_appends_keep_a_basis_on_keys_until_a_term_does_not_fit() {
 
     let mut exponents = [0u32; 40];
     exponents[20..29].fill(1);
-    let too_wide = vec![(Monomial::<40>::new(&exponents), c(3)), (Monomial::one(), c(1))];
+    let too_wide = vec![
+        (Monomial::<40>::new(&exponents), c(3)),
+        (Monomial::one(), c(1)),
+    ];
     sparse.push_ordered(too_wide.clone());
     full.push_ordered(too_wide);
     assert!(!sparse.stores_sparse());

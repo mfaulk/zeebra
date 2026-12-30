@@ -280,9 +280,11 @@ impl<const N: usize, F: FiniteField> MacaulayMatrix<N, F> {
                 Some(coefficients) => (row_handles.iter().zip(coefficients))
                     .map(|(handle, coefficient)| (column(handle), *coefficient))
                     .collect(),
-                None => (row_handles.iter().zip(&basis.element(row.basis_index).terms))
-                    .map(|(handle, (_, coefficient))| (column(handle), *coefficient))
-                    .collect(),
+                None => (row_handles
+                    .iter()
+                    .zip(&basis.element(row.basis_index).terms))
+                .map(|(handle, (_, coefficient))| (column(handle), *coefficient))
+                .collect(),
             };
             sparse_rows.push(SparseRow::from_sorted_unchecked(entries));
         }

@@ -779,8 +779,9 @@ fn test_sparse_basis_terms_keeps_the_basis_and_the_counters() {
             let with = |sparse_basis_terms: bool, workers: usize| {
                 let mut options = F4Options::conventional();
                 options.reduction.sparse_basis_terms = sparse_basis_terms;
-                options.parallel.symbolic =
-                    crate::grobner::ParallelSymbolic::Auto { max_workers: workers };
+                options.parallel.symbolic = crate::grobner::ParallelSymbolic::Auto {
+                    max_workers: workers,
+                };
                 f4_with_options(system, order, &options).expect("within limits")
             };
             let (off, off_stats) = with(false, 1);
@@ -790,7 +791,10 @@ fn test_sparse_basis_terms_keeps_the_basis_and_the_counters() {
             // As in the sparse-symbolic test, a team's work counters are compared.
             let (team, team_stats) = with(true, 4);
             assert_eq!(team, off, "{name}, {order:?}, a team");
-            assert_eq!(team_stats.common, off_stats.common, "{name}, {order:?}, a team");
+            assert_eq!(
+                team_stats.common, off_stats.common,
+                "{name}, {order:?}, a team"
+            );
         }
     }
 
@@ -850,7 +854,10 @@ fn test_sparse_basis_terms_keeps_the_basis_and_the_counters() {
                 let i = 3 * k;
                 let tail: Vec<(usize, u32)> = (0..6).map(|t| (i + 14 + t, 1)).collect();
                 MultivariatePolynomial::new(&[
-                    (monomial(&[(i, 3), (i + 1, 1), (i + 2, 1), (i + 3, 1)]), c(1)),
+                    (
+                        monomial(&[(i, 3), (i + 1, 1), (i + 2, 1), (i + 3, 1)]),
+                        c(1),
+                    ),
                     (monomial(&tail), c(k as u64 + 2)),
                     (monomial(&[(i + 1, 1)]), c(1)),
                 ])
@@ -863,8 +870,14 @@ fn test_sparse_basis_terms_keeps_the_basis_and_the_counters() {
     agree(&chain::<40, Zp2147483647>(), "chain-40 mod 2^31-1");
     agree(&chain::<40, Zp541>(), "chain-40 mod 541");
     agree(&chain::<140, Zp2147483647>(), "chain-140 mod 2^31-1");
-    agree(&wide_terms::<36, Zp541>(), "nine-variable terms in 36 variables");
-    agree(&outgrown::<36, Zp541>(), "products past eight variables in 36");
+    agree(
+        &wide_terms::<36, Zp541>(),
+        "nine-variable terms in 36 variables",
+    );
+    agree(
+        &outgrown::<36, Zp541>(),
+        "products past eight variables in 36",
+    );
 }
 
 /// #2244: the four package-D options are on at `recommended`, `conventional` and the default, and
