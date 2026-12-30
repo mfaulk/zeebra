@@ -73,7 +73,7 @@ def floor_table(records):
                   f'{max(m) / min(m):.4f} | {fl.per_row[row]:.4f} |')
 
 
-def gate_table(title, records, num, den):
+def gate_table(title, records, num, den, note=''):
     print(f'\n## {title}\n')
     if not records:
         print('Not read yet.')
@@ -81,7 +81,7 @@ def gate_table(title, records, num, den):
     found = gp.read_floors(HERE / 'floor.json')
     result = gp.gate(records, num, den, found)
     print(gp.table(result, num, den))
-    print(f'\n`guard_protocol.py gate` status: {result.status}.')
+    print(f'\n`guard_protocol.py gate` status: {result.status}.{note}')
 
 
 def cells_table(records):
@@ -127,9 +127,11 @@ def tables():
     ledger(sets)
     if floor:
         floor_table(floor)
-    gate_table('2. The guards under the protocol, Z0 ÷ `v0.11.0`', guards, 'z0', 'm46')
+    # The katsura-13 cell's layout read decides that cell of the guards; a pair is always inside one job.
+    gate_table('2. The guards under the protocol, Z0 ÷ `v0.11.0`', guards + k13, 'z0', 'm46')
     gate_table('3. `katsura-13@babybear` at 8 workers, declared into a layout read, Z0 ÷ `v0.11.0`', k13,
-               'z0', 'm46')
+               'z0', 'm46', ' The set line and the status are of this one cell alone, which is not a set; the '
+               "guards' set at 8 workers, with this cell's layout-averaged ratio in it, is §2's.")
     cells_table(cells)
     not_timed(sets)
 
