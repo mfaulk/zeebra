@@ -487,7 +487,8 @@ impl<const P: u32> FiniteField for PrimeFieldElement32<P> {
         false
     }
 
-    #[inline]
+    // Always inlined: every short product declines, and should pay a comparison, not a call.
+    #[inline(always)]
     fn schoolbook_accumulate(a: &[Self], b: &[Self], out: &mut [Self]) -> bool {
         use super::packed_schoolbook::{accumulate, serves, Reduction};
         if !serves(P) || P.is_multiple_of(2) {

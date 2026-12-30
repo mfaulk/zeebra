@@ -68,6 +68,10 @@ pub(crate) const fn packs(outer: usize, inner: usize, reduction: Reduction) -> b
 
 /// `out += a * b` on stored words, when this target has the kernel and the shape is one it
 /// takes; returns whether it ran. `out` is `a.len() + b.len() - 1` words, every word below `p`.
+///
+/// Inlined, so that a short product, which every caller declines on, pays a comparison and not a
+/// call.
+#[inline(always)]
 pub(crate) fn accumulate(
     a: &[u32],
     b: &[u32],
@@ -83,6 +87,7 @@ pub(crate) fn accumulate(
 
 /// [`accumulate`] at every shape with `outer` non-empty and no longer than `inner`, and `inner` at
 /// least [`BLOCK`] long; returns whether this target has the kernel.
+#[inline(never)]
 fn kernel(outer: &[u32], inner: &[u32], out: &mut [u32], p: u32, reduction: Reduction) -> bool {
     assert!(serves(p) && !outer.is_empty() && outer.len() <= inner.len() && inner.len() >= BLOCK);
     assert_eq!(out.len(), outer.len() + inner.len() - 1);
