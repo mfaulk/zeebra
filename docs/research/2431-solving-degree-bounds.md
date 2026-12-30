@@ -1,6 +1,6 @@
 # ePrint 2026/3007, Di Muzio–Semaev on the solving degree and pair criteria: what the bounds say about Zeebra's engines (#2431)
 
-**Verdict:** reference. The paper's `d_solv ≤ d_reg` holds for an algorithm that first pays a full Macaulay elimination of the leading forms at `d_reg`, and on a 49-row panel conventional F4 never processed a polynomial above `d_reg` either, one lcm degree of bookkeeping aside; the pair bound is 11 to 1.6 million times the pairs F4 reduced, with the slack in the bound; the exact `d_reg` of the leading forms costs a Gröbner basis of the top forms and is not a planning feature, while the semiregular prediction the planner already has equalled it on all 44 rows where it exists. One engine excess filed (#2497, an `n`-column batch, worth nothing at these sizes), two engine findings (#2499, #2500) and the deferred counters (#2498).
+**Verdict:** reference. The paper's `d_solv ≤ d_reg` holds for an algorithm that first pays a full Macaulay elimination of the leading forms at `d_reg`, and on a 49-row panel conventional F4 never processed a polynomial above `d_reg` either, one lcm degree of bookkeeping aside; the pair bound is 11 to 1.6 million times the pairs F4 reduced, with the slack in the bound; the exact `d_reg` of the leading forms costs a Gröbner basis of the top forms and is not a planning feature, while the semiregular prediction the planner already has equalled it on all 44 rows where it exists. One engine excess filed (#2497, one lcm degree of bookkeeping; #2497's re-read found the batch is 81% of the pairs on a large homogeneous row, so `F4Pairs::homogeneous_stop` now skips it), two engine findings (#2499, #2500) and the deferred counters (#2498).
 
 **Measured at:** `e39c94c8` (tag `measured/2431-solving-degree-bounds`), 2026-12-26, on a macOS arm64 laptop (Apple M4 Pro, 14 cores,
 48 GB) shared with other builds; `--release` with `CARGO_PROFILE_RELEASE_LTO=thin
@@ -389,13 +389,13 @@ classifies those rows by other features and nothing in M47 reads the degree.
 
 **Rows where an engine does work the paper's algorithm does not** — one pattern, one issue:
 
-- [#2497](https://github.com/mfaulk/zeebra/issues/2497), Low: on every homogeneous regular row
-  conventional F4 builds one batch at `d_reg + 1` — the `n − 1` pairs of two degree-`d_reg`
-  elements with an lcm of degree `d_reg + 1`, the paper's `N_1` pairs — as a `(2n − 3) × n` matrix
-  that yields no element. In the paper's basis those elements are monomials and the S-polynomials
-  are zero. A Hilbert stop for homogeneous inputs would skip it; at these sizes it is at most 9
-  pairs on 10 columns against thousands of pairs, so the issue says it is not worth building on
-  these counts.
+- [#2497](https://github.com/mfaulk/zeebra/issues/2497), Low, **closed by the Hilbert stop**: on
+  every homogeneous regular row conventional F4 built one batch at `d_reg + 1` — the `n − 1`
+  pairs of two degree-`d_reg` elements with an lcm of degree `d_reg + 1`, the paper's `N_1` pairs
+  — as a `(2n − 3) × n` matrix that yields no element. In the paper's basis those elements are
+  monomials and the S-polynomials are zero. `F4Pairs::homogeneous_stop` skips it; at the panel's
+  sizes it was at most 9 pairs on 10 columns, and #2497's re-read found a large homogeneous row
+  where the batch is 81% of the pairs the run reduces.
 
 **Rows where the bound is loose, and why** — no issue, since the slack is in the bound:
 
