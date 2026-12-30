@@ -1,0 +1,252 @@
+{
+ "schema": "bench-job-manifest-v1",
+ "mode": "publication",
+ "context": {
+  "issue": 2627,
+  "agent": "agent-a828844602100aebd@worktree-agent-a828844602100aebd",
+  "job": "m48-s-census-s412"
+ },
+ "arms": [
+  {
+   "name": "bb-z0",
+   "library": "zeebra",
+   "contract": "T-GB",
+   "configuration": "dispatcher",
+   "commit": "8c8b6836a0e582c626f75b365193806cadbd0fe6",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/a4b53f905b4ed8bc9d53fcca1ea6c62343de1758d41ba101945d6bb67dcae387/m34_matrix",
+   "sha256": "a4b53f905b4ed8bc9d53fcca1ea6c62343de1758d41ba101945d6bb67dcae387",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "Z0 of M48, v0.12.0 as released, pinned by #2624"
+   },
+   "workers": [
+    8,
+    32
+   ],
+   "instances": [
+    "babybear/bilinear-4x12-s8014",
+    "babybear/bilinear-4x12-s1"
+   ],
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--task",
+    "gb",
+    "--engine",
+    "adaptive",
+    "--wall-s",
+    "240",
+    "--live-budget-mb",
+    "68720",
+    "--matrix-side",
+    "100000000",
+    "--conversion-mb",
+    "68720",
+    "--conversion-dimension",
+    "40000",
+    "--memory-ceiling",
+    "{rss_bytes}",
+    "--stages"
+   ]
+  },
+  {
+   "name": "bb-base",
+   "library": "zeebra",
+   "contract": "T-GB",
+   "configuration": "dispatcher",
+   "commit": "04571a22b0cbc6e796f2eeb4a49bba400819a179",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/3f31d7e3106ef82d562d44296fd35af03afeaec16fdb6252e4a5eba41bb58f95/m34_matrix",
+   "sha256": "3f31d7e3106ef82d562d44296fd35af03afeaec16fdb6252e4a5eba41bb58f95",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 04571a22b0cbc6e796f2eeb4a49bba400819a179 | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix (research/2627-one-thread/build.sh)"
+   },
+   "workers": [
+    8,
+    32
+   ],
+   "instances": [
+    "babybear/bilinear-4x12-s8014",
+    "babybear/bilinear-4x12-s1"
+   ],
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--task",
+    "gb",
+    "--engine",
+    "adaptive",
+    "--wall-s",
+    "240",
+    "--live-budget-mb",
+    "68720",
+    "--matrix-side",
+    "100000000",
+    "--conversion-mb",
+    "68720",
+    "--conversion-dimension",
+    "40000",
+    "--memory-ceiling",
+    "{rss_bytes}",
+    "--stages"
+   ]
+  },
+  {
+   "name": "bb-idle",
+   "library": "zeebra",
+   "contract": "T-GB",
+   "configuration": "dispatcher",
+   "commit": "04571a22b0cbc6e796f2eeb4a49bba400819a179",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/830404831cd7c50fa140b5f378d008aab3a263d34f1e0a5b9126f017a2bf022c/m34_matrix",
+   "sha256": "830404831cd7c50fa140b5f378d008aab3a263d34f1e0a5b9126f017a2bf022c",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 04571a22b0cbc6e796f2eeb4a49bba400819a179 | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --features research-one-thread --example m34_matrix (research/2627-one-thread/build.sh)"
+   },
+   "workers": [
+    8,
+    32
+   ],
+   "instances": [
+    "babybear/bilinear-4x12-s8014",
+    "babybear/bilinear-4x12-s1"
+   ],
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--task",
+    "gb",
+    "--engine",
+    "adaptive",
+    "--wall-s",
+    "240",
+    "--live-budget-mb",
+    "68720",
+    "--matrix-side",
+    "100000000",
+    "--conversion-mb",
+    "68720",
+    "--conversion-dimension",
+    "40000",
+    "--memory-ceiling",
+    "{rss_bytes}",
+    "--stages",
+    "--team-idle"
+   ]
+  },
+  {
+   "name": "bb-levels",
+   "library": "zeebra",
+   "contract": "T-GB",
+   "configuration": "dispatcher",
+   "commit": "04571a22b0cbc6e796f2eeb4a49bba400819a179",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/830404831cd7c50fa140b5f378d008aab3a263d34f1e0a5b9126f017a2bf022c/m34_matrix",
+   "sha256": "830404831cd7c50fa140b5f378d008aab3a263d34f1e0a5b9126f017a2bf022c",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 04571a22b0cbc6e796f2eeb4a49bba400819a179 | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --features research-one-thread --example m34_matrix (research/2627-one-thread/build.sh)"
+   },
+   "workers": [
+    8,
+    32
+   ],
+   "instances": [
+    "babybear/bilinear-4x12-s8014",
+    "babybear/bilinear-4x12-s1"
+   ],
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--task",
+    "gb",
+    "--engine",
+    "adaptive",
+    "--wall-s",
+    "240",
+    "--live-budget-mb",
+    "68720",
+    "--matrix-side",
+    "100000000",
+    "--conversion-mb",
+    "68720",
+    "--conversion-dimension",
+    "40000",
+    "--memory-ceiling",
+    "{rss_bytes}",
+    "--stages",
+    "--team-idle",
+    "--one-thread"
+   ]
+  }
+ ],
+ "instances": [
+  {
+   "name": "babybear/bilinear-4x12-s8014",
+   "params": {
+    "id": "bilinear-4x12-s8014@babybear"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/032c3ec83bc1c521c7a01798d4b29d03beec155fe20a509c09058fcb004be157/babybear__bilinear-4x12-s8014.record.json",
+     "sha256": "032c3ec83bc1c521c7a01798d4b29d03beec155fe20a509c09058fcb004be157"
+    }
+   }
+  },
+  {
+   "name": "babybear/bilinear-4x12-s1",
+   "params": {
+    "id": "bilinear-4x12-s1@babybear"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/b7122f72cc03994569b5ea3b8a9e1e61d7b4ad26aa2d21ec7482b43e2c303286/babybear__bilinear-4x12-s1.record.json",
+     "sha256": "b7122f72cc03994569b5ea3b8a9e1e61d7b4ad26aa2d21ec7482b43e2c303286"
+    }
+   }
+  }
+ ],
+ "run": {
+  "workers": [
+   8,
+   32
+  ],
+  "cpus": "8-39",
+  "placement": "whole-ccd",
+  "repetitions": 3,
+  "interleave": "rotate",
+  "seeds": [
+   0
+  ],
+  "retries": 0,
+  "mode_wait_seconds": 1800,
+  "limits": {
+   "wall_seconds": 270,
+   "kill_after_seconds": 30,
+   "rss_bytes": 68719476736,
+   "memory_max_bytes": 73014444032,
+   "live_bytes": null,
+   "output_bytes": 1073741824,
+   "aggregate_wall_seconds": 1100
+  }
+ }
+}

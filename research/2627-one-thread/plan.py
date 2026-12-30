@@ -7,6 +7,7 @@
 Two binaries of one commit, both from the pinned store (`build.sh`): `census`, built with
 `--features research-one-thread`, and `base`, the tree as it ships. Arms:
 
+    z0       Z0, 0.12.0 as released (`v0.12.0`, pinned by #2624), `--stages`: the denominator
     base     the shipped binary, `--stages`: the reference clock and digest
     idle     the census binary, `--stages --team-idle`: the stage split without the interval log
     levels   the census binary, `--stages --team-idle --one-thread`: each stage's wall by the
@@ -28,7 +29,7 @@ BUDGET = 10800  # 3.0 h of child wall of package S's 8
 WIDE = ['--catalog', '{inputs[record]}', '--id', '{id}', '--workers', '{workers}', '--task', 'gb',
         '--engine', 'adaptive', '--wall-s', '{wall}', '--live-budget-mb', '68720', '--matrix-side', '100000000',
         '--conversion-mb', '68720', '--conversion-dimension', '40000', '--memory-ceiling', '{rss_bytes}', '--stages']
-FLAGS = dict(base=[], idle=['--team-idle'], levels=['--team-idle', '--one-thread'])
+FLAGS = dict(z0=[], base=[], idle=['--team-idle'], levels=['--team-idle', '--one-thread'])
 ROWS = {
     'babybear/bilinear-4x12-s8014': ('bilinear-4x12-s8014@babybear',
                                      '032c3ec83bc1c521c7a01798d4b29d03beec155fe20a509c09058fcb004be157'),
@@ -40,9 +41,9 @@ ROWS = {
 HELD, S1, B8 = ROWS
 # job: repetitions, estimate s, engine wall s, groups. group: (prefix, workers, arms, rows).
 JOBS = {
-    # The held-out row and the panel's seed at 8 and 32 workers under the three arms. Per
-    # repetition: 3 arms x 2 rows x (16.3 + 10.2) s.
-    's412': (3, 600, 240, [('bb', [8, 32], ['base', 'idle', 'levels'], [HELD, S1])]),
+    # The held-out row and the panel's seed at 8 and 32 workers under the four arms. Per
+    # repetition: 4 arms x 2 rows x (16.3 + 10.2) s.
+    's412': (3, 800, 240, [('bb', [8, 32], ['z0', 'base', 'idle', 'levels'], [HELD, S1])]),
     # Bilinear 8x8 at BabyBear, 482 s a call on 0.12.0: the levels arm once, for the stages a
     # 4x12 build would touch.
     's8': (1, 700, 3600, [('b8', [32], ['levels'], [B8])]),
@@ -57,7 +58,13 @@ def store_path(digest):
     return done.stdout.strip()
 
 
+Z0 = ('8c8b6836a0e582c626f75b365193806cadbd0fe6',
+      'a4b53f905b4ed8bc9d53fcca1ea6c62343de1758d41ba101945d6bb67dcae387')
+
+
 def binary(arm):
+    if arm == 'z0':
+        return 'z0', *Z0
     which = 'base' if arm == 'base' else 'census'
     path = HERE / f'build-{which}.json'
     if not path.exists():
@@ -77,6 +84,8 @@ def manifest(name, agent, mode, reps=None):
             features = ' --features research-one-thread' if which == 'census' else ''
             recipe = (f'git archive {commit} | tar -x; RUSTC_WRAPPER="" CARGO_INCREMENTAL=0 cargo build --release '
                       f'--locked -j24{features} --example m34_matrix (research/2627-one-thread/build.sh)')
+            if which == 'z0':
+                recipe = 'Z0 of M48, v0.12.0 as released, pinned by #2624'
             arms.append(dict(name=f'{prefix}-{arm}', library='zeebra', contract='T-GB', configuration='dispatcher',
                              commit=commit, binary=store_path(digest), sha256=digest,
                              build=dict(profile='release', flags='thin LTO, codegen-units 16 (Cargo.toml)',
