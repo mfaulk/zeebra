@@ -287,6 +287,9 @@ struct Column<F> {
     moments: Vec<F>,
 }
 
+/// One thread's columns with their indices; `Err(None)` when the calling thread stopped it.
+type Share<F> = Result<Vec<(usize, Column<F>)>, Option<FglmError>>;
+
 /// The `w` Krylov sequences, on `threads` threads that take the columns in turn, each column's
 /// products on a team of `members`.
 struct Plan<'a, F: FiniteField> {
@@ -309,12 +312,7 @@ struct Columns<'a, 'c, F: FiniteField> {
 impl<F: FiniteField> Plan<'_, F> {
     /// Thread `t`'s columns, in order. Only the calling thread, `t = 0`, polls the control; the
     /// others stop when it raises `stop`.
-    fn share(
-        &self,
-        t: usize,
-        stop: &AtomicBool,
-        control: Option<&FglmControl<'_>>,
-    ) -> Result<Vec<(usize, Column<F>)>, Option<FglmError>> {
+    fn share(&self, t: usize, stop: &AtomicBool, control: Option<&FglmControl<'_>>) -> Share<F> {
         let cells = operator_cells(self.operator);
         let members = match self.parked {
             None => product_workers(self.members, cells),
@@ -368,10 +366,7 @@ impl<F: FiniteField> Plan<'_, F> {
         })
     }
 
-    fn finish(
-        &self,
-        shares: Vec<Result<Vec<(usize, Column<F>)>, Option<FglmError>>>,
-    ) -> Result<Vec<Column<F>>, FglmError> {
+    fn finish(&self, shares: Vec<Share<F>>) -> Result<Vec<Column<F>>, FglmError> {
         let mut columns: Vec<Option<Column<F>>> = (0..self.left.len()).map(|_| None).collect();
         for share in shares {
             match share {
