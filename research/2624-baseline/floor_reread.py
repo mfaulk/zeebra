@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""One more repetition of Z0's three links on the floor cells that hold a flagged attempt (#2624).
+"""One more repetition of Z0's three links on the floor cells a flagged attempt left short (#2624).
 
-    floor_reread.py --records floor-records.jsonl.gz --agent ID > jobs/floor-reread.json
+    floor_reread.py --records floor-records.jsonl.gz --agent ID [--job NAME] > jobs/floor-reread.json
 
-`guard_protocol.py manifest floor` reads every row at every worker count; a re-read is the cells a
-flag left short, so this takes that manifest at one repetition and keeps, for each worker count,
+`guard_protocol.py manifest floor` reads every row at every worker count; a re-read is the cells
+with fewer than three repetitions holding all three links unflagged, so this takes that manifest at one repetition and keeps, for each worker count,
 only those rows, one arm group a worker count (`guard<W>-z0.l<N>`, which the protocol's arm
 pattern reads as `z0`'s layouts).
 """
@@ -28,12 +28,17 @@ def main():
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument('--records', required=True)
     p.add_argument('--agent', required=True)
+    p.add_argument('--job', default='guard-floor-reread-z0')
     a = p.parse_args()
+    # A cell is short when fewer than FLOOR_REPS repetitions hold all three links unflagged.
     flagged = collections.defaultdict(set)
-    for line in gzip.open(a.records, 'rt'):
-        r = json.loads(line)
-        if r['flagged'] or not r['complete']:
-            flagged[r['workers']].add(r['instance'])
+    cells = gp.cells_of([json.loads(line) for line in gzip.open(a.records, 'rt')])
+    for (row, workers), cell in cells.items():
+        reps, _ = gp._medians(cell, 'z0', gp.LAYOUTS)
+        if len(reps) < gp.FLOOR_REPS:
+            flagged[workers].add(row)
+    if not flagged:
+        sys.exit('floor_reread: every cell holds its repetitions')
     built = gp.read_build(BUILD)
     base = gp.manifest('floor', {'z0': built}, agent=a.agent, issue=2624,
                        store=os.environ.get('ZEEBRA_PINNED_STORE') or gp.PINNED,
@@ -48,7 +53,7 @@ def main():
     base['instances'] = [i for i in base['instances'] if i['name'] in used]
     base['arms'] = arms
     base['run']['limits']['aggregate_wall_seconds'] = math.ceil(1.5 * estimate) + gp.ATTEMPT_CAP + 30
-    base['context']['job'] = 'guard-floor-reread-z0'
+    base['context']['job'] = a.job
     print(json.dumps(base, indent=1))
 
 
