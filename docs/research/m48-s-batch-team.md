@@ -1,8 +1,8 @@
 # M48 S: select and setup on the team, the development A/B against Z0 (#2628)
 
-**Verdict:** adopted: select's sort and criteria and setup's row conversions run on the worker team. Pinned beside other sessions, the held-out bilinear 4×12 call reads **0.880 of Z0 at 32 workers** (four clean pairs, range 0.874–0.887) against the census's projection of 0.868, and 0.929 at 8 workers against 0.917. The panel's seed reads 0.879 at 32. Every row returned Z0's basis digest. Bilinear 8×8 at BabyBear reads 0.944 at 32 workers (two pairs) with a median paired peak ratio of 1.056. The guard screen passes 41 of 48 cells, 34 of them at or under Z0, and leaves one row, `babybear/mq-full-11-s0`, due for a layout read at 1.019 and 1.029 (§3). This is a development read: the scored nine-pair, two-session cell is #2631's.
+**Verdict:** adopted: select's sort and criteria and setup's row conversions run on the worker team. Pinned beside other sessions, the held-out bilinear 4×12 call reads **0.880 of Z0 at 32 workers** (four clean pairs, range 0.874–0.887) against the census's projection of 0.868, and 0.929 at 8 workers against 0.917. The panel's seed reads 0.879 at 32. Every row returned Z0's basis digest. Bilinear 8×8 at BabyBear reads 0.944 at 32 workers (two pairs) with a median paired peak ratio of 1.056. The guard screen and its re-read pass 46 of 48 cells, 34 of them at or under Z0, and leave one row, `babybear/mq-full-11-s0`, due for a layout read at 1.024 and 1.028; its stage clocks put the difference in stages the change does not touch (§3). This is a development read: the scored nine-pair, two-session cell is #2631's.
 
-**Measured at:** Zeebra `c019245b` (tag `measured/2628-batch-team`), the change on `main` at `c0bbe5e7`; its `m34_matrix` is `b09dc106…8393`, built by `tools/guard_protocol.py build --tree cand --layouts 1` from an archive of the commit (`--release --locked -j24`, thin LTO, 16 codegen units, `RUSTC_WRAPPER="" CARGO_INCREMENTAL=0`, empty target directory, under `bench-job build-lock`, pinned). Z0 is `8c8b6836` (`v0.12.0`, binary `a4b53f90…e387`, pinned by #2624). Bench host, Threadripper PRO 5995WX, CCDs 1–4 reserved (CPUs 8–39, SMT siblings idle), `tools/bench-job` dev mode, 2026-12-30: A/B job `488178f9bb8c` (08:56–09:06Z), guard screen `804def8170f7` (09:06–09:40Z), bilinear 8×8 `9bcf9033df84` (10:15–10:50Z). Records: [`research/2628-batch-team/`](../../research/2628-batch-team/).
+**Measured at:** Zeebra `c019245b` (tag `measured/2628-batch-team`), the change on `main` at `c0bbe5e7`; its `m34_matrix` is `b09dc106…8393`, built by `tools/guard_protocol.py build --tree cand --layouts 1` from an archive of the commit (`--release --locked -j24`, thin LTO, 16 codegen units, `RUSTC_WRAPPER="" CARGO_INCREMENTAL=0`, empty target directory, under `bench-job build-lock`, pinned). Z0 is `8c8b6836` (`v0.12.0`, binary `a4b53f90…e387`, pinned by #2624). Bench host, Threadripper PRO 5995WX, CCDs 1–4 reserved (CPUs 8–39, SMT siblings idle), `tools/bench-job` dev mode, 2026-12-30: A/B job `488178f9bb8c` (08:49–08:58Z), guard screen `804def8170f7` (08:59–09:25Z), bilinear 8×8 `9bcf9033df84` (09:33–10:07Z), guard re-read `6300f5985910` (11:16–11:24Z). Records: [`research/2628-batch-team/`](../../research/2628-batch-team/).
 
 **Issue:** #2628. Census: [`m48-s-census.md`](m48-s-census.md) (#2627). Plan: [`MILESTONE-PRODUCT-RATE.md`](../MILESTONE-PRODUCT-RATE.md) §3 S, §4. Guard protocol: [`benchmarking.md`](../guide/benchmarking.md#the-guard-gate-layout-variants-and-the-floor-2590).
 
@@ -16,8 +16,8 @@
 | Basis digests | one a row on every row read, Z0's (`cb899664…`, `4067d57a…`, `b7363eee…`; guards: one a cell) |
 | Bilinear 8×8 at BabyBear, 32 workers | 0.944 (2 pairs, 0.933–0.955); no regression |
 | Peak, median paired ratio | 4×12: 0.87 (held-out 32), 0.83 (held-out 8); 8×8: 1.056, max 1.059; guards: median 0.997, max 1.063 |
-| Guards (#2590 protocol, screen at 8 and 32) | 41 pass, 5 short (one flagged attempt each, all at 0.97–1.01), 1 row due at 8 and 32: `babybear/mq-full-11-s0` 1.019 / 1.029 (§3) |
-| P620 child wall | 0.97 h (A/B 0.14, screen 0.28, 8×8 0.55) |
+| Guards (#2590 protocol, screen and re-read at 8 and 32) | 23 pass and 1 due at each worker count: `babybear/mq-full-11-s0` 1.024 / 1.028, owed a layout read; its stage clocks put the difference outside select and setup (§3) |
+| P620 child wall | 0.99 h (A/B 0.14, screen 0.28, 8×8 0.55, re-read 0.02) |
 
 ## The change
 
@@ -99,7 +99,29 @@ the 48 read at or under 1.0 and 18 under 0.95, the chandrasekhar, eco and katsur
 One row is `due` at both worker counts: **`babybear/mq-full-11-s0`**, 1.019 [1.012, 1.033] at 8 and
 1.029 [0.998, 1.034] at 32, a 0.2 s call. A due cell is decided only by a layout read (three links
 of each tree, nine repetitions), which needs the candidate's two shuffled links and, at 32 workers,
-a layout floor that #2624 has not yet completed. REREAD
+a layout floor that #2624 has not yet completed.
+
+**The re-read** (job `6300f5985910`, 11:16–11:24Z, nine repetitions, `reread.py`) cleared the five
+short cells, which pass pooled with the screen, and read the due row again: 1.024 [1.019, 1.026]
+over 12 pairs at 8 workers and 1.028 [1.019, 1.034] over 11 at 32. Its staged arms locate the
+difference (medians of nine attempts at 8 workers and eight at 32, milliseconds):
+
+| Clock, `babybear/mq-full-11-s0` | Z0 at 8 | cand at 8 | Z0 at 32 | cand at 32 |
+|---|--:|--:|--:|--:|
+| `selection_ns` | 1.38 | 1.39 | 1.50 | 1.51 |
+| `criteria_ns` | 4.73 | 4.75 | 8.56 | 8.60 |
+| `elimination_setup_ns` | 35.16 | 36.21 | 26.14 | 26.92 |
+| symbolic | 49.70 | 52.04 | 89.98 | 90.23 |
+| elimination | 140.06 | 141.18 | 114.55 | 117.44 |
+| call (`total_ns`) | 221.07 | 224.33 | 240.64 | 243.78 |
+
+Select is untouched (this row's degrees stay under 2¹⁵ pending entries, so it stays serial), and
+setup moved by 1 ms of the 3 ms. The rest of the difference sits in the symbolic stage and the
+elimination, which the change does not touch, and `w59/mq-full-11-s0`, the same system at another
+prime, reads 1.002 and 1.001. That is the pattern of a layout move rather than of the team's
+dispatch, but the protocol decides it only by the layout read, which this read did not take: the
+bench host's build gate was held by publication jobs, and the 32-worker floor is #2624's to finish.
+With the re-read pooled, `gate` reads 23 pass and 1 due at each worker count (exit 2, `gate.md`).
 
 ## 4. What #2631 should read
 
@@ -108,7 +130,7 @@ a layout floor that #2624 has not yet completed. REREAD
   about 0.88, under 0.90 and above *Successful*'s 0.85.
 - Bilinear 8×8 at BabyBear at 32 workers, two pairs, with peaks: 0.944 and 1.056 here.
 - The guards by #2590's protocol, with a layout read of `babybear/mq-full-11-s0` at 8 and 32 workers
-  declared up front, and the 32-worker floor of #2624.
+  declared up front (as M48 declares `katsura-13` at 8), against #2624's 32-worker floor.
 - Margin, if wanted: the census's third site, the serial pass's per-row conversions and frees
   (≤ 0.46 s at *E* = 4), is not built here; the census projected 0.824 with it.
 
@@ -117,7 +139,7 @@ a layout floor that #2624 has not yet completed. REREAD
 - Dev mode, pinned beside other sessions: paired ratios only. The absolute walls are development
   figures. Every attempt behind a ratio passed the per-attempt sibling, foreign-time and clock rules.
 - Four or five pairs a 4×12 cell and two for 8×8, against the nine a speed claim needs.
-- The guard gate is not decided: one row due, five short cells (§3).
+- The guard gate is not decided: one row is due a layout read (§3).
 - The red-green order was not kept for the code: the bench host's build gate was held by
   publication jobs for about four hours, and the tests were written first but first compiled with
   the implementation beside them.

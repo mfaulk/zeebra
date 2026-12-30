@@ -21,9 +21,12 @@ Jobs, all `tools/bench-job` dev mode on CCDs 1–4 (CPUs 8–39), 2026-12-30, ca
 | `488178f9bb8c` | `jobs/ab.json` | held-out 4×12 at 8 and 32, `s1` at 32, held-out staged at 32; 5 repetitions | 0.14 h |
 | `804def8170f7` | `jobs/screen.json` | guard screen, 24 rows at 8 and 32, 3 repetitions (`guard_protocol.py manifest screen --mode dev`) | 0.28 h |
 | `9bcf9033df84` | `jobs/b8.json` | bilinear 8×8 at BabyBear at 32, 2 repetitions | 0.55 h |
-| `6300f5985910` | `jobs/reread.json` (`reread.py`) | the screen's short cells and due row again, and the due row staged; 9 repetitions | |
+| `6300f5985910` | `jobs/reread.json` (`reread.py`) | the screen's short cells and due row again, and the due row staged; 9 repetitions | 0.02 h |
 
 `tables.md` is `tables.py tables records-ab.jsonl.gz records-b8.jsonl.gz`; `gate-screen.md` is
 `tools/guard_protocol.py gate records-screen.jsonl.gz --num cand --den z0 --floor
 research/2590-guard-protocol/floor.json` (exit 2: a cell due, five short). The guard records were cut
 with `research/2460-integration/tables.py extract`, which `guard_protocol.py` reads.
+
+`gate.md` is the same gate over `records-screen.jsonl.gz records-reread.jsonl.gz` pooled (exit 2:
+`babybear/mq-full-11-s0` due at 8 and 32 workers, every other cell passes).
