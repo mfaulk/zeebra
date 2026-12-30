@@ -143,7 +143,9 @@ regressing to a stop, median paired peak ratio ≤ 1.10 with every attempt ≤ 1
 a row, verified points only, nine clean pairs on a held-out row for a speed claim, a target stated
 as a time against Z0 at the same worker count. Two changes:
 
-- **The guard gate is #2590's protocol**, fixed before Z0's guards are read and not changed
+- **The guard gate is #2590's protocol**
+  ([section 7.6](research/external-comparison-protocol.md#76-a-guard-cell-a-layout-move-is-not-an-engine-regression-2590),
+  decided by `tools/guard_protocol.py gate`), fixed before Z0's guards are read and not changed
   afterwards. A cell that fails it fails; a cell is not re-read until it passes.
 - **A tree is frozen once**, after the pre-freeze check of
   [#2631](https://github.com/mfaulk/zeebra/issues/2631).

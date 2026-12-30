@@ -1,0 +1,37 @@
+{
+ "floors": {
+  "8": {
+   "layouts": 3,
+   "per_row": {
+    "babybear/eco-12": 0.003528386360561593,
+    "babybear/eco-13": 0.004833196466206868,
+    "babybear/eco-14": 0.007937263108746312,
+    "babybear/gen-chandrasekhar-h-11": 0.003185021651379493,
+    "babybear/gen-chandrasekhar-h-12": 0.0026835482178524154,
+    "babybear/gen-chandrasekhar-h-13": 0.004854095084624064,
+    "babybear/gen-chandrasekhar-h-14": 0.007742325662146618,
+    "babybear/katsura-12": 0.0058358402137815004,
+    "babybear/katsura-13": 0.004562636484330467,
+    "babybear/mq-full-11-s0": 0.0024125012326836753,
+    "babybear/mq-full-12-s0": 0.01099719333050664,
+    "babybear/noon-10": 0.0011432971150091892,
+    "babybear/noon-9": 0.007210580027647165,
+    "w59/eco-12": 0.003132534474205395,
+    "w59/eco-13": 0.000413484434511434,
+    "w59/gen-chandrasekhar-h-11": 0.002671504915263394,
+    "w59/gen-chandrasekhar-h-12": 0.004580497334399629,
+    "w59/gen-chandrasekhar-h-13": 0.001814963246198315,
+    "w59/katsura-12": 0.0034649627976858213,
+    "w59/katsura-13": 0.00021238322992396538,
+    "w59/mq-full-11-s0": 0.000691804698579042,
+    "w59/mq-full-12-s0": 0.0008007315138529828,
+    "w59/noon-10": 0.0034536955335313854,
+    "w59/noon-9": 0.005948054302514673
+   },
+   "rows": 24,
+   "s": 0.004727877039888303,
+   "tree": "z0"
+  }
+ },
+ "schema": "guard-layout-floor-v1"
+}

@@ -798,6 +798,69 @@ The rule scores the comparand fairly in both directions. It keeps its fast cell 
 and withholds a ranking the session can reverse. Diagnosing the cause of the spread is separate
 work. It does not block a comparison made under this rule.
 
+### 7.6 A guard cell: a layout move is not an engine regression (#2590)
+
+A guard is a Zeebra ÷ Zeebra ratio of a tree against its baseline Z0, on M40's 24 rows at 1, 8 and
+32 workers, and the milestone plans bar it at 1.02. M46 froze twice on a cell 0.1–0.4% over that
+bar, on two different rows, and [`2555-setup-peak.md`](2555-setup-peak.md) saw one of those rows
+move by 1.019 between two trees that differ off its route. Two binaries of different commits differ
+in what the engine does and in where the linker put it, and one ratio of one pair of binaries
+cannot say which it measured. This rule can, and it is the guard gate from M48 on
+([`MILESTONE-PRODUCT-RATE.md`](../MILESTONE-PRODUCT-RATE.md) §4). It is fixed before a baseline's
+guards are read. Its constants are in [`tools/guard_protocol.py`](../../tools/guard_protocol.py),
+which decides every cell from the records; how to run it is in
+[`benchmarking.md`](../guide/benchmarking.md#the-guard-gate-layout-variants-and-the-floor-2590).
+
+**Layout variants.** A tree is built once and linked `K = 3` times. Layout `l0` is the release
+link as it ships. Layouts `l1` and `l2` pass the linker `--shuffle-sections=.text*=N` on the
+example's link alone: the same functions, at the same sizes, in another order.
+`guard_protocol.py build` refuses a variant whose functions differ from `l0`'s in name or size,
+or sit in `l0`'s order, and records whether `l0` reproduces the tree's pinned binary. A ratio
+between two layouts of one tree is therefore a layout move and nothing else.
+
+1. **The floor, once a baseline.** Z0's three layouts are read on the 24 rows at each worker
+   count the guards are read at, three repetitions, the arms rotated inside a repetition. A row's
+   spread is the sample variance of the logarithms of its three arm medians. The floor `s` at a
+   worker count is the root of the mean of its rows' spreads, and it is published with the widest
+   row beside it. It contains the timing noise of a median of three, which makes it no smaller.
+2. **The screen.** The tree's `l0` against Z0's `l0`, three pairs a cell. A cell whose median
+   paired ratio is at most **1.015** passes. A cell holding a flagged attempt is read once more,
+   as before.
+3. **The layout read.** A cell above 1.015 is not decided on the default links and is not read to
+   nine on them. It is read on all six arms, nine repetitions, every arm in every repetition. A
+   repetition's ratio is the geometric mean of the tree's three times over the geometric mean of
+   Z0's three. The cell's **layout-averaged ratio** `E` is the median of the nine. Its spread is
+   the larger of the floor and the cell's own (the root of the mean of the two trees' variances),
+   and its limit is `min(1.02 · exp(2 · spread · √(2/K)), 1.05)`: the bar, widened by two
+   standard errors of a difference of two means of `K` layouts, and never past 1.05.
+   - `E ≤ 1.02`: **pass**. It is recorded as a **layout move** when the default links read above
+     1.02.
+   - `1.02 < E ≤ limit`: **pass, inside the floor**. The excess is no larger than relinking
+     produces on this row, and the cell is published with its ratio, spread and limit.
+   - `E > limit`: **fail**, an engine regression. Every layout carries it.
+   A cell declared straight into a layout read is decided by it, whatever its default links read.
+4. **The set.** At each worker count the geometric mean over the 24 cells, of `E` where a layout
+   read was made and of the default-link ratio elsewhere, is at most **1.01**. A layout move
+   averages out over rows and an engine regression that every row carries does not, so this
+   catches a shift each cell passes alone.
+5. **Digests.** Every arm of a cell, every layout included, reports one basis digest, or the cell
+   fails.
+
+A cell is read once at each stage. A failing cell fails: it is not read again until it passes, and
+a tree is not relinked to move one. `gate` exits 1 on a failing cell or set, and 2 while a cell is
+still owed its layout read or holds fewer than three clean pairs, which is not a pass.
+
+**What the rule does not do.** It reads three layouts, so the smallest regression of one cell it
+can call is the limit, about 1.03 at a floor of 0.7%; the set gate is what bounds a smaller one.
+A cell under 1.015 on its default links passes without a layout read, so a regression a
+favourable layout hides is caught only by the set. The shuffle moves functions, not data, and
+leaves the compiler's choices alone; a change that alters inlining is an engine change here and is
+judged as one. The peak, digest and stop gates of the plans are unchanged and are read from the
+`l0` arms.
+
+The rule's first use, and its figures, are
+[`2590-guard-layout-protocol.md`](2590-guard-layout-protocol.md).
+
 ## 8. Licensing
 
 Running a GPL binary as a separate process places no obligation on Zeebra's MIT core, and that is
