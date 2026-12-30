@@ -13,6 +13,7 @@ mod irreducible_polynomials;
 mod montgomery_256;
 mod montgomery_384;
 mod nth_root;
+mod packed_schoolbook;
 mod prime_field_256;
 mod prime_field_32;
 mod prime_field_384;
