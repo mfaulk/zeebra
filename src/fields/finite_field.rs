@@ -372,6 +372,19 @@ where
         false
     }
 
+    /// `out += a * b` for coefficient slices, where the field has a packed schoolbook kernel
+    /// (#2648) that sums each output in registers and stores it once; `out` is
+    /// `a.len() + b.len() - 1` long.
+    ///
+    /// Returns whether it ran. The default does nothing and returns `false`, and so may an
+    /// override for a shape it does not serve; the caller then runs its own kernel. An override
+    /// must leave the same elements as the definition.
+    #[doc(hidden)]
+    #[inline]
+    fn schoolbook_accumulate(_a: &[Self], _b: &[Self], _out: &mut [Self]) -> bool {
+        false
+    }
+
     /// Whether [`Self::butterfly_row`] is packed on this target. The serial transform takes the
     /// blocked driver with the field's own row where it is (#1208), and the reference kernel
     /// elsewhere.

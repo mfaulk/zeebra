@@ -487,6 +487,31 @@ impl<const P: u32> FiniteField for PrimeFieldElement32<P> {
         false
     }
 
+    // Always inlined: every short product declines, and should pay a comparison, not a call.
+    #[inline(always)]
+    fn schoolbook_accumulate(a: &[Self], b: &[Self], out: &mut [Self]) -> bool {
+        use super::packed_schoolbook::{accumulate, serves, Reduction};
+        if !serves(P) || P.is_multiple_of(2) {
+            return false;
+        }
+        let reduction = if montgomery::uses_montgomery(P) {
+            Reduction::Montgomery {
+                n_prime: montgomery::n_prime(P),
+            }
+        } else {
+            Reduction::Mersenne31
+        };
+        let words = |x: &[Self]| {
+            // SAFETY: `Self` is `repr(transparent)` over `u32`.
+            unsafe { std::slice::from_raw_parts(x.as_ptr().cast::<u32>(), x.len()) }
+        };
+        // SAFETY: as above, for an exclusive borrow. The kernel writes only residues below P,
+        // which is the type's invariant.
+        let out =
+            unsafe { std::slice::from_raw_parts_mut(out.as_mut_ptr().cast::<u32>(), out.len()) };
+        accumulate(words(a), words(b), out, P, reduction)
+    }
+
     #[inline]
     fn packed_butterflies() -> bool {
         #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
