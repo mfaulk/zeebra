@@ -85,9 +85,12 @@ GUARDS = {
     'prefreeze': ('screen', [1, 8, 32], 2600),
     # Declared before the screen (#2590's due layout read on the candidate): both counts.
     'prefreeze-layout': ('layout', [('babybear/mq-full-11-s0', 8), ('babybear/mq-full-11-s0', 32)], 200),
+    # Added after the freeze, before session 2: the 32-worker guard screen again on a later day, as
+    # M46 read its 32-worker guards in two sessions. A cell it leaves due gets one layout read.
+    'guards-s2': ('screen', [32], 500),
 }
 ORDER = ['prefreeze', 'prefreeze-layout', 'prefreeze-b8', 'wide-s1', 'air', 'air-comparands', 'b8bb-s1', 'b8gl-s1',
-         'wide-s2', 'b8bb-s2', 'b8gl-s2']
+         'wide-s2', 'guards-s2', 'b8bb-s2', 'b8gl-s2']
 
 
 def build(tree):
