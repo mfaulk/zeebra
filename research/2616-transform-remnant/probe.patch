@@ -1,0 +1,35 @@
+diff --git a/src/poly/univariate/transform_tree.rs b/src/poly/univariate/transform_tree.rs
+index f8044efd..64fd119b 100644
+--- a/src/poly/univariate/transform_tree.rs
++++ b/src/poly/univariate/transform_tree.rs
+@@ -114,6 +114,9 @@ pub(crate) fn transform_tree_dispatch_from<F: FiniteField>(entry: Entry) -> usiz
+         Entry::Interpolation => INTERPOLATION_FROM,
+         Entry::Evaluation => EVALUATION_FROM,
+     };
++    if let Some(from) = PROBE_FROM.with(|p| *p) {
++        return from;
++    }
+     table[match std::mem::size_of::<F>() {
+         0..=4 => 0,
+         5..=8 => 1,
+@@ -130,6 +133,11 @@ pub(crate) fn transform_tree_threshold<F: FiniteField>() -> usize {
+     }
+ }
+ 
++thread_local! {
++    static PROBE_SHORT: Option<usize> = std::env::var("ZB_PROBE_SHORT").ok().map(|v| v.parse().unwrap());
++    static PROBE_FROM: Option<usize> = std::env::var("ZB_PROBE_FROM").ok().map(|v| v.parse().unwrap());
++}
++
+ /// Twiddles for one power-of-two size.
+ struct Table<F> {
+     forward: Vec<F>,
+@@ -238,7 +246,7 @@ impl<F: FiniteField> TransformKernel<F> {
+     /// the operand's own square reaches it, the rule the library's product dispatch applies
+     /// (#2616).
+     fn short_floor(&self) -> usize {
+-        self.threshold / 2 + 1
++        PROBE_SHORT.with(|p| *p).unwrap_or(self.threshold / 2 + 1)
+     }
+ 
+     /// Whether a tree product of `product_len` coefficients whose shorter operand has `short_len`

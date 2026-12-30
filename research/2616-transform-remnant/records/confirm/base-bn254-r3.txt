@@ -1,0 +1,15 @@
+# transform_tree_ab (#606)
+ISA: not x86_64; the x86-64-v3 floor does not apply
+sizes [192, 200, 208, 320, 2048, 16384], thresholds (transform at product degree >= t) [64, 128, 256, 512, 1024, 2048, 4096], fastest of 3
+dispatch mode, fastest of 3 per round, median of 3 rounds
+
+## BN254 Fr: dispatched route against the flat tree
+
+| n | flat interp/s | route interp/s | flat/route | flat eval/s | route eval/s | flat/route |
+|---:|---:|---:|---:|---:|---:|---:|
+| 192 | 0.0009469 | 0.0009184 | 1.031 | 0.0006533 | 0.0006421 | 1.018 |
+| 200 | 0.0010969 | 0.0010572 | 1.038 | 0.0007141 | 0.0007007 | 1.019 |
+| 208 | 0.0010635 | 0.0010767 | 0.988 | 0.0007507 | 0.0007356 | 1.021 |
+| 320 | 0.0025890 | 0.0024825 | 1.043 | 0.0017884 | 0.0017935 | 0.997 |
+| 2048 | 0.0339193 | 0.0318378 | 1.065 | 0.0251915 | 0.0253576 | 0.993 |
+| 16384 | 0.4419819 | 0.4192675 | 1.054 | 0.3301933 | 0.3299869 | 1.001 |

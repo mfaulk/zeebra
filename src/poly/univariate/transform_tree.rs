@@ -86,12 +86,12 @@ pub(crate) enum Entry {
 /// products of 129-256 coefficients cost more than they save, up to 1.37x at 129. x86 keeps every
 /// tier at its threshold until the bench host re-reads it (#2594).
 ///
-/// Over a wider element on aarch64, from 336 points (#2598). Over BN254, BLS12-381 and Pallas `Fr`
-/// on an M4 Pro this tree is up to 1.33x behind the flat tree from 129 to 192 points and up to
-/// 1.18x from 257 to 320, and 2-9% ahead from 336 points to 65 536, except just past a power of
-/// two. It is also 1-6% ahead from 208 to 256 points, which a single floor gives up.
+/// Over a wider element on aarch64, from 208 points (#2598, #2616). Over BN254, BLS12-381 and
+/// Pallas `Fr` on an M4 Pro this tree is up to 1.06x behind the flat tree from 129 to 200 points,
+/// and level with it or up to 7% ahead from 208 to 65 536 once a remnant product past a power of
+/// two stays off the transform ([`TransformKernel::uses_transform_for`]).
 #[cfg(target_arch = "aarch64")]
-const INTERPOLATION_FROM: [usize; 3] = [usize::MAX, 384, 336];
+const INTERPOLATION_FROM: [usize; 3] = [usize::MAX, 384, 208];
 #[cfg(not(target_arch = "aarch64"))]
 const INTERPOLATION_FROM: [usize; 3] = [0, 0, 0];
 
@@ -232,6 +232,24 @@ impl<F: FiniteField> TransformKernel<F> {
 impl<F: FiniteField> TransformKernel<F> {
     fn uses_transform(&self, product_len: usize) -> bool {
         product_len > self.threshold
+    }
+
+    /// The shortest operand a tree product takes the transform with: half the threshold, past which
+    /// the operand's own square reaches it, the rule the library's product dispatch applies
+    /// (#2616).
+    fn short_floor(&self) -> usize {
+        self.threshold / 2 + 1
+    }
+
+    /// Whether a tree product of `product_len` coefficients whose shorter operand has `short_len`
+    /// goes through the transform.
+    ///
+    /// Not with a short operand below [`Self::short_floor`], however long the product. Just past
+    /// a power of two the tree multiplies a remnant of `r` leaves into a node of `2^k` at the top;
+    /// on the product's length alone that paid for a `2^(k+1)`-point transform where Karatsuba
+    /// costs about `2^k r^0.58` (#2616).
+    fn uses_transform_for(&self, short_len: usize, product_len: usize) -> bool {
+        self.uses_transform(product_len) && short_len >= self.short_floor()
     }
 
     fn table(&self, m: usize) -> &Table<F> {
@@ -381,7 +399,7 @@ impl<F: FiniteField> TransformKernel<F> {
     /// The product's only coefficient past `x^(m-1)` is its leading 1, which wraps onto the
     /// constant term; subtracting it back out recovers the product exactly.
     fn mul_monic_into(&self, a: &[F], b: &[F], out: &mut [F], scratch: &mut Scratch<F>) {
-        if !self.uses_transform(out.len()) {
+        if !self.uses_transform_for(a.len().min(b.len()), out.len()) {
             multiply_karatsuba_into(a, b, out, &mut scratch.arena);
             return;
         }
@@ -410,7 +428,8 @@ impl<F: FiniteField> TransformKernel<F> {
     /// `a1 * b1 + a2 * b2` written into `out`, which is as long as the longer product, with one
     /// inverse transform for both.
     fn mul_add_into(&self, [a1, b1, a2, b2]: [&[F]; 4], out: &mut [F], scratch: &mut Scratch<F>) {
-        if self.uses_transform(out.len()) {
+        let short = a1.len().min(b1.len()).min(a2.len()).min(b2.len());
+        if self.uses_transform_for(short, out.len()) {
             let m = out.len().next_power_of_two();
             let [x, y, z] = &mut scratch.values;
             self.forward_into(a1, m, x);
@@ -800,6 +819,50 @@ mod tests {
             kernel.mul_monic_into(&a, &b, &mut product, &mut Scratch::default());
             assert_eq!(UnivariatePolynomial::new(&product), expected, "{da} x {db}");
         }
+    }
+
+    #[test]
+    // A product whose shorter operand is below the kernel's short floor stays on Karatsuba, however long the product.
+    fn test_a_short_operand_keeps_a_product_off_the_transform() {
+        let mut rng = StdRng::seed_from_u64(2616);
+        let kernel = TransformKernel::<Bn254Fr>::new(4097, 128, &mut rng).unwrap();
+        let floor = kernel.short_floor();
+        assert!(floor > 1 && floor <= 128, "floor {floor}");
+        // The remnant a `2^k + 1`-point tree multiplies into its `2^k` node at the top.
+        assert!(!kernel.uses_transform_for(2, 2049));
+        assert!(!kernel.uses_transform_for(floor - 1, 2048 + floor - 1));
+        assert!(kernel.uses_transform_for(floor, 2048 + floor));
+        // A balanced product past the threshold takes the transform, one below it does not.
+        assert!(kernel.uses_transform_for(1025, 2049));
+        assert!(!kernel.uses_transform_for(64, 128));
+        // The control kernel never does.
+        let control = TransformKernel::<Bn254Fr>::new(4097, usize::MAX, &mut rng).unwrap();
+        assert!(!control.uses_transform_for(1025, 2049));
+    }
+
+    #[test]
+    // Just past each power of two the transform tree's interpolant equals the Karatsuba tree's, for small and large remnants.
+    fn test_interpolation_agrees_past_each_power_of_two() {
+        fn check<F: KnownOrder>(seed: u64) {
+            let mut rng = StdRng::seed_from_u64(seed);
+            for k in [7u32, 8, 9] {
+                for r in [1usize, 2, 3, 31, 63, 64, 65, 80, 127] {
+                    let n = (1 << k) + r;
+                    let points = random_points::<F>(n, &mut rng);
+                    let expected = karatsuba_interpolate(&points);
+                    for threshold in [64usize, transform_tree_threshold::<F>()] {
+                        let kernel = TransformKernel::<F>::new(n + 1, threshold, &mut rng).unwrap();
+                        assert_eq!(
+                            transform_tree_interpolate_unstable(&points, &kernel),
+                            expected,
+                            "n = {n}, threshold = {threshold}"
+                        );
+                    }
+                }
+            }
+        }
+        check::<Goldilocks>(2616);
+        check::<Bn254Fr>(2617);
     }
 
     #[test]
