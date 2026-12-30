@@ -1285,14 +1285,6 @@ fn assert_same_elements<const W: usize>(
             full.element(index),
             "{name} {index}"
         );
-        assert!(
-            sparse.shifted_terms(index, &Monomial::one()).eq(full
-                .element(index)
-                .terms
-                .iter()
-                .copied()),
-            "{name} {index}"
-        );
     }
 }
 

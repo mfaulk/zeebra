@@ -1421,23 +1421,12 @@ impl<const N: usize, F: FiniteField> MonicBasis<N, F> {
         multiplier: &Monomial<N>,
     ) -> impl Iterator<Item = (Monomial<N>, F)> + '_ {
         let multiplier = *multiplier;
-        // #2522: a basis that stores keys shifts what they write.
-        let (stored, full) = match (&self.store, &self.sparse_terms) {
-            (Some(store), Some(keys)) => {
-                let coefficients = &store.coefficients[keys.element_range(index)];
-                (
-                    Some(keys.element_keys(index).iter().zip(coefficients)),
-                    None,
-                )
-            }
-            _ => (None, Some(self.elements[index].terms.iter())),
-        };
-        (stored.into_iter().flatten())
-            .map(move |(key, coefficient)| (&key.monomial() * &multiplier, *coefficient))
-            .chain(
-                (full.into_iter().flatten())
-                    .map(move |(monomial, coefficient)| (monomial * &multiplier, *coefficient)),
-            )
+        // The full-width closures read this per term, so it stays a bare map; a basis that stores
+        // keys is spilled before any of them runs (#2522).
+        self.element(index)
+            .terms
+            .iter()
+            .map(move |(monomial, coefficient)| (monomial * &multiplier, *coefficient))
     }
 
     /// The polynomial `multiplier * element(index)`.
