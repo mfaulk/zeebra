@@ -68,6 +68,8 @@ def prof(job_dir):
             slug, workers = data.name.removesuffix('.perf.data').rsplit('-', 1)
             row = slug.replace('__', '/')
             p = A.profile(data)
+            if not p or not p['symbols']:
+                continue
             share = A.class_shares(p)['kernel']
             top = max(p['symbols'], key=lambda s: s['share'])
             per = p['cycles'] * share / 100 / PRODUCTS[row]

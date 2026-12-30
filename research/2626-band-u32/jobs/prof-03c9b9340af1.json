@@ -4,11 +4,11 @@
  "context": {
   "issue": 2626,
   "agent": "agent-a8fbe2b6b717613fb@perf/2626-u32-band",
-  "job": "m48-p-build-prof8"
+  "job": "m48-p-build-prof"
  },
  "arms": [
   {
-   "name": "prof8-z0",
+   "name": "prof-z0",
    "commit": "8c8b6836a0e582c626f75b365193806cadbd0fe6",
    "binary": "/usr/bin/perf",
    "sha256": "09b125b160f714336247f2ec72591650ea99cd3120e2e0e83bc90afdb152e927",
@@ -36,7 +36,7 @@
     "-F",
     "1999",
     "-o",
-    "/buildcache/bench-jobs/work-2626/profile/prof8-z0/{slug}-{workers}.perf.data",
+    "/buildcache/bench-jobs/work-2626/profile/prof-z0/{slug}-{workers}.perf.data",
     "--",
     "{pinned[z0]}",
     "--catalog",
@@ -60,27 +60,25 @@
     "--conversion-dimension",
     "40000",
     "--memory-ceiling",
-    "{rss_bytes}",
-    "--band-width",
-    "8"
+    "{rss_bytes}"
    ]
   },
   {
-   "name": "prof8-cand",
-   "commit": "478dbc3d10e5523953f1b753ee484b7aa369f91e",
+   "name": "prof-cand",
+   "commit": "91dd73d64e2e784944035f30ea30aec891ce6cdb",
    "binary": "/usr/bin/perf",
    "sha256": "09b125b160f714336247f2ec72591650ea99cd3120e2e0e83bc90afdb152e927",
    "configuration": "perf-record",
    "build": {
     "profile": "release",
     "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
-    "recipe": "the host perf; the solver is pinned: git archive 478dbc3d10e5523953f1b753ee484b7aa369f91e | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix (research/2626-band-u32/build.sh for the candidate, research/2624-baseline/build.sh for Z0)",
+    "recipe": "the host perf; the solver is pinned: git archive 91dd73d64e2e784944035f30ea30aec891ce6cdb | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix (research/2626-band-u32/build.sh for the candidate, research/2624-baseline/build.sh for Z0)",
     "comparand": "perf version 7.3.4-200.fc44.x86_64 at /usr/bin/perf, sha256 09b125b160f714336247f2ec72591650ea99cd3120e2e0e83bc90afdb152e927, around Z0 m34_matrix"
    },
    "pinned": {
     "z0": {
-     "path": "/buildcache/bench-jobs/pinned/sha256/2926054722245124d4b4c2c661e9f98cacd57e8028e7fab8938c384f56382af6/m34_matrix",
-     "sha256": "2926054722245124d4b4c2c661e9f98cacd57e8028e7fab8938c384f56382af6"
+     "path": "/buildcache/bench-jobs/pinned/sha256/57dfbe3c7d58e4422c1cf50b2ee3f77f3c34e65d9dbe37f7e8206bef37889780/m34_matrix",
+     "sha256": "57dfbe3c7d58e4422c1cf50b2ee3f77f3c34e65d9dbe37f7e8206bef37889780"
     }
    },
    "instances": [
@@ -94,7 +92,7 @@
     "-F",
     "1999",
     "-o",
-    "/buildcache/bench-jobs/work-2626/profile/prof8-cand/{slug}-{workers}.perf.data",
+    "/buildcache/bench-jobs/work-2626/profile/prof-cand/{slug}-{workers}.perf.data",
     "--",
     "{pinned[z0]}",
     "--catalog",
@@ -118,9 +116,7 @@
     "--conversion-dimension",
     "40000",
     "--memory-ceiling",
-    "{rss_bytes}",
-    "--band-width",
-    "8"
+    "{rss_bytes}"
    ]
   }
  ],

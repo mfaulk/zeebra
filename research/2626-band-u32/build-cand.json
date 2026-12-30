@@ -1,9 +1,9 @@
 {
  "tree": "cand",
- "commit": "478dbc3d10e5523953f1b753ee484b7aa369f91e",
- "sha256": "2926054722245124d4b4c2c661e9f98cacd57e8028e7fab8938c384f56382af6",
+ "commit": "91dd73d64e2e784944035f30ea30aec891ce6cdb",
+ "sha256": "57dfbe3c7d58e4422c1cf50b2ee3f77f3c34e65d9dbe37f7e8206bef37889780",
  "layouts": {
-  "l0": "2926054722245124d4b4c2c661e9f98cacd57e8028e7fab8938c384f56382af6"
+  "l0": "57dfbe3c7d58e4422c1cf50b2ee3f77f3c34e65d9dbe37f7e8206bef37889780"
  },
- "recipe": "git archive 478dbc3d10e5523953f1b753ee484b7aa369f91e | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix (research/2626-band-u32/build.sh)"
+ "recipe": "git archive 91dd73d64e2e784944035f30ea30aec891ce6cdb | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix (research/2626-band-u32/build.sh)"
 }
