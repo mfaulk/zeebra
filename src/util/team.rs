@@ -431,7 +431,7 @@ mod tests {
             for keys in [1, 3, 50, u64::MAX] {
                 let items = keyed(len, keys);
                 let mut serial = items.clone();
-                serial.sort_by(|a, b| a.0.cmp(&b.0));
+                serial.sort_by_key(|a| a.0);
                 for workers in [1, 2, 3, 8, 64] {
                     let sorted = sort_stable(items.clone(), workers, 0, |a, b| a.0.cmp(&b.0));
                     assert_eq!(sorted, serial, "len {len} keys {keys} workers {workers}");
