@@ -115,4 +115,13 @@ BUDGET_SECTION
 
 ## 5. What this read does not say
 
-NOT_SAY
+- **Three one-worker cells are empty.** M45's conditional jobs (msolve on MQ-14 at one worker,
+  and every arm on Poseidon2 R_P = 3 at one worker) were not part of this plan. The geometric means
+  at one worker therefore hold one cell fewer against msolve than M45's.
+- **Rows with one pair.** Cells marked `¹` hold one pair, so the median is one ratio, as at M45.
+  The AIR heights 3 and 4 are among them.
+- **The 32-worker standings stand on two sessions; the 1- and 8-worker cells on one.** Protocol
+  §7.5 rule 4 requires two sessions only at 32 workers.
+- **The change from M45 is Zeebra's,** because the comparand binaries are the same. It is not
+  broken down by package here. The per-package attributions are in M46's and M47's notes.
+- **No row is new.** The cells are M45's, re-read; the panel says nothing about rows outside it.
