@@ -1249,13 +1249,16 @@ fn full_width_setup<const W: usize>(
     MonicBasis::new(&monic, order)
 }
 
-/// Every element, coefficient run and polynomial of `sparse` is `full`'s.
+/// Every element, coefficient run and polynomial of `sparse` is `full`'s, and `sparse` written
+/// at full width is `full`.
 fn assert_same_elements<const W: usize>(
     sparse: &MonicBasis<W, Zp2147483647>,
     full: &MonicBasis<W, Zp2147483647>,
     name: &str,
 ) {
     assert_eq!(sparse.len(), full.len(), "{name}");
+    let mut spilled = sparse.clone();
+    spilled.spill();
     for index in 0..full.len() {
         assert_eq!(sparse.leading_monomial(index), full.leading_monomial(index), "{name} {index}");
         assert_eq!(sparse.term_count(index), full.term_count(index), "{name} {index}");
@@ -1265,7 +1268,11 @@ fn assert_same_elements<const W: usize>(
             assert_eq!(coefficients, expected, "{name} {index}");
         }
         assert_eq!(sparse.polynomial(index), full.polynomial(index), "{name} {index}");
-        assert_eq!(sparse.element(index), full.element(index), "{name} {index}");
+        assert_eq!(spilled.element(index), full.element(index), "{name} {index}");
+        assert!(
+            sparse.shifted_terms(index, &Monomial::one()).eq(full.element(index).terms.iter().copied()),
+            "{name} {index}"
+        );
     }
 }
 
