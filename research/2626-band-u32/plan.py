@@ -71,16 +71,21 @@ def ab(name, agent, mode, reps):
     return m
 
 
-def prof(agent, mode, reps):
-    """#1970's `prof-z0` arm, and the same around the candidate, on planted MQ-20 at 2^31 - 1."""
+def prof(agent, mode, reps, wide=False):
+    """#1970's `prof-z0` arm, and the same around the candidate, on planted MQ-20 at 2^31 - 1.
+    `wide` adds `--band-width 8` to both: eight-row claims (#2250), where a `u32` column is one
+    256-bit vector as in msolve's kernel."""
     arms = []
-    for name, which in (('prof-z0', 'z0'), ('prof-cand', 'cand')):
+    suffix = '8' if wide else ''
+    for name, which in ((f'prof{suffix}-z0', 'z0'), (f'prof{suffix}-cand', 'cand')):
         commit, digest = binary(which)
         arm = A.perf_arm(name, 'z0', [M31])
         path = str(C.SIG.store_path(digest))
         out = f'/buildcache/bench-jobs/work-2626/profile/{name}/{{slug}}-{{workers}}.perf.data'
         arm['argv'][arm['argv'].index('-o') + 1] = out
         arm.update(name=name, commit=commit, pinned={'z0': dict(path=path, sha256=digest)})
+        if wide:
+            arm['argv'] += ['--band-width', '8']
         arm['build']['recipe'] = 'the host perf; the solver is pinned: ' + RECIPE.format(commit)
         arms.append(arm)
         (pathlib.Path(out).parent).mkdir(parents=True, exist_ok=True)
@@ -91,13 +96,13 @@ def prof(agent, mode, reps):
     run = dict(workers=[1, 8], cpus='8-39', placement='whole-ccd', repetitions=reps or 1,
                interleave='rotate', seeds=[0], retries=0, mode_wait_seconds=3600, limits=limits)
     return dict(schema='bench-job-manifest-v1', mode=mode,
-                context=dict(issue=2626, agent=agent, job='m48-p-build-prof'),
+                context=dict(issue=2626, agent=agent, job=f'm48-p-build-prof{suffix}'),
                 arms=arms, instances=[A.instance(M31, False)], run=run)
 
 
 def main():
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    p.add_argument('job', nargs='?', choices=sorted(JOBS) + ['prof'])
+    p.add_argument('job', nargs='?', choices=sorted(JOBS) + ['prof', 'prof8'])
     p.add_argument('--list', action='store_true')
     p.add_argument('--agent')
     p.add_argument('--mode', choices=('dev', 'publication'), default='dev')
@@ -108,7 +113,10 @@ def main():
             print(f'{name}: {reps} repetitions, estimate {estimate} s, attempt cap {cap} s')
         print(f'prof: 1 repetition, estimate {PROF_ESTIMATE} s; budget {BUDGET} s with the guard screen')
         return
-    m = prof(a.agent, a.mode, a.repetitions) if a.job == 'prof' else ab(a.job, a.agent, a.mode, a.repetitions)
+    if a.job in ('prof', 'prof8'):
+        m = prof(a.agent, a.mode, a.repetitions, wide=a.job == 'prof8')
+    else:
+        m = ab(a.job, a.agent, a.mode, a.repetitions)
     print(json.dumps(m, indent=1))
 
 
