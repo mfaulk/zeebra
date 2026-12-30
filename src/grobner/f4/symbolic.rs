@@ -1893,6 +1893,19 @@ fn close_over_rows<const N: usize, F: FiniteField>(
             }
         }
     }
+    // #2522: a basis that stores keys reaches the full-width closure only in the batch whose
+    // closure outgrew them; it is spilled at the next batch, and this one reads a spilled copy.
+    let spilled;
+    let basis = if basis.stores_sparse() {
+        spilled = {
+            let mut copy = basis.clone();
+            copy.spill();
+            copy
+        };
+        &spilled
+    } else {
+        basis
+    };
 
     // The interner the queue deduplicates through. It assigns each distinct monomial a handle as a
     // side effect of the test it was already making, which is the whole of #621: `term_handles`
