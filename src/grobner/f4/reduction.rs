@@ -12,9 +12,10 @@ use crate::{
             options::{BatchOrder, F4Error, F4Options, ReductionStrategy},
             statistics::{BatchStatistics, StageClock, StageTimings},
             structured::{eliminate_to_in, BlockPlan, ForwardLane, RowForm},
+            sparse_symbolic::SparseKey,
             symbolic::{
                 symbolic_preprocessing_seeded_stoppable, ClosureHalt, MonicBasis, Preprocessed,
-                ReducerCache, RowKind,
+                ReducerCache, RowKind, SparseTerm,
             },
         },
         pairs::CriticalPair,
@@ -43,6 +44,10 @@ pub struct BatchOutcome<const N: usize, F: FiniteField> {
 
     /// What the batch cost.
     pub statistics: BatchStatistics,
+
+    /// #2522: against a basis that stores sparse keys, `ordered_candidates` as keys, which it then
+    /// holds in place of them.
+    pub(crate) sparse_candidates: Vec<Vec<SparseTerm<F>>>,
 }
 
 /// Reduce a batch of critical pairs, returning the new basis elements it yields.
@@ -591,15 +596,23 @@ pub fn reduce_batch_observed_in<const N: usize, F: FiniteField, O: BatchObserver
     });
     let mut candidates: Vec<MultivariatePolynomial<N, F>> = Vec::new();
     let mut ordered_candidates: Vec<Vec<(Monomial<N>, F)>> = Vec::new();
+    let mut sparse_candidates: Vec<Vec<SparseTerm<F>>> = Vec::new();
     if options.reduction.ordered_row_insert {
         // #2177: columns descend under the order, so ascending leading columns are the
         // descending leading monomials the other branch sorts into.
         let mut rows: Vec<(usize, usize)> = new_rows.collect();
         rows.sort_unstable();
-        ordered_candidates = rows
-            .into_iter()
-            .map(|(_, index)| matrix.row_terms(index))
-            .collect();
+        // #2522: a basis that stores keys takes its new rows as keys, each column's read once.
+        sparse_candidates = match basis.stores_sparse() {
+            true => sparse_rows(&matrix, &rows).unwrap_or_default(),
+            false => Vec::new(),
+        };
+        if sparse_candidates.is_empty() {
+            ordered_candidates = rows
+                .into_iter()
+                .map(|(_, index)| matrix.row_terms(index))
+                .collect();
+        }
     } else {
         candidates = new_rows
             .map(|(_, index)| matrix.row_polynomial(index))
@@ -621,11 +634,19 @@ pub fn reduce_batch_observed_in<const N: usize, F: FiniteField, O: BatchObserver
     let mut min_candidate_degree = None;
     let mut max_candidate_degree = None;
     let mut candidates_below_batch_degree = 0;
-    let degrees = candidates.iter().map(|candidate| candidate.degree()).chain(
-        ordered_candidates
-            .iter()
-            .map(|terms| terms_degree(terms, order)),
-    );
+    let degrees = candidates
+        .iter()
+        .map(|candidate| candidate.degree())
+        .chain(
+            ordered_candidates
+                .iter()
+                .map(|terms| terms_degree(terms, order)),
+        )
+        .chain(
+            sparse_candidates
+                .iter()
+                .map(|terms| sparse_terms_degree(terms, order)),
+        );
     for degree in degrees {
         min_candidate_degree = Some(min_candidate_degree.map_or(degree, |d: u64| d.min(degree)));
         max_candidate_degree = Some(max_candidate_degree.map_or(degree, |d: u64| d.max(degree)));
@@ -658,7 +679,7 @@ pub fn reduce_batch_observed_in<const N: usize, F: FiniteField, O: BatchObserver
         reducer_rows,
         columns,
         elimination,
-        candidates: candidates.len() + ordered_candidates.len(),
+        candidates: candidates.len() + ordered_candidates.len() + sparse_candidates.len(),
         bytes_per_entry: F4Options::bytes_per_entry::<F>(),
         dense_buffer_bytes,
         stages,
@@ -691,7 +712,45 @@ pub fn reduce_batch_observed_in<const N: usize, F: FiniteField, O: BatchObserver
         candidates,
         ordered_candidates,
         statistics,
+        sparse_candidates,
     })
+}
+
+/// #2522: `rows` (leading column, row index) as keys, each column's key formed the first time a
+/// row reads it; `None` if one does not fit.
+fn sparse_rows<const N: usize, F: FiniteField>(
+    matrix: &MacaulayMatrix<N, F>,
+    rows: &[(usize, usize)],
+) -> Option<Vec<Vec<SparseTerm<F>>>> {
+    let columns = matrix.columns();
+    let mut keys: Vec<Option<SparseKey>> = vec![None; columns.len()];
+    rows.iter()
+        .map(|&(_, index)| {
+            (matrix.matrix().row(index).entries().iter())
+                .map(|&(column, coefficient)| {
+                    let key = match keys[column] {
+                        Some(key) => key,
+                        None => *keys[column].insert(SparseKey::of(&columns[column])?),
+                    };
+                    Some((key, coefficient))
+                })
+                .collect()
+        })
+        .collect()
+}
+
+/// [`terms_degree`] of keys.
+pub(crate) fn sparse_terms_degree<F>(terms: &[SparseTerm<F>], order: MonomialOrder) -> u64 {
+    match order {
+        MonomialOrder::GradedLexicographic | MonomialOrder::GradedReverseLexicographic => {
+            terms.first().map_or(0, |(key, _)| key.degree())
+        }
+        _ => terms
+            .iter()
+            .map(|(key, _)| key.degree())
+            .max()
+            .unwrap_or(0),
+    }
 }
 
 /// The total degree of descending `terms`, as [`MultivariatePolynomial::degree`] would read it:

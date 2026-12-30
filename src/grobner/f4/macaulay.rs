@@ -259,32 +259,32 @@ impl<const N: usize, F: FiniteField> MacaulayMatrix<N, F> {
         let mut sparse_rows: Vec<SparseRow<F>> = Vec::with_capacity(preprocessed.rows.len());
         let mut handles: &[MonomialHandle] = &preprocessed.term_handles;
         for row in &preprocessed.rows {
-            let terms = &basis.element(row.basis_index).terms;
             // A row's handles are the next run of `term_handles`, one per term of the basis
             // element. `split_at` is what asserts the layout: a `Preprocessed` from another basis
             // runs the vector short and panics here instead of building the wrong matrix.
-            let (row_handles, rest) = handles.split_at(terms.len());
+            let (row_handles, rest) = handles.split_at(basis.term_count(row.basis_index));
             handles = rest;
-            sparse_rows.push({
-                // A row's terms arrive descending by the order and the columns are descending too,
-                // so the column indices come out increasing — exactly the order a sparse row
-                // stores them in, with no sorting needed. The monomials of a polynomial are
-                // distinct and its coefficients nonzero, so the entries are canonical by
-                // construction and `from_sorted_unchecked` is the right constructor; a
-                // `debug_assert` inside it keeps that reasoning honest.
-                //
-                // The shifted monomial is never formed. Preprocessing already met it, interned it
-                // and recorded the handle, so the multiplier shift is not needed either — only the
-                // coefficient, which the multiplier does not touch.
-                let entries: Vec<(usize, F)> = row_handles
-                    .iter()
-                    .zip(terms.iter())
-                    .map(|(handle, (_, coefficient))| {
-                        (column_of[*handle as usize] as usize, *coefficient)
-                    })
-                    .collect();
-                SparseRow::from_sorted_unchecked(entries)
-            });
+            // A row's terms arrive descending by the order and the columns are descending too,
+            // so the column indices come out increasing — exactly the order a sparse row stores
+            // them in, with no sorting needed. The monomials of a polynomial are distinct and its
+            // coefficients nonzero, so the entries are canonical by construction and
+            // `from_sorted_unchecked` is the right constructor; a `debug_assert` inside it keeps
+            // that reasoning honest.
+            //
+            // The shifted monomial is never formed. Preprocessing already met it, interned it and
+            // recorded the handle, so the multiplier shift is not needed either — only the
+            // coefficient, which the multiplier does not touch. A basis that stores keys holds
+            // the coefficients contiguously (#2522).
+            let column = |handle: &MonomialHandle| column_of[*handle as usize] as usize;
+            let entries: Vec<(usize, F)> = match basis.stored_coefficients(row.basis_index) {
+                Some(coefficients) => (row_handles.iter().zip(coefficients))
+                    .map(|(handle, coefficient)| (column(handle), *coefficient))
+                    .collect(),
+                None => (row_handles.iter().zip(&basis.element(row.basis_index).terms))
+                    .map(|(handle, (_, coefficient))| (column(handle), *coefficient))
+                    .collect(),
+            };
+            sparse_rows.push(SparseRow::from_sorted_unchecked(entries));
         }
         timings.scatter_rows = clock.lap();
 
