@@ -34,11 +34,57 @@ committed and pushed before its first attempt.
 
 ## What ran
 
-See `tables.md` §0 for the ledger, generated from the records.
+Fourteen publication jobs, 1,295 attempts, 2.44 hours of child wall, 2026-12-30 03:25Z to
+15:07Z, through the drain. `tables.md` §0 has the ledger and every cell.
+
+| Job | Id | Attempts | Flagged |
+|---|---|--:|--:|
+| `floor` | `20f98754113e` | 648 | 10 |
+| `floor-reread` | `c5a8dde4c898` | 24 | 1 |
+| `floor-reread2` | `7716e67006d8` | 3 | 1 |
+| `floor-reread3` | `b8c2b5a33b45` | 6 | 0 |
+| `screen` | `e52da6fa497d` | 432 | 4 |
+| `screen-reread` | `da99e3170efb` | 8 | 0 |
+| `layout` (`w59/eco-13` at 32) | `ff341e5cf1cf` | 54 | 1 |
+| `layout-reread` | `3268010600c5` | 6 | 0 |
+| `k13` | `5eb24a63b571` | 54 | 0 |
+| `mq20` | `2f2c056ebf0e` | 27 | 1 |
+| `mq20-reread` | `af6a8d553928` | 1 | 0 |
+| `h412` | `684c8b9bf59a` | 18 | 0 |
+| `air` | `4488de5c9575` | 12 | 0 |
+| `b8x8-bb` | `d38cd1bdf01e` | 2 | 0 |
+
+## Changed after staging
+
+Every re-read below was written, committed and pushed before its first attempt.
+
+- **The floor's re-reads.** Ten flagged attempts left eight cells short of three repetitions
+  holding all three links; `reread.py floor` (then named `floor_reread.py`) wrote one repetition
+  of those cells. `eco-13` at
+  BabyBear, 32 workers, was flagged for a busy SMT sibling in that re-read and again in a second;
+  the third read it on two repetitions so that another link ran first, and it completed clean.
+  The floor has no pass or fail, so reading it again selects no outcome.
+- **The screen's re-read.** Four flagged attempts left four 32-worker cells at two pairs;
+  `reread.py screen` read them once more.
+- **The layout read of `w59/eco-13` at 32 workers** lost one attempt to a flag and held eight
+  repetitions of six links; it was read once more on one repetition (`manifest layout
+  --repetitions 1`). `gate` had already called the cell `pass` on its pooled default links; the
+  guide says it stays `due`, which is #2658.
+- **`mq20`** had one flagged attempt at 32 workers, re-read once (`plan.py mq20 --repetitions 1`,
+  edited to 32 workers).
+- **The `k13` manifest's `context.job`** was renamed `guard-layout-k13-m46-z0` before submission,
+  so the ledger tells it from the other layout read.
+- The drain ran the jobs in its own order beside other sessions' development jobs, which held
+  publication jobs until their start conditions held.
+
+## Files
 
 | File | What |
 |---|---|
-| `floor-records.jsonl.gz`, `floor.json` | the floor job's attempts; `guard_protocol.py floor`'s output |
+| `floor-records.jsonl.gz`, `floor.json` | the floor jobs' attempts; `guard_protocol.py floor`'s output |
+| `build-m46.json` | `v0.11.0`'s three links, as `guard_protocol.py build` wrote it |
+| `reread.py` | the floor and screen re-read manifests: the stage's manifest cut to the short cells |
+| `jobs/` | every manifest as submitted, `<job>-<job id>.json` |
 | `guard-records.jsonl.gz` | the screen and layout reads' attempts, pooled for `gate` |
 | `k13-records.jsonl.gz` | the `katsura-13` layout read's attempts |
 | `records.jsonl.gz` | the baseline cells' attempts |
@@ -55,11 +101,14 @@ $G manifest screen --build $R/build-m46.json --build research/2590-guard-protoco
   --agent "$ID" --issue 2624 > $R/jobs/screen.json
 for j in mq20 h412 air b8x8-bb; do python3 $R/plan.py $j --agent "$ID" > $R/jobs/$j.json; done
 tools/bench-job submit --unattended $R/jobs/<job>.json          # the drain runs it
-python3 $R/tables.py extract /buildcache/bench-jobs/<floor id> --out $R/floor-records.jsonl.gz
+python3 $R/reread.py floor --records $R/floor-records.jsonl.gz --agent "$ID" --job <name> > $R/jobs/<name>.json
+python3 $R/tables.py extract /buildcache/bench-jobs/<floor ids>... --out $R/floor-records.jsonl.gz
 $G floor $R/floor-records.jsonl.gz --tree z0 --out $R/floor.json
-python3 $R/tables.py extract /buildcache/bench-jobs/<screen id> --out $R/guard-records.jsonl.gz
+python3 $R/tables.py extract /buildcache/bench-jobs/<screen and layout ids>... --out $R/guard-records.jsonl.gz
 $G due $R/guard-records.jsonl.gz --num z0 --den m46     # the cells for `manifest layout --rows`
-$G gate $R/guard-records.jsonl.gz --num z0 --den m46 --floor $R/floor.json
+$G manifest layout --build $R/build-m46.json --build research/2590-guard-protocol/build-z0.json \
+  --rows babybear/katsura-13:8 --agent "$ID" --issue 2624 > $R/jobs/k13.json
+$G gate $R/guard-records.jsonl.gz $R/k13-records.jsonl.gz --num z0 --den m46 --floor $R/floor.json
 python3 $R/tables.py tables > $R/tables.md
 ```
 
