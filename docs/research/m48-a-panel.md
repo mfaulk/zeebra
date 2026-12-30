@@ -82,7 +82,28 @@ row is the only cell where M45 has a ratio and M48 does not.
 
 ### 2.2 By row
 
-ROWS_PROSE
+- **Planted MQ-20.** Zeebra is ahead of grobx on all three rows at every count (0.21–0.88). At M45
+  it was behind at 8 workers and at one (1.27–1.55). Against msolve as it ships it is ahead at 8
+  and 32 workers (0.26–0.47). At one worker it reads 0.96 at 2³¹ − 1 and 1.19 at GF(31).
+  msolve's conventional F4 arm is now behind Zeebra at 2³¹ − 1 at every count (0.82–0.87). At
+  GF(31) that arm still leads, by 2.1–2.3× at 1 and 8 workers and by 1.28–1.39× at 32 (M45:
+  2.6–4.0×). Zeebra's own times are 44.7, 6.81 and 2.98 s at 2³¹ − 1. The held-out seed agrees
+  with the development seed in every column.
+- **Dense MQ.** MQ-14 at BabyBear is 0.19 of grobx at 32 workers and 1.36–1.42 of it at 1 and 8,
+  as at M45, and 0.20–0.28 of both msolve arms. MQ-13 at Goldilocks is 0.16–0.51 of grobx, as at
+  M45, and msolve refuses the field.
+- **MinRank and bilinear.** MinRank is 0.11 of grobx at 32 workers and 0.39 at one; at 8 it is
+  level (0.988 [0.985, 1.003]). It is 0.26–0.42 of both msolve arms. Bilinear 4×12 at BabyBear has
+  not moved: 0.04–0.17 of grobx, 0.84, 1.07 and 1.29 of msolve's default arm at 1, 8 and 32, and
+  1.52, 2.26 and 3.01 of its conventional F4 arm. M45 read 0.84, 1.10, 1.26 and 1.51, 2.33, 3.31.
+- **Poseidon2 R_P = 3.** 0.30 of grobx at 32 workers and 0.66 at 8, as at M45. msolve refuses the
+  field, and the one-worker cell was M45's conditional job, which this plan does not repeat.
+- **The AIR chain's basis.** Still behind grobx at every height and count, but by 1.95–4.74×
+  where M45 was 5.0–10.9× behind. Zeebra takes 0.258, 1.018, 1.948 and 4.134 s at heights 1–4 at
+  8 workers, and grobx takes 0.109–1.026 s. Against msolve as it ships, heights 3 and 4 are now
+  ahead at every count (0.50–0.77). Height 2 reads 1.32, 1.02 and 0.86 at 1, 8 and 32 workers, and
+  height 1 reads 1.76, 1.44 and 0.56. Against `--signature-f4 0` the chain is 2.9–4.0× behind at
+  1 and 8 workers, and 0.80–1.86 at 32, where msolve's own times rise.
 
 ## 3. Every 32-worker cell in two sessions
 
