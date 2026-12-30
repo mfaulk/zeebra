@@ -80,4 +80,4 @@ For the M48 Successful line (heights 1 and 2 at 8 workers not behind msolve), he
 
 ## 5. Budget
 
-The job's child wall was 0.14 P620 hours (108 attempts), out of package W's 8.
+The job's child wall was 0.22 P620 hours (108 attempts, process wall including the catalog load), out of package W's 8. (Corrected in #2522 from 0.14, which summed `main_ns` alone.)

@@ -115,6 +115,20 @@ pub struct FglmStageTimings {
 
     /// Exact quotient-algebra certification across scalar attempts; refines `dependence`.
     pub scalar_certificate: Duration,
+
+    /// The block route's `w` Krylov sequences and their projections, wall clock; refines
+    /// `dependence`. Zero unless [`FglmOptions::wiedemann_block_width`](super::FglmOptions) is set.
+    pub block_sequence: Duration,
+
+    /// The block route's matrix generator and its held-out check; refines `dependence`.
+    pub block_generator: Duration,
+
+    /// The block route's determinant, adjugate row, numerators and relations; refines
+    /// `dependence`.
+    pub block_recovery: Duration,
+
+    /// The block route's forward certificate; refines `dependence`.
+    pub block_certificate: Duration,
 }
 
 impl FglmStageTimings {
@@ -266,6 +280,11 @@ pub struct FglmStatistics {
 
     /// Why selection or certification used the classical walk, if applicable.
     pub wiedemann_fallback: Option<super::WiedemannFallback>,
+    /// Products by the transpose of the last operator the block route's `w` sequences applied:
+    /// `w (L - 1)` with `L = 2 ceil(D / w) + 4`. Zero unless the route ran (#1964).
+    pub block_wiedemann_products: usize,
+    /// Why the block route handed the conversion to the scalar attempts, if it did.
+    pub block_wiedemann_fallback: Option<super::BlockWiedemannFallback>,
 
     /// `D = dim_F(R/I)`, and therefore also the number of target standard monomials.
     pub quotient_dimension: usize,

@@ -316,6 +316,22 @@ memory (2 GiB in 0.6): on one job no page reaches the disk, and all 18 builds wi
 on two jobs, 6 on one). One job costs about two minutes of the build. This is margin, not a fix:
 the next gigabyte of tests spends it.
 
+`ZeebraSolver::dispatch` matches on the characteristic and the variable count, and each of its 47
+arms compiles F4 and FGLM again; every lib test that runs the adapter reached all of them. Under
+`cfg(test)` it now compiles only the 14 arms lib tests run (the widths after `harness` in its
+`dispatch!` calls), and a lib test that reaches another fails with a message naming #2167.
+Integration tests and the binaries link the library built without `cfg(test)`, with every arm.
+That took the harness from 15.99 GiB to 14.99 on one job (bench host, `d9fdab76`, CI's settings,
+`/usr/bin/time -v cargo test --lib --no-run -j1` after `touch src/lib.rs`). A test that needs
+another width adds it after `harness`, or goes in an integration test.
+
+`Build and test` runs the harness build under `tools/ci-harness-memory.sh`, which writes the
+build's peak RSS and its peak swap to the step summary and warns when the swap passes 3 GiB.
+Once the build swaps, its resident peak stops growing with it, so the swap is the figure that
+grows, but it is noisy: with the dispatch change two hosted runs read 14.40 and 14.37 GiB RSS with
+0.36 and 2.23 GiB of swap (`3cd00f0b`, run 52700825584; `e9447e61`, run 52704904567).
+#2526's probe read 1.5 to 2.2 GiB of swap on one job before it (a cgroup figure, not this one).
+
 A job that ends with exit code 143, loses its runner, or sits in its build step past an hour is
 the harness having grown, not a flaky runner. Measure the compile before retrying it:
 `/usr/bin/time -v cargo test --lib --no-run -j2` reports the harness's own peak (`Maximum resident

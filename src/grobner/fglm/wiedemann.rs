@@ -22,6 +22,9 @@ pub enum ConversionRoute {
     Classical,
     /// Scalar Wiedemann with deterministically verified shape relations.
     Wiedemann,
+    /// Block Wiedemann with a matrix generator, certified as the scalar route is (#1964). Taken
+    /// only under [`FglmOptions::wiedemann_block_width`].
+    BlockWiedemann,
 }
 
 /// Why the classical algorithm was used after considering scalar Wiedemann.
@@ -130,6 +133,16 @@ pub(super) fn try_conversion<const N: usize, F: FiniteField>(
     };
     stats.memory.krylov_workspace_cells = cells;
     stats.memory.krylov_workspace_bytes = bytes;
+    // The block route keeps no checkpoint, so a checkpointed conversion stays scalar.
+    if options.wiedemann_block_width > 0 && session.is_none() {
+        if let Some(basis) =
+            super::block_wiedemann::try_conversion(algebra, source, options, control, stats)?
+        {
+            stats.conversion_route = ConversionRoute::BlockWiedemann;
+            stats.wiedemann_fallback = None;
+            return Ok(Some(basis));
+        }
+    }
     let mut rng = StdRng::seed_from_u64(0x368_f61a);
     let resume = match session.as_deref_mut() {
         Some(session) => session.resume_point(d)?,
@@ -545,7 +558,7 @@ fn annihilates_one<const N: usize, F: FiniteField>(
 ///
 /// Coefficient j is `sum_k p[j+1+k] s_k`, a correlation, so it is read off one product of the
 /// reversed recurrence with the first `deg p` moments: coefficient `deg p - 1 - j` of that product.
-fn numerator_for<F: FiniteField>(p: &[F], moments: &[F]) -> Vec<F> {
+pub(super) fn numerator_for<F: FiniteField>(p: &[F], moments: &[F]) -> Vec<F> {
     let d = p.len() - 1;
     let reversed: Vec<F> = p.iter().rev().copied().collect();
     let product = &UnivariatePolynomial::new(&reversed) * &UnivariatePolynomial::new(&moments[..d]);
@@ -568,7 +581,7 @@ fn numerator_for_classical<F: FiniteField>(p: &[F], moments: &[F]) -> Vec<F> {
         .collect()
 }
 
-fn shape_relation<const N: usize, F: FiniteField>(
+pub(super) fn shape_relation<const N: usize, F: FiniteField>(
     variable: usize,
     last: usize,
     coefficients: &[F],
@@ -652,7 +665,7 @@ fn certify_moments<const N: usize, F: FiniteField>(
 
 /// Membership plus these leading monomials gives the source quotient dimension, proving a basis.
 /// The membership test's products run on the conversion team, as the sequence's do (#1828).
-fn certify<const N: usize, F: FiniteField>(
+pub(super) fn certify<const N: usize, F: FiniteField>(
     algebra: &QuotientAlgebra<N, F>,
     source: &[MultivariatePolynomial<N, F>],
     basis: &[MultivariatePolynomial<N, F>],

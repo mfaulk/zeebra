@@ -1,0 +1,9 @@
+{
+ "tree": "cand",
+ "commit": "91dd73d64e2e784944035f30ea30aec891ce6cdb",
+ "sha256": "57dfbe3c7d58e4422c1cf50b2ee3f77f3c34e65d9dbe37f7e8206bef37889780",
+ "layouts": {
+  "l0": "57dfbe3c7d58e4422c1cf50b2ee3f77f3c34e65d9dbe37f7e8206bef37889780"
+ },
+ "recipe": "git archive 91dd73d64e2e784944035f30ea30aec891ce6cdb | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix (research/2626-band-u32/build.sh)"
+}

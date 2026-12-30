@@ -7,7 +7,10 @@
 //! exit, so a worker cap holds at every instant rather than only per team.
 
 use crate::grobner::team_idle;
-use std::thread::{Scope, ScopedJoinHandle};
+use std::{
+    cmp::Ordering,
+    thread::{Scope, ScopedJoinHandle},
+};
 
 /// [`Scope::spawn`], counted by the test-only census when the calling thread has one armed.
 pub(crate) fn spawn<'scope, T, F>(
@@ -120,6 +123,107 @@ pub(crate) fn map_seeded<S: Send, T: Send>(
             .expect("every index is claimed once");
         work(index, seed)
     })
+}
+
+/// Chunks a team member claims, per member, in [`map_chunks`] and [`sort_stable`]: items cost
+/// unequal amounts, and a member that finishes early takes another chunk.
+const CHUNKS_PER_MEMBER: usize = 4;
+
+/// `items` through `work`, in input order. With `workers > 1` and at least `min_len` items they
+/// are cut into contiguous chunks that a team of `workers` claims one at a time; below that, or for
+/// a team of one, the calling thread maps them alone and nothing is spawned.
+pub(crate) fn map_chunks<S: Send, T: Send>(
+    workers: usize,
+    min_len: usize,
+    items: Vec<S>,
+    work: impl Fn(S) -> T + Sync,
+) -> Vec<T> {
+    let len = items.len();
+    if workers < 2 || len < min_len.max(2) {
+        return items.into_iter().map(work).collect();
+    }
+    let size = len.div_ceil((workers * CHUNKS_PER_MEMBER).min(len));
+    let mut items = items.into_iter();
+    let chunks: Vec<Vec<S>> = (0..len.div_ceil(size))
+        .map(|_| items.by_ref().take(size).collect())
+        .collect();
+    let mapped = map_seeded(workers, chunks, |_, chunk| {
+        chunk.into_iter().map(&work).collect::<Vec<T>>()
+    });
+    let mut out = Vec::with_capacity(len);
+    for chunk in mapped {
+        out.extend(chunk);
+    }
+    out
+}
+
+/// `items` in `cmp`'s order, ties in input order: the result of `sort_by`, which is the only
+/// stable order. With `workers > 1` and at least `min_len` items, the team sorts one contiguous run
+/// a member, cuts every run at the same splitter values (an item goes to the first part whose
+/// splitter it does not exceed, so equal items share a part), and sorts each part, copied run by
+/// run in input order, as one member's task. The copy is one more buffer the length of `items`.
+pub(crate) fn sort_stable<T: Copy + Send + Sync>(
+    mut items: Vec<T>,
+    workers: usize,
+    min_len: usize,
+    cmp: impl Fn(&T, &T) -> Ordering + Sync,
+) -> Vec<T> {
+    let len = items.len();
+    let parts = workers.min(len / 2);
+    if workers < 2 || parts < 2 || len < min_len {
+        items.sort_by(cmp);
+        return items;
+    }
+    let size = len.div_ceil(parts);
+    map_seeded(parts, items.chunks_mut(size).collect(), |_, run| {
+        run.sort_by(&cmp);
+    });
+    let runs: Vec<&[T]> = items.chunks(size).collect();
+    // Evenly spaced samples of every sorted run; their quantiles are the splitters.
+    let per_run = CHUNKS_PER_MEMBER * 4;
+    let mut sample: Vec<T> = runs
+        .iter()
+        .flat_map(|run| (0..per_run).map(|k| run[k * run.len() / per_run]))
+        .collect();
+    sample.sort_by(&cmp);
+    let splitters: Vec<T> = (1..parts)
+        .map(|p| sample[p * sample.len() / parts])
+        .collect();
+    // cuts[r][p]..cuts[r][p + 1] is run r's share of part p.
+    let cuts: Vec<Vec<usize>> = runs
+        .iter()
+        .map(|run| {
+            let mut cut = Vec::with_capacity(parts + 1);
+            cut.push(0);
+            cut.extend(
+                splitters
+                    .iter()
+                    .map(|s| run.partition_point(|x| cmp(x, s) != Ordering::Greater)),
+            );
+            cut.push(run.len());
+            cut
+        })
+        .collect();
+    let mut sorted: Vec<T> = Vec::with_capacity(len);
+    let mut ends = Vec::with_capacity(parts);
+    for p in 0..parts {
+        for (run, cut) in runs.iter().zip(&cuts) {
+            sorted.extend_from_slice(&run[cut[p]..cut[p + 1]]);
+        }
+        ends.push(sorted.len());
+    }
+    drop(items);
+    let mut pieces: Vec<&mut [T]> = Vec::with_capacity(parts);
+    let mut rest = sorted.as_mut_slice();
+    let mut at = 0;
+    for end in ends {
+        let (piece, tail) = std::mem::take(&mut rest).split_at_mut(end - at);
+        pieces.push(piece);
+        rest = tail;
+        at = end;
+    }
+    map_seeded(workers.min(parts), pieces, |_, piece| piece.sort_by(&cmp));
+    sorted
 }
 
 /// [`join`] on every handle, in order.
@@ -304,6 +408,75 @@ mod tests {
             assert_eq!(*seed, (0..=index).collect::<Vec<_>>());
             assert_eq!(seed.as_ptr(), made[index], "index {index} kept its buffer");
         }
+    }
+
+    /// Pairs `(key, arrival)` with many equal keys, so a sort that loses stability shows.
+    fn keyed(len: usize, keys: u64) -> Vec<(u64, usize)> {
+        let mut state = 0x9e37_79b9_7f4a_7c15_u64 ^ len as u64;
+        (0..len)
+            .map(|arrival| {
+                state ^= state << 13;
+                state ^= state >> 7;
+                state ^= state << 17;
+                (state % keys, arrival)
+            })
+            .collect()
+    }
+
+    /// The team's stable sort gives `sort_by`'s order, ties in arrival order, at every length and
+    /// team size, including lengths below the threshold and teams wider than the input.
+    #[test]
+    fn sort_stable_matches_the_serial_stable_sort() {
+        for len in [0, 1, 2, 5, 31, 100, 1000, 10_007] {
+            for keys in [1, 3, 50, u64::MAX] {
+                let items = keyed(len, keys);
+                let mut serial = items.clone();
+                serial.sort_by_key(|a| a.0);
+                for workers in [1, 2, 3, 8, 64] {
+                    let sorted = sort_stable(items.clone(), workers, 0, |a, b| a.0.cmp(&b.0));
+                    assert_eq!(sorted, serial, "len {len} keys {keys} workers {workers}");
+                }
+            }
+        }
+    }
+
+    /// Below `min_len` the sort stays on the calling thread; at or above it the team engages.
+    #[test]
+    fn sort_stable_spawns_only_at_its_threshold() {
+        let census = Census::arm(Duration::ZERO);
+        let items = keyed(1000, 7);
+        let _ = sort_stable(items.clone(), 4, 1001, |a, b| a.0.cmp(&b.0));
+        assert_eq!(census.spawned(), 0);
+        let _ = sort_stable(items, 4, 1000, |a, b| a.0.cmp(&b.0));
+        assert!(census.spawned() > 0);
+    }
+
+    /// `map_chunks` returns `work` of each item in input order at every length and team size.
+    #[test]
+    fn map_chunks_keeps_input_order() {
+        for len in [0, 1, 2, 7, 100, 4099] {
+            let items: Vec<Vec<usize>> = (0..len).map(|i| vec![i; i % 5]).collect();
+            let serial: Vec<usize> = items
+                .iter()
+                .map(|v| v.len() * 1000 + v.first().copied().unwrap_or(len))
+                .collect();
+            for workers in [1, 2, 5, 64] {
+                let mapped = map_chunks(workers, 0, items.clone(), |v: Vec<usize>| {
+                    v.len() * 1000 + v.first().copied().unwrap_or(len)
+                });
+                assert_eq!(mapped, serial, "len {len} workers {workers}");
+            }
+        }
+    }
+
+    /// Below `min_len` the map stays on the calling thread; at or above it the team engages.
+    #[test]
+    fn map_chunks_spawns_only_at_its_threshold() {
+        let census = Census::arm(Duration::ZERO);
+        let _ = map_chunks(4, 101, (0..100).collect(), |i: usize| i + 1);
+        assert_eq!(census.spawned(), 0);
+        let _ = map_chunks(4, 100, (0..100).collect(), |i: usize| i + 1);
+        assert!(census.spawned() > 0);
     }
 
     #[test]
