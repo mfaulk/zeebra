@@ -1373,11 +1373,12 @@ fn test_appends_keep_a_basis_on_keys_until_a_term_does_not_fit() {
     use crate::grobner::f4::sparse_symbolic::SparseKey;
     let order = MonomialOrder::GradedReverseLexicographic;
     let system = wide_chain::<40>();
-    let SparseSetup::Built(mut sparse) =
+    let SparseSetup::Built(sparse) =
         MonicBasis::from_generators_sparse(&system, order, 1, &|| false)
     else {
         panic!("every term fits a key");
     };
+    let mut sparse = *sparse;
     let mut full = full_width_setup(&system, order);
     sparse.index_supports();
     full.index_supports();

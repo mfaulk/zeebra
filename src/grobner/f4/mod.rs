@@ -665,7 +665,7 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
         true => match MonicBasis::from_generators_sparse(generators, order, setup_workers, &|| {
             observer.should_stop()
         }) {
-            SparseSetup::Built(monic) => Some(monic),
+            SparseSetup::Built(monic) => Some(*monic),
             SparseSetup::Refused => None,
             SparseSetup::Stopped => return Err(F4Error::StoppedByObserver),
         },
