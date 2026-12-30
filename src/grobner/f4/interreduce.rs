@@ -207,7 +207,7 @@ pub(crate) fn interreduce_by_matrix_with<const N: usize, F: FiniteField>(
     // from the basis rather than recomputed from the polynomials so that it agrees with the set
     // `interreduction_rows` seeded `covered` with, by construction.
     let leading: Vec<Monomial<N>> = (0..elements)
-        .map(|index| basis.element(index).leading_monomial)
+        .map(|index| *basis.leading_monomial(index))
         .collect();
 
     let preprocessed = interreduction_rows(

@@ -641,6 +641,16 @@ pub struct F4Reduction {
     /// ([`F4Parallel::symbolic`](crate::grobner::F4Parallel)), which it outruns.
     pub sparse_symbolic: bool,
 
+    /// #2522: above 32 variables, where [`sparse_symbolic`](Self::sparse_symbolic) and
+    /// [`ordered_row_insert`](Self::ordered_row_insert) are on under first-applicable selection,
+    /// conventional F4 keeps each basis element's terms as support lists of at most eight
+    /// variables and their coefficients, read once from the input and written from each new
+    /// row's columns, and writes a full-width monomial only where an element leaves the engine.
+    /// An input term that does not fit leaves the whole run at full width; a later one moves the
+    /// basis to full width there. The same basis and counters. On at
+    /// [`recommended`](Self::recommended); off at [`baseline`](Self::baseline).
+    pub sparse_basis_terms: bool,
+
     /// #997: on input [`admits_dense_quadratic`](Self::admits_dense_quadratic) admits, run
     /// [`ReducerSelection::FewestTerms`] with [`BatchOrder::FaugereLachartre`] in place of this
     /// group's reducer selection and batch order. Every other input keeps them. The basis is the
@@ -681,6 +691,7 @@ impl F4Reduction {
             indexed_term_sort: false,
             support_term_sort: false,
             sparse_symbolic: false,
+            sparse_basis_terms: false,
             dense_quadratic_fewest_fl: false,
         }
     }
@@ -704,6 +715,7 @@ impl F4Reduction {
             indexed_term_sort: true,
             support_term_sort: true,
             sparse_symbolic: true,
+            sparse_basis_terms: true,
             promote_first_on_quadratic: true,
             uncounted_forward: true,
             ..Self::baseline()

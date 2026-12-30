@@ -450,6 +450,89 @@ pub struct MonicBasis<const N: usize, F: FiniteField> {
     /// #1939: every element's terms as support lists, when [`MonicBasis::index_sparse_terms`]
     /// installed them; the serial closure then runs on them.
     sparse_terms: Option<super::sparse_symbolic::SparseTerms>,
+
+    /// #2522: when the basis keeps its terms as `sparse_terms`' keys alone, their coefficients.
+    /// Every element's `terms` is then empty until [`MonicBasis::spill`] writes them.
+    store: Option<SparseStore<F>>,
+}
+
+/// [`MonicBasis`]'s coefficients beside its keys. No full-width element is cached: a cache
+/// written through `&self` would make the basis `Sync` only for a `Send` field, and the
+/// interned symbolic step shares the basis under `F: Sync` alone.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct SparseStore<F> {
+    coefficients: Vec<F>,
+}
+
+/// A term of a basis that stores keys: the key and the coefficient.
+pub(crate) type SparseTerm<F> = (super::sparse_symbolic::SparseKey, F);
+
+/// What [`MonicBasis::from_generators_sparse`] came to.
+pub(crate) enum SparseSetup<const N: usize, F: FiniteField> {
+    Built(Box<MonicBasis<N, F>>),
+    /// A term does not fit a key, or keys do not compare under the order: set up at full width.
+    Refused,
+    Stopped,
+}
+
+/// `p`'s terms as keys, descending under `order` and scaled monic, or `None` if a term does not
+/// fit. `room` is the caller's buffer.
+fn sparse_monic<const N: usize, F: FiniteField>(
+    p: &MultivariatePolynomial<N, F>,
+    order: MonomialOrder,
+    mut room: Vec<SparseTerm<F>>,
+) -> Option<Vec<SparseTerm<F>>> {
+    use super::sparse_symbolic::SparseKey;
+    for (monomial, coefficient) in p.terms().iter() {
+        room.push((SparseKey::of(monomial)?, *coefficient));
+    }
+    room.sort_unstable_by(|a, b| b.0.cmp_in(&a.0, order).expect("an order keys compare"));
+    let inverse = room.first()?.1.inverse();
+    if inverse != F::ONE {
+        for (_, coefficient) in room.iter_mut() {
+            *coefficient *= inverse;
+        }
+    }
+    Some(room)
+}
+
+/// [`sparse_monic`] over the generators, for a team where the field can cross threads.
+struct SparseElementsJob<'a, const N: usize, F: FiniteField> {
+    generators: &'a [&'a MultivariatePolynomial<N, F>],
+    order: MonomialOrder,
+    workers: usize,
+}
+
+impl<const N: usize, F: FiniteField> SparseElementsJob<'_, N, F> {
+    fn room(&self) -> Vec<Vec<SparseTerm<F>>> {
+        (self.generators.iter())
+            .map(|p| Vec::with_capacity(p.terms().len()))
+            .collect()
+    }
+
+    fn serial(self) -> Vec<Option<Vec<SparseTerm<F>>>> {
+        let room = self.room();
+        (self.generators.iter().zip(room))
+            .map(|(p, room)| sparse_monic(p, self.order, room))
+            .collect()
+    }
+}
+
+impl<const N: usize, F: FiniteField> crate::fields::ConcurrentJob<F>
+    for SparseElementsJob<'_, N, F>
+{
+    type Output = Vec<Option<Vec<SparseTerm<F>>>>;
+
+    fn run(self) -> Self::Output
+    where
+        F: Send + Sync,
+    {
+        // As `ElementsJob`: the caller allocates each element's terms (#2555).
+        let room = self.room();
+        crate::util::team::map_seeded(self.workers, room, |index, room| {
+            sparse_monic(self.generators[index], self.order, room)
+        })
+    }
 }
 
 /// A calibration and the mask of each basis element's leading monomial.
@@ -580,8 +663,172 @@ impl<const N: usize, F: FiniteField> MonicBasis<N, F> {
             divmask: None,
             supports: None,
             sparse_terms: None,
+            store: None,
         };
         (basis, sorting)
+    }
+
+    /// #2522: the basis [`MonicBasis::new`] would prepare from `generators` made monic, zeros and
+    /// duplicates dropped (as F4's setup does), holding every term as a sparse key and its
+    /// coefficient and no full-width term: one read of each input monomial, on a team of `workers`
+    /// where that is more than one. Refused unless every term fits a key and keys compare under
+    /// `order`; stopped once `stop` holds, asked before and after the pass.
+    pub(crate) fn from_generators_sparse(
+        generators: &[MultivariatePolynomial<N, F>],
+        order: MonomialOrder,
+        workers: usize,
+        stop: &dyn Fn() -> bool,
+    ) -> SparseSetup<N, F> {
+        use super::sparse_symbolic::{SparseKey, SparseTerms};
+        if N < super::sparse_symbolic::MIN_VARIABLES || !SparseKey::orders(order) {
+            return SparseSetup::Refused;
+        }
+        if stop() {
+            return SparseSetup::Stopped;
+        }
+        let nonzero: Vec<&MultivariatePolynomial<N, F>> =
+            generators.iter().filter(|p| !p.is_zero()).collect();
+        let job = SparseElementsJob {
+            generators: &nonzero,
+            order,
+            workers,
+        };
+        let built = if workers > 1 && nonzero.len() > 1 {
+            F::run_concurrent(job).unwrap_or_else(|job| job.serial())
+        } else {
+            job.serial()
+        };
+        if stop() {
+            return SparseSetup::Stopped;
+        }
+        let Some(elements) = built.into_iter().collect::<Option<Vec<_>>>() else {
+            return SparseSetup::Refused;
+        };
+
+        // Duplicates are dropped as `basis.contains` drops them: equal polynomials have equal
+        // sorted terms. Bucketed by length and lead so that the comparison is rarely made.
+        let mut seen: std::collections::HashMap<(usize, SparseKey), Vec<usize>> =
+            std::collections::HashMap::new();
+        let mut kept: Vec<usize> = Vec::with_capacity(elements.len());
+        for (index, terms) in elements.iter().enumerate() {
+            let bucket = seen.entry((terms.len(), terms[0].0)).or_default();
+            if bucket.iter().all(|&other| elements[other] != *terms) {
+                bucket.push(index);
+                kept.push(index);
+            }
+        }
+
+        let total: usize = kept.iter().map(|&index| elements[index].len()).sum();
+        let mut keys = SparseTerms::new();
+        let mut coefficients = Vec::with_capacity(total);
+        let mut leads = Vec::with_capacity(kept.len());
+        for &index in &kept {
+            let terms = &elements[index];
+            keys.push_keys(terms.iter().map(|&(key, _)| key));
+            coefficients.extend(terms.iter().map(|&(_, coefficient)| coefficient));
+            leads.push(MonicElement {
+                leading_monomial: terms[0].0.monomial(),
+                terms: Vec::new(),
+            });
+        }
+        SparseSetup::Built(Box::new(Self {
+            elements: leads,
+            order,
+            divmask: None,
+            supports: None,
+            sparse_terms: Some(keys),
+            store: Some(SparseStore { coefficients }),
+        }))
+    }
+
+    /// #2522: whether the basis keeps its terms as sparse keys alone.
+    pub(crate) fn stores_sparse(&self) -> bool {
+        self.store.is_some()
+    }
+
+    /// The full-width terms the basis holds.
+    #[cfg(test)]
+    pub(crate) fn held_full_width_terms(&self) -> usize {
+        self.elements.iter().map(|e| e.terms.len()).sum()
+    }
+
+    /// Element `index`'s leading monomial, which no basis writes on request.
+    pub(crate) fn leading_monomial(&self, index: usize) -> &Monomial<N> {
+        &self.elements[index].leading_monomial
+    }
+
+    /// How many terms element `index` has.
+    pub(crate) fn term_count(&self, index: usize) -> usize {
+        match (&self.store, &self.sparse_terms) {
+            (Some(_), Some(keys)) => keys.element_range(index).len(),
+            _ => self.elements[index].terms.len(),
+        }
+    }
+
+    /// Element `index`'s coefficients in its term order, in a basis that stores keys.
+    pub(crate) fn stored_coefficients(&self, index: usize) -> Option<&[F]> {
+        match (&self.store, &self.sparse_terms) {
+            (Some(store), Some(keys)) => Some(&store.coefficients[keys.element_range(index)]),
+            _ => None,
+        }
+    }
+
+    /// Element `index`'s terms at full width, written from its keys in a basis that stores them.
+    fn full_terms(&self, index: usize) -> Vec<(Monomial<N>, F)> {
+        match (&self.store, &self.sparse_terms) {
+            (Some(store), Some(keys)) => {
+                let range = keys.element_range(index);
+                (keys.element_keys(index).iter())
+                    .zip(&store.coefficients[range])
+                    .map(|(key, &coefficient)| (key.monomial(), coefficient))
+                    .collect()
+            }
+            _ => self.elements[index].terms.clone(),
+        }
+    }
+
+    /// #2522: append one element given as its keys, already strictly descending under the
+    /// basis's order, to a basis that stores keys, scaling it monic.
+    ///
+    /// # Panics
+    /// If the basis does not store keys, or `terms` is empty or has a zero leading coefficient.
+    pub(crate) fn push_sparse(&mut self, terms: Vec<SparseTerm<F>>) {
+        assert!(!terms.is_empty(), "a zero row has no leading monomial");
+        debug_assert!(
+            (terms.windows(2))
+                .all(|pair| pair[0].0.cmp_in(&pair[1].0, self.order) == Some(Ordering::Greater)),
+            "terms are not strictly descending under {}",
+            self.order.name()
+        );
+        let leading_coefficient = terms[0].1;
+        assert!(!leading_coefficient.is_zero(), "zero leading coefficient");
+        let inverse = leading_coefficient.inverse();
+        let (Some(store), Some(keys)) = (self.store.as_mut(), self.sparse_terms.as_mut()) else {
+            panic!("push_sparse on a basis that does not store keys");
+        };
+        keys.push_keys(terms.iter().map(|&(key, _)| key));
+        store
+            .coefficients
+            .extend(terms.iter().map(|&(_, coefficient)| coefficient * inverse));
+        self.elements.push(MonicElement {
+            leading_monomial: terms[0].0.monomial(),
+            terms: Vec::new(),
+        });
+        self.refresh_divmask_leads();
+        self.refresh_supports();
+    }
+
+    /// #2522: write every element's terms at full width and stop storing keys, so the basis holds
+    /// what [`MonicBasis::new`] would have. The keys stay as the closure's index. A no-op on a
+    /// basis that does not store keys.
+    pub(crate) fn spill(&mut self) {
+        if self.store.is_none() {
+            return;
+        }
+        for index in 0..self.elements.len() {
+            self.elements[index].terms = self.full_terms(index);
+        }
+        self.store = None;
     }
 
     /// The order the basis was prepared under.
@@ -622,6 +869,51 @@ impl<const N: usize, F: FiniteField> MonicBasis<N, F> {
     /// If any stored field disagrees with its recomputation.
     #[cfg(debug_assertions)]
     pub(crate) fn check(&self) {
+        if let (Some(store), Some(keys)) = (&self.store, &self.sparse_terms) {
+            // #2522: the keys are the terms, so the checks below run on what they write.
+            assert_eq!(keys.len(), self.elements.len(), "MonicBasis: keys lag");
+            for (index, element) in self.elements.iter().enumerate() {
+                assert!(element.terms.is_empty(), "element {index} holds full terms");
+            }
+            let stored = keys
+                .len()
+                .checked_sub(1)
+                .map_or(0, |last| keys.element_range(last).end);
+            assert_eq!(
+                store.coefficients.len(),
+                stored,
+                "MonicBasis: coefficients and keys disagree in length"
+            );
+            // The same checks as below, on the keys: each element monic, nonzero and strictly
+            // descending, its lead the first key's monomial.
+            for (index, element) in self.elements.iter().enumerate() {
+                let (terms, coefficients) = (
+                    keys.element_keys(index),
+                    &store.coefficients[keys.element_range(index)],
+                );
+                assert!(!terms.is_empty(), "MonicBasis element {index}: no terms");
+                assert_eq!(
+                    element.leading_monomial,
+                    terms[0].monomial(),
+                    "MonicBasis element {index}: leading_monomial disagrees with its first key"
+                );
+                assert!(
+                    coefficients[0].is_one(),
+                    "MonicBasis element {index}: not monic"
+                );
+                assert!(
+                    coefficients.iter().all(|c| !c.is_zero()),
+                    "MonicBasis element {index}: a zero coefficient"
+                );
+                assert!(
+                    (terms.windows(2)).all(|pair| pair[0].cmp_in(&pair[1], self.order)
+                        == Some(Ordering::Greater)),
+                    "MonicBasis element {index}: keys not strictly descending under {}",
+                    self.order.name()
+                );
+            }
+            return;
+        }
         for (index, element) in self.elements.iter().enumerate() {
             assert!(
                 !element.terms.is_empty(),
@@ -704,7 +996,16 @@ impl<const N: usize, F: FiniteField> MonicBasis<N, F> {
         self.elements.is_empty()
     }
 
+    /// Element `index`.
+    ///
+    /// # Panics
+    /// Inside F4, on a wide ring whose basis keeps its terms as sparse keys (#2522); F4 writes them
+    /// at full width before it hands the basis to an observer that reads it.
     pub fn element(&self, index: usize) -> &MonicElement<N, F> {
+        assert!(
+            self.store.is_none(),
+            "MonicBasis::element on a basis that stores sparse keys; spill it first"
+        );
         &self.elements[index]
     }
 
@@ -724,6 +1025,13 @@ impl<const N: usize, F: FiniteField> MonicBasis<N, F> {
             self.order.name(),
             order.name()
         );
+        if self.store.is_some() {
+            if let Some(terms) = sparse_monic(polynomial, order, Vec::new()) {
+                self.push_sparse(terms);
+                return;
+            }
+            self.spill();
+        }
         let appended = Self::new(std::slice::from_ref(polynomial), order);
         self.elements.extend(appended.elements);
         self.refresh_divmask_leads();
@@ -746,6 +1054,17 @@ impl<const N: usize, F: FiniteField> MonicBasis<N, F> {
             "terms are not strictly descending under {}",
             self.order.name()
         );
+        if self.store.is_some() {
+            use super::sparse_symbolic::SparseKey;
+            let keyed: Option<Vec<SparseTerm<F>>> = (terms.iter())
+                .map(|(monomial, coefficient)| Some((SparseKey::of(monomial)?, *coefficient)))
+                .collect();
+            if let Some(keyed) = keyed {
+                self.push_sparse(keyed);
+                return;
+            }
+            self.spill();
+        }
         let leading_coefficient = terms[0].1;
         assert!(!leading_coefficient.is_zero(), "zero leading coefficient");
         if leading_coefficient != F::ONE {
@@ -766,7 +1085,16 @@ impl<const N: usize, F: FiniteField> MonicBasis<N, F> {
     /// Element `index` as a polynomial: the form the returned basis and interreduction read.
     pub(crate) fn polynomial(&self, index: usize) -> MultivariatePolynomial<N, F> {
         // An element's monomials are distinct and its coefficients nonzero.
-        MultivariatePolynomial::from_distinct_terms(self.elements[index].terms.iter().copied())
+        match (&self.store, &self.sparse_terms) {
+            (Some(store), Some(keys)) => MultivariatePolynomial::from_distinct_terms(
+                (keys.element_keys(index).iter())
+                    .zip(&store.coefficients[keys.element_range(index)])
+                    .map(|(key, &coefficient)| (key.monomial(), coefficient)),
+            ),
+            _ => MultivariatePolynomial::from_distinct_terms(
+                self.elements[index].terms.iter().copied(),
+            ),
+        }
     }
 
     /// Index the leading monomials' supports for the first-applicable reducer search (#1937).
@@ -792,7 +1120,7 @@ impl<const N: usize, F: FiniteField> MonicBasis<N, F> {
     /// [`F4Reduction::sparse_symbolic`](super::F4Reduction::sparse_symbolic)). Only above 32
     /// variables, as `F4Pairs::sparse_leads`: the closure, its rows and its counters are the same.
     pub fn index_sparse_terms(&mut self) {
-        if N < super::sparse_symbolic::MIN_VARIABLES {
+        if N < super::sparse_symbolic::MIN_VARIABLES || self.store.is_some() {
             return;
         }
         self.sparse_terms = Some(super::sparse_symbolic::SparseTerms::new());
@@ -1012,11 +1340,7 @@ impl<const N: usize, F: FiniteField> MonicBasis<N, F> {
             let beats_the_best = match best {
                 None => true,
                 Some((incumbent, _)) => {
-                    element
-                        .terms
-                        .len()
-                        .cmp(&self.elements[incumbent].terms.len())
-                        == wanted
+                    self.term_count(index).cmp(&self.term_count(incumbent)) == wanted
                 }
             };
             if beats_the_best {
@@ -1097,7 +1421,9 @@ impl<const N: usize, F: FiniteField> MonicBasis<N, F> {
         multiplier: &Monomial<N>,
     ) -> impl Iterator<Item = (Monomial<N>, F)> + '_ {
         let multiplier = *multiplier;
-        self.elements[index]
+        // The full-width closures read this per term, so it stays a bare map; a basis that stores
+        // keys is spilled before any of them runs (#2522).
+        self.element(index)
             .terms
             .iter()
             .map(move |(monomial, coefficient)| (monomial * &multiplier, *coefficient))
@@ -1211,7 +1537,7 @@ impl<const N: usize> Preprocessed<N> {
         index: usize,
     ) -> Monomial<N> {
         let row = &self.rows[index];
-        &basis.element(row.basis_index).leading_monomial * &row.multiplier
+        basis.leading_monomial(row.basis_index) * &row.multiplier
     }
 }
 
@@ -1346,10 +1672,9 @@ pub(crate) fn symbolic_preprocessing_seeded_stoppable<const N: usize, F: FiniteF
                 let mut indices: Vec<_> = (0..basis.len()).collect();
                 let end = count.min(indices.len());
                 indices[..end].sort_by(|&i, &j| {
-                    basis.order().cmp(
-                        &basis.element(i).leading_monomial,
-                        &basis.element(j).leading_monomial,
-                    )
+                    basis
+                        .order()
+                        .cmp(basis.leading_monomial(i), basis.leading_monomial(j))
                 });
                 indices
             })
@@ -1371,7 +1696,7 @@ pub(crate) fn symbolic_preprocessing_seeded_stoppable<const N: usize, F: FiniteF
         for basis_index in [pair.left, pair.right] {
             let multiplier = pair
                 .lcm
-                .checked_div(&basis.element(basis_index).leading_monomial)
+                .checked_div(basis.leading_monomial(basis_index))
                 .expect("a pair's lcm is divisible by each of its leading monomials");
             // A repeated identity is exactly the same monic polynomial multiple, not merely
             // a row with the same lead. Its retained copy still spans every pair relation.
@@ -1506,7 +1831,7 @@ pub(crate) fn interreduction_rows<const N: usize, F: FiniteField>(
             // so a row's origin is still recoverable.
             kind: RowKind::PairComponent { pair: basis_index },
         });
-        covered.insert(basis.element(basis_index).leading_monomial);
+        covered.insert(*basis.leading_monomial(basis_index));
     }
 
     close_over_rows(
@@ -1568,6 +1893,19 @@ fn close_over_rows<const N: usize, F: FiniteField>(
             }
         }
     }
+    // #2522: a basis that stores keys reaches the full-width closure only in the batch whose
+    // closure outgrew them; it is spilled at the next batch, and this one reads a spilled copy.
+    let spilled;
+    let basis = if basis.stores_sparse() {
+        spilled = {
+            let mut copy = basis.clone();
+            copy.spill();
+            copy
+        };
+        &spilled
+    } else {
+        basis
+    };
 
     // The interner the queue deduplicates through. It assigns each distinct monomial a handle as a
     // side effect of the test it was already making, which is the whole of #621: `term_handles`
@@ -1603,7 +1941,7 @@ fn close_over_rows<const N: usize, F: FiniteField>(
             indices.iter().find_map(|&index| {
                 counts.divisor_scan_steps += 1;
                 monomial
-                    .checked_div(&basis.element(index).leading_monomial)
+                    .checked_div(basis.leading_monomial(index))
                     .map(|multiplier| (index, multiplier))
             })
         } else {
@@ -1785,7 +2123,7 @@ pub fn symbolic_preprocessing_level_parallel_measured<const N: usize, F: FiniteF
         for basis_index in [pair.left, pair.right] {
             let multiplier = pair
                 .lcm
-                .checked_div(&basis.element(basis_index).leading_monomial)
+                .checked_div(basis.leading_monomial(basis_index))
                 .expect("a pair's lcm is divisible by each of its leading monomials");
             rows.push(PreprocessedRow {
                 multiplier,
@@ -1969,7 +2307,7 @@ pub(crate) fn symbolic_preprocessing_pop_deduplicated<const N: usize, F: FiniteF
         for basis_index in [pair.left, pair.right] {
             let multiplier = pair
                 .lcm
-                .checked_div(&basis.element(basis_index).leading_monomial)
+                .checked_div(basis.leading_monomial(basis_index))
                 .expect("a pair's lcm is divisible by each of its leading monomials");
             if rows.len() == max_rows {
                 return Err(RowBudgetExceeded { limit: max_rows });
