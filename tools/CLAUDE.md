@@ -25,7 +25,7 @@ a new script: most needs already have one.
 | A planted MinRank pencil: Kipnis–Shamir, minors or support-minors equations, or checking a point | `minrank_corpus.py` (catalog, msolve input, planted assignment), `minrank_pencil.py verify` |
 | Install or drive another engine | `external/provision*.sh`, `external/env.sh`, the `external/*-driver` crates |
 | What a diff makes CI run | `ci-scope.sh`; research feature sets are in `ci-research.sh` |
-| What the lib test harness build took in memory on CI | `ci-harness-memory.sh -- COMMAND…`: peak RSS and peak swap to the step summary, a warning past 1 GiB of swap (#2167) |
+| What the lib test harness build took in memory on CI | `ci-harness-memory.sh -- COMMAND…`: peak RSS and peak swap to the step summary, a warning past 3 GiB of swap (#2167) |
 | Repository checks | `check-agent-authorship.sh`, `check-measurement-provenance.sh`, `check-driver-profiles.py`, `check-research-features.py`, `check-research-imports.py`, `changelog.py check`, `research-index.py --check` |
 | Size and readers of `research/` | `records-inventory.py` |
 

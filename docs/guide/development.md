@@ -326,10 +326,11 @@ That took the harness from 15.99 GiB to 14.99 on one job (bench host, `d9fdab76`
 another width adds it after `harness`, or goes in an integration test.
 
 `Build and test` runs the harness build under `tools/ci-harness-memory.sh`, which writes the
-build's peak RSS and its peak swap to the step summary and warns when the swap passes 1 GiB. Read
-the swap, not the RSS: once the build swaps, its resident peak stops growing with it. With the
-dispatch change the hosted runner read 14.40 GiB RSS and 0.36 GiB of swap (`3cd00f0b`, run
-52700825584), against 1.5 to 2.2 GiB of swap on one job before it.
+build's peak RSS and its peak swap to the step summary and warns when the swap passes 3 GiB.
+Once the build swaps, its resident peak stops growing with it, so the swap is the figure that
+grows, but it is noisy: with the dispatch change two hosted runs read 14.40 and 14.37 GiB RSS with
+0.36 and 2.23 GiB of swap (`3cd00f0b`, run 52700825584; `e9447e61`, run 52704904567).
+#2526's probe read 1.5 to 2.2 GiB of swap on one job before it (a cgroup figure, not this one).
 
 A job that ends with exit code 143, loses its runner, or sits in its build step past an hour is
 the harness having grown, not a flaky runner. Measure the compile before retrying it:

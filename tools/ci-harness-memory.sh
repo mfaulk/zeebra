@@ -8,7 +8,7 @@
 # cannot show growth there: once the build swaps, RSS stops rising with it. So this also samples
 # the swap in use once a second, and the figure that grows is the peak swap above where the build
 # started. Both go to stdout and to `$GITHUB_STEP_SUMMARY`, and a peak swap above
-# `ZEEBRA_HARNESS_SWAP_WARN_MIB` (default 1024) is a `::warning::` annotation on the run.
+# `ZEEBRA_HARNESS_SWAP_WARN_MIB` (default 3072) is a `::warning::` annotation on the run.
 #
 # The exit status is the command's. `ZEEBRA_MEMINFO` replaces /proc/meminfo, for the test.
 set -uo pipefail
@@ -20,7 +20,7 @@ fi
 shift
 
 meminfo="${ZEEBRA_MEMINFO:-/proc/meminfo}"
-warn_mib="${ZEEBRA_HARNESS_SWAP_WARN_MIB:-1024}"
+warn_mib="${ZEEBRA_HARNESS_SWAP_WARN_MIB:-3072}"
 scratch="$(mktemp -d)"
 trap 'rm -rf "$scratch"' EXIT
 

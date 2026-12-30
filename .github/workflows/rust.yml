@@ -102,8 +102,9 @@ jobs:
           echo 25 | sudo tee /sys/module/zswap/parameters/max_pool_percent
           echo 1 | sudo tee /sys/module/zswap/parameters/enabled
           free -g
-      # The script reports the build's peak RSS and peak swap, and warns past 1 GiB of swap: after
-      # #2167's dispatch change the build swapped 0.36 GiB here, and 1.5 to 2.2 GiB before it.
+      # The script reports the build's peak RSS and peak swap, and warns past 3 GiB of swap. After
+      # #2167's dispatch change two runs swapped 0.36 and 2.23 GiB here (14.4 GiB RSS both), so
+      # the swap is noisy and the warning is for growth well past that, not for any swap at all.
       - name: Build the library test harness
         if: needs.changes.outputs.rust == 'true'
         run: bash tools/ci-harness-memory.sh -- cargo test --lib --no-run --timings -j1
