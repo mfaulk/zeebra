@@ -66,7 +66,6 @@ import bench_placement  # noqa: E402
 import campaign_manifest as campaign  # noqa: E402
 import corpus_lineage  # noqa: E402
 import m34_public_corpus as public  # noqa: E402
-import permutation_corpus  # noqa: E402
 import point_pipeline  # noqa: E402
 from research_records import sha256_file  # noqa: E402
 
@@ -253,9 +252,14 @@ def build(entry, binaries, revision):
     """The rung's input as a `corpus-instance-v1` record under the rung's id."""
     kind, row = entry['source']['kind'], entry['row']
     if kind == 'permutation':
+        # The generator left the repository with #2533 (2c8467f2 is the last commit that carried
+        # it): a rung is read from the frozen catalog of #2532, and one it does not hold under the
+        # rung's id and task cannot be rebuilt here.
         task = 'T-PT1' if row.startswith('pt-') else 'T-GB-conv'
-        record = permutation_corpus.record(entry['source']['name'], entry['field'], revision, task=task)
-        return dict(record, id=row)
+        record = campaign.frozen_record(row)
+        if record['task'] != task:
+            raise ValueError(f"{row}: the frozen catalog holds it under {record['task']}, not {task}")
+        return record
     if binaries is None:
         raise ValueError(f'{row} needs --bin (sig_f4_study, lex_pipeline)')
     if kind == 'chain':
@@ -628,6 +632,11 @@ def ladder_table():
     return '\n'.join(lines)
 
 
+def stand_in(entry):
+    """The self-test's record for a `pt-` rung: the catalog's row of the same model, under the rung's id."""
+    return dict(campaign.frozen_record(entry['row'].removeprefix('pt-')), id=entry['row'])
+
+
 def self_test():
     assert [e['d'] for e in LADDER] == sorted(e['d'] for e in LADDER)
     assert len({e['row'] for e in LADDER}) == len(LADDER) == 18
@@ -651,11 +660,18 @@ def self_test():
     held = [e['row'] for e in LADDER if e['held_out']]
     assert len(held) == 4 and all(JOBS[by_row[r]['job']]['repetitions'] == 9 for r in held)
     # A rung's record, its frozen record and the digests that tie them.
+    # A permutation rung comes from the frozen catalog; one the catalog lacks is refused, and the
+    # self-test stands such a rung on the catalog's record of the same system under another task.
+    assert build(by_row['feistel-mimc-r9@w59'], None, '0' * 40)['id'] == 'feistel-mimc-r9@w59'
     entry = by_row['pt-feistel-mimc-r7@w59']
-    record = build(entry, None, '0' * 40)
+    try:
+        build(entry, None, '0' * 40)
+    except ValueError as e:
+        assert 'no frozen catalog record' in str(e)
+    else:
+        raise AssertionError('a rung outside the frozen catalog was built')
+    record = stand_in(entry)
     assert record['id'] == entry['row'] and len(record['variables']) == 7
-    assert build(dict(entry, row='x'), None, 'f' * 40)['normalized_input_digest'] \
-        == record['normalized_input_digest']
     frozen = frozen_record(record, record['equations'], 'a' * 64, '0' * 40)
     assert frozen['id'] == 'frozen-pt-feistel-mimc-r7@w59'
     assert frozen['normalized_input_digest'] == record['normalized_input_digest']
@@ -715,7 +731,7 @@ def self_test():
         synthetic(scratch / 'sys')
         os.environ['ZEEBRA_BENCH_RESERVE_SYS'] = str(scratch / 'sys')
         entry = by_row['pt-poseidon2-rf2-rp3-s0@koalabear']
-        record = build(entry, None, '0' * 40)
+        record = stand_in(entry)
         out = scratch / 'frozen' / name(entry['row'])
         out.mkdir(parents=True)
         (out / 'record.json').write_text(json.dumps([record]))

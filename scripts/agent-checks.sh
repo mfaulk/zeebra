@@ -130,6 +130,8 @@ check bash tools/check-measurement-provenance.sh
 check python3 tools/check-driver-profiles.py
 check python3 tools/changelog.py check
 check python3 tools/check-research-features.py
+# The nightly research sets' Python, read and not run: a module deleted under them fails here (#2621).
+check python3 tools/check-research-imports.py
 check python3 tools/research-index.py --check
 
 [[ "$list" == true ]] && exit 0
