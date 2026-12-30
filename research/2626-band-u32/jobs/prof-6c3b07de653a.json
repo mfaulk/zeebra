@@ -1,0 +1,162 @@
+{
+ "schema": "bench-job-manifest-v1",
+ "mode": "dev",
+ "context": {
+  "issue": 2626,
+  "agent": "agent-a8fbe2b6b717613fb@perf/2626-u32-band",
+  "job": "m48-p-build-prof"
+ },
+ "arms": [
+  {
+   "name": "prof-z0",
+   "commit": "8c8b6836a0e582c626f75b365193806cadbd0fe6",
+   "binary": "/usr/bin/perf",
+   "sha256": "09b125b160f714336247f2ec72591650ea99cd3120e2e0e83bc90afdb152e927",
+   "configuration": "perf-record",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "the host perf; the solver is pinned: git archive 8c8b6836a0e582c626f75b365193806cadbd0fe6 | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix (research/2626-band-u32/build.sh for the candidate, research/2624-baseline/build.sh for Z0)",
+    "comparand": "perf version 7.3.4-200.fc44.x86_64 at /usr/bin/perf, sha256 09b125b160f714336247f2ec72591650ea99cd3120e2e0e83bc90afdb152e927, around Z0 m34_matrix"
+   },
+   "pinned": {
+    "z0": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/a4b53f905b4ed8bc9d53fcca1ea6c62343de1758d41ba101945d6bb67dcae387/m34_matrix",
+     "sha256": "a4b53f905b4ed8bc9d53fcca1ea6c62343de1758d41ba101945d6bb67dcae387"
+    }
+   },
+   "instances": [
+    "m31/mq-dense-20-s20"
+   ],
+   "argv": [
+    "record",
+    "-q",
+    "-e",
+    "cycles:u",
+    "-F",
+    "1999",
+    "-o",
+    "/buildcache/bench-jobs/work-2626/profile/prof-z0/{slug}-{workers}.perf.data",
+    "--",
+    "{pinned[z0]}",
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--task",
+    "gb",
+    "--engine",
+    "adaptive",
+    "--wall-s",
+    "1740",
+    "--live-budget-mb",
+    "68720",
+    "--matrix-side",
+    "100000000",
+    "--conversion-mb",
+    "68720",
+    "--conversion-dimension",
+    "40000",
+    "--memory-ceiling",
+    "{rss_bytes}"
+   ]
+  },
+  {
+   "name": "prof-cand",
+   "commit": "478dbc3d10e5523953f1b753ee484b7aa369f91e",
+   "binary": "/usr/bin/perf",
+   "sha256": "09b125b160f714336247f2ec72591650ea99cd3120e2e0e83bc90afdb152e927",
+   "configuration": "perf-record",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "the host perf; the solver is pinned: git archive 478dbc3d10e5523953f1b753ee484b7aa369f91e | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix (research/2626-band-u32/build.sh for the candidate, research/2624-baseline/build.sh for Z0)",
+    "comparand": "perf version 7.3.4-200.fc44.x86_64 at /usr/bin/perf, sha256 09b125b160f714336247f2ec72591650ea99cd3120e2e0e83bc90afdb152e927, around Z0 m34_matrix"
+   },
+   "pinned": {
+    "z0": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/2926054722245124d4b4c2c661e9f98cacd57e8028e7fab8938c384f56382af6/m34_matrix",
+     "sha256": "2926054722245124d4b4c2c661e9f98cacd57e8028e7fab8938c384f56382af6"
+    }
+   },
+   "instances": [
+    "m31/mq-dense-20-s20"
+   ],
+   "argv": [
+    "record",
+    "-q",
+    "-e",
+    "cycles:u",
+    "-F",
+    "1999",
+    "-o",
+    "/buildcache/bench-jobs/work-2626/profile/prof-cand/{slug}-{workers}.perf.data",
+    "--",
+    "{pinned[z0]}",
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--task",
+    "gb",
+    "--engine",
+    "adaptive",
+    "--wall-s",
+    "1740",
+    "--live-budget-mb",
+    "68720",
+    "--matrix-side",
+    "100000000",
+    "--conversion-mb",
+    "68720",
+    "--conversion-dimension",
+    "40000",
+    "--memory-ceiling",
+    "{rss_bytes}"
+   ]
+  }
+ ],
+ "instances": [
+  {
+   "name": "m31/mq-dense-20-s20",
+   "params": {
+    "id": "mq-dense-20-s20@m31",
+    "slug": "m31__mq-dense-20-s20"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/058e144f15d17dec133718a11c51888c6cea7faa088371bc4e3be530425a04fb/m31__mq-dense-20-s20.record.json",
+     "sha256": "058e144f15d17dec133718a11c51888c6cea7faa088371bc4e3be530425a04fb"
+    }
+   }
+  }
+ ],
+ "run": {
+  "workers": [
+   1,
+   8
+  ],
+  "cpus": "8-39",
+  "placement": "whole-ccd",
+  "repetitions": 1,
+  "interleave": "rotate",
+  "seeds": [
+   0
+  ],
+  "retries": 0,
+  "mode_wait_seconds": 3600,
+  "limits": {
+   "wall_seconds": 2070,
+   "rss_bytes": 68719476736,
+   "memory_max_bytes": 73014444032,
+   "kill_after_seconds": 60,
+   "live_bytes": null,
+   "output_bytes": 1073741824,
+   "aggregate_wall_seconds": 2430
+  }
+ }
+}
