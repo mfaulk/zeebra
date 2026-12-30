@@ -622,19 +622,41 @@ unsafe fn dense_avx2<const W: usize>(cells: &mut [u32], values: &[u32], k: &Mult
         }
         return;
     }
+    let mut spare = [0u32; BAND_ROWS];
+    // A pair of columns is one 256-bit move when the first is even; an odd start goes alone, so
+    // that no move splits a cache line.
+    let (cells, values) = if cells.as_ptr().align_offset(32) != 0 && !values.is_empty() {
+        // SAFETY: the first column's four lanes; `spare` is four lanes of its own.
+        step4x2_avx2(cells.as_mut_ptr(), spare.as_mut_ptr(), values[0], 0, &k);
+        (&mut cells[BAND_ROWS..], &values[1..])
+    } else {
+        (cells, values)
+    };
     let (pairs, rest) = cells.as_chunks_mut::<{ 2 * BAND_ROWS }>();
     let (value_pairs, _) = values.as_chunks::<2>();
     for (pair, &[first, second]) in pairs.iter_mut().zip(value_pairs) {
-        // SAFETY: the two halves of one chunk.
-        let a = pair.as_mut_ptr();
-        step4x2_avx2(a, a.add(BAND_ROWS), first, second, &k);
+        // SAFETY: two adjacent columns from an even one, 32-byte aligned in the lines.
+        pair4_avx2(pair.as_mut_ptr(), first, second, &k);
     }
     if !rest.is_empty() {
-        let mut spare = [0u32; BAND_ROWS];
         let value = values[values.len() - 1];
         // SAFETY: `rest` is the last column's four lanes.
         step4x2_avx2(rest.as_mut_ptr(), spare.as_mut_ptr(), value, 0, &k);
     }
+}
+
+/// Two adjacent columns of a four-row band, `first` the even one's value.
+///
+/// # Safety
+/// The CPU runs AVX2, and `at` is eight writable lanes on a 32-byte boundary.
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2")]
+#[inline]
+unsafe fn pair4_avx2(at: *mut u32, first: u32, second: u32, k: &Avx2Constants) {
+    use core::arch::x86_64::*;
+    let at = at.cast::<__m256i>();
+    let values = _mm256_set_m128i(_mm_set1_epi32(second as i32), _mm_set1_epi32(first as i32));
+    _mm256_store_si256(at, shoup_avx2(_mm256_load_si256(at), values, k));
 }
 
 #[cfg(target_arch = "x86_64")]
@@ -1246,7 +1268,7 @@ mod tests {
     }
 
     /// The step a band detects, and the portable one, leave every cell at the residue the old
-    /// `u64` kernel leaves it at, on sparse and dense pivots of even and odd length, in bands of
+    /// `u64` kernel leaves it at, on sparse and dense pivots of even and odd length and start, in bands of
     /// four and eight rows, at every checked prime: cells, values and multipliers at both ends
     /// of `[0, p)`, and zero multipliers.
     #[test]
@@ -1282,7 +1304,10 @@ mod tests {
                     let values = (0..len)
                         .map(|_| edge(&mut rng, u64::from(p)) as u32)
                         .collect();
-                    Pivot::Dense { start: 9, values }
+                    Pivot::Dense {
+                        start: 8 + (round / 4 % 2) as u32,
+                        values,
+                    }
                 };
                 let cells = flat(&mut lines);
                 let mut wide: Vec<u64> = cells.iter().map(|&x| u64::from(x)).collect();

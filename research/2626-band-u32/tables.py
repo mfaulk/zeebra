@@ -63,7 +63,7 @@ def prof(job_dir):
     work = pathlib.Path('/buildcache/bench-jobs/work-2626/profile')
     print('| Arm | Workers | cycles:u | kernel share | kernel cycles / product | top symbol (share) |')
     print('|---|--:|--:|--:|--:|---|')
-    for arm in ('prof-z0', 'prof-cand'):
+    for arm in ('prof-z0', 'prof-cand', 'prof8-z0', 'prof8-cand'):
         for data in sorted((work / arm).glob('*.perf.data')):
             slug, workers = data.name.removesuffix('.perf.data').rsplit('-', 1)
             row = slug.replace('__', '/')
