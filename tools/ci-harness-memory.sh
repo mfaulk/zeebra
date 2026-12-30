@@ -56,8 +56,11 @@ wait "$sampler" 2>/dev/null
 rss_kib="$(awk '/Maximum resident set size/ { print $NF }' "$scratch/time" 2>/dev/null)"
 swap_kib="$(cat "$scratch/swap")"
 gib() { awk -v k="$1" 'BEGIN { printf "%.2f GiB", k / 1048576 }'; }
-line="Harness build: largest process peak RSS ${rss_kib:+$(gib "$rss_kib")}${rss_kib:-unavailable}"
-line+=", peak swap in use $(gib "$swap_kib") (#2167)"
+rss="unavailable"
+if [[ -n "$rss_kib" ]]; then
+    rss="$(gib "$rss_kib")"
+fi
+line="Harness build: largest process peak RSS $rss, peak swap in use $(gib "$swap_kib") (#2167)"
 echo "$line"
 if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
     echo "$line" >>"$GITHUB_STEP_SUMMARY"

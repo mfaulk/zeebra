@@ -17,6 +17,7 @@ meminfo 8388608 8388608
 out="$(ZEEBRA_MEMINFO="$work/meminfo" GITHUB_STEP_SUMMARY="$work/summary" bash "$SCRIPT" -- true)" ||
     fail "true exited $?"
 [[ "$out" == *"peak swap in use 0.00 GiB (#2167)"* ]] || fail "no swap line: $out"
+[[ "$out" =~ peak\ RSS\ ([0-9]+\.[0-9]{2}\ GiB|unavailable), ]] || fail "malformed RSS: $out"
 [[ "$out" != *"::warning::"* ]] || fail "warned on a clean build: $out"
 grep -q "peak swap in use 0.00 GiB" "$work/summary" || fail "nothing in the step summary"
 rc=0
