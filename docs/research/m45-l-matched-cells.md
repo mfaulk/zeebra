@@ -120,7 +120,7 @@ other bench job). Solve seconds are the engine's own `solve_ns`; the process wal
 
 | Cell | What was checked | Against | Result |
 |---|---|---|---|
-| Feistel-MiMC r10 | the lex basis' `reduced-basis-v1` digest, all attempts | a reduced lex basis derived from the input without an engine (`feistel_check.py`) | equal, `0cf2f7ea…e953` |
+| Feistel-MiMC r10 | the lex basis' `reduced-basis-v1` digest, all attempts | a reduced lex basis derived from the input without an engine (`feistel_check.py`, moved out in #2608) | equal, `0cf2f7ea…e953` |
 | Bilinear 8×8 | the grevlex basis' `reduced-basis-v1` digest | grobx's digest of its own basis | equal, `91fbdf8d…7957` |
 | Point | the 12 coordinates, all attempts | the reference permutation, every input equation, and grobx's point (`point_check.py`) | accepted, each one-coordinate mutation rejected, a zero of all 12 equations, equal to grobx's point |
 | MQ-16, Goldilocks | the grevlex basis' `reduced-basis-v1` digest | grobx's digest of its own basis | equal, `a4916110…27d6` |
@@ -128,7 +128,7 @@ other bench job). Solve seconds are the engine's own `solve_ns`; the process wal
 **The Feistel-MiMC basis has no comparand to agree with, so it is derived.** The row has ten
 unknowns and ten equations. The first holds `x2` and a cubic in `x1`; equation *i* holds
 `x_{i+1}`, a cubic in `x_i` and `x_{i−1}`, each linear one alone in its term; the last holds a
-cubic in `x10` and `x9`. `feistel_check.py` refuses a record of any other shape. Under lex with
+cubic in `x10` and `x9`. The script (moved out in #2608) refuses a record of any other shape. Under lex with
 `x1 > … > x10`:
 
 - The last equation gives `x9 = g9(x10)`, and equation *i* then gives `x_{i−1} = g_{i−1}(x10)`
@@ -141,8 +141,8 @@ So `{x_i − g_i, e}` generates the input's ideal. Its leading terms `x1, …, x
 pairwise coprime and every `g_i` has degree below 59,049, so it is the reduced lex Gröbner basis:
 10 elements, 88,591 terms. The script computes it in Python integers and hashes it with
 `tools/m34_public_corpus.py`'s `basis_digest`, the definition `m34_matrix`'s digest is held to.
-The two digests are equal. The script's own tests check the substitution on small chains by
-enumeration (`feistel_check_test.py`).
+The two digests are equal. The script's own tests checked the substitution on small chains by
+enumeration (moved out in #2608 with it).
 
 ## 4. Returned hours: MQ-16
 
