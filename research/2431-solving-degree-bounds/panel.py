@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """#2431: run `solving_degree_bounds` over the panel, one process a row, appending to a JSONL.
 
-    panel.py run --example BIN --catalog poseidon2.json --output panel.jsonl [--wall-s 600] [--only PREFIX]
+    panel.py run --example BIN --output panel.jsonl [--catalog FILE] [--wall-s 600] [--only PREFIX]
     panel.py rows
 
 A row is (field, row, seed, field-equations); `rows` lists them. `run` skips a row the output
@@ -29,7 +29,6 @@ PANEL = (
     + [('m31', 'mq-dense-%d' % n, 0, 'auto') for n in (8, 10, 12)]
     # Structured rows.
     + [('m31', 'katsura-%d' % n, 0, 'auto') for n in (6, 7, 8, 9, 10, 11)]
-    + [('goldilocks', 'poseidon2-rf2-rp%d-s0@goldilocks' % rp, 0, 'auto') for rp in (0, 1, 2)]
     # What adjoining x_i^q - x_i costs an engine when q > D, on one small row.
     + [('gf31', 'mq-homogeneous-6', 0, 'on')]
     # One rung further on each family, since every row above ran in seconds.
@@ -61,7 +60,7 @@ def main():
     sub.add_parser('rows')
     run = sub.add_parser('run')
     run.add_argument('--example', required=True)
-    run.add_argument('--catalog', required=True)
+    run.add_argument('--catalog', default=None)
     run.add_argument('--output', required=True)
     run.add_argument('--wall-s', type=int, default=600)
     run.add_argument('--workers', type=int, default=1)
@@ -77,8 +76,9 @@ def main():
         if k in seen or not k.startswith(args.only):
             continue
         argv = [args.example, '--field', field, '--row', row, '--seed', str(seed),
-                '--field-equations', fe, '--wall-s', str(args.wall_s), '--workers', str(args.workers),
-                '--catalog', args.catalog]
+                '--field-equations', fe, '--wall-s', str(args.wall_s), '--workers', str(args.workers)]
+        if args.catalog:
+            argv += ['--catalog', args.catalog]
         print(k, file=sys.stderr, flush=True)
         started = time.monotonic()
         try:

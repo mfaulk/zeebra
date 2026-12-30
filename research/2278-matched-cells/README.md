@@ -3,7 +3,7 @@
 The note is [`docs/research/m45-l-matched-cells.md`](../../docs/research/m45-l-matched-cells.md).
 This directory holds the comparand arms' queue as code (`plan.py`), the runner of the two lex
 cells (`lex_arm.py`), Zeebra's arms and the returned-hours cells (`zplan.py`), the checks of
-Zeebra's answers (`feistel_check.py`, `point_check.py`), the manifests as submitted (`jobs/`) and
+Zeebra's answers (`point_check.py`; `feistel_check.py` moved out in #2608, last at `d9fdab76`), the manifests as submitted (`jobs/`) and
 the records.
 
 **Zeebra:** `m34_matrix` at `1d0cf1e0` (the final tree of #2277, tag `measured/m45-final-tree`),
@@ -61,14 +61,13 @@ python3 research/2278-matched-cells/collect.py <job id>... > records/<name>.json
 **Checks, outside every arm's clock.**
 
 ```sh
-python3 research/2278-matched-cells/feistel_check.py --record <feistel record.json> --expect <lex basis_sha256>
-python3 research/2278-matched-cells/feistel_check_test.py        # five tests over small chains
 python3 research/2278-matched-cells/point_check.py --attempts <attempts.jsonl> --record <point record.json> \
     --comparand research/2278-matched-cells/records/point-from-reply.json
 ```
 
-- `feistel_check.py` derives the reduced lex basis of the Feistel-MiMC chain by back-substitution
-  in Python integers and prints its `reduced-basis-v1` digest; exit 1 when `--expect` differs.
+- `feistel_check.py` (moved out in #2608; the last commit that carried it is `d9fdab76`) derived
+  the reduced lex basis of the Feistel-MiMC row by back-substitution and printed its
+  `reduced-basis-v1` digest; its output stays in `records/feistel-check.json`.
 - `point_check.py` holds each point Zeebra returned to the reference permutation, to every
   equation of the record and to the point read from grobx's basis.
 
@@ -127,7 +126,7 @@ manifest's frozen identity; the two permutation rows are generated in Python.
 | `records/report-<job>.md` | `tools/bench-job report <job>` |
 | `records/point-from-reply.json` | The point read from grobx's kept lex basis by `point_from_reply.py` (`point-from-reply-2278-v1`) |
 | `records/zeebra-attempts.jsonl.gz` | `collect.py` over Zeebra's seven jobs and the grobx MQ-16 job: each attempt's reply as printed, with its verdict, contamination verdict, process wall and peak, and each job's stop record |
-| `records/feistel-check.json` | `feistel_check.py` on the Feistel-MiMC record against Zeebra's digest (`feistel-check-2278-v1`) |
+| `records/feistel-check.json` | `feistel_check.py` (moved out in #2608) on the Feistel-MiMC record against Zeebra's digest (`feistel-check-2278-v1`) |
 | `records/point-check.json` | `point_check.py` over the point attempts (`point-check-2278-v1`) |
 | `records/msolve-refusal-mq16-goldilocks.jsonl` | the two typed refusals on MQ-16 at Goldilocks |
 
