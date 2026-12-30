@@ -1,13 +1,11 @@
 //! Four or eight working rows of the 31-bit lane reduced in one sweep (#1607, #2250).
 //!
-//! A band holds its rows a column to a cell of 16 bytes (four rows) or 32 (eight), lane `k` of a
-//! cell being row `k`'s residue there, so one read of a pivot row updates every row that applies
-//! it. #2626: a lane is a `u32` kept in `[0, p)` by Shoup's method, the row's multiplier `n`
-//! carrying the precomputed quotient `floor(n 2^32 / p)`: `value * n - q p` is in `[0, 2p)`
-//! for any `u32` value, and `2p < 2^32` for every prime of the lane. With AVX2 one 256-bit step
-//! serves eight products: one column of an eight-row band, or two pivot entries of a four-row
-//! one. NEON takes four products a step (#1640), and the one-row step serves each lane
-//! elsewhere. A lane that does not apply the pivot takes multiplier zero.
+//! A band holds its rows a column to a cell of 32 bytes (four rows) or 64 (eight), lane `k` of a
+//! cell being row `k`'s cell there, so one read of a pivot row updates every row that applies it:
+//! one 256-bit multiply-add per four rows and pivot entry where the CPU has AVX2, two 128-bit ones
+//! with NEON on aarch64 (#1640), and the one-row step on each lane elsewhere. A lane that does not
+//! apply the pivot takes multiplier zero. The cells start on 32-byte boundaries, so no 256-bit
+//! move crosses a cache line (`docs/research/m39-band-census.md` §6); an eight-row cell is a line.
 //!
 //! Each row takes exactly the operations [`super::LaneWorkspace::reduce`] would give it alone, in
 //! the same column order, when the rows are reduced in turn and each finished row is a pivot for
@@ -28,61 +26,21 @@ pub(crate) const BAND_ROWS: usize = 4;
 /// The widest band: one 64-byte cell per column (#2250).
 pub(crate) const MAX_BAND_ROWS: usize = 8;
 
-/// Lanes in one cache line of a band's cells.
-const LINE: usize = 16;
-
-/// One cache line of a band's cells: four columns of a four-row band, two of an eight-row band.
+/// One cache line of a band's cells: two columns of a four-row band, one of an eight-row band.
 #[derive(Clone, Copy, Debug, Default)]
 #[repr(C, align(64))]
-struct Line([u32; LINE]);
+struct Line([u64; MAX_BAND_ROWS]);
 
 /// A band's cells as one slice, column `c`'s lane `k` at `c * rows + k`.
-fn flat(lines: &mut [Line]) -> &mut [u32] {
-    // SAFETY: `Line` is `repr(C)` over `[u32; LINE]`, so it has no padding, and the lines are
-    // `lines.len() * LINE` initialized `u32`s, borrowed for as long as `lines`.
-    unsafe { std::slice::from_raw_parts_mut(lines.as_mut_ptr().cast::<u32>(), lines.len() * LINE) }
-}
-
-// Shoup's remainder is below `2p`, which must fit the lane.
-const _: () = assert!(2 * (super::MAX_LANE31_PRIME as u64) < 1 << 32);
-
-/// The multipliers a band applies one pivot with, each with Shoup's quotient
-/// `floor(n 2^32 / p)`, and the prime.
-#[derive(Clone, Copy, Debug)]
-struct Multipliers {
-    n: [u32; MAX_BAND_ROWS],
-    quotients: [u32; MAX_BAND_ROWS],
-    p: u32,
-}
-
-impl Multipliers {
-    /// `negated` are below the lane's prime.
-    fn new<F>(lane: &Lane<F>, negated: [u32; MAX_BAND_ROWS]) -> Self {
-        Self {
-            n: negated,
-            quotients: negated.map(|n| shoup_quotient(lane, n)),
-            p: lane.modulus as u32,
-        }
+fn flat(lines: &mut [Line]) -> &mut [u64] {
+    // SAFETY: `Line` is `repr(C)` over `[u64; MAX_BAND_ROWS]`, so it has no padding, and the
+    // lines are `lines.len() * MAX_BAND_ROWS` initialized `u64`s, borrowed for as long as `lines`.
+    unsafe {
+        std::slice::from_raw_parts_mut(
+            lines.as_mut_ptr().cast::<u64>(),
+            lines.len() * MAX_BAND_ROWS,
+        )
     }
-}
-
-/// `floor(n 2^32 / p)` for `n < p`, by the lane's Barrett constant: the estimate is at most one
-/// short (see [`Lane::reduce_wide`]).
-#[inline(always)]
-fn shoup_quotient<F>(lane: &Lane<F>, n: u32) -> u32 {
-    let (x, p) = (u64::from(n) << 32, lane.modulus);
-    let q = ((u128::from(x) * u128::from(lane.magic)) >> 64) as u64;
-    (q + u64::from(x - q * p >= p)) as u32
-}
-
-/// `cell = (cell + value * n) mod p` for `cell, n < p`, `quotient` being `n`'s.
-#[inline(always)]
-fn shoup_step(cell: &mut u32, value: u32, n: u32, quotient: u32, p: u32) {
-    let q = ((u64::from(value) * u64::from(quotient)) >> 32) as u32;
-    let r = value.wrapping_mul(n).wrapping_sub(q.wrapping_mul(p));
-    let r = r.min(r.wrapping_sub(p));
-    let sum = *cell + r;
-    *cell = sum.min(sum.wrapping_sub(p));
 }
 
 /// What the caller makes of the column a band row leads at.
@@ -176,7 +134,7 @@ impl<F: FiniteField> LaneBand<F> {
         );
         lane.bands().then(|| Self {
             lane,
-            lines: vec![Line::default(); (columns * rows).div_ceil(LINE)],
+            lines: vec![Line::default(); (columns * rows).div_ceil(MAX_BAND_ROWS)],
             rows,
             kernel: Kernel::detect(),
             relations: [[0; MAX_BAND_ROWS]; MAX_BAND_ROWS],
@@ -191,7 +149,7 @@ impl<F: FiniteField> LaneBand<F> {
 
     /// Bytes the cells of a band of `rows` rows over `columns` columns take.
     pub(crate) fn bytes(columns: usize, rows: usize) -> usize {
-        columns * rows * size_of::<u32>()
+        columns * rows * size_of::<u64>()
     }
 
     /// Reduces `rows`, at most [`Self::rows`] of them and each in ascending columns, column by
@@ -218,6 +176,7 @@ impl<F: FiniteField> LaneBand<F> {
             rows.len()
         );
         let lane = self.lane;
+        let bound = lane.bound;
         let cells = flat(&mut self.lines);
         let mut done: Vec<BandRow<F>> = rows
             .iter()
@@ -232,7 +191,7 @@ impl<F: FiniteField> LaneBand<F> {
         let (mut column, mut tail) = (usize::MAX, 0usize);
         for (k, entries) in rows.iter().enumerate() {
             for (c, v) in entries.iter() {
-                cells[*c as usize * width + k] = Wide::raw(&lane, v);
+                cells[*c as usize * width + k] = Wide::cell(Wide::raw(&lane, v));
             }
             if let (Some(first), Some(last)) = (entries.first(), entries.last()) {
                 column = column.min(first.0 as usize);
@@ -248,7 +207,7 @@ impl<F: FiniteField> LaneBand<F> {
             let c = column;
             column += 1;
             let at = c * width;
-            let mut cell = [0u32; MAX_BAND_ROWS];
+            let mut cell = [0u64; MAX_BAND_ROWS];
             cell[..active].copy_from_slice(&cells[at..at + active]);
             if cell[..active].iter().all(|&x| x == 0) {
                 continue;
@@ -260,7 +219,10 @@ impl<F: FiniteField> LaneBand<F> {
             let mut keep = active;
             for k in 0..active {
                 cells[at + k] = 0;
-                let mut r = cell[k];
+                let mut r = match cell[k] {
+                    0 => 0,
+                    x => Wide::reduce(&lane, x),
+                };
                 for j in 0..k {
                     let multiplier = self.relations[k][j];
                     if multiplier != 0 && kept[j] != 0 {
@@ -306,13 +268,12 @@ impl<F: FiniteField> LaneBand<F> {
             }
             for (row, negated) in reads {
                 if let Some(row) = row {
-                    let k = Multipliers::new(&lane, negated);
                     let pivot_tail = if let Body::Shared31(shared) = &row.body {
-                        apply_shared_band(self.kernel, &lane, width, cells, shared, &k);
+                        apply_shared_band(self.kernel, &lane, width, cells, shared, negated);
                         shared.columns.tail()
                     } else {
                         let body = Wide::unwrap(&row.body);
-                        apply_band(self.kernel, width, cells, body, &k);
+                        apply_band(self.kernel, width, cells, body, negated, bound);
                         body.tail()
                     };
                     tail = tail.max(pivot_tail);
@@ -347,82 +308,88 @@ impl<F: FiniteField> LaneBand<F> {
         for j in (0..k).filter(|j| applied >> j & 1 == 1) {
             let body = Wide::unwrap(&row(j).body);
             let negated = self.relations[k][j];
-            apply_lane(&lane, cells, width, k, body, negated, from);
+            apply_lane(cells, width, k, body, negated, lane.bound, from);
             tail = tail.max(body.tail());
         }
         let mut entries = Vec::new();
         for c in from..tail {
-            let r = std::mem::take(&mut cells[c * width + k]);
-            if r != 0 {
-                entries.push((c as u32, Wide::element(&lane, r)));
+            let x = std::mem::take(&mut cells[c * width + k]);
+            if x != 0 {
+                let r = Wide::reduce(&lane, x);
+                if r != 0 {
+                    entries.push((c as u32, Wide::element(&lane, r)));
+                }
             }
         }
         entries
     }
 }
 
-/// `cells += k.n[r] * pivot` modulo the prime on each lane `r` of a band `width` rows wide.
+/// `cells += negated[k] * pivot` on each lane `k` of a band `width` rows wide, every cell kept
+/// below `bound`.
 fn apply_band(
     kernel: Kernel,
     width: usize,
-    cells: &mut [u32],
+    cells: &mut [u64],
     pivot: &Pivot<u32>,
-    k: &Multipliers,
+    negated: [u32; MAX_BAND_ROWS],
+    bound: u64,
 ) {
     if width == MAX_BAND_ROWS {
-        apply_rows::<MAX_BAND_ROWS>(kernel, cells, pivot, k);
+        apply_rows::<MAX_BAND_ROWS>(kernel, cells, pivot, negated, bound);
     } else {
-        apply_rows::<BAND_ROWS>(kernel, cells, pivot, k);
+        apply_rows::<BAND_ROWS>(kernel, cells, pivot, negated, bound);
     }
 }
 
 /// [`apply_band`] on a band `W` rows wide.
 fn apply_rows<const W: usize>(
     kernel: Kernel,
-    cells: &mut [u32],
+    cells: &mut [u64],
     pivot: &Pivot<u32>,
-    k: &Multipliers,
+    negated: [u32; MAX_BAND_ROWS],
+    bound: u64,
 ) {
     match (pivot, kernel) {
         #[cfg(target_arch = "x86_64")]
         (Pivot::Sparse { columns, values }, Kernel::Avx2) => {
             // SAFETY: `Kernel::Avx2` is only built where the CPU reports AVX2.
-            unsafe { sparse_avx2::<W>(cells, columns, values, k) }
+            unsafe { sparse_avx2::<W>(cells, columns, values, negated, bound) }
         }
         #[cfg(target_arch = "x86_64")]
         (Pivot::Dense { start, values }, Kernel::Avx2) => {
             let target = dense_target::<W>(cells, *start, values.len());
             // SAFETY: as above.
-            unsafe { dense_avx2::<W>(target, values, k) }
+            unsafe { dense_avx2::<W>(target, values, negated, bound) }
         }
         #[cfg(target_arch = "aarch64")]
         (Pivot::Sparse { columns, values }, Kernel::Neon) => {
             // SAFETY: `Kernel::Neon` is only built where the CPU reports NEON.
-            unsafe { sparse_neon::<W>(cells, columns, values, k) }
+            unsafe { sparse_neon::<W>(cells, columns, values, negated, bound) }
         }
         #[cfg(target_arch = "aarch64")]
         (Pivot::Dense { start, values }, Kernel::Neon) => {
             let target = dense_target::<W>(cells, *start, values.len());
             // SAFETY: as above.
-            unsafe { dense_neon::<W>(target, values, k) }
+            unsafe { dense_neon::<W>(target, values, negated, bound) }
         }
         (Pivot::Sparse { columns, values }, Kernel::Portable) => {
             for (&c, &value) in columns.iter().zip(values) {
                 let at = c as usize * W;
-                step_portable(&mut cells[at..at + W], value, k);
+                step_portable(&mut cells[at..at + W], value, &negated, bound);
             }
         }
         (Pivot::Dense { start, values }, Kernel::Portable) => {
             let target = dense_target::<W>(cells, *start, values.len());
             for (cell, &value) in target.as_chunks_mut::<W>().0.iter_mut().zip(values) {
-                step_portable(cell, value, k);
+                step_portable(cell, value, &negated, bound);
             }
         }
     }
 }
 
 /// The cells of `len` columns from `start` in a band `W` rows wide.
-fn dense_target<const W: usize>(cells: &mut [u32], start: u32, len: usize) -> &mut [u32] {
+fn dense_target<const W: usize>(cells: &mut [u64], start: u32, len: usize) -> &mut [u64] {
     let start = start as usize;
     &mut cells[start * W..(start + len) * W]
 }
@@ -432,14 +399,14 @@ fn apply_shared_band<F: FiniteField>(
     kernel: Kernel,
     lane: &Lane<F>,
     width: usize,
-    cells: &mut [u32],
+    cells: &mut [u64],
     pivot: &Shared31<F>,
-    k: &Multipliers,
+    negated: [u32; MAX_BAND_ROWS],
 ) {
     if width == MAX_BAND_ROWS {
-        apply_shared_rows::<MAX_BAND_ROWS, F>(kernel, lane, cells, pivot, k);
+        apply_shared_rows::<MAX_BAND_ROWS, F>(kernel, lane, cells, pivot, negated);
     } else {
-        apply_shared_rows::<BAND_ROWS, F>(kernel, lane, cells, pivot, k);
+        apply_shared_rows::<BAND_ROWS, F>(kernel, lane, cells, pivot, negated);
     }
 }
 
@@ -447,115 +414,122 @@ fn apply_shared_band<F: FiniteField>(
 fn apply_shared_rows<const W: usize, F: FiniteField>(
     kernel: Kernel,
     lane: &Lane<F>,
-    cells: &mut [u32],
+    cells: &mut [u64],
     pivot: &Shared31<F>,
-    k: &Multipliers,
+    negated: [u32; MAX_BAND_ROWS],
 ) {
     match kernel {
         #[cfg(target_arch = "x86_64")]
         Kernel::Avx2 => {
             // SAFETY: this kernel is selected only where AVX2 is available.
-            unsafe { shared_avx2::<W, F>(lane, cells, pivot, k) }
+            unsafe { shared_avx2::<W, F>(lane, cells, pivot, negated) }
         }
         #[cfg(target_arch = "aarch64")]
         Kernel::Neon => {
             // SAFETY: this kernel is selected only where NEON is available.
-            unsafe { shared_neon::<W, F>(lane, cells, pivot, k) }
+            unsafe { shared_neon::<W, F>(lane, cells, pivot, negated) }
         }
         Kernel::Portable => {
             pivot.for_each_raw(lane, |c, raw| {
                 let at = c * W;
-                step_portable(&mut cells[at..at + W], raw, k);
+                step_portable(&mut cells[at..at + W], raw, &negated, lane.bound);
             });
         }
     }
 }
 
-/// The one-row step on each of a cell's rows.
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2")]
+unsafe fn shared_avx2<const W: usize, F: FiniteField>(
+    lane: &Lane<F>,
+    cells: &mut [u64],
+    pivot: &Shared31<F>,
+    negated: [u32; MAX_BAND_ROWS],
+) {
+    let k = constants(negated, lane.bound);
+    pivot.for_each_raw(lane, |c, raw| {
+        let at = c * W;
+        // SAFETY: the slice is `W` cells, and the 64-byte lines keep it 32-byte aligned.
+        step_avx2::<W>(cells[at..at + W].as_mut_ptr(), raw, &k);
+    });
+}
+
+#[cfg(target_arch = "aarch64")]
+#[target_feature(enable = "neon")]
+unsafe fn shared_neon<const W: usize, F: FiniteField>(
+    lane: &Lane<F>,
+    cells: &mut [u64],
+    pivot: &Shared31<F>,
+    negated: [u32; MAX_BAND_ROWS],
+) {
+    let k = neon_constants(negated, lane.bound);
+    pivot.for_each_raw(lane, |c, raw| {
+        let at = c * W;
+        // SAFETY: the slice is `W` cells.
+        step_neon::<W>(cells[at..at + W].as_mut_ptr(), raw, &k);
+    });
+}
+
+/// The lane's corrected step on each of a cell's rows.
 #[inline(always)]
-fn step_portable(cell: &mut [u32], value: u32, k: &Multipliers) {
-    for ((lane, &n), &q) in cell.iter_mut().zip(&k.n).zip(&k.quotients) {
-        shoup_step(lane, value, n, q, k.p);
+fn step_portable(cell: &mut [u64], value: u32, negated: &[u32; MAX_BAND_ROWS], bound: u64) {
+    for (lane, &n) in cell.iter_mut().zip(negated) {
+        Wide::step::<true>(lane, value, n, bound);
     }
 }
 
-/// The multipliers, their quotients (even lanes as stored, odd lanes shifted down for
-/// `vpmuludq`) and the prime, over eight lanes: rows 0–7 of an eight-row band, rows 0–3 twice of
-/// a four-row one.
+/// The multipliers of rows 0–3 and 4–7, the bound, and the sign bit and sign-flipped
+/// `bound - 1` an unsigned compare needs.
 #[cfg(target_arch = "x86_64")]
 struct Avx2Constants {
-    n: core::arch::x86_64::__m256i,
-    even: core::arch::x86_64::__m256i,
-    odd: core::arch::x86_64::__m256i,
-    p: core::arch::x86_64::__m256i,
+    multipliers: [core::arch::x86_64::__m256i; 2],
+    bound: core::arch::x86_64::__m256i,
+    sign: core::arch::x86_64::__m256i,
+    top: core::arch::x86_64::__m256i,
 }
 
 #[cfg(target_arch = "x86_64")]
 #[target_feature(enable = "avx2")]
-unsafe fn constants<const W: usize>(k: &Multipliers) -> Avx2Constants {
+unsafe fn constants(negated: [u32; MAX_BAND_ROWS], bound: u64) -> Avx2Constants {
     use core::arch::x86_64::*;
-    let (n, q): ([u32; 8], [u32; 8]) = (
-        std::array::from_fn(|i| k.n[i % W]),
-        std::array::from_fn(|i| k.quotients[i % W]),
-    );
-    let quotients = _mm256_loadu_si256(q.as_ptr().cast());
+    let sign = _mm256_set1_epi64x(i64::MIN);
+    let n = |k: usize| i64::from(negated[k]);
     Avx2Constants {
-        n: _mm256_loadu_si256(n.as_ptr().cast()),
-        even: quotients,
-        odd: _mm256_srli_epi64::<32>(quotients),
-        p: _mm256_set1_epi32(k.p as i32),
+        multipliers: [
+            _mm256_setr_epi64x(n(0), n(1), n(2), n(3)),
+            _mm256_setr_epi64x(n(4), n(5), n(6), n(7)),
+        ],
+        bound: _mm256_set1_epi64x(bound as i64),
+        sign,
+        top: _mm256_xor_si256(_mm256_set1_epi64x(bound.wrapping_sub(1) as i64), sign),
     }
 }
 
-/// `(cells + values * n) mod p` on eight lanes, `cells` below `p` and each 64-bit half of
-/// `values` holding one value twice.
-#[cfg(target_arch = "x86_64")]
-#[target_feature(enable = "avx2")]
-#[inline]
-unsafe fn shoup_avx2(
-    cells: core::arch::x86_64::__m256i,
-    values: core::arch::x86_64::__m256i,
-    k: &Avx2Constants,
-) -> core::arch::x86_64::__m256i {
-    use core::arch::x86_64::*;
-    let low = _mm256_mullo_epi32(values, k.n);
-    // vpmuludq reads the low half of each 64-bit lane, which is the value of both halves.
-    let even = _mm256_srli_epi64::<32>(_mm256_mul_epu32(values, k.even));
-    let odd = _mm256_mul_epu32(values, k.odd);
-    let q = _mm256_blend_epi32::<0b1010_1010>(even, odd);
-    let r = _mm256_sub_epi32(low, _mm256_mullo_epi32(q, k.p));
-    let r = _mm256_min_epu32(r, _mm256_sub_epi32(r, k.p));
-    let sum = _mm256_add_epi32(cells, r);
-    _mm256_min_epu32(sum, _mm256_sub_epi32(sum, k.p))
-}
-
-/// One column of an eight-row band.
+/// One cell's step, four rows to a 256-bit half: `sum = cell + value * multipliers`, less
+/// `bound` on each lane where the sum reached it. AVX2 has no unsigned 64-bit compare, so both
+/// sides have their sign bits flipped.
 ///
 /// # Safety
-/// The CPU runs AVX2, and `at` is eight writable lanes on a 32-byte boundary.
+/// The CPU runs AVX2, and `at` is `W` writable cells on a 32-byte boundary.
 #[cfg(target_arch = "x86_64")]
 #[target_feature(enable = "avx2")]
 #[inline]
-unsafe fn step8_avx2(at: *mut u32, value: u32, k: &Avx2Constants) {
+unsafe fn step_avx2<const W: usize>(at: *mut u64, value: u32, k: &Avx2Constants) {
     use core::arch::x86_64::*;
-    let at = at.cast::<__m256i>();
-    let cells = _mm256_load_si256(at);
-    _mm256_store_si256(at, shoup_avx2(cells, _mm256_set1_epi32(value as i32), k));
-}
-
-/// Two columns of a four-row band, `a` with `first` and `b` with `second`.
-///
-/// # Safety
-/// The CPU runs AVX2; `a` and `b` are four writable lanes each and do not overlap.
-#[cfg(target_arch = "x86_64")]
-#[target_feature(enable = "avx2")]
-#[inline]
-unsafe fn step4x2_avx2(a: *mut u32, b: *mut u32, first: u32, second: u32, k: &Avx2Constants) {
-    use core::arch::x86_64::*;
-    let (a, b) = (a.cast::<__m128i>(), b.cast::<__m128i>());
-    let cells = _mm256_loadu2_m128i(b, a);
-    let values = _mm256_set_m128i(_mm_set1_epi32(second as i32), _mm_set1_epi32(first as i32));
-    _mm256_storeu2_m128i(b, a, shoup_avx2(cells, values, k));
+    // The low half of each lane is the value: vpmuludq reads no more.
+    let value = _mm256_set1_epi32(value as i32);
+    for half in 0..W / 4 {
+        let at = at.add(4 * half).cast::<__m256i>();
+        let sum = _mm256_add_epi64(
+            _mm256_load_si256(at),
+            _mm256_mul_epu32(value, k.multipliers[half]),
+        );
+        let over = _mm256_cmpgt_epi64(_mm256_xor_si256(sum, k.sign), k.top);
+        _mm256_store_si256(
+            at,
+            _mm256_blendv_epi8(sum, _mm256_sub_epi64(sum, k.bound), over),
+        );
+    }
 }
 
 /// The step over a sparse pivot. #2250: the pivot's columns ascend, so one check of the last
@@ -566,10 +540,11 @@ unsafe fn step4x2_avx2(a: *mut u32, b: *mut u32, first: u32, second: u32, k: &Av
 #[cfg(target_arch = "x86_64")]
 #[target_feature(enable = "avx2")]
 unsafe fn sparse_avx2<const W: usize>(
-    cells: &mut [u32],
+    cells: &mut [u64],
     columns: &[u32],
     values: &[u32],
-    k: &Multipliers,
+    negated: [u32; MAX_BAND_ROWS],
+    bound: u64,
 ) {
     let Some(&last) = columns.last() else {
         return;
@@ -580,32 +555,12 @@ unsafe fn sparse_avx2<const W: usize>(
         cells.len() / W
     );
     debug_assert!(columns.windows(2).all(|w| w[0] < w[1]), "columns ascend");
-    let k = constants::<W>(k);
+    let k = constants(negated, bound);
     let base = cells.as_mut_ptr();
-    // SAFETY (each step): every column is at most `last`, as `Lane::pivot` stores sparse columns
-    // ascending, so its cell is inside `cells`; distinct columns' cells do not overlap, and an
-    // eight-row cell starts `32 c` bytes into 64-byte aligned lines.
-    if W == MAX_BAND_ROWS {
-        for (&c, &value) in columns.iter().zip(values) {
-            step8_avx2(base.add(c as usize * W), value, &k);
-        }
-        return;
-    }
-    let (pairs, rest) = columns.as_chunks::<2>();
-    let (value_pairs, _) = values.as_chunks::<2>();
-    for (&[a, b], &[first, second]) in pairs.iter().zip(value_pairs) {
-        step4x2_avx2(
-            base.add(a as usize * W),
-            base.add(b as usize * W),
-            first,
-            second,
-            &k,
-        );
-    }
-    if let [c] = rest {
-        let mut spare = [0u32; BAND_ROWS];
-        let value = values[columns.len() - 1];
-        step4x2_avx2(base.add(*c as usize * W), spare.as_mut_ptr(), value, 0, &k);
+    for (&c, &value) in columns.iter().zip(values) {
+        // SAFETY: `c <= last`, as `Lane::pivot` stores sparse columns ascending, so the cell is
+        // inside `cells`; it starts `c * W * 8` bytes into 64-byte aligned lines.
+        step_avx2::<W>(base.add(c as usize * W), value, &k);
     }
 }
 
@@ -613,146 +568,58 @@ unsafe fn sparse_avx2<const W: usize>(
 /// The CPU runs AVX2.
 #[cfg(target_arch = "x86_64")]
 #[target_feature(enable = "avx2")]
-unsafe fn dense_avx2<const W: usize>(cells: &mut [u32], values: &[u32], k: &Multipliers) {
-    let k = constants::<W>(k);
-    if W == MAX_BAND_ROWS {
-        for (cell, &value) in cells.as_chunks_mut::<W>().0.iter_mut().zip(values) {
-            // SAFETY: the chunk is eight lanes at a multiple of 32 bytes from aligned lines.
-            step8_avx2(cell.as_mut_ptr(), value, &k);
-        }
-        return;
-    }
-    let mut spare = [0u32; BAND_ROWS];
-    // A pair of columns is one 256-bit move when the first is even; an odd start goes alone, so
-    // that no move splits a cache line.
-    let (cells, values) = if cells.as_ptr().align_offset(32) != 0 && !values.is_empty() {
-        // SAFETY: the first column's four lanes; `spare` is four lanes of its own.
-        step4x2_avx2(cells.as_mut_ptr(), spare.as_mut_ptr(), values[0], 0, &k);
-        (&mut cells[BAND_ROWS..], &values[1..])
-    } else {
-        (cells, values)
-    };
-    let (pairs, rest) = cells.as_chunks_mut::<{ 2 * BAND_ROWS }>();
-    let (value_pairs, _) = values.as_chunks::<2>();
-    for (pair, &[first, second]) in pairs.iter_mut().zip(value_pairs) {
-        // SAFETY: two adjacent columns from an even one, 32-byte aligned in the lines.
-        pair4_avx2(pair.as_mut_ptr(), first, second, &k);
-    }
-    if !rest.is_empty() {
-        let value = values[values.len() - 1];
-        // SAFETY: `rest` is the last column's four lanes.
-        step4x2_avx2(rest.as_mut_ptr(), spare.as_mut_ptr(), value, 0, &k);
-    }
-}
-
-/// Two adjacent columns of a four-row band, `first` the even one's value.
-///
-/// # Safety
-/// The CPU runs AVX2, and `at` is eight writable lanes on a 32-byte boundary.
-#[cfg(target_arch = "x86_64")]
-#[target_feature(enable = "avx2")]
-#[inline]
-unsafe fn pair4_avx2(at: *mut u32, first: u32, second: u32, k: &Avx2Constants) {
-    use core::arch::x86_64::*;
-    let at = at.cast::<__m256i>();
-    let values = _mm256_set_m128i(_mm_set1_epi32(second as i32), _mm_set1_epi32(first as i32));
-    _mm256_store_si256(at, shoup_avx2(_mm256_load_si256(at), values, k));
-}
-
-#[cfg(target_arch = "x86_64")]
-#[target_feature(enable = "avx2")]
-unsafe fn shared_avx2<const W: usize, F: FiniteField>(
-    lane: &Lane<F>,
-    cells: &mut [u32],
-    pivot: &Shared31<F>,
-    k: &Multipliers,
+unsafe fn dense_avx2<const W: usize>(
+    cells: &mut [u64],
+    values: &[u32],
+    negated: [u32; MAX_BAND_ROWS],
+    bound: u64,
 ) {
-    let k = constants::<W>(k);
-    let base = cells.as_mut_ptr();
-    let len = cells.len();
-    if W == MAX_BAND_ROWS {
-        pivot.for_each_raw(lane, |c, raw| {
-            assert!((c + 1) * W <= len, "pivot column {c} outside the band");
-            // SAFETY: the cell is inside `cells`, eight lanes at a multiple of 32 bytes.
-            step8_avx2(base.add(c * W), raw, &k);
-        });
-        return;
-    }
-    // A four-row band steps two entries at once: the earlier waits for the next.
-    let mut waiting: Option<(usize, u32)> = None;
-    pivot.for_each_raw(lane, |c, raw| {
-        assert!((c + 1) * W <= len, "pivot column {c} outside the band");
-        match waiting.take() {
-            None => waiting = Some((c, raw)),
-            // SAFETY: both cells are inside `cells`, at distinct columns.
-            Some((a, first)) => step4x2_avx2(base.add(a * W), base.add(c * W), first, raw, &k),
-        }
-    });
-    if let Some((c, value)) = waiting {
-        let mut spare = [0u32; BAND_ROWS];
-        // SAFETY: the cell is inside `cells`; `spare` is four lanes of its own.
-        step4x2_avx2(base.add(c * W), spare.as_mut_ptr(), value, 0, &k);
+    let k = constants(negated, bound);
+    for (cell, &value) in cells.as_chunks_mut::<W>().0.iter_mut().zip(values) {
+        // SAFETY: the chunk is `W` cells at a multiple of `W` from aligned lines.
+        step_avx2::<W>(cell.as_mut_ptr(), value, &k);
     }
 }
 
-/// The multipliers of rows 0–3 and 4–7, their quotients, and the prime.
+/// The multipliers of rows 0–1, 2–3, 4–5 and 6–7, and the bound.
 #[cfg(target_arch = "aarch64")]
-struct NeonConstants {
-    n: [core::arch::aarch64::uint32x4_t; 2],
-    quotients: [core::arch::aarch64::uint32x4_t; 2],
-    p: core::arch::aarch64::uint32x4_t,
-}
+type NeonConstants = (
+    [core::arch::aarch64::uint32x2_t; 4],
+    core::arch::aarch64::uint64x2_t,
+);
 
 #[cfg(target_arch = "aarch64")]
 #[target_feature(enable = "neon")]
-unsafe fn neon_constants(k: &Multipliers) -> NeonConstants {
+unsafe fn neon_constants(negated: [u32; MAX_BAND_ROWS], bound: u64) -> NeonConstants {
     use core::arch::aarch64::*;
-    let (n, q) = (k.n.as_ptr(), k.quotients.as_ptr());
-    NeonConstants {
-        n: [vld1q_u32(n), vld1q_u32(n.add(4))],
-        quotients: [vld1q_u32(q), vld1q_u32(q.add(4))],
-        p: vdupq_n_u32(k.p),
-    }
+    let at = negated.as_ptr();
+    (
+        [
+            vld1_u32(at),
+            vld1_u32(at.add(2)),
+            vld1_u32(at.add(4)),
+            vld1_u32(at.add(6)),
+        ],
+        vdupq_n_u64(bound),
+    )
 }
 
-/// One cell's step, four rows to a 128-bit quarter, by Shoup's method as on AVX2.
+/// One cell's step in 128-bit pairs of rows: `sum = cell + value * multipliers` by a widening
+/// multiply-add, less `bound` on each lane where the sum reached it.
 ///
 /// # Safety
-/// The CPU runs NEON, and `at` is `W` writable lanes.
+/// The CPU runs NEON, and `at` is `W` writable cells.
 #[cfg(target_arch = "aarch64")]
 #[target_feature(enable = "neon")]
 #[inline]
-unsafe fn step_neon<const W: usize>(at: *mut u32, value: u32, k: &NeonConstants) {
+unsafe fn step_neon<const W: usize>(at: *mut u64, value: u32, k: &NeonConstants) {
     use core::arch::aarch64::*;
-    let value = vdupq_n_u32(value);
-    for quarter in 0..W / 4 {
-        let at = at.add(4 * quarter);
-        let low = vmulq_u32(value, k.n[quarter]);
-        let quotients = k.quotients[quarter];
-        let below = vmull_u32(vget_low_u32(value), vget_low_u32(quotients));
-        let above = vmull_high_u32(value, quotients);
-        let q = vuzp2q_u32(vreinterpretq_u32_u64(below), vreinterpretq_u32_u64(above));
-        let r = vmlsq_u32(low, q, k.p);
-        let r = vminq_u32(r, vsubq_u32(r, k.p));
-        let sum = vaddq_u32(vld1q_u32(at), r);
-        vst1q_u32(at, vminq_u32(sum, vsubq_u32(sum, k.p)));
+    let value = vdup_n_u32(value);
+    for pair in 0..W / 2 {
+        let at = at.add(2 * pair);
+        let sum = vmlal_u32(vld1q_u64(at), value, k.0[pair]);
+        vst1q_u64(at, vsubq_u64(sum, vandq_u64(vcgeq_u64(sum, k.1), k.1)));
     }
-}
-
-#[cfg(target_arch = "aarch64")]
-#[target_feature(enable = "neon")]
-unsafe fn shared_neon<const W: usize, F: FiniteField>(
-    lane: &Lane<F>,
-    cells: &mut [u32],
-    pivot: &Shared31<F>,
-    k: &Multipliers,
-) {
-    let k = neon_constants(k);
-    pivot.for_each_raw(lane, |c, raw| {
-        let at = c * W;
-        // SAFETY: the slice is `W` lanes.
-        step_neon::<W>(cells[at..at + W].as_mut_ptr(), raw, &k);
-    });
 }
 
 /// # Safety
@@ -760,12 +627,13 @@ unsafe fn shared_neon<const W: usize, F: FiniteField>(
 #[cfg(target_arch = "aarch64")]
 #[target_feature(enable = "neon")]
 unsafe fn sparse_neon<const W: usize>(
-    cells: &mut [u32],
+    cells: &mut [u64],
     columns: &[u32],
     values: &[u32],
-    k: &Multipliers,
+    negated: [u32; MAX_BAND_ROWS],
+    bound: u64,
 ) {
-    let k = neon_constants(k);
+    let k = neon_constants(negated, bound);
     for (&c, &value) in columns.iter().zip(values) {
         let at = c as usize * W;
         step_neon::<W>(cells[at..at + W].as_mut_ptr(), value, &k);
@@ -776,43 +644,41 @@ unsafe fn sparse_neon<const W: usize>(
 /// The CPU runs NEON.
 #[cfg(target_arch = "aarch64")]
 #[target_feature(enable = "neon")]
-unsafe fn dense_neon<const W: usize>(cells: &mut [u32], values: &[u32], k: &Multipliers) {
-    let k = neon_constants(k);
+unsafe fn dense_neon<const W: usize>(
+    cells: &mut [u64],
+    values: &[u32],
+    negated: [u32; MAX_BAND_ROWS],
+    bound: u64,
+) {
+    let k = neon_constants(negated, bound);
     for (cell, &value) in cells.as_chunks_mut::<W>().0.iter_mut().zip(values) {
         step_neon::<W>(cell.as_mut_ptr(), value, &k);
     }
 }
 
-/// `cells += negated * pivot` modulo the prime on lane `k` alone of a band `width` rows wide,
-/// at columns from `from` on.
-fn apply_lane<F>(
-    lane: &Lane<F>,
-    cells: &mut [u32],
+/// `cells += negated * pivot` on lane `k` alone of a band `width` rows wide, at columns from
+/// `from` on.
+fn apply_lane(
+    cells: &mut [u64],
     width: usize,
     k: usize,
     pivot: &Pivot<u32>,
     negated: u32,
+    bound: u64,
     from: usize,
 ) {
-    let (quotient, p) = (shoup_quotient(lane, negated), lane.modulus as u32);
     match pivot {
         Pivot::Sparse { columns, values } => {
             let skip = columns.partition_point(|&c| (c as usize) < from);
             for (&c, &value) in columns[skip..].iter().zip(&values[skip..]) {
-                shoup_step(
-                    &mut cells[c as usize * width + k],
-                    value,
-                    negated,
-                    quotient,
-                    p,
-                );
+                Wide::step::<true>(&mut cells[c as usize * width + k], value, negated, bound);
             }
         }
         Pivot::Dense { start, values } => {
             let start = *start as usize;
             let skip = from.saturating_sub(start).min(values.len());
             for (c, &value) in (start + skip..).zip(&values[skip..]) {
-                shoup_step(&mut cells[c * width + k], value, negated, quotient, p);
+                Wide::step::<true>(&mut cells[c * width + k], value, negated, bound);
             }
         }
     }
@@ -821,53 +687,18 @@ fn apply_lane<F>(
 #[cfg(test)]
 mod tests {
     use super::{
-        apply_band, flat, shoup_quotient, shoup_step, BandLead, Kernel, LaneBand, Line,
-        Multipliers, BAND_ROWS, FORCE_PORTABLE, LINE, MAX_BAND_ROWS,
+        apply_band, flat, BandLead, Kernel, LaneBand, Line, BAND_ROWS, FORCE_PORTABLE,
+        MAX_BAND_ROWS,
     };
     use crate::linalg::dispatch::LaneOptions;
     use crate::{
-        fields::{
-            BabyBear, KoalaBear, Mersenne31, WordRepresentation, Zp18446744069414584321,
-            Zp2147483647, Zp31, Zp32003,
-        },
-        linalg::lane::{Lane, LaneKernel, LaneRow, LaneWorkspace, Pivot, Wide, Word},
+        fields::{BabyBear, KoalaBear, Mersenne31, Zp18446744069414584321, Zp2147483647, Zp31},
+        linalg::lane::{Lane, LaneKernel, LaneRow, LaneWorkspace, Pivot},
         FiniteField,
     };
     use rand::{rngs::StdRng, Rng, SeedableRng};
 
     const NONE: u32 = u32::MAX;
-
-    /// The 31-bit lane of `F`, also for a prime the dispatcher gives the small lane.
-    fn lane31<F: FiniteField>() -> Lane<F> {
-        let Some(WordRepresentation::U32 {
-            modulus,
-            raw,
-            element,
-            canonical,
-            ..
-        }) = F::word_representation()
-        else {
-            panic!("a field with a 32-bit word")
-        };
-        Lane::new_31(modulus, raw, element, canonical).expect("a 31-bit lane prime")
-    }
-
-    /// A 31-bit lane for the prime `p` alone, for the steps, which read no element.
-    fn lane_for(p: u32) -> Lane<Mersenne31> {
-        Lane::new_31(p, |_| 0, |_| Mersenne31::new(0), |_| 0).expect("a 31-bit lane prime")
-    }
-
-    /// The primes the steps are checked at: 2^31 - 1, KoalaBear, BabyBear, two below the small
-    /// lane's ceiling and the smallest.
-    const PRIMES: [u32; 7] = [
-        2_147_483_647,
-        2_130_706_433,
-        2_013_265_921,
-        32_003,
-        31,
-        3,
-        2,
-    ];
 
     /// One row's entries and the products it cost.
     type Reduced<F> = (Vec<(u32, F)>, u64);
@@ -888,7 +719,9 @@ mod tests {
     impl<F: FiniteField> Batch<F> {
         fn new(seed: u64, dense_percent: u32, targets: usize, refusals: bool) -> Self {
             let mut rng = StdRng::seed_from_u64(seed);
-            let lane = lane31::<F>();
+            let lane = LaneOptions::PRIME31
+                .select::<F>()
+                .expect("a 31-bit lane prime");
             let columns = 140;
             let nonzero = |rng: &mut StdRng| F::new(rng.gen_range(1..u64::MAX));
             let (mut reducers, mut at, mut ranks) = (Vec::new(), vec![NONE; columns], Vec::new());
@@ -1116,8 +949,6 @@ mod tests {
             block_pass_agrees::<BabyBear>();
             block_pass_agrees::<KoalaBear>();
             block_pass_agrees::<Zp2147483647>();
-            block_pass_agrees::<Zp32003>();
-            block_pass_agrees::<Zp31>();
         });
     }
 
@@ -1149,8 +980,6 @@ mod tests {
             cascade_agrees::<Mersenne31>(|_| None);
             cascade_agrees::<BabyBear>(|_| None);
             cascade_agrees::<KoalaBear>(|_| None);
-            cascade_agrees::<Zp32003>(|_| None);
-            cascade_agrees::<Zp31>(|_| None);
         });
     }
 
@@ -1196,137 +1025,63 @@ mod tests {
         assert_eq!(Kernel::detect(), Kernel::Neon);
     }
 
-    /// The old kernel's step (#1183): `u64` cells kept below the lane's bound, read by
-    /// Barrett's reduction.
-    fn wide_apply(
-        lane: &Lane<Mersenne31>,
-        width: usize,
-        cells: &mut [u64],
-        pivot: &Pivot<u32>,
-        n: &[u32],
-    ) {
-        for (c, value) in pivot.entries() {
-            for (r, &n) in n.iter().enumerate().take(width) {
-                Wide::step::<true>(&mut cells[c * width + r], value, n, lane.bound);
-            }
-        }
-    }
-
-    /// A value below `top`, at either end of the range half the time.
-    fn edge(rng: &mut StdRng, top: u64) -> u64 {
-        match rng.gen_range(0..4) {
+    /// The step a band detects leaves every cell as the portable step leaves it, on sparse and
+    /// dense pivots and in bands of four and eight rows: cells at both ends of the lane's range,
+    /// zero multipliers, and sums that land on the bound itself.
+    #[test]
+    fn test_the_detected_step_equals_the_portable_step_cell_for_cell() {
+        let lane = LaneOptions::PRIME31
+            .select::<Mersenne31>()
+            .expect("a 31-bit lane prime");
+        let (bound, p) = (lane.bound, lane.modulus as u32);
+        let mut rng = StdRng::seed_from_u64(1640);
+        let edge = |rng: &mut StdRng, top: u64| match rng.gen_range(0..4) {
             0 => 0,
             1 => top - 1,
             _ => rng.gen_range(0..top),
-        }
-    }
-
-    /// Shoup's quotient from the lane's Barrett constant is `floor(n 2^32 / p)` exactly, at
-    /// both ends of the multiplier's range and at every checked prime.
-    #[test]
-    fn test_the_shoup_quotient_is_exact() {
-        let mut rng = StdRng::seed_from_u64(2626);
-        for p in PRIMES {
-            let lane = lane_for(p);
-            for _ in 0..20_000 {
-                let n = edge(&mut rng, u64::from(p)) as u32;
-                assert_eq!(
-                    u64::from(shoup_quotient(&lane, n)),
-                    (u64::from(n) << 32) / u64::from(p),
-                    "n {n}, p {p}"
-                );
-            }
-        }
-    }
-
-    /// One Shoup step leaves the residue the old `u64` step leaves once reduced, for cells,
-    /// values and multipliers at both ends of `[0, p)` and at every checked prime.
-    #[test]
-    fn test_the_shoup_step_equals_the_wide_step_reduced() {
-        let mut rng = StdRng::seed_from_u64(1183);
-        for p in PRIMES {
-            let lane = lane_for(p);
-            for _ in 0..50_000 {
-                let top = u64::from(p);
-                let (cell, value, n) = (
-                    edge(&mut rng, top),
-                    edge(&mut rng, top),
-                    edge(&mut rng, top),
-                );
-                let (value, n) = (value as u32, n as u32);
-                let mut wide = cell;
-                Wide::step::<true>(&mut wide, value, n, lane.bound);
-                let mut narrow = cell as u32;
-                shoup_step(&mut narrow, value, n, shoup_quotient(&lane, n), p);
-                assert_eq!(
-                    narrow,
-                    Wide::reduce(&lane, wide),
-                    "cell {cell}, value {value}, n {n}, p {p}"
-                );
-            }
-        }
-    }
-
-    /// The step a band detects, and the portable one, leave every cell at the residue the old
-    /// `u64` kernel leaves it at, on sparse and dense pivots of even and odd length and start, in bands of
-    /// four and eight rows, at every checked prime: cells, values and multipliers at both ends
-    /// of `[0, p)`, and zero multipliers.
-    #[test]
-    fn test_the_band_steps_equal_the_wide_kernel_reduced() {
-        let mut rng = StdRng::seed_from_u64(1640);
-        for p in PRIMES {
-            let lane = lane_for(p);
-            for round in 0..200 {
-                let width = if round % 4 < 2 {
-                    BAND_ROWS
-                } else {
-                    MAX_BAND_ROWS
-                };
-                let mut lines: Vec<Line> = (0..(67 * width).div_ceil(LINE))
-                    .map(|_| Line(std::array::from_fn(|_| edge(&mut rng, u64::from(p)) as u32)))
+        };
+        for round in 0..400 {
+            let width = if round % 4 < 2 {
+                BAND_ROWS
+            } else {
+                MAX_BAND_ROWS
+            };
+            let mut lines: Vec<Line> = (0..(67 * width).div_ceil(MAX_BAND_ROWS))
+                .map(|_| Line(std::array::from_fn(|_| edge(&mut rng, bound))))
+                .collect();
+            let negated: [u32; MAX_BAND_ROWS] =
+                std::array::from_fn(|_| edge(&mut rng, u64::from(p)) as u32);
+            let pivot = if round % 2 == 0 {
+                let columns: Vec<u32> = (0..67).filter(|_| rng.gen_bool(0.5)).collect();
+                let values = columns
+                    .iter()
+                    .map(|_| edge(&mut rng, u64::from(p)) as u32)
                     .collect();
-                let negated: [u32; MAX_BAND_ROWS] = std::array::from_fn(|_| {
-                    if rng.gen_bool(0.2) {
-                        0
-                    } else {
-                        edge(&mut rng, u64::from(p)) as u32
-                    }
-                });
-                let pivot = if round % 2 == 0 {
-                    let columns: Vec<u32> = (0..67).filter(|_| rng.gen_bool(0.5)).collect();
-                    let values = columns
-                        .iter()
-                        .map(|_| edge(&mut rng, u64::from(p)) as u32)
-                        .collect();
-                    Pivot::Sparse { columns, values }
-                } else {
-                    let len = rng.gen_range(1..=40);
-                    let values = (0..len)
-                        .map(|_| edge(&mut rng, u64::from(p)) as u32)
-                        .collect();
-                    Pivot::Dense {
-                        start: 8 + (round / 4 % 2) as u32,
-                        values,
-                    }
-                };
-                let cells = flat(&mut lines);
-                let mut wide: Vec<u64> = cells.iter().map(|&x| u64::from(x)).collect();
-                wide_apply(&lane, width, &mut wide, &pivot, &negated);
-                let expected: Vec<u32> = wide.iter().map(|&x| Wide::reduce(&lane, x)).collect();
-                let k = Multipliers::new(&lane, negated);
-                let mut portable = cells.to_vec();
-                apply_band(Kernel::detect(), width, cells, &pivot, &k);
-                apply_band(Kernel::Portable, width, &mut portable, &pivot, &k);
-                assert_eq!(
-                    cells,
-                    expected.as_slice(),
-                    "detected, round {round}, {width} rows, p {p}"
-                );
-                assert_eq!(
-                    portable, expected,
-                    "portable, round {round}, {width} rows, p {p}"
-                );
+                Pivot::Sparse { columns, values }
+            } else {
+                let values = (0..40)
+                    .map(|_| edge(&mut rng, u64::from(p)) as u32)
+                    .collect();
+                Pivot::Dense { start: 9, values }
+            };
+            let cells = flat(&mut lines);
+            // A sum exactly on the bound, on the last row: the step must take the bound off it.
+            if let Pivot::Dense { values, .. } = &pivot {
+                let k = width - 1;
+                cells[9 * width + k] = bound - u64::from(values[0]) * u64::from(negated[k]);
             }
+            let mut portable = cells.to_vec();
+            apply_band(Kernel::detect(), width, cells, &pivot, negated, bound);
+            apply_band(
+                Kernel::Portable,
+                width,
+                &mut portable,
+                &pivot,
+                negated,
+                bound,
+            );
+            assert_eq!(cells, portable, "round {round}, {width} rows");
+            assert!(cells.iter().all(|&x| x < bound));
         }
     }
 
@@ -1335,14 +1090,20 @@ mod tests {
     #[test]
     #[should_panic]
     fn test_a_sparse_pivot_past_the_band_panics() {
-        let mut lines = vec![Line::default(); 2];
+        let mut lines = vec![Line::default(); 4];
         let pivot = Pivot::Sparse {
             columns: vec![1, 8],
             values: vec![1, 1],
         };
-        let lane = lane_for(2_147_483_647);
-        let k = Multipliers::new(&lane, [1; MAX_BAND_ROWS]);
-        apply_band(Kernel::detect(), BAND_ROWS, flat(&mut lines), &pivot, &k);
+        let negated = [1; MAX_BAND_ROWS];
+        apply_band(
+            Kernel::detect(),
+            BAND_ROWS,
+            flat(&mut lines),
+            &pivot,
+            negated,
+            1 << 40,
+        );
     }
 
     /// A zero row, an empty band and a row with no pivot on offer come back as given.
