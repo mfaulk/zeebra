@@ -452,25 +452,17 @@ pub struct MonicBasis<const N: usize, F: FiniteField> {
     sparse_terms: Option<super::sparse_symbolic::SparseTerms>,
 
     /// #2522: when the basis keeps its terms as `sparse_terms`' keys alone, their coefficients.
-    /// Every element's `terms` is then empty and [`MonicBasis::element`] writes it on request.
-    store: Option<SparseStore<N, F>>,
+    /// Every element's `terms` is then empty until [`MonicBasis::spill`] writes them.
+    store: Option<SparseStore<F>>,
 }
 
-/// [`MonicBasis`]'s coefficients beside its keys, and the full-width elements written from them.
-#[derive(Clone, Debug)]
-struct SparseStore<const N: usize, F: FiniteField> {
+/// [`MonicBasis`]'s coefficients beside its keys. No full-width element is cached: a cache
+/// written through `&self` would make the basis `Sync` only for a `Send` field, and the
+/// interned symbolic step shares the basis under `F: Sync` alone.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct SparseStore<F> {
     coefficients: Vec<F>,
-    written: Vec<std::sync::OnceLock<MonicElement<N, F>>>,
 }
-
-/// What was written on request is a cache of the keys, so it takes no part in equality.
-impl<const N: usize, F: FiniteField> PartialEq for SparseStore<N, F> {
-    fn eq(&self, other: &Self) -> bool {
-        self.coefficients == other.coefficients
-    }
-}
-
-impl<const N: usize, F: FiniteField> Eq for SparseStore<N, F> {}
 
 /// A term of a basis that stores keys: the key and the coefficient.
 pub(crate) type SparseTerm<F> = (super::sparse_symbolic::SparseKey, F);
@@ -740,17 +732,13 @@ impl<const N: usize, F: FiniteField> MonicBasis<N, F> {
                 terms: Vec::new(),
             });
         }
-        let written = (0..leads.len()).map(|_| std::sync::OnceLock::new()).collect();
         SparseSetup::Built(Self {
             elements: leads,
             order,
             divmask: None,
             supports: None,
             sparse_terms: Some(keys),
-            store: Some(SparseStore {
-                coefficients,
-                written,
-            }),
+            store: Some(SparseStore { coefficients }),
         })
     }
 
@@ -759,16 +747,10 @@ impl<const N: usize, F: FiniteField> MonicBasis<N, F> {
         self.store.is_some()
     }
 
-    /// The full-width terms the basis holds, those written on request included.
+    /// The full-width terms the basis holds.
     #[cfg(test)]
     pub(crate) fn held_full_width_terms(&self) -> usize {
-        let written: usize = self.store.as_ref().map_or(0, |store| {
-            (store.written.iter())
-                .filter_map(std::sync::OnceLock::get)
-                .map(|element| element.terms.len())
-                .sum()
-        });
-        written + self.elements.iter().map(|e| e.terms.len()).sum::<usize>()
+        self.elements.iter().map(|e| e.terms.len()).sum()
     }
 
     /// Element `index`'s leading monomial, which no basis writes on request.
@@ -829,7 +811,6 @@ impl<const N: usize, F: FiniteField> MonicBasis<N, F> {
         store
             .coefficients
             .extend(terms.iter().map(|&(_, coefficient)| coefficient * inverse));
-        store.written.push(std::sync::OnceLock::new());
         self.elements.push(MonicElement {
             leading_monomial: terms[0].0.monomial(),
             terms: Vec::new(),
@@ -846,9 +827,7 @@ impl<const N: usize, F: FiniteField> MonicBasis<N, F> {
             return;
         }
         for index in 0..self.elements.len() {
-            let written = (self.store.as_mut()).and_then(|store| store.written[index].take());
-            let terms = written.map_or_else(|| self.full_terms(index), |element| element.terms);
-            self.elements[index].terms = terms;
+            self.elements[index].terms = self.full_terms(index);
         }
         self.store = None;
     }
@@ -894,7 +873,6 @@ impl<const N: usize, F: FiniteField> MonicBasis<N, F> {
         if let (Some(store), Some(keys)) = (&self.store, &self.sparse_terms) {
             // #2522: the keys are the terms, so the checks below run on what they write.
             assert_eq!(keys.len(), self.elements.len(), "MonicBasis: keys lag");
-            assert_eq!(store.written.len(), self.elements.len(), "MonicBasis: cache lags");
             for (index, element) in self.elements.iter().enumerate() {
                 assert!(element.terms.is_empty(), "element {index} holds full terms");
             }
@@ -991,16 +969,17 @@ impl<const N: usize, F: FiniteField> MonicBasis<N, F> {
         self.elements.is_empty()
     }
 
-    /// Element `index`. A basis F4 set up on a wide ring keeps its terms as sparse keys (#2522),
-    /// and writes the full-width element the first time it is asked for.
+    /// Element `index`.
+    ///
+    /// # Panics
+    /// Inside F4, on a wide ring whose basis keeps its terms as sparse keys (#2522); F4 writes them
+    /// at full width before it hands the basis to an observer that reads it.
     pub fn element(&self, index: usize) -> &MonicElement<N, F> {
-        match &self.store {
-            Some(store) => store.written[index].get_or_init(|| MonicElement {
-                leading_monomial: self.elements[index].leading_monomial,
-                terms: self.full_terms(index),
-            }),
-            None => &self.elements[index],
-        }
+        assert!(
+            self.store.is_none(),
+            "MonicBasis::element on a basis that stores sparse keys; spill it first"
+        );
+        &self.elements[index]
     }
 
     /// Append one element, as [`MonicBasis::new`] would have.
@@ -1415,10 +1394,20 @@ impl<const N: usize, F: FiniteField> MonicBasis<N, F> {
         multiplier: &Monomial<N>,
     ) -> impl Iterator<Item = (Monomial<N>, F)> + '_ {
         let multiplier = *multiplier;
-        self.element(index)
-            .terms
-            .iter()
-            .map(move |(monomial, coefficient)| (monomial * &multiplier, *coefficient))
+        // #2522: a basis that stores keys shifts what they write.
+        let (stored, full) = match (&self.store, &self.sparse_terms) {
+            (Some(store), Some(keys)) => {
+                let coefficients = &store.coefficients[keys.element_range(index)];
+                (Some(keys.element_keys(index).iter().zip(coefficients)), None)
+            }
+            _ => (None, Some(self.elements[index].terms.iter())),
+        };
+        (stored.into_iter().flatten())
+            .map(move |(key, coefficient)| (&key.monomial() * &multiplier, *coefficient))
+            .chain(
+                (full.into_iter().flatten())
+                    .map(move |(monomial, coefficient)| (monomial * &multiplier, *coefficient)),
+            )
     }
 
     /// The polynomial `multiplier * element(index)`.
@@ -1529,7 +1518,7 @@ impl<const N: usize> Preprocessed<N> {
         index: usize,
     ) -> Monomial<N> {
         let row = &self.rows[index];
-        &basis.leading_monomial(row.basis_index) * &row.multiplier
+        basis.leading_monomial(row.basis_index) * &row.multiplier
     }
 }
 

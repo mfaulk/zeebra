@@ -724,7 +724,7 @@ fn scan<const N: usize, F: FiniteField>(step: &Step<'_, N, F>, task: usize) {
     // The row is pushed before its terms, so a candidate can name the row it was first met in.
     let push_terms =
         |slice: &mut Slice<N>, index: usize, multiplier: &Monomial<N>| -> Result<(), Buffer> {
-            let length = step.basis.element(index).terms.len();
+            let length = step.basis.term_count(index);
             if slice.refs.capacity() - slice.refs.len() < length {
                 return Err(Buffer::Refs);
             }

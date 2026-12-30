@@ -1038,7 +1038,7 @@ mod tests {
                         term
                     );
                 }
-                offset += basis.element(row.basis_index).terms.len();
+                offset += basis.term_count(row.basis_index);
             }
             assert_eq!(
                 offset,

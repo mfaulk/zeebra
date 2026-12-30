@@ -1302,7 +1302,9 @@ fn test_a_basis_set_up_on_keys_holds_no_full_width_term() {
 #[test]
 fn test_setup_on_keys_is_refused_where_keys_do_not_serve() {
     let order = MonomialOrder::GradedReverseLexicographic;
-    let refused = |setup: SparseSetup<_, _>| matches!(setup, SparseSetup::Refused);
+    fn refused<const W: usize>(setup: SparseSetup<W, Zp2147483647>) -> bool {
+        matches!(setup, SparseSetup::Refused)
+    }
     let narrow = katsura::<5, Zp2147483647>();
     assert!(refused(MonicBasis::from_generators_sparse(&narrow, order, 1, &|| false)));
     let chain = wide_chain::<40>();
