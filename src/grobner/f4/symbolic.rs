@@ -469,7 +469,7 @@ pub(crate) type SparseTerm<F> = (super::sparse_symbolic::SparseKey, F);
 
 /// What [`MonicBasis::from_generators_sparse`] came to.
 pub(crate) enum SparseSetup<const N: usize, F: FiniteField> {
-    Built(MonicBasis<N, F>),
+    Built(Box<MonicBasis<N, F>>),
     /// A term does not fit a key, or keys do not compare under the order: set up at full width.
     Refused,
     Stopped,
@@ -731,14 +731,14 @@ impl<const N: usize, F: FiniteField> MonicBasis<N, F> {
                 terms: Vec::new(),
             });
         }
-        SparseSetup::Built(Self {
+        SparseSetup::Built(Box::new(Self {
             elements: leads,
             order,
             divmask: None,
             supports: None,
             sparse_terms: Some(keys),
             store: Some(SparseStore { coefficients }),
-        })
+        }))
     }
 
     /// #2522: whether the basis keeps its terms as sparse keys alone.
@@ -1685,7 +1685,7 @@ pub(crate) fn symbolic_preprocessing_seeded_stoppable<const N: usize, F: FiniteF
                 indices[..end].sort_by(|&i, &j| {
                     basis
                         .order()
-                        .cmp(&basis.leading_monomial(i), &basis.leading_monomial(j))
+                        .cmp(basis.leading_monomial(i), basis.leading_monomial(j))
                 });
                 indices
             })
@@ -1707,7 +1707,7 @@ pub(crate) fn symbolic_preprocessing_seeded_stoppable<const N: usize, F: FiniteF
         for basis_index in [pair.left, pair.right] {
             let multiplier = pair
                 .lcm
-                .checked_div(&basis.leading_monomial(basis_index))
+                .checked_div(basis.leading_monomial(basis_index))
                 .expect("a pair's lcm is divisible by each of its leading monomials");
             // A repeated identity is exactly the same monic polynomial multiple, not merely
             // a row with the same lead. Its retained copy still spans every pair relation.
@@ -1939,7 +1939,7 @@ fn close_over_rows<const N: usize, F: FiniteField>(
             indices.iter().find_map(|&index| {
                 counts.divisor_scan_steps += 1;
                 monomial
-                    .checked_div(&basis.leading_monomial(index))
+                    .checked_div(basis.leading_monomial(index))
                     .map(|multiplier| (index, multiplier))
             })
         } else {
@@ -2121,7 +2121,7 @@ pub fn symbolic_preprocessing_level_parallel_measured<const N: usize, F: FiniteF
         for basis_index in [pair.left, pair.right] {
             let multiplier = pair
                 .lcm
-                .checked_div(&basis.leading_monomial(basis_index))
+                .checked_div(basis.leading_monomial(basis_index))
                 .expect("a pair's lcm is divisible by each of its leading monomials");
             rows.push(PreprocessedRow {
                 multiplier,
@@ -2305,7 +2305,7 @@ pub(crate) fn symbolic_preprocessing_pop_deduplicated<const N: usize, F: FiniteF
         for basis_index in [pair.left, pair.right] {
             let multiplier = pair
                 .lcm
-                .checked_div(&basis.leading_monomial(basis_index))
+                .checked_div(basis.leading_monomial(basis_index))
                 .expect("a pair's lcm is divisible by each of its leading monomials");
             if rows.len() == max_rows {
                 return Err(RowBudgetExceeded { limit: max_rows });
