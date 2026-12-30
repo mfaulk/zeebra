@@ -4,9 +4,13 @@ The note will be `docs/research/m48-i-integration.md`; the plan is
 `docs/MILESTONE-PRODUCT-RATE.md` §4 and §5. This directory holds the jobs as declared before any
 attempt, the manifests as submitted, the records and the tables.
 
-- **Candidate tree (`final`):** `f68e790b2cbbabfb5a6973754d007cd1541f469e`, `main` at #2628's merge
-  (PR #2657), every M48 code package merged. `build-final.json` holds its three links from
-  `tools/guard_protocol.py build`; `l0` is the release link every scored arm runs.
+- **Final tree (`final`):** `f68e790b2cbbabfb5a6973754d007cd1541f469e`, `main` at #2628's merge
+  (PR #2657), every M48 code package merged; frozen after the pre-freeze check, tag
+  `measured/m48-final-tree`. `build-final.json` holds its three links from
+  `tools/guard_protocol.py build`: `l0` `07956ecfaa07ba7179c2c79282842b90f63f242760ec35f7ebbc27c5e062f083`,
+  the release link every scored arm runs, `l1` `484d4d55…688e`, `l2` `a76fcedf…7b2c`. `main` gained
+  one source change while the links were built (#2656, a univariate kernel, `d5b5a8bd`); it is
+  not in the frozen tree.
 - **Z0 (`z0`):** `8c8b6836a0e582c626f75b365193806cadbd0fe6`, tag `v0.12.0`, `m34_matrix` SHA-256
   `a4b53f905b4ed8bc9d53fcca1ea6c62343de1758d41ba101945d6bb67dcae387`, with its relinks
   `1233e7af…5fad` and `e1c034fb…801c` (`research/2590-guard-protocol/build-z0.json`), from the
@@ -60,12 +64,57 @@ before its first attempt, and kept as submitted in `jobs/<label>-<job id>.json`.
 - A 32-worker cell ranks only from two sessions on different local days (protocol §7.5). A
   session-2 job is submitted only on a local day after every attempt of its row's session 1.
 
+## What ran
+
+Unattended under the drain, which reserved CCDs 1–4 for each job. Child wall is the sum of the
+attempts' `process_wall_ns` (`tables.py ledger`).
+
+| Job | Id | Stage | Attempts | Flagged | Child wall (s) |
+|---|---|---|--:|--:|--:|
+| `prefreeze` | `1313111f4d09` | pre-freeze | 480 | 8 | 3,158 |
+| `prefreeze-layout` | `cc56d54b5b05` | pre-freeze | 108 | 5 | 49 |
+| `prefreeze-b8` | `c039e91441cb` | pre-freeze | 2 | 0 | 984 |
+| `prefreeze-reread` | `043d0706adf6` | pre-freeze | 24 | 0 | 124 |
+| `prefreeze-layout2` | `d26a0185c609` | pre-freeze | 108 | 1 | 3,939 |
+| `prefreeze-layout-reread` | `59d1ac8bea1b` | pre-freeze | 12 | 0 | 6 |
+| `prefreeze-layout2-reread` | `2cce5618c699` | pre-freeze | 6 | 0 | 9 |
+
+The pre-freeze check ran 2026-12-30 from 13:40 to 16:45 local (EST). `gate.md` is
+`guard_protocol.py gate prefreeze-records.jsonl.gz reread-records.jsonl.gz layout-records.jsonl.gz
+--num final --den z0 --floor floor-z0.json`, which exits 0. The candidate was then frozen: tag
+`measured/m48-final-tree`.
+
+## Changed after staging
+
+Every job below was written, committed and pushed before its first attempt.
+
+- **`prefreeze-reread`**, after the screen: the six cells a flagged attempt left under three
+  clean pairs (`reread.py screen`, two repetitions, so that `w59/eco-12` at 32 workers, left at
+  one pair, reaches three).
+- **`prefreeze-layout2`**, after the screen: the two cells `due` named, `gen-chandrasekhar-h-14`
+  and `katsura-12` at BabyBear at one worker (1.026 and 1.021 on the default links).
+- **`prefreeze-layout-reread`** and **`prefreeze-layout2-reread`**: the layout reads of
+  `mq-full-11-s0` at 32 workers and `katsura-12` at one held seven and eight full repetitions after
+  flagged attempts; each was read once more on the missing repetitions
+  (`manifest layout --repetitions N`). `gate` had already called the first `pass` on its pooled
+  default links, the fallback of #2658; the guide's rule, which keeps such a cell `due` until its
+  one re-read, is what was followed.
+- One flagged attempt of the `prefreeze` job's peak rows (MQ-20 at 32 workers, a bench clock 3.4%
+  off) left that cell at two pairs. It is a peak read, not a guard, and was not re-read.
+- **The pre-freeze check is four jobs, not one.** `bench-job` takes one repetition count a job, so
+  the screen with the scored rows' peaks (three), the declared layout read (nine) and 8×8's peak
+  (one pair) were submitted together as three jobs.
+
 ## Files
 
 | File | What |
 |---|---|
 | `plan.py` | the jobs: `plan.py JOB --agent ID > jobs/JOB.json` |
+| `panel.py` | the panel on the final tree, M48 A's panel jobs with the final tree's arm |
+| `reread.py` | a screen re-read of the cells a flagged attempt left short (M48 A's, for this read's trees) |
 | `tables.py` | `extract`, `tables`, `scored`, `comparands`, `flagged`, `ledger` |
+| `prefreeze-records.jsonl.gz`, `reread-records.jsonl.gz`, `layout-records.jsonl.gz`, `prefreeze-b8-records.jsonl.gz` | one line an attempt of the pre-freeze jobs |
+| `gate.md` | the guard gate's table over the pre-freeze records |
 | `build-final.json` | the candidate's three links, as `guard_protocol.py build` wrote it |
 | `floor-z0.json` | M48 A's publication floor, the protocol's `floor` output |
 | `comparand-arms.json` | the grobx and msolve arms, from M48 A's panel |
