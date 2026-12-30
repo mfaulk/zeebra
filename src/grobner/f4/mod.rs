@@ -113,6 +113,7 @@ use crate::{
                 interreduce_by_matrix_with, MatrixInterreductionAborted,
                 MatrixInterreductionMethod, MatrixInterreductionRefused,
             },
+            symbolic::SparseSetup,
         },
         hilbert::is_homogeneous,
         pairs::{CriterionCounts, CriticalPair, PairQueue},
@@ -655,43 +656,67 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
     // #1981: on a wide input, normalising and seeding the pairs can outlast a caller's wall, so a
     // stop is polled during them as well as in the batch loop.
     let setup_workers = setup_workers(generators, options);
-    let Some(mut basis) = normalized_generators_on(
-        generators,
-        order,
-        options.reduction.indexed_term_sort,
-        setup_workers,
-        &|| observer.should_stop(),
-    ) else {
-        return Err(F4Error::StoppedByObserver);
-    };
     // #1228: a resumed run starts from the checkpoint's basis, which `f4_resumable` has checked
     // begins with exactly these generators.
     let resume = session.as_ref().and_then(|session| session.resume);
-    if let Some(checkpoint) = resume {
-        basis = checkpoint.basis.clone();
-    }
-    if basis.is_empty() {
-        return Ok(Vec::new());
-    }
+    // #2522: on a wide ring the basis keeps its terms as sparse keys, read once from the input;
+    // `basis` is then an empty prefix of `monic`, as under ordered inserts.
+    let sparse = match resume.is_none() && stores_sparse_terms::<N>(options) {
+        true => match MonicBasis::from_generators_sparse(generators, order, setup_workers, &|| {
+            observer.should_stop()
+        }) {
+            SparseSetup::Built(monic) => Some(monic),
+            SparseSetup::Refused => None,
+            SparseSetup::Stopped => return Err(F4Error::StoppedByObserver),
+        },
+        false => None,
+    };
+    let (mut basis, mut monic) = match sparse {
+        Some(monic) => {
+            if monic.is_empty() {
+                return Ok(Vec::new());
+            }
+            check_basis_size(monic.len(), options)?;
+            (Vec::new(), monic)
+        }
+        None => {
+            let Some(mut basis) = normalized_generators_on(
+                generators,
+                order,
+                options.reduction.indexed_term_sort,
+                setup_workers,
+                &|| observer.should_stop(),
+            ) else {
+                return Err(F4Error::StoppedByObserver);
+            };
+            if let Some(checkpoint) = resume {
+                basis = checkpoint.basis.clone();
+            }
+            if basis.is_empty() {
+                return Ok(Vec::new());
+            }
 
-    // The limit is on the basis, so it applies to the generators the caller supplied and not only
-    // to what F4 appends. Checking it solely after an append let a system whose initial basis
-    // already exceeded the limit return successfully, provided no candidate was ever produced —
-    // `<x, y>` under a limit of one has its only pair eliminated by the product criterion, so
-    // nothing is appended and nothing was checked.
-    check_basis_size(basis.len(), options)?;
+            // The limit is on the basis, so it applies to the generators the caller supplied and
+            // not only to what F4 appends. Checking it solely after an append let a system whose
+            // initial basis already exceeded the limit return successfully, provided no candidate
+            // was ever produced — `<x, y>` under a limit of one has its only pair eliminated by
+            // the product criterion, so nothing is appended and nothing was checked.
+            check_basis_size(basis.len(), options)?;
 
+            let (monic, setup_sort) = MonicBasis::new_timed(
+                &basis,
+                order,
+                options.reduction.indexed_term_sort,
+                options.reduction.support_term_sort,
+                options.diagnostics.measure_stages,
+                setup_workers,
+            );
+            statistics.signature_stages.setup_sort += setup_sort;
+            (basis, monic)
+        }
+    };
     #[cfg(feature = "research-work")]
-    live_symbolic::initialize(basis.len());
-    let (mut monic, setup_sort) = MonicBasis::new_timed(
-        &basis,
-        order,
-        options.reduction.indexed_term_sort,
-        options.reduction.support_term_sort,
-        options.diagnostics.measure_stages,
-        setup_workers,
-    );
-    statistics.signature_stages.setup_sort += setup_sort;
+    live_symbolic::initialize(monic.len());
     if options.reduction.reducer_support_mask {
         monic.index_supports();
     }
@@ -713,7 +738,7 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
     // needs. Maintained alongside `leads`, and append-only for the reason given on
     // `PairQueue::push_term_count`.
     let term_counts: Vec<usize> = (0..monic.len())
-        .map(|index| monic.element(index).terms.len())
+        .map(|index| monic.term_count(index))
         .collect();
 
     // Terms across the whole basis, maintained rather than rescanned: the basis is stored twice
@@ -1080,6 +1105,10 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
             pending.check(&leads);
         }
 
+        // #2522: once the sparse closure has given up, the full-width one reads every element.
+        if !monic.indexes_sparse_terms() {
+            monic.spill();
+        }
         observer.batch(&monic, &batch);
         heartbeat(statistics, "batch");
 
@@ -1160,20 +1189,25 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
             let fell = route.is_live()
                 && (outcome.candidates.iter().any(|c| c.degree() < degree)
                     || (outcome.ordered_candidates.iter())
-                        .any(|terms| reduction::terms_degree(terms, order) < degree));
-            let kept = outcome.candidates.len() + outcome.ordered_candidates.len();
+                        .any(|terms| reduction::terms_degree(terms, order) < degree)
+                    || (outcome.sparse_candidates.iter())
+                        .any(|terms| reduction::sparse_terms_degree(terms, order) < degree));
+            let kept = outcome.candidates.len()
+                + outcome.ordered_candidates.len()
+                + outcome.sparse_candidates.len();
             route.record(degree, kept, fell)
         });
 
-        let candidates = (outcome.candidates.into_iter().map(Ok))
-            .chain(outcome.ordered_candidates.into_iter().map(Err));
+        let candidates = (outcome.candidates.into_iter().map(Candidate::Polynomial))
+            .chain(outcome.ordered_candidates.into_iter().map(Candidate::Ordered))
+            .chain(outcome.sparse_candidates.into_iter().map(Candidate::Sparse));
         for candidate in candidates {
             let added = monic.len();
             let mut clock = StageClock::new(measuring);
             let idle_stage = team_idle::stage(Stage::F4Update);
             // Already monic: elimination normalized every pivot to one.
             match candidate {
-                Ok(polynomial) => {
+                Candidate::Polynomial(polynomial) => {
                     monic.push(&polynomial, order);
                     // #2177: `basis` lags `monic` once an ordered row went in; it is caught up
                     // at a capture and at the end.
@@ -1181,11 +1215,12 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
                         basis.push(polynomial);
                     }
                 }
-                Err(terms) => monic.push_ordered(terms),
+                Candidate::Ordered(terms) => monic.push_ordered(terms),
+                Candidate::Sparse(terms) => monic.push_sparse(terms),
             }
-            let terms = monic.element(added).terms.len();
+            let terms = monic.term_count(added);
             statistics.max_terms = statistics.max_terms.max(terms);
-            leads.push(monic.element(added).leading_monomial);
+            leads.push(*monic.leading_monomial(added));
             pending.push_term_count(terms);
             basis_terms += terms;
             statistics.inserted_terms += terms;
@@ -1662,6 +1697,27 @@ fn unprocessed<const N: usize>(
     pending_keys.sort_unstable();
     pending_keys.dedup();
     (pending_keys, handled)
+}
+
+/// A batch's new row, in the form [`reduce_batch_observed_in`] handed it over.
+enum Candidate<const N: usize, F: FiniteField> {
+    Polynomial(MultivariatePolynomial<N, F>),
+    Ordered(Vec<(Monomial<N>, F)>),
+    Sparse(Vec<symbolic::SparseTerm<F>>),
+}
+
+/// #2522: whether F4's setup keeps the basis's terms as sparse keys
+/// ([`F4Reduction::sparse_basis_terms`]): on a ring past 32 variables, under the options in which
+/// the sparse closure serves the batches and new rows go in ordered.
+fn stores_sparse_terms<const N: usize>(options: &F4Options) -> bool {
+    let reduction = &options.reduction;
+    reduction.sparse_basis_terms
+        && reduction.sparse_symbolic
+        && reduction.ordered_row_insert
+        && reduction.reducer_selection == ReducerSelection::FirstApplicable
+        && reduction.reducer_cache == CacheMode::Off
+        && !options.diagnostics.measure_divmask
+        && N >= sparse_symbolic::MIN_VARIABLES
 }
 
 /// Reject a basis larger than `options` allows.

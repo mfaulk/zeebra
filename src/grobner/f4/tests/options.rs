@@ -760,6 +760,110 @@ fn test_sparse_symbolic_keeps_the_basis_and_the_counters() {
     );
 }
 
+/// #2522: `F4Reduction::sparse_basis_terms` returns the same reduced basis and the same statistics
+/// on narrow systems (inert), on wide chains over two fields and with a parallel closure, on a
+/// system whose input terms do not fit a key (set up at full width), and on one whose products
+/// outgrow the keys mid-run (moved to full width there).
+#[test]
+fn test_sparse_basis_terms_keeps_the_basis_and_the_counters() {
+    use crate::{
+        fields::Zp541,
+        grobner::benchmark_systems::{cyclic, katsura},
+    };
+
+    fn agree<const N: usize, G: FiniteField>(system: &[MultivariatePolynomial<N, G>], name: &str) {
+        for order in [
+            MonomialOrder::GradedReverseLexicographic,
+            MonomialOrder::GradedLexicographic,
+        ] {
+            let with = |sparse_basis_terms: bool, workers: usize| {
+                let mut options = F4Options::conventional();
+                options.reduction.sparse_basis_terms = sparse_basis_terms;
+                options.parallel.symbolic =
+                    crate::grobner::ParallelSymbolic::Auto { max_workers: workers };
+                f4_with_options(system, order, &options).expect("within limits")
+            };
+            let (off, off_stats) = with(false, 1);
+            for workers in [1, 4] {
+                let (on, on_stats) = with(true, workers);
+                assert_eq!(on, off, "{name}, {order:?}, {workers} workers");
+                assert_eq!(on_stats, off_stats, "{name}, {order:?}, {workers} workers");
+            }
+        }
+    }
+
+    fn monomial<const W: usize>(pairs: &[(usize, u32)]) -> Monomial<W> {
+        let mut exponents = [0u32; W];
+        for &(index, exponent) in pairs {
+            exponents[index] += exponent;
+        }
+        Monomial::<W>::new(&exponents)
+    }
+    fn c<G: FiniteField>(value: u64) -> G {
+        (0..value).fold(G::zero(), |sum, _| sum + G::one())
+    }
+    // x_j = x_{j-4} * x_{j-3} + j, with three-variable leads, as the sparse-symbolic test; a
+    // repeated generator and a zero one, which setup drops.
+    fn chain<const W: usize, G: FiniteField>() -> Vec<MultivariatePolynomial<W, G>> {
+        let mut system: Vec<MultivariatePolynomial<W, G>> = (0..4)
+            .map(|i| {
+                MultivariatePolynomial::new(&[
+                    (monomial(&[(i, 2)]), c(3)),
+                    (monomial(&[((i + 1) % 4, 1), ((i + 2) % 4, 1)]), c(1)),
+                    (Monomial::one(), c(i as u64 + 1)),
+                ])
+            })
+            .collect();
+        for j in 4..W {
+            system.push(MultivariatePolynomial::new(&[
+                (monomial(&[(j, 1), (j - 4, 1)]), c(1)),
+                (monomial(&[(j - 3, 1), (j - 1, 1)]), c(2)),
+                (monomial(&[(j, 1)]), c(1)),
+                (Monomial::one(), c(j as u64)),
+            ]));
+        }
+        system.push(system[5].clone());
+        system.push(MultivariatePolynomial::zero());
+        system
+    }
+    // Terms in nine variables: no key holds them.
+    fn wide_terms<const W: usize, G: FiniteField>() -> Vec<MultivariatePolynomial<W, G>> {
+        (0..4)
+            .map(|i| {
+                let spread: Vec<(usize, u32)> = (0..9).map(|k| ((i + 3 * k) % W, 1)).collect();
+                MultivariatePolynomial::new(&[
+                    (monomial(&[(i, 4)]), c(1)),
+                    (monomial(&spread), c(2)),
+                    (monomial(&[(i + 1, 1)]), c(3)),
+                ])
+            })
+            .collect()
+    }
+    // Four-variable leads that overlap three apart and six-variable tails: every term fits a key,
+    // and a reducer multiple of a tail does not.
+    fn outgrown<const W: usize, G: FiniteField>() -> Vec<MultivariatePolynomial<W, G>> {
+        (0..4)
+            .map(|k| {
+                let i = 3 * k;
+                let tail: Vec<(usize, u32)> = (0..6).map(|t| (i + 14 + t, 1)).collect();
+                MultivariatePolynomial::new(&[
+                    (monomial(&[(i, 3), (i + 1, 1), (i + 2, 1), (i + 3, 1)]), c(1)),
+                    (monomial(&tail), c(k as u64 + 2)),
+                    (monomial(&[(i + 1, 1)]), c(1)),
+                ])
+            })
+            .collect()
+    }
+
+    agree(&katsura::<5, Zp2147483647>(), "katsura-5 mod 2^31-1");
+    agree(&cyclic::<4, Zp7>(), "cyclic-4 mod 7");
+    agree(&chain::<40, Zp2147483647>(), "chain-40 mod 2^31-1");
+    agree(&chain::<40, Zp541>(), "chain-40 mod 541");
+    agree(&chain::<140, Zp2147483647>(), "chain-140 mod 2^31-1");
+    agree(&wide_terms::<36, Zp541>(), "nine-variable terms in 36 variables");
+    agree(&outgrown::<36, Zp541>(), "products past eight variables in 36");
+}
+
 /// #2244: the four package-D options are on at `recommended`, `conventional` and the default, and
 /// off at `baseline`.
 #[test]

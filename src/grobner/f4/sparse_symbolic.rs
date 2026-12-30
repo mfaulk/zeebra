@@ -9,6 +9,7 @@
 //! attempt, and the caller reruns the batch on the full-width closure.
 
 use std::{
+    cmp::Ordering,
     collections::{HashMap, HashSet},
     sync::atomic::{AtomicBool, Ordering::Relaxed},
 };
@@ -17,7 +18,7 @@ use super::symbolic::{
     ClosureHalt, MonicBasis, MonomialHandle, MonomialSet, Preprocessed, PreprocessedRow,
     RowBudgetExceeded, RowKind, SymbolicCounts,
 };
-use crate::{linalg::Stop, poly::BuildMonomialHasher, FiniteField, Monomial};
+use crate::{linalg::Stop, poly::BuildMonomialHasher, FiniteField, Monomial, MonomialOrder};
 
 /// Entries a sparse key holds: six reach every lcm of two AIR-chain leads (#2092's census).
 pub(crate) const SLOTS: usize = 8;
@@ -137,6 +138,72 @@ impl SparseKey {
         }
         (j == b.len()).then_some(Self(out))
     }
+
+    /// The total degree.
+    pub(crate) fn degree(&self) -> u64 {
+        self.entries()
+            .iter()
+            .map(|&entry| u64::from(entry & 0xFFFF))
+            .sum()
+    }
+
+    /// `order`'s comparison of the two full-width monomials, read from the keys; `None` under an
+    /// order [`SparseKey::orders`] refuses.
+    pub(crate) fn cmp_in(&self, other: &Self, order: MonomialOrder) -> Option<Ordering> {
+        let (a, b) = (self.entries(), other.entries());
+        let graded = || self.degree().cmp(&other.degree());
+        Some(match order {
+            MonomialOrder::Lexicographic => lex_entries(a, b),
+            MonomialOrder::GradedLexicographic => graded().then_with(|| lex_entries(a, b)),
+            MonomialOrder::GradedReverseLexicographic => {
+                graded().then_with(|| revlex_entries(a, b))
+            }
+            _ => return None,
+        })
+    }
+
+    /// Whether [`SparseKey::cmp_in`] reads `order`.
+    pub(crate) fn orders(order: MonomialOrder) -> bool {
+        matches!(
+            order,
+            MonomialOrder::Lexicographic
+                | MonomialOrder::GradedLexicographic
+                | MonomialOrder::GradedReverseLexicographic
+        )
+    }
+}
+
+/// Lex on ascending entries: the first variable the two differ in decides, larger exponent first.
+fn lex_entries(a: &[u32], b: &[u32]) -> Ordering {
+    for (&x, &y) in a.iter().zip(b) {
+        let (vx, vy) = (x >> 16, y >> 16);
+        if vx != vy {
+            // The one with the smaller variable has an exponent there that the other lacks.
+            return vy.cmp(&vx);
+        }
+        match (x & 0xFFFF).cmp(&(y & 0xFFFF)) {
+            Ordering::Equal => {}
+            ord => return ord,
+        }
+    }
+    a.len().cmp(&b.len())
+}
+
+/// Grevlex's tie-break on ascending entries: the last variable the two differ in decides, the
+/// smaller exponent first.
+fn revlex_entries(a: &[u32], b: &[u32]) -> Ordering {
+    for (&x, &y) in a.iter().rev().zip(b.iter().rev()) {
+        let (vx, vy) = (x >> 16, y >> 16);
+        if vx != vy {
+            // The one with the larger variable has an exponent there that the other lacks.
+            return vy.cmp(&vx);
+        }
+        match (x & 0xFFFF).cmp(&(y & 0xFFFF)) {
+            Ordering::Equal => {}
+            ord => return ord.reverse(),
+        }
+    }
+    b.len().cmp(&a.len())
 }
 
 /// Every basis element's terms as sparse keys, in the basis's own term order, with each lead's
@@ -208,6 +275,16 @@ impl SparseTerms {
         self.leads.push(lead);
     }
 
+    /// #2522: append one element's keys whatever the closure's state, for a basis that stores its
+    /// terms here; an overflowed closure stops serving, and the keys stay the element's terms.
+    pub(crate) fn push_keys(&mut self, keys: impl Iterator<Item = SparseKey>) {
+        let start = self.keys.len();
+        self.keys.extend(keys);
+        let lead = self.keys.get(start).map_or(0, SparseKey::folded);
+        self.starts.push(self.keys.len());
+        self.leads.push(lead);
+    }
+
     /// Whether the index can serve a closure.
     pub(crate) fn usable(&self) -> bool {
         !self.overflowed.load(Relaxed)
@@ -217,10 +294,14 @@ impl SparseTerms {
         &self.keys[self.starts[element]..self.starts[element + 1]]
     }
 
-    /// Element `element`'s terms as keys, for `MonicBasis::check`.
-    #[cfg(debug_assertions)]
+    /// Element `element`'s terms as keys.
     pub(crate) fn element_keys(&self, element: usize) -> &[SparseKey] {
         self.terms(element)
+    }
+
+    /// The positions of element `element`'s keys, which index a coefficient list kept beside them.
+    pub(crate) fn element_range(&self, element: usize) -> std::ops::Range<usize> {
+        self.starts[element]..self.starts[element + 1]
     }
 
     /// The first element, in index order, whose lead divides `query`, with the quotient: the
@@ -381,6 +462,45 @@ mod tests {
         let wide: Vec<(usize, u32)> = (0..=SLOTS).map(|v| (v * 7, 1)).collect();
         assert!(SparseKey::of(&monomial::<70>(&wide)).is_none());
         assert!(SparseKey::of(&monomial::<70>(&[(5, 65536)])).is_none());
+    }
+
+    /// #2522: keys compare as their monomials do under lex, graded lex and grevlex, give their
+    /// degree, and refuse the orders they cannot read.
+    #[test]
+    fn test_key_order_matches_full_width() {
+        let mut state = 0x2545_f491_4f6c_dd1du64;
+        let mut draw = |bound: u64| {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            state % bound
+        };
+        let orders = [
+            MonomialOrder::Lexicographic,
+            MonomialOrder::GradedLexicographic,
+            MonomialOrder::GradedReverseLexicographic,
+        ];
+        for _ in 0..5000 {
+            // Few variables and small exponents, so equal degrees and shared supports are common.
+            let mut random = || {
+                let entries: Vec<(usize, u32)> = (0..draw(SLOTS as u64 + 1))
+                    .map(|_| (draw(12) as usize * 3, 1 + draw(3) as u32))
+                    .collect();
+                monomial::<36>(&entries)
+            };
+            let (a, b) = (random(), random());
+            let (ka, kb) = (SparseKey::of(&a).unwrap(), SparseKey::of(&b).unwrap());
+            assert_eq!(ka.degree(), a.degree());
+            for order in orders {
+                assert!(SparseKey::orders(order));
+                assert_eq!(ka.cmp_in(&kb, order), Some(order.cmp(&a, &b)), "{a} {b} {order:?}");
+            }
+        }
+        let weighted = MonomialOrder::weighted(&[1; 36], crate::WeightedTieBreak::ReverseLexicographic)
+            .expect("positive weights");
+        assert!(!SparseKey::orders(weighted));
+        let one = SparseKey::of(&Monomial::<36>::one()).unwrap();
+        assert_eq!(one.cmp_in(&one, weighted), None);
     }
 
     /// Products, quotients and folded supports agree with full-width arithmetic on random pairs.

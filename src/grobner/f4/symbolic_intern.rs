@@ -1054,7 +1054,7 @@ pub fn symbolic_preprocessing_interned_in<const N: usize, F: FiniteField + Sync>
         for basis_index in [pair.left, pair.right] {
             let multiplier = pair
                 .lcm
-                .checked_div(&basis.element(basis_index).leading_monomial)
+                .checked_div(&basis.leading_monomial(basis_index))
                 .expect("a pair's lcm is divisible by each of its leading monomials");
             if keys
                 .as_mut()
