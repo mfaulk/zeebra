@@ -235,9 +235,7 @@ assert_eq!(product.coefficients().len(), 256);
 
 `NegacyclicDomain::for_field(n, leaf, rng)` finds the root itself, and fails with
 `NegacyclicError::NoRoot` when the field's two-adicity is too small, as it is for ML-KEM at
-`leaf = 1`. `examples/ring_lwe_toy.rs` builds a toy ring-LWE instance with ternary secret and errors
-and recovers the secret by solving: each coefficient of `b - a·s` is a root of `t^3 - t`, which is
-Arora and Ge's system. It uses four unknowns and is not an attack on any parameter set.
+`leaf = 1`.
 
 ## Sizes that are not a power of two
 

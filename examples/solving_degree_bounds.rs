@@ -12,8 +12,8 @@
 //!
 //! `ROW` is `mq-homogeneous-N` (#2479's `m = n` quadratic forms at `--seed`), `mq-dense-N` (#945's
 //! planted `m = 2n` family at `--seed`, full density, half density over `gf2`), `katsura-N` (`N`
-//! variables), or the `id` of a `corpus-instance-v1` record in `--catalog`, such as a
-//! frozen Poseidon2 rung of `research/1442-campaign/catalog/`. `--field-equations auto` appends `x_i^q - x_i`
+//! variables), or the `id` of a `corpus-instance-v1` record in `--catalog`, such as a frozen
+//! row of `research/1442-campaign/catalog/`. `--field-equations auto` appends `x_i^q - x_i`
 //! when `q <= 8`, the regime the paper's `R^h` differs from the polynomial ring in.
 //!
 //! One JSON line. Every counter is read from outside the engines through counters they already
@@ -728,6 +728,6 @@ mod tests {
         ]))
         .is_err());
         assert_eq!(variables_of("mq-dense-10", None), Ok(10));
-        assert!(variables_of("poseidon2-rf2-rp1-s0@goldilocks", None).is_err());
+        assert!(variables_of("catalog-row", None).is_err());
     }
 }
