@@ -18,7 +18,7 @@
    "build": {
     "profile": "release",
     "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
-    "recipe": "git archive v0.12.0 | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix (M48 Z0, research/2457-second-lane/build.sh); from the pinned store, not rebuilt"
+    "recipe": "git archive 8c8b6836a0e582c626f75b365193806cadbd0fe6 | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix (M48 Z0, tag v0.12.0, research/2457-second-lane/build.sh); from the pinned store, not rebuilt"
    },
    "workers": [
     32
@@ -65,7 +65,7 @@
    "build": {
     "profile": "release",
     "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
-    "recipe": "git archive v0.12.0 | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix (M48 Z0, research/2457-second-lane/build.sh); from the pinned store, not rebuilt"
+    "recipe": "git archive 8c8b6836a0e582c626f75b365193806cadbd0fe6 | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix (M48 Z0, tag v0.12.0, research/2457-second-lane/build.sh); from the pinned store, not rebuilt"
    },
    "workers": [
     32

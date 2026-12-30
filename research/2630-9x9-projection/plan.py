@@ -34,8 +34,8 @@ B8 = COMMON + ['--wall-s', '3600', '--live-budget-mb', '68720', '--matrix-side',
 # #2137 9x9's selected-tier line, the wall cut to the probe's.
 B9 = COMMON + ['--wall-s', '1500', '--live-budget-mb', '274878', '--matrix-side', '100000000', '--conversion-mb', '274878',
                '--conversion-dimension', '40000', '--stages', '--heartbeat', '{heartbeat}', '--memory-ceiling', '{rss_bytes}']
-RECIPE = ('git archive v0.12.0 | tar -x; RUSTC_WRAPPER="" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 '
-          '--example m34_matrix (M48 Z0, research/2457-second-lane/build.sh); from the pinned store, not rebuilt')
+RECIPE = ('git archive 8c8b6836a0e582c626f75b365193806cadbd0fe6 | tar -x; RUSTC_WRAPPER="" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 '
+          '--example m34_matrix (M48 Z0, tag v0.12.0, research/2457-second-lane/build.sh); from the pinned store, not rebuilt')
 
 
 def arm(name, argv, instance):
