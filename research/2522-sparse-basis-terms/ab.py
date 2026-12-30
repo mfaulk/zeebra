@@ -2,7 +2,7 @@
 """#2522's A/B records and the table its note quotes.
 
     ab.py extract JOB_DIRECTORY > ab.jsonl     one JSON line per attempt of the job's journal
-    ab.py table ab.jsonl.gz BASE ARM           the paired table of ARM against BASE
+    ab.py table ab.jsonl.gz JOB BASE ARM       the paired table of ARM against BASE in one job
 
 The time is the Groebner call `m34_matrix` reports (`call_ns`). A ratio is the median, over the
 repetitions, of BASE's time divided by ARM's in the same repetition. An attempt flagged by the
@@ -41,11 +41,11 @@ def extract(directory):
         }, sort_keys=True))
 
 
-def table(path, base, arm):
+def table(path, job, base, arm):
     rows, digests, commits, rss = {}, {}, {}, {}
     for line in gzip.open(path, "rt"):
         r = json.loads(line)
-        if r["call_ns"] is None:
+        if r["job"] != job or r["call_ns"] is None:
             continue
         rows.setdefault(r["instance"], {}).setdefault(r["rep"], {})[r["arm"]] = (r["call_ns"] / 1e6, r["contaminated"])
         digests.setdefault(r["instance"], set()).add(r["basis_sha256"])
@@ -72,4 +72,4 @@ if __name__ == "__main__":
     if sys.argv[1] == "extract":
         extract(sys.argv[2])
     else:
-        table(sys.argv[2], sys.argv[3], sys.argv[4])
+        table(sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5])
