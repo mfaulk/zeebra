@@ -1,0 +1,14 @@
+{
+ "babybear/bilinear-4x12-s1": {
+  "path": "/buildcache/bench-jobs/pinned/sha256/af52f52767dc2cfb595cca593da5bc473605bedf817881e30882665fd131a753/in.ms",
+  "sha256": "af52f52767dc2cfb595cca593da5bc473605bedf817881e30882665fd131a753"
+ },
+ "gf31/mq-dense-20-s20": {
+  "path": "/buildcache/bench-jobs/pinned/sha256/13ae00e55c3ebe78500b7cef291ebace528dda63081107861af93be1b85a76aa/in.ms",
+  "sha256": "13ae00e55c3ebe78500b7cef291ebace528dda63081107861af93be1b85a76aa"
+ },
+ "m31/mq-dense-20-s20": {
+  "path": "/buildcache/bench-jobs/pinned/sha256/43277cbbc74b0fb1db25d8a65910a4fcc0f7d7a1fd9106d80cf0b931eaa30be9/in.ms",
+  "sha256": "43277cbbc74b0fb1db25d8a65910a4fcc0f7d7a1fd9106d80cf0b931eaa30be9"
+ }
+}
