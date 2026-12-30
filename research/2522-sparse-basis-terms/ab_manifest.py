@@ -42,10 +42,13 @@ def main():
     p.add_argument('--main', nargs=2, metavar=('COMMIT', 'SHA'), required=True)
     p.add_argument('--candidate', nargs=2, metavar=('COMMIT', 'SHA'), required=True)
     p.add_argument('--agent', required=True)
+    p.add_argument('--name', default='sparse-terms', help="the candidate arm's name")
+    p.add_argument('--no-z0', action='store_true', help='leave out the Z0 arm')
     p.add_argument('--repetitions', type=int, default=9)
     a = p.parse_args()
-    arms = [arm('main', *a.main, list(RECORDS)), arm('sparse-terms', *a.candidate, list(RECORDS)),
-            arm('z0', *Z0, CHAIN)]
+    arms = [arm('main', *a.main, list(RECORDS)), arm(a.name, *a.candidate, list(RECORDS))]
+    if not a.no_z0:
+        arms.append(arm('z0', *Z0, CHAIN))
     instances = [dict(name=n, params=dict(id=i), inputs=dict(record=dict(path=STORE + path, sha256=path.split('/')[0])))
                  for n, (i, path) in RECORDS.items()]
     limits = dict(wall_seconds=330, kill_after_seconds=30, rss_bytes=68719476736, live_bytes=None,
