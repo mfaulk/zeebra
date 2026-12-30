@@ -882,9 +882,29 @@ impl<const N: usize, F: FiniteField> MonicBasis<N, F> {
                 stored,
                 "MonicBasis: coefficients and keys disagree in length"
             );
-            let mut full = self.clone();
-            full.spill();
-            full.check();
+            // The same checks as below, on the keys: each element monic, nonzero and strictly
+            // descending, its lead the first key's monomial.
+            for (index, element) in self.elements.iter().enumerate() {
+                let (terms, coefficients) =
+                    (keys.element_keys(index), &store.coefficients[keys.element_range(index)]);
+                assert!(!terms.is_empty(), "MonicBasis element {index}: no terms");
+                assert_eq!(
+                    element.leading_monomial,
+                    terms[0].monomial(),
+                    "MonicBasis element {index}: leading_monomial disagrees with its first key"
+                );
+                assert!(coefficients[0].is_one(), "MonicBasis element {index}: not monic");
+                assert!(
+                    coefficients.iter().all(|c| !c.is_zero()),
+                    "MonicBasis element {index}: a zero coefficient"
+                );
+                assert!(
+                    (terms.windows(2)).all(|pair| pair[0].cmp_in(&pair[1], self.order)
+                        == Some(Ordering::Greater)),
+                    "MonicBasis element {index}: keys not strictly descending under {}",
+                    self.order.name()
+                );
+            }
             return;
         }
         for (index, element) in self.elements.iter().enumerate() {

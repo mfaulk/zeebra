@@ -784,11 +784,13 @@ fn test_sparse_basis_terms_keeps_the_basis_and_the_counters() {
                 f4_with_options(system, order, &options).expect("within limits")
             };
             let (off, off_stats) = with(false, 1);
-            for workers in [1, 4] {
-                let (on, on_stats) = with(true, workers);
-                assert_eq!(on, off, "{name}, {order:?}, {workers} workers");
-                assert_eq!(on_stats, off_stats, "{name}, {order:?}, {workers} workers");
-            }
+            let (on, on_stats) = with(true, 1);
+            assert_eq!(on, off, "{name}, {order:?}");
+            assert_eq!(on_stats, off_stats, "{name}, {order:?}");
+            // As in the sparse-symbolic test, a team's work counters are compared.
+            let (team, team_stats) = with(true, 4);
+            assert_eq!(team, off, "{name}, {order:?}, a team");
+            assert_eq!(team_stats.common, off_stats.common, "{name}, {order:?}, a team");
         }
     }
 
@@ -802,15 +804,16 @@ fn test_sparse_basis_terms_keeps_the_basis_and_the_counters() {
     fn c<G: FiniteField>(value: u64) -> G {
         (0..value).fold(G::zero(), |sum, _| sum + G::one())
     }
-    // x_j = x_{j-4} * x_{j-3} + j, with three-variable leads, as the sparse-symbolic test; a
-    // repeated generator and a zero one, which setup drops.
+    // x_j = x_{j-4} * x_{j-3} + j, with three-variable leads, as the sparse-symbolic test, its
+    // first four generators scaled by 3 so that setup has to make them monic; a repeated
+    // generator and a zero one, which setup drops.
     fn chain<const W: usize, G: FiniteField>() -> Vec<MultivariatePolynomial<W, G>> {
         let mut system: Vec<MultivariatePolynomial<W, G>> = (0..4)
             .map(|i| {
                 MultivariatePolynomial::new(&[
                     (monomial(&[(i, 2)]), c(3)),
-                    (monomial(&[((i + 1) % 4, 1), ((i + 2) % 4, 1)]), c(1)),
-                    (Monomial::one(), c(i as u64 + 1)),
+                    (monomial(&[((i + 1) % 4, 1), ((i + 2) % 4, 1)]), c(3)),
+                    (Monomial::one(), c(3 * (i as u64 + 1))),
                 ])
             })
             .collect();
