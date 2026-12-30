@@ -109,11 +109,6 @@ research-work = []
 # Kept: per-stage thread-seconds for team diagnostics (`m34_matrix --team-idle`), per #1953.
 research-team-idle = ["research-sigf4"]
 
-# Owner: #2627
-# M48 S's census: `m34_matrix --one-thread` adds each stage's wall by the number of threads
-# computing to `--team-idle` (`team_idle::start_levels`). Leaves with the study.
-research-one-thread = ["research-team-idle"]
-
 # Owner: #1193
 # Kept: replay of the blocked dense comparison and the external linalg comparands.
 research-blocked = []
