@@ -40,7 +40,7 @@ def ab(path):
     digests = collections.defaultdict(set)
     for r in records:
         key = (r['instance'], r['workers'])
-        if r.get('flagged') or r.get('status') != 'ok':
+        if r.get('flagged') or not r.get('complete'):
             flagged[key] += 1
             continue
         cells[key][r['arm']][r['pair']] = r['clock_ns']
