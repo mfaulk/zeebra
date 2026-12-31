@@ -484,5 +484,6 @@ fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(compute, module)?)?;
     module.add_function(wrap_pyfunction!(buffer::buffer_roundtrip, module)?)?;
     module.add_function(wrap_pyfunction!(array_ops::prime_slice_op, module)?)?;
+    module.add_function(wrap_pyfunction!(array_ops::prime_fold, module)?)?;
     module.add_function(wrap_pyfunction!(parse_msolve, module)?)
 }
