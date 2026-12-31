@@ -548,6 +548,19 @@ representation for zero. `Poly.Zero(F)`, `Poly.One(F)`, `Poly.Identity(F)`,
 `Poly.Random(degree, field=F, seed=...)` provide explicit constructors. These work over prime
 fields; the random seed reproduces Zeebra's draws and does not promise galois's sequence.
 
+`f.coeffs` is the descending field-array form. Calling `f(points)` with a field array evaluates
+every entry in one native batch and returns a field array of the same shape, including scalar and
+empty shapes. A zero polynomial returns zeros. The existing scalar call returns a `FieldElement`,
+and the existing list call returns a list of elements. Points from another field are rejected.
+
+`f.derivative(k=1)` computes formal derivatives. `f.factors()` returns parallel lists of monic
+irreducible factors and multiplicities; the existing `factor()` retains its list of pairs.
+`f.roots()` retains its list of distinct elements, while `f.roots(multiplicity=True)` also returns
+their multiplicities, so repeated roots are visible. `Poly.interpolate_arrays(x, y, field=F)`
+accepts matching one-dimensional field arrays and rejects duplicate abscissae. Arithmetic,
+division, gcd, irreducibility checks and the original interpolation API retain their existing
+spellings and exact native implementations.
+
 | Call | Returns |
 |---|---|
 | `f(a)`, `f([a, b, ...])` | The value at a point, and the values at each point of a list |

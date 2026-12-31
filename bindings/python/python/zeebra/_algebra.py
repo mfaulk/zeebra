@@ -451,6 +451,11 @@ class Poly:
         values = self._coefficients if order == "asc" else reversed(self._coefficients)
         return [FieldElement(self.field, c) for c in values]
 
+    @property
+    def coeffs(self):
+        """A field array of coefficients in galois-style descending order."""
+        return self.as_array(order="desc")
+
     def as_array(self, order="desc", dtype=None):
         """A field array of coefficients; zero is represented by one zero entry."""
         from ._field_array import field_array_class
@@ -554,6 +559,20 @@ class Poly:
 
     def __call__(self, point):
         field = self.field
+        from . import _field_array
+
+        if _field_array._BASE is not None and isinstance(point, _field_array._BASE):
+            if point.field != field:
+                raise InputError("evaluation points belong to a different field")
+            import numpy as np
+
+            shape = point.shape
+            values = _call(
+                "poly_evaluate", field,
+                [self._coefficients, np.asarray(point).ravel().tolist()],
+            )
+            return type(point)(np.asarray(list(map(int, values)), dtype=object).reshape(shape),
+                               dtype=point.dtype)
         if _scalar(point):
             (value,) = _call("poly_evaluate", field, [self._coefficients, [field._residue(point)]])
             return field._element(value)
@@ -582,11 +601,54 @@ class Poly:
         factors = [(self._make(factor), multiplicity) for factor, multiplicity in factors]
         return sorted(factors, key=lambda pair: (pair[0].degree(), pair[0]._coefficients[::-1]))
 
-    def roots(self):
+    def factors(self):
+        """The galois-style parallel lists of factors and multiplicities."""
+        pairs = self.factor()
+        return [factor for factor, _ in pairs], [multiplicity for _, multiplicity in pairs]
+
+    def roots(self, multiplicity=False):
         """The distinct roots in the field, in increasing order. Raises :class:`InputError` for
         zero."""
         roots = _call("poly_roots", self.field, [self._coefficients])
-        return [self.field._element(root) for root in sorted(map(int, roots))]
+        roots = [self.field._element(root) for root in sorted(map(int, roots))]
+        if not multiplicity:
+            return roots
+        counts = {
+            (-factor._coefficients[0]) % self.field.characteristic: count
+            for factor, count in self.factor() if factor.degree() == 1
+        }
+        return roots, [counts[int(root)] for root in roots]
+
+    def derivative(self, k=1):
+        """The ``k``-th formal derivative, with derivative zero for constants."""
+        k = operator.index(k)
+        if k < 0:
+            raise InputError("derivative order must be nonnegative")
+        coefficients = list(self._coefficients)
+        for _ in range(min(k, len(coefficients))):
+            coefficients = [
+                (degree * value) % self.field.characteristic
+                for degree, value in enumerate(coefficients[1:], start=1)
+            ]
+        return Poly(self.field, coefficients)
+
+    @classmethod
+    def interpolate_arrays(cls, x, y, *, field):
+        """Interpolate paired one-dimensional field arrays, rejecting duplicate abscissae."""
+        from . import _field_array
+
+        field = field if isinstance(field, GF) else GF(field)
+        if _field_array._BASE is None or not isinstance(x, _field_array._BASE) or not isinstance(
+            y, _field_array._BASE
+        ):
+            raise TypeError("interpolation inputs must be field arrays")
+        if x.field != field or y.field != field:
+            raise InputError("interpolation arrays belong to a different field")
+        if x.ndim != 1 or y.ndim != 1 or x.shape != y.shape:
+            raise InputError("interpolation arrays must have matching one-dimensional shapes")
+        import numpy as np
+
+        return cls.interpolate(field, zip(np.asarray(x).tolist(), np.asarray(y).tolist()))
 
     def is_irreducible(self):
         """Whether the polynomial is irreducible. A constant is not."""
