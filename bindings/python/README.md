@@ -1,5 +1,8 @@
 # zeebra for Python
 
+The [galois compatibility contract](../../docs/guide/galois-compatibility.md) records the
+planned NumPy array API and the existing `GF` calls that retain their meaning.
+
 Gröbner bases and polynomial system solving over prime fields, including the BN254 and BLS12-381
 scalar fields, with field elements, univariate polynomials and matrices beside them.
 
@@ -41,6 +44,21 @@ cd bindings/python
 RUSTC_WRAPPER="" maturin develop   # unoptimized, for the tests; add --release to use it
 pytest tests
 ```
+
+For the small differential suite, use Python 3.12 and install the test-only oracle dependencies
+into the same environment after `maturin develop`:
+
+```sh
+pip install -r requirements-differential.txt
+pytest -q tests/test_differential.py tests/test_import_without_galois.py
+```
+
+The seeded cases cover GF(2), GF(7) and GF(101) and also check matrix products with integer
+arithmetic modulo each prime. `tests/differential.py` compares residues, shapes and field identity;
+it checks dtypes for arrays. The current `Matrix` and scalar objects do not have a NumPy dtype, so
+their calls disable that check. Skipped cases mark array broadcasting and dtype selection, which
+are not yet exposed. The base import test blocks `galois` in a fresh interpreter to verify that it
+remains a test dependency.
 
 The answers in `tests/agreement/` are checked against the Rust API by `tests/python_agreement.rs` at
 the repository root, and against this package by `tests/test_zeebra.py`. A `.ms` case is a system
