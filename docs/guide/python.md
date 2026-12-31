@@ -686,6 +686,37 @@ Sage 10.10 agrees with the ring objects on the recorded cases under each of the 
 seeded random systems over GF(2^8), GF(3^5) and GF(65521^2), on element arithmetic over eight
 fields and on the embeddings (`bindings/python/tests/sage_agreement.py`, class `Rings`).
 
+## SymPy
+
+`pip install 'zeebra[sympy]'` adds SymPy 1.12 or later, and `zeebra.sympy.groebner` computes a basis
+of SymPy polynomials over a prime field. `import zeebra` neither needs nor loads SymPy.
+
+```python
+from sympy import Poly, symbols
+from zeebra.sympy import groebner
+
+x, y = symbols("x y")
+basis = groebner([x**2 + y**2 - 2, x - y], x, y, modulus=101, order="lex")
+# [Poly(x - y, x, y, modulus=101), Poly(y**2 - 1, x, y, modulus=101)]
+assert all(isinstance(g, Poly) for g in basis)
+```
+
+- **The system** is a sequence of expressions with integer coefficients, integers, and `Poly`
+  objects over `ZZ` or `GF(modulus)`, mixed as you like. A fraction, a float, a `Poly` over
+  another domain, a string, an undeclared symbol or a non-polynomial expression is an
+  `InputError`; for a `Poly` over `QQ` with integer coefficients, call `f.set_domain("ZZ")`.
+- **The generators** are SymPy symbols, greatest first, and all have to be given. They are
+  matched by position, never by name, so their assumptions survive.
+- **`modulus`** is required: a prime up to `2^31 - 1`, or the characteristic of a
+  [named field](#fields), with the numbers of variables given there. Characteristic 0 and
+  extension fields are not served.
+- **`order`** is `"grevlex"`, the default, or `"lex"`. SymPy's own default is lex.
+- **The answer** is a list of `Poly` in the generators given, by decreasing leading monomial, the
+  order of `sympy.groebner(...).polys`. The zero ideal's basis is empty.
+
+The [budgets](#budgets) are keyword arguments and the [exceptions](#exceptions) are the package's.
+Nothing falls back to SymPy's own engine.
+
 ## Elements, polynomials and matrices
 
 For work that does not go through an ideal: an element of `GF(p)`, a univariate polynomial to

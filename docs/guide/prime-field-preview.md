@@ -12,8 +12,8 @@ The same wheel works without NumPy for scalar, polynomial, ring and Gröbner cal
 [Python guide](python.md) covers the full API and its error rules. The wheel workflow builds
 ABI3 wheels on Linux x86-64 and macOS arm64, then installs them with Python 3.9,
 3.12 or 3.13 and NumPy 1.26 or 2.x. It runs a minimal install separately and
-emits a coverage table from the installed-wheel pytest JUnit results. The optional SymPy extra
-is tested by that workflow when #2665 adds it.
+emits a coverage table from the installed-wheel pytest JUnit results. The optional
+[SymPy extra](python.md#sympy) is then installed and tested on its own.
 
 ## Runnable array workflow
 

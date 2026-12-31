@@ -31,6 +31,9 @@ Tasks, ideal operations, rings as objects, the field, polynomial and matrix obje
 exceptions and the fields served are in
 [the Python guide](https://github.com/mfaulk/zeebra/blob/main/docs/guide/python.md).
 
+`pip install 'zeebra[sympy]'` adds `zeebra.sympy.groebner`, which takes SymPy polynomials and
+returns the reduced basis over a prime field as SymPy `Poly` objects.
+
 The optional NumPy bridge is installed with `pip install 'zeebra[numpy]'`.
 `field_array_class(p)` constructs arrays with exact finite-field arithmetic; see
 the Python guide for field identity, buffer ownership and error rules.

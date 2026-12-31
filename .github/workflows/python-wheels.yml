@@ -63,11 +63,10 @@ jobs:
           python -m pytest bindings/python/tests --junitxml=bindings/python/preview-results.xml
           python bindings/python/generate_prime_preview_coverage.py bindings/python/preview-results.xml --output bindings/python/preview-coverage.md
           python bindings/python/generate_galois_coverage.py --check --junit bindings/python/preview-results.xml
-          if python -c 'from importlib.metadata import metadata; assert "sympy" in metadata("zeebra").get_all("Provides-Extra", [])'; then
-            wheel=$(ls bindings/python/dist/zeebra-*.whl)
-            python -m pip install "${wheel}[sympy]"
-            python -c 'import zeebra, zeebra.sympy'
-          fi
+          wheel=$(ls bindings/python/dist/zeebra-*.whl)
+          python -m pip install "${wheel}[sympy]"
+          python -c 'import zeebra, zeebra.sympy'
+          python -m pytest bindings/python/tests/test_sympy.py
       - uses: actions/upload-artifact@v4
         with:
           name: preview-coverage-${{ matrix.name }}

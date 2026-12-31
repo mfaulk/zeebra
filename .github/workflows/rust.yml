@@ -343,7 +343,7 @@ jobs:
         working-directory: bindings/python
         run: |
           python -m venv .venv
-          .venv/bin/pip install maturin pytest 'numpy>=1.26'
+          .venv/bin/pip install maturin pytest 'numpy>=1.26' 'sympy>=1.12'
           VIRTUAL_ENV="$PWD/.venv" .venv/bin/maturin develop --locked
       - name: Test
         run: bindings/python/.venv/bin/python -m pytest bindings/python/tests
