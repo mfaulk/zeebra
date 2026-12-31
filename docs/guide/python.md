@@ -516,6 +516,16 @@ builds the rest: `2*x**3 - x + 1`. `f.coefficients()` gives them back as element
 coefficient of `x^i`, and `f.degree()` is -1 for zero. `str(f)` is `2*x^3 + 12*x + 1`.
 `+`, `-`, `*`, `**`, `//`, `%` and `divmod` are the ring's; a scalar on either side is a constant.
 
+For galois-style descending coefficients, use
+`Poly.from_coefficients([2, 0, 1], field=F)`. Specify `order="asc"` for the legacy convention;
+`f.coefficients(order="desc")` reads them back in descending order. `f.as_array()` returns a
+field array in descending order, or `f.as_array(order="asc")` in ascending order. A zero
+polynomial exports as the one-entry array `[0]`; `f.coefficients()` retains its legacy empty-list
+representation for zero. `Poly.Zero(F)`, `Poly.One(F)`, `Poly.Identity(F)`,
+`Poly.Degrees(degrees, coefficients, field=F)`, `Poly.Roots(roots, field=F)`, and
+`Poly.Random(degree, field=F, seed=...)` provide explicit constructors. These work over prime
+fields; the random seed reproduces Zeebra's draws and does not promise galois's sequence.
+
 | Call | Returns |
 |---|---|
 | `f(a)`, `f([a, b, ...])` | The value at a point, and the values at each point of a list |
