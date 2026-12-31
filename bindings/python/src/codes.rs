@@ -238,6 +238,8 @@ pub fn linear_code_info(
 }
 
 #[pyfunction]
+// Keep the matrix, operation, and budget parameters explicit for Python callers.
+#[allow(clippy::too_many_arguments)]
 pub fn linear_code_apply(
     operation: &str,
     modulus: u64,

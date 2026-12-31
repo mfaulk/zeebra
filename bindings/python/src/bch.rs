@@ -134,6 +134,8 @@ pub fn bch_code_info(
 }
 
 #[pyfunction]
+// Keep the field and code parameters explicit in the Python call signature.
+#[allow(clippy::too_many_arguments)]
 pub fn bch_code_apply(
     operation: &str,
     symbol_modulus: u64,
