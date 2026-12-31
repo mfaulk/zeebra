@@ -9,6 +9,9 @@ PyO3, so the core crate gains no dependency.
 For a clean install and a runnable NumPy workflow, see the
 [prime-field preview](prime-field-preview.md).
 
+An opt-in [qLDPC classical-code migration check](qldpc-migration-check.md) compares a pinned
+downstream workflow with the unmodified galois baseline and records the class-identity gaps.
+
 ## Installing
 
 ```sh
