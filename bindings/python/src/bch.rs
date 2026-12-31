@@ -3,7 +3,7 @@
 use pyo3::{exceptions::PyValueError, prelude::*};
 use zeebra::{
     codes::BchCode,
-    fields::{Gf16, Gf32, Gf256, Gf256Mq, PrimeFieldElement64},
+    fields::{Gf16, Gf256, Gf256Mq, Gf32, PrimeFieldElement64},
     FiniteField, KnownOrder, Polynomial,
 };
 
@@ -52,7 +52,11 @@ fn apply<const P: u64, E: KnownOrder>(
     if values.iter().any(|&value| value >= P) {
         return Err(PyValueError::new_err("code entries must be field residues"));
     }
-    let word: Vec<_> = values.iter().copied().map(PrimeFieldElement64::<P>::new).collect();
+    let word: Vec<_> = values
+        .iter()
+        .copied()
+        .map(PrimeFieldElement64::<P>::new)
+        .collect();
     match operation {
         "encode" => Ok((
             code.encode(&word)
@@ -77,8 +81,16 @@ fn apply<const P: u64, E: KnownOrder>(
                 .decode(&word)
                 .map_err(|error| PyValueError::new_err(error.to_string()))?;
             Ok((
-                correction.codeword.iter().map(|value| value.value()).collect(),
-                correction.message.iter().map(|value| value.value()).collect(),
+                correction
+                    .codeword
+                    .iter()
+                    .map(|value| value.value())
+                    .collect(),
+                correction
+                    .message
+                    .iter()
+                    .map(|value| value.value())
+                    .collect(),
                 correction.error_positions,
             ))
         }
@@ -115,7 +127,9 @@ pub fn bch_code_info(
             offset,
             PrimeFieldElement64::<7>::new(root),
         ),
-        _ => Err(PyValueError::new_err("unsupported symbol or root-field representation")),
+        _ => Err(PyValueError::new_err(
+            "unsupported symbol or root-field representation",
+        )),
     }
 }
 
@@ -133,16 +147,42 @@ pub fn bch_code_apply(
 ) -> PyResult<Answer> {
     validate(root_field_order, root)?;
     match (symbol_modulus, root_field_order, root_modulus) {
-        (2, 16, 0x13) => apply::<2, Gf16>(operation, length, distance, offset, Gf16::new(root),
-                                          &values, |value| value.coefficients()),
-        (2, 32, 0x25) => apply::<2, Gf32>(operation, length, distance, offset, Gf32::new(root),
-                                          &values, |value| value.coefficients()),
-        (2, 256, 0x11d) => apply::<2, Gf256Mq>(operation, length, distance, offset,
-                                                Gf256Mq::new(root), &values,
-                                                |value| value.coefficients()),
-        (2, 256, 0x11b) => apply::<2, Gf256>(operation, length, distance, offset,
-                                              Gf256::new(root), &values,
-                                              |value| value.coefficients()),
+        (2, 16, 0x13) => apply::<2, Gf16>(
+            operation,
+            length,
+            distance,
+            offset,
+            Gf16::new(root),
+            &values,
+            |value| value.coefficients(),
+        ),
+        (2, 32, 0x25) => apply::<2, Gf32>(
+            operation,
+            length,
+            distance,
+            offset,
+            Gf32::new(root),
+            &values,
+            |value| value.coefficients(),
+        ),
+        (2, 256, 0x11d) => apply::<2, Gf256Mq>(
+            operation,
+            length,
+            distance,
+            offset,
+            Gf256Mq::new(root),
+            &values,
+            |value| value.coefficients(),
+        ),
+        (2, 256, 0x11b) => apply::<2, Gf256>(
+            operation,
+            length,
+            distance,
+            offset,
+            Gf256::new(root),
+            &values,
+            |value| value.coefficients(),
+        ),
         (7, 7, 0) => apply::<7, PrimeFieldElement64<7>>(
             operation,
             length,
@@ -152,6 +192,8 @@ pub fn bch_code_apply(
             &values,
             |value| value.value(),
         ),
-        _ => Err(PyValueError::new_err("unsupported symbol or root-field representation")),
+        _ => Err(PyValueError::new_err(
+            "unsupported symbol or root-field representation",
+        )),
     }
 }
