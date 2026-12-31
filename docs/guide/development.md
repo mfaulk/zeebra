@@ -210,7 +210,9 @@ time (1114 to 107 CPU-seconds locally), but compiling the library once at that l
 than three times the CPU of the whole unoptimized build, and a runner compiles it twice.
 
 The README badge reports push runs on `main` only, so a nightly failure in a research feature set
-opens its issue without showing the published crate as failing.
+opens its issue without showing the published crate as failing. The badge reads "failing" while the
+newest finished push run is a cancelled one, so each push to `main` runs in a concurrency group of
+its own and a later merge does not cancel it. Pull requests still cancel their superseded runs.
 
 `Classify changes` reads the full PR diff with NUL-separated paths. `tools/ci-scope.sh` uses a
 conservative allowlist; unknown paths, code, config, scripts and measurement JSON select the code
@@ -303,7 +305,7 @@ December 2026): 12.2 GiB on one job, 13.8 on two and 15.7 on four. CI therefore 
 compile-time cost (128 and 256 units are no better; fewer units are worse). `Build and test`
 builds the harness alone with `cargo test --lib --no-run -j1` before anything else, on pull
 requests and nightly alike: together with the library and the `m34_matrix` example (8 GiB) it
-summed to 21 GiB on four jobs. The research-artifact jobs set `CARGO_BUILD_JOBS=2`, since most of
+summed to 21 GiB on four jobs. The research-artifact jobs set `CARGO_BUILD_JOBS=1`, since most of
 their sets compile the harness with a research feature.
 
 The harness has since outgrown the runner's memory (#2167; hosted runner, `f3f15702`, 2026-12-27,
@@ -315,6 +317,9 @@ none of 9 on one job did. So the job also turns on zswap, which keeps swapped pa
 memory (2 GiB in 0.6): on one job no page reaches the disk, and all 18 builds with it finished (12
 on two jobs, 6 on one). One job costs about two minutes of the build. This is margin, not a fix:
 the next gigabyte of tests spends it.
+`tools/ci-swap.sh` is that swap and zswap, and every job that compiles the harness or the runtime
+ring runs it. The research-artifact jobs had neither until #2386, and lost 20 runners in the six
+nights to 2026-12-30.
 
 `ZeebraSolver::dispatch` matches on the characteristic and the variable count, and each of its 47
 arms compiles F4 and FGLM again; every lib test that runs the adapter reached all of them. Under

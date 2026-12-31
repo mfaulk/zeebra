@@ -1,8 +1,8 @@
 diff --git a/src/fields/finite_field.rs b/src/fields/finite_field.rs
-index 776df060..f6818f33 100644
+index 5a6583a6..e46138ef 100644
 --- a/src/fields/finite_field.rs
 +++ b/src/fields/finite_field.rs
-@@ -131,6 +131,12 @@ where
+@@ -137,6 +137,12 @@ where
      /// method resolution, so `BinaryFieldElement::<P>::new(5)` is the bit pattern `0b101` while
      /// `<BinaryFieldElement<P> as FiniteField>::new(5)` is `5 mod 2 = 1`.
      fn new(val: u64) -> Self;
@@ -16,10 +16,10 @@ index 776df060..f6818f33 100644
      /// Parse a field element from the text [`Display`] writes for it.
      ///
 diff --git a/src/fields/prime_field_32.rs b/src/fields/prime_field_32.rs
-index f842a091..5e0df203 100644
+index 44fc1aa7..520a9d35 100644
 --- a/src/fields/prime_field_32.rs
 +++ b/src/fields/prime_field_32.rs
-@@ -250,6 +250,17 @@ impl<const P: u32> One for PrimeFieldElement32<P> {
+@@ -389,6 +389,17 @@ impl<const P: u32> One for PrimeFieldElement32<P> {
  impl<const P: u32> Ring for PrimeFieldElement32<P> {}
  
  impl<const P: u32> FiniteField for PrimeFieldElement32<P> {
@@ -38,10 +38,10 @@ index f842a091..5e0df203 100644
          // The argument is a `u64` because the trait says so; a value above P reduces, as it does
          // for every other prime field here.
 diff --git a/src/linalg/dense/accumulator.rs b/src/linalg/dense/accumulator.rs
-index cf74238e..d3e71c5d 100644
+index 46fca465..e3af1151 100644
 --- a/src/linalg/dense/accumulator.rs
 +++ b/src/linalg/dense/accumulator.rs
-@@ -8,6 +8,112 @@ use crate::{
+@@ -8,6 +8,116 @@ use crate::{
      FiniteField,
  };
  
@@ -76,7 +76,8 @@ index cf74238e..d3e71c5d 100644
 +    stats: &mut EliminationStatistics,
 +    resident: &mut usize,
 +    limit: usize,
-+) -> Result<(), usize> {
++    stop: Stop<'_>,
++) -> Result<(), Halt> {
 +    let diagnostic = std::env::var_os("ZEEBRA_H13_METRICS").is_some();
 +    let mut conversion = std::time::Duration::ZERO;
 +    let start = diagnostic.then(std::time::Instant::now);
@@ -91,6 +92,9 @@ index cf74238e..d3e71c5d 100644
 +    }
 +    let mut accumulator = h13::Delayed::<32003>::new(matrix.num_columns());
 +    for index in first..matrix.num_rows() {
++        if stop.requested() {
++            return Err(Halt::Stopped);
++        }
 +        let row = std::mem::take(&mut matrix.rows_mut()[index]);
 +        *resident -= row.nonzeros();
 +        let start = diagnostic.then(std::time::Instant::now);
@@ -106,7 +110,7 @@ index cf74238e..d3e71c5d 100644
 +                let live = *resident + accumulator.nonzeros();
 +                stats.peak_nonzeros = stats.peak_nonzeros.max(live);
 +                if live > limit {
-+                    return Err(live);
++                    return Err(Halt::Entries(live));
 +                }
 +            } else {
 +                pivots.insert(column, index);
@@ -154,10 +158,10 @@ index cf74238e..d3e71c5d 100644
  /// A dense row used as the working register of a sparse elimination.
  #[derive(Clone, Debug)]
  pub struct DenseAccumulator<F: FiniteField> {
-@@ -227,6 +333,16 @@ fn eliminate_from<F: FiniteField>(
-     accumulator: &mut DenseAccumulator<F>,
+@@ -468,6 +578,17 @@ fn eliminate_from<F: FiniteField>(
      max_nonzeros: usize,
- ) -> Result<(), usize> {
+     stop: Stop<'_>,
+ ) -> Result<(), Halt> {
 +    if F::h13_modulus() == Some(32003) {
 +        return h13_eliminate(
 +            matrix,
@@ -166,12 +170,13 @@ index cf74238e..d3e71c5d 100644
 +            statistics,
 +            resident,
 +            max_nonzeros,
++            stop,
 +        );
 +    }
      #[cfg(feature = "research-work")]
      let mut allocated = if crate::linalg::work::enabled() {
          matrix.entry_capacity()
-@@ -307,6 +423,23 @@ mod tests {
+@@ -672,6 +793,23 @@ mod tests {
      use super::DenseAccumulator;
      use crate::{fields::Zp13, linalg::sparse::SparseRow, FiniteField, One};
  
