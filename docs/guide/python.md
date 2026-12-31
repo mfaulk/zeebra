@@ -62,6 +62,16 @@ they held at call entry. With `where=mask`, false positions in `out` stay unchan
 raise. Core arithmetic uses one bulk Rust call per NumPy ufunc and does not construct a Python
 `FieldElement` for each array entry.
 
+`@` and `np.dot` support field vectors and matrices with one or two dimensions, including
+rectangular products. `np.linalg.matrix_rank`, `det`, `inv`, `solve`, and `matrix_power` use exact
+Rust matrix operations. `solve` takes a vector or a matrix of right-hand sides and requires a
+square nonsingular coefficient matrix; it raises `np.linalg.LinAlgError` when singular. This is
+stricter than `Matrix.solve`, which can return one solution of a rectangular system. Determinants
+and dot products preserve the field as zero-dimensional arrays; rank is a Python integer.
+Zero-sized matrices follow the usual identities, including determinant one for a 0 by 0 matrix.
+Matrix batches with three or more dimensions are not yet supported. A matrix product can write
+to a same-field `out` array; it snapshots both operands before writing overlapping output.
+
 ### NumPy buffer bridge
 
 Install the optional NumPy support with `pip install 'zeebra[numpy]'`. The internal

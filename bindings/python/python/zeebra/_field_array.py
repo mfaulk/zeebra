@@ -77,6 +77,8 @@ def _base_class(np):
                 np.ndarray.__setitem__(self, key, np.asarray(converted))
 
             def __array_function__(self, function, types, args, kwargs):
+                from ._array_linalg import array_function as linalg_function
+
                 cls = type(self)
                 if function in (np.shares_memory, np.may_share_memory):
                     return function(*(np.asarray(arg) for arg in args), **kwargs)
@@ -93,7 +95,7 @@ def _base_class(np):
                 if function in (np.reshape, np.transpose, np.copy):
                     result = function(np.asarray(args[0]), *args[1:], **kwargs)
                     return result.view(cls)
-                return NotImplemented
+                return linalg_function(self, function, args, kwargs)
 
             def __reduce__(self):
                 return (
