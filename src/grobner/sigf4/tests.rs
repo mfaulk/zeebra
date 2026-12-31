@@ -484,8 +484,10 @@ fn test_basis_budget_returns_a_typed_error() {
 #[test]
 fn test_the_column_degree_is_recorded_under_measure_stages() {
     let system = katsura::<6, Zp32003>();
-    let mut measured = SigF4Options::default();
-    measured.measure_stages = true;
+    let measured = SigF4Options {
+        measure_stages: true,
+        ..SigF4Options::default()
+    };
     let (_, s) = sig_f4_reported(&system, GREVLEX, &measured);
     assert!(s.max_column_degree > 0, "the run records a column degree");
     assert_eq!(
