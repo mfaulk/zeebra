@@ -1,7 +1,7 @@
 //! #2724: a band step that keeps 32-bit cells and fuses `K` pivots a column (feature
 //! `research-fused-band`).
 //!
-//! The shipped band ([`super::band`]) keeps each cell as a `u64` below the lane's bound and spends
+//! The shipped band (`lane::band`) keeps each cell as a `u64` below the lane's bound and spends
 //! one compare and subtract per product. Here a cell is a `u32` residue in `[0, p)`, and one load
 //! and store of it serves `K` pivots: the products are summed in a `u64` lane and reduced once.
 //! `K` is the field's headroom, `cell + K (p - 1)^2 <= u64::MAX`, which [`depth`] computes and the
