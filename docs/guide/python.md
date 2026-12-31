@@ -1,5 +1,8 @@
 # Python
 
+For the pinned galois API inventory and migration decisions, see
+[galois compatibility](galois-compatibility.md).
+
 The `zeebra` Python package computes Gröbner bases, solves polynomial systems and operates on ideals
 over prime fields, in process and without writing Rust. It also has
 [field elements, univariate polynomials and matrices](#elements-polynomials-and-matrices), and

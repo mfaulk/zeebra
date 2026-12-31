@@ -16,6 +16,7 @@ one table per area, and says what Zeebra does not do yet.
 | Guide | Covers |
 |---|---|
 | [Finite fields](finite-fields.md) | Prime fields from 31 to 255 bits, binary and extension fields, and what their arithmetic costs |
+| [Extension-field encoding](extension-field-encoding.md) | Python field identity, integer and coefficient order, compatible defaults, and provenance |
 | [Polynomials](polynomials.md) | Multivariate arithmetic, GCD and squarefree decomposition, composition, univariate factorization, permutation polynomials, multilinear polynomials and sumcheck |
 | [Number-theoretic transform](ntt.md) | The NTT and the univariate operations built on it: multiplication, division, evaluation, interpolation, root finding |
 | [Linear algebra](linear-algebra.md) | Dense and sparse matrices over a finite field, and the echelon backends F4 selects between |
@@ -32,6 +33,7 @@ one table per area, and says what Zeebra does not do yet.
 | [Command line](cli.md) | The `zeebra` binary: msolve's input format and output layout, tasks, flags and exit codes |
 | [Python](python.md) | The `zeebra` package: bases, points and eliminants in process, with budgets and typed exceptions |
 | [galois 0.4.12 migration](galois-migration-0.4.12.md) | Installation, array and polynomial conversion, field encodings, coding, transforms and tested compatibility |
+| [galois compatibility](galois-compatibility.md) | Pinned API inventory and tested operation coverage for Python arrays |
 | [A ring chosen at run time](runtime-ring.md) | `runtime_ring`: one dispatch from a field and a variable count held as values onto the const-generic types, for a front end |
 | [Sage](sage.md) | Running Zeebra on a Sage ideal: bases, points and eliminants, as Sage objects |
 | [Julia and Oscar](julia.md) | Running Zeebra on an Oscar, Nemo or AbstractAlgebra ideal: bases, points and eliminants, in the same ring |
