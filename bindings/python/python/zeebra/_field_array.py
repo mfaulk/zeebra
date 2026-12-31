@@ -66,6 +66,31 @@ def _base_class(np):
             def __array_finalize__(self, obj):
                 pass
 
+            def row_reduce(self):
+                from ._array_subspaces import subspace
+
+                return subspace(self, "row_reduce")
+
+            def row_space(self):
+                from ._array_subspaces import subspace
+
+                return subspace(self, "row_space")
+
+            def column_space(self):
+                from ._array_subspaces import subspace
+
+                return subspace(self, "column_space")
+
+            def null_space(self):
+                from ._array_subspaces import subspace
+
+                return subspace(self, "null_space")
+
+            def left_null_space(self):
+                from ._array_subspaces import subspace
+
+                return subspace(self, "left_null_space")
+
             def __getitem__(self, key):
                 result = np.ndarray.__getitem__(self, key)
                 if isinstance(result, np.ndarray):
@@ -77,6 +102,8 @@ def _base_class(np):
                 np.ndarray.__setitem__(self, key, np.asarray(converted))
 
             def __array_function__(self, function, types, args, kwargs):
+                from ._array_linalg import array_function as linalg_function
+
                 cls = type(self)
                 if function in (np.shares_memory, np.may_share_memory):
                     return function(*(np.asarray(arg) for arg in args), **kwargs)
@@ -93,7 +120,7 @@ def _base_class(np):
                 if function in (np.reshape, np.transpose, np.copy):
                     result = function(np.asarray(args[0]), *args[1:], **kwargs)
                     return result.view(cls)
-                return NotImplemented
+                return linalg_function(self, function, args, kwargs)
 
             def __reduce__(self):
                 return (

@@ -11,6 +11,11 @@ def array_ufunc(self, ufunc, method, *inputs, **kwargs):
 
     from . import _field_array
 
+    if ufunc is np.matmul:
+        from ._array_linalg import matmul_ufunc
+
+        return matmul_ufunc(self, ufunc, method, *inputs, **kwargs)
+
     if method != "__call__":
         return NotImplemented
     binary = {
