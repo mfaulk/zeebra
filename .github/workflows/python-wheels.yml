@@ -47,7 +47,7 @@ jobs:
           docker-options: -e RUSTFLAGS= -e RUSTC_WRAPPER=
       - name: Test the installed wheel
         run: |
-          python -m pip install pytest bindings/python/dist/zeebra-*.whl
+          python -m pip install pytest 'numpy>=1.26' bindings/python/dist/zeebra-*.whl
           python -m pytest bindings/python/tests
       - uses: actions/upload-artifact@v4
         with:

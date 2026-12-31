@@ -31,6 +31,11 @@ Tasks, ideal operations, rings as objects, the field, polynomial and matrix obje
 exceptions and the fields served are in
 [the Python guide](https://github.com/mfaulk/zeebra/blob/main/docs/guide/python.md).
 
+The optional NumPy bridge is installed with `pip install 'zeebra[numpy]'`. Its internal
+`zeebra._native.buffer_roundtrip` probe accepts native-endian integer ndarrays and returns an
+independent array with the same dtype and shape. It establishes the buffer ownership rules for
+the forthcoming field arrays; see the Python guide for the copy and error rules.
+
 ## Building from a clone
 
 ```sh

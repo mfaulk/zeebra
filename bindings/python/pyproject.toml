@@ -20,6 +20,7 @@ Repository = "https://github.com/mfaulk/zeebra"
 
 [project.optional-dependencies]
 test = ["pytest", "galois==0.4.12"]
+numpy = ["numpy>=1.26"]
 
 [tool.maturin]
 python-source = "python"
