@@ -66,6 +66,31 @@ def _base_class(np):
             def __array_finalize__(self, obj):
                 pass
 
+            def row_reduce(self):
+                from ._array_subspaces import subspace
+
+                return subspace(self, "row_reduce")
+
+            def row_space(self):
+                from ._array_subspaces import subspace
+
+                return subspace(self, "row_space")
+
+            def column_space(self):
+                from ._array_subspaces import subspace
+
+                return subspace(self, "column_space")
+
+            def null_space(self):
+                from ._array_subspaces import subspace
+
+                return subspace(self, "null_space")
+
+            def left_null_space(self):
+                from ._array_subspaces import subspace
+
+                return subspace(self, "left_null_space")
+
             def __getitem__(self, key):
                 result = np.ndarray.__getitem__(self, key)
                 if isinstance(result, np.ndarray):

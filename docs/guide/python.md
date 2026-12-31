@@ -72,6 +72,26 @@ Zero-sized matrices follow the usual identities, including determinant one for a
 Matrix batches with three or more dimensions are not yet supported. A matrix product can write
 to a same-field `out` array; it snapshots both operands before writing overlapping output.
 
+For a two-dimensional field array, `row_reduce()` returns RREF with the original shape and zero
+rows at the bottom. Each pivot is one, pivot columns are zero elsewhere, and pivots move right
+down the rows. `row_space()` returns its nonzero rows as basis vectors in the column coordinate
+space. `column_space()` returns basis vectors as rows in the row coordinate space.
+`null_space()` returns right-kernel basis vectors as rows, so `H @ H.null_space().T` is zero;
+`left_null_space()` returns left-kernel basis vectors as rows, so
+`H.left_null_space() @ H` is zero. An empty basis has shape `(0, ambient_dimension)`.
+
+For a binary parity-check matrix, a generator matrix is its right null-space basis:
+
+```python
+from zeebra import field_array_class
+
+F2 = field_array_class(2)
+H = F2([[1, 1, 0, 0], [0, 1, 1, 1]])
+G = H.null_space()
+assert (H @ G.T).shape == (2, 2)
+assert (H @ G.T).tolist() == [[0, 0], [0, 0]]
+```
+
 ### NumPy buffer bridge
 
 Install the optional NumPy support with `pip install 'zeebra[numpy]'`. The internal
