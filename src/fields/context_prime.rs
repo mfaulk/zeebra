@@ -129,6 +129,63 @@ impl PrimeFieldContext {
         let b = self.export(right)?;
         Ok(self.reduce(u64::from(a) * u64::from(b)))
     }
+
+    /// Negate one element of this field.
+    pub fn neg(self, value: ContextPrimeElement) -> Result<ContextPrimeElement, PrimeContextError> {
+        self.sub(self.import(0).expect("zero is canonical"), value)
+    }
+
+    /// The multiplicative inverse, or an error for zero or an element of another field.
+    pub fn inverse(
+        self,
+        value: ContextPrimeElement,
+    ) -> Result<ContextPrimeElement, PrimeContextError> {
+        if self.export(value)? == 0 {
+            return Err(PrimeContextError::DivisionByZero);
+        }
+        Ok(self.pow_unsigned(value, u64::from(self.modulus - 2)))
+    }
+
+    /// Divide two elements of this field.
+    pub fn div(
+        self,
+        left: ContextPrimeElement,
+        right: ContextPrimeElement,
+    ) -> Result<ContextPrimeElement, PrimeContextError> {
+        self.export(left)?;
+        self.mul(left, self.inverse(right)?)
+    }
+
+    /// Raise an element to an integer power. `0^0` is one; a negative power of zero is an error.
+    pub fn pow(
+        self,
+        value: ContextPrimeElement,
+        exponent: i64,
+    ) -> Result<ContextPrimeElement, PrimeContextError> {
+        self.export(value)?;
+        let base = if exponent < 0 {
+            self.inverse(value)?
+        } else {
+            value
+        };
+        Ok(self.pow_unsigned(base, exponent.unsigned_abs()))
+    }
+
+    fn pow_unsigned(self, mut base: ContextPrimeElement, mut exponent: u64) -> ContextPrimeElement {
+        let mut result = self.import(1).expect("one is canonical in a prime field");
+        while exponent > 0 {
+            if exponent & 1 != 0 {
+                result = self
+                    .mul(result, base)
+                    .expect("both elements have this field");
+            }
+            exponent >>= 1;
+            if exponent > 0 {
+                base = self.mul(base, base).expect("both elements have this field");
+            }
+        }
+        result
+    }
 }
 
 impl ContextPrimeElement {

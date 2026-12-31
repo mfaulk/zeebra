@@ -32,6 +32,7 @@ opening doc comment gives its arguments. `support/` holds modules that examples 
 | `solve_one` | From a polynomial system with a known solution to that solution, by both routes. |
 | `block_elimination` | A Gröbner basis under a block (elimination) order. |
 | `specialize_slices` | Seeded slices of an underdetermined system, each a reproducible experiment. |
+| `prime_slices` | Checked arithmetic on prime-field residue slices with caller-owned output. |
 
 ## Tools
 

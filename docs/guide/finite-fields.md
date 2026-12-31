@@ -387,6 +387,13 @@ The stored element representation is its canonical `u32` residue plus a `u32` fi
 These context operations use ordinary `u64` arithmetic and are not a replacement for the solver's
 optimized `RuntimePrimeField` kernels.
 
+For equal-length `u32` slices, `add_slices`, `sub_slices`, `mul_slices`, `div_slices`, `neg_slices`,
+`reciprocal_slices` and `pow_slices` write canonical residues to a caller-provided output slice.
+They validate every input residue and length before writing any output. Division and reciprocal
+reject zero, as does a negative power of zero. On any error, the output is unchanged. Empty slices
+are accepted. `pow_slices` uses a signed `i64` exponent, including `i64::MIN`, and defines `0^0`
+as one. Run `cargo run --release --example prime_slices` for an end-to-end example.
+
 ## An extension field chosen at run time
 
 `RuntimeExtensionField` is `GF(p^k)` with the characteristic, the degree and the modulus
