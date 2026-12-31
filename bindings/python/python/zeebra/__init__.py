@@ -61,6 +61,9 @@ __all__ = [
     "Poly",
     "Matrix",
     "field_array_class",
+    "ntt",
+    "intt",
+    "finite_convolve",
     "ZeebraError",
     "InputError",
     "UnsupportedError",
@@ -622,3 +625,4 @@ def parse_msolve(text):
 from ._algebra import GF, FieldElement, Matrix, Poly  # noqa: E402
 from ._rings import Ideal, IdealComponent, PolynomialRing, RingElement  # noqa: E402
 from ._field_array import field_array_class  # noqa: E402
+from ._transforms import finite_convolve, intt, ntt  # noqa: E402
