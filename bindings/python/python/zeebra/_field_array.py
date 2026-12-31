@@ -65,6 +65,35 @@ def _base_class(np):
             def __array_finalize__(self, obj):
                 pass
 
+            def __getitem__(self, key):
+                result = np.ndarray.__getitem__(self, key)
+                if isinstance(result, np.ndarray):
+                    return result.view(type(self)) if type(result) is not type(self) else result
+                return type(self)(result, dtype=self.dtype)
+
+            def __setitem__(self, key, value):
+                converted = type(self)(value, dtype=self.dtype)
+                np.ndarray.__setitem__(self, key, np.asarray(converted))
+
+            def __array_function__(self, function, types, args, kwargs):
+                cls = type(self)
+                if function in (np.shares_memory, np.may_share_memory):
+                    return function(*(np.asarray(arg) for arg in args), **kwargs)
+                if function in (np.concatenate, np.stack):
+                    arrays = tuple(args[0])
+                    if not arrays or any(type(array) is not cls for array in arrays):
+                        raise InputError("array inputs must belong to the same field")
+                    if kwargs.get("out") is not None or (len(args) > 2 and args[2] is not None):
+                        raise TypeError("out is not supported for field array joining")
+                    if kwargs.get("dtype") is not None:
+                        _storage_dtype(np, cls.order, kwargs["dtype"])
+                    result = function([np.asarray(array) for array in arrays], *args[1:], **kwargs)
+                    return cls(result)
+                if function in (np.reshape, np.transpose, np.copy):
+                    result = function(np.asarray(args[0]), *args[1:], **kwargs)
+                    return result.view(cls)
+                return NotImplemented
+
             def __reduce__(self):
                 return (
                     _restore_array,

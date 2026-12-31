@@ -40,6 +40,14 @@ integer residues; arithmetic on those raw values is ordinary integer arithmetic.
 arithmetic and field-preserving indexing are added in later stages. The existing `GF(13)(14)`
 scalar constructor still reduces to 1.
 
+Integer indexing returns a zero-dimensional field array. Basic slices, reversed strides,
+`reshape`, and transpose share storage; advanced integer and boolean indexing, `copy`, `stack`,
+and `concatenate` make independent arrays. Assignment checks every entry and field identity before
+writing. `np.asarray(values)` and `values.view(np.ndarray)` expose an integer view that shares
+storage and bypasses validation when written to; convert it back with `F(raw)` to validate it.
+NumPy functions without a field-aware implementation raise `TypeError` while array operations
+are being added.
+
 ### NumPy buffer bridge
 
 Install the optional NumPy support with `pip install 'zeebra[numpy]'`. The internal
