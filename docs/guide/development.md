@@ -223,9 +223,10 @@ To run the nightly checks on a branch before merging — worth it for a change t
 arithmetic, a research feature or a benchmark — dispatch the workflow on it:
 `gh workflow run rust.yml --ref <branch>`.
 
-A scheduled run with a failed job opens an issue titled `Nightly CI failed`, or comments on the
-open one, so the failure reaches `orient` rather than only the owner's email. Close it when main is
-green again.
+A scheduled run with a failed or cancelled job opens an issue titled `Nightly CI failed`, or
+comments on the open one, so the failure reaches `orient` rather than only the owner's email. Close
+it when main is green again. A hosted job is stopped at six hours, and `Tests (release)` spends up
+to five of them building, so the optimized doctests are a job of their own (#2386).
 
 `CI complete` always runs and fails if any dependency failed or was cancelled. Intentionally
 skipped jobs are accepted.
