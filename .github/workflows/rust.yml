@@ -244,8 +244,6 @@ jobs:
         run: |
           cargo nextest run --profile ci --cargo-profile ci-release --lib --run-ignored=only \
             -E 'test(=grobner::f4::tests::options::test_stages_cover_the_bulk_of_an_f4_run)'
-      - name: Doc tests (release)
-        run: cargo test --profile ci-release --doc -- --test-threads=4
       - name: Gröbner engines agree on the slow systems
         run: |
           cargo nextest run --profile ci --cargo-profile ci-release --lib --run-ignored=only \
@@ -268,6 +266,27 @@ jobs:
           name: release-build-timings
           path: target/cargo-timings/
           if-no-files-found: ignore
+
+  # Its own job because `Tests (release)` spends up to five hours building on a runner that stops at
+  # six, and these took 39 to 59 minutes at the end of it (#2386). They use none of that build.
+  release-doctests:
+    name: Doc tests (release)
+    needs: changes
+    if: needs.changes.outputs.nightly == 'true'
+    runs-on: ubuntu-latest
+    env:
+      CARGO_PROFILE_CI_RELEASE_LTO: thin
+      CARGO_PROFILE_CI_RELEASE_OPT_LEVEL: '3'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Add swap
+        run: bash tools/ci-swap.sh
+      - name: Doc tests (release)
+        run: cargo test --profile ci-release --doc -- --test-threads=4
 
   bench-smoke:
     name: Benchmarks run
@@ -528,8 +547,9 @@ jobs:
   # A scheduled failure would otherwise reach only the owner's email; an open issue reaches `orient`.
   nightly-report:
     name: Report nightly failure
-    needs: [changes, test, doctest, research, release-tests, bench-smoke, python, sage, julia, lint, msrv, agent-scripts]
-    if: always() && github.event_name == 'schedule' && contains(needs.*.result, 'failure')
+    needs: [changes, test, doctest, runtime-ring, research, release-tests, release-doctests, bench-smoke, python, sage, julia, lint, msrv, agent-scripts]
+    # A job stopped at the six-hour limit ends `cancelled`, not `failure`.
+    if: always() && github.event_name == 'schedule' && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
     runs-on: ubuntu-latest
     permissions:
       issues: write
@@ -553,7 +573,7 @@ jobs:
 
   complete:
     name: CI complete
-    needs: [changes, test, doctest, runtime-ring, research, release-tests, bench-smoke, python, sage, julia, lint, msrv, agent-scripts, merge-staleness]
+    needs: [changes, test, doctest, runtime-ring, research, release-tests, release-doctests, bench-smoke, python, sage, julia, lint, msrv, agent-scripts, merge-staleness]
     if: always()
     runs-on: ubuntu-latest
     steps:
