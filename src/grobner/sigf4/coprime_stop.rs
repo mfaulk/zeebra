@@ -20,8 +20,8 @@ use std::{
     collections::{hash_map::Entry, BinaryHeap, HashMap},
 };
 
-use super::{divides, gcd_is_one, mask, Engine};
-use crate::{poly::MonomialOrder, FiniteField, Monomial};
+use super::{divides, gcd_is_one, mask, queue_degree, Engine};
+use crate::{grobner::divmask::rejects, poly::MonomialOrder, FiniteField, Monomial};
 
 pub(super) struct CoprimeStop {
     enabled: bool,
@@ -49,6 +49,41 @@ impl CoprimeStop {
 }
 
 impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
+    /// #2647: after a batch's new elements (`first..` of the basis) are enrolled and before their
+    /// pair update, whether the coprime stop fires. The check reads the basis alone, and the pair
+    /// update does not change the basis, so its answer here is the loop's answer after the update
+    /// — but the update is skipped when it fires, which is the whole point.
+    ///
+    /// The `due` gate's new-lead count would normally come from the update. `covered` is a
+    /// function of the enrolled leads alone, so the scan below counts exactly what the update
+    /// would: the gate, the check frequency and the stopped basis do not move.
+    pub(super) fn coprime_stops_before_pairs(
+        &mut self,
+        coprime: &mut CoprimeStop,
+        degree: u64,
+        first: usize,
+    ) -> bool {
+        if !self.options.coprime_stop {
+            return false;
+        }
+        let mut leads = self.new_leads;
+        for id in first..self.basis.len() {
+            let (lead, lead_mask) = (self.basis[id].lead, self.lead_masks[id]);
+            let covered = (0..id).any(|g| {
+                !rejects(self.lead_masks[g], lead_mask) && divides(&self.basis[g].lead, &lead)
+            });
+            leads += usize::from(!covered);
+        }
+        let next = self.queue.keys().next().copied().map(queue_degree);
+        if coprime.due(degree, next, leads) && self.coprime_complete() {
+            self.new_leads = leads;
+            self.stats.coprime_stop = true;
+            true
+        } else {
+            false
+        }
+    }
+
     /// Whether the elements at minimal leads have pairwise coprime leads and reduce every input to
     /// zero. Counts the check and its products into the statistics.
     pub(super) fn coprime_complete(&mut self) -> bool {
@@ -196,10 +231,10 @@ fn add<const N: usize, F: FiniteField>(
 mod tests {
     use super::*;
     use crate::{
-        fields::Zp32003,
+        fields::{Zp13, Zp32003},
         grobner::{
             f4::F4Options,
-            sigf4::{dispatch::signature_options, SigF4Options},
+            sigf4::{dispatch::signature_options, sig_f4_reported, SigF4Options},
         },
     };
 
@@ -234,5 +269,59 @@ mod tests {
         assert_eq!(reducer.products, 2);
         assert!(!reducer.reduces_to_zero(&xy(3), u64::MAX));
         assert!(!reducer.reduces_to_zero(&xy(2), reducer.products + 1));
+    }
+
+    /// #2647: the stop keeps the full run's basis whether it fires before the finished degree's
+    /// pair update (higher-degree pairs already queued: `skip_pairs`) or after it (the stop
+    /// degree consumed the whole queue, so the loop's check fires as before).
+    fn stop_keeps_the_basis<const N: usize>(skip_pairs: bool) {
+        use crate::grobner::sigf4::{tests::dense_quadratics, SignatureTuning};
+        let system = dense_quadratics::<N, Zp13>(7);
+        for workers in [1, 3] {
+            let full = SigF4Options {
+                workers,
+                ..SigF4Options::checked()
+            };
+            let stopped = SigF4Options {
+                tuning: SignatureTuning {
+                    coprime_stop: true,
+                    ..SigF4Options::checked().tuning
+                },
+                workers,
+                ..SigF4Options::checked()
+            };
+            let (full_basis, full_stats) = sig_f4_reported(&system, GREVLEX, &full);
+            let (stopped_basis, stopped_stats) = sig_f4_reported(&system, GREVLEX, &stopped);
+            assert!(
+                stopped_stats.coprime_stop,
+                "{N} variables, {workers} workers: the stop fires"
+            );
+            assert_eq!(
+                stopped_basis.expect("finishes"),
+                full_basis.expect("finishes"),
+                "{N} variables, {workers} workers: the basis is the full run's"
+            );
+            if skip_pairs {
+                // The full run's later batches add no element (the basis is already a Gröbner
+                // basis), so its extra pairs are exactly the finished degree's update the stopped
+                // run never runs.
+                assert!(
+                    stopped_stats.pairs_created < full_stats.pairs_created,
+                    "{N} variables, {workers} workers: the stopped run skips the finished \
+                     degree's pair update ({} vs {})",
+                    stopped_stats.pairs_created,
+                    full_stats.pairs_created
+                );
+            }
+        }
+    }
+
+    /// At eight variables the stop degree leaves higher-degree pairs queued, so the check runs
+    /// before the pair update; at six the stop degree consumes the queue, so the loop's check
+    /// fires after it. Both keep the full run's basis.
+    #[test]
+    fn coprime_stop_keeps_the_basis_before_or_after_the_final_update() {
+        stop_keeps_the_basis::<6>(false);
+        stop_keeps_the_basis::<8>(true);
     }
 }

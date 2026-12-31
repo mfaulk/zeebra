@@ -222,6 +222,8 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
     pub(super) fn insert_on_team(
         &mut self,
         new: Vec<(Signature<N>, Terms<N, F>)>,
+        coprime: &mut super::coprime_stop::CoprimeStop,
+        degree: u64,
     ) -> Result<bool, SigF4Error> {
         let first = self.basis.len();
         let mut outcome = Ok(false);
@@ -239,6 +241,11 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             }
         }
         self.stats.remainder.update += updating.elapsed();
+        // #2647: the check reads the basis alone, so it can fire before the pair read; the
+        // enrolled elements' pairs are skipped exactly when the stop takes them.
+        if outcome == Ok(false) && self.coprime_stops_before_pairs(coprime, degree, first) {
+            return Ok(false);
+        }
         self.pairs_of(first..self.basis.len());
         outcome
     }
