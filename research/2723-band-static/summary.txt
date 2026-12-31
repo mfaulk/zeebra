@@ -1,0 +1,12 @@
+z0_dense4                    prods/iter=8 ins/iter=20 uops/iter=20 cyc/iter=4.70 RThr=3.3 cyc/prod=0.587 ins/prod=2.50
+z0_sparse4                   prods/iter=8 ins/iter=23 uops/iter=23 cyc/iter=4.70 RThr=3.8 cyc/prod=0.587 ins/prod=2.88
+z0_dense8                    prods/iter=8 ins/iter=19 uops/iter=19 cyc/iter=4.47 RThr=3.2 cyc/prod=0.558 ins/prod=2.38
+z0_sparse8                   prods/iter=8 ins/iter=20 uops/iter=20 cyc/iter=4.85 RThr=3.3 cyc/prod=0.606 ins/prod=2.50
+shoup_dense4                 prods/iter=8 ins/iter=21 uops/iter=21 cyc/iter=4.86 RThr=3.5 cyc/prod=0.607 ins/prod=2.62
+shoup_sparse4                prods/iter=8 ins/iter=27 uops/iter=28 cyc/iter=5.46 RThr=4.7 cyc/prod=0.683 ins/prod=3.38
+shoup_dense8                 prods/iter=8 ins/iter=17 uops/iter=17 cyc/iter=4.17 RThr=2.8 cyc/prod=0.521 ins/prod=2.12
+msolve_sparse8               prods/iter=8 ins/iter=20 uops/iter=20 cyc/iter=4.50 RThr=3.3 cyc/prod=0.563 ins/prod=2.50
+msolve_dense1                prods/iter=8 ins/iter=24 uops/iter=24 cyc/iter=4.85 RThr=4.0 cyc/prod=0.607 ins/prod=3.00
+m2724_fused2_mont_w8         prods/iter=16 ins/iter=27 uops/iter=28 cyc/iter=7.13 RThr=4.7 cyc/prod=0.446 ins/prod=1.69
+m2724_fused4_m31_w8          prods/iter=32 ins/iter=43 uops/iter=44 cyc/iter=11.57 RThr=7.5 cyc/prod=0.361 ins/prod=1.34
+m_fused2_u64_w4              prods/iter=16 ins/iter=26 uops/iter=26 cyc/iter=5.79 RThr=4.3 cyc/prod=0.362 ins/prod=1.62
