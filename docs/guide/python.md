@@ -6,6 +6,9 @@ over prime fields, in process and without writing Rust. It also has
 [polynomial rings as objects](#rings-as-objects), which also serve `GF(p^k)`. It lives in `bindings/python`, a separate crate built with
 PyO3, so the core crate gains no dependency.
 
+For a clean install and a runnable NumPy workflow, see the
+[prime-field preview](prime-field-preview.md).
+
 ## Installing
 
 ```sh
@@ -75,6 +78,35 @@ subfield; `F.MinimalPolynomial(encoded)` returns a prime-field `Poly`. Extension
 8 are supported where the runtime field constructor accepts the modulus. Distinct moduli or
 generator names identify distinct fields and cannot be mixed in one operation. This path invokes
 the ring's scalar arithmetic per entry and does not yet have the prime-array bulk slice kernel.
+`@` and `np.dot` support field vectors and matrices with one or two dimensions, including
+rectangular products. `np.linalg.matrix_rank`, `det`, `inv`, `solve`, and `matrix_power` use exact
+Rust matrix operations. `solve` takes a vector or a matrix of right-hand sides and requires a
+square nonsingular coefficient matrix; it raises `np.linalg.LinAlgError` when singular. This is
+stricter than `Matrix.solve`, which can return one solution of a rectangular system. Determinants
+and dot products preserve the field as zero-dimensional arrays; rank is a Python integer.
+Zero-sized matrices follow the usual identities, including determinant one for a 0 by 0 matrix.
+Matrix batches with three or more dimensions are not yet supported. A matrix product can write
+to a same-field `out` array; it snapshots both operands before writing overlapping output.
+
+For a two-dimensional field array, `row_reduce()` returns RREF with the original shape and zero
+rows at the bottom. Each pivot is one, pivot columns are zero elsewhere, and pivots move right
+down the rows. `row_space()` returns its nonzero rows as basis vectors in the column coordinate
+space. `column_space()` returns basis vectors as rows in the row coordinate space.
+`null_space()` returns right-kernel basis vectors as rows, so `H @ H.null_space().T` is zero;
+`left_null_space()` returns left-kernel basis vectors as rows, so
+`H.left_null_space() @ H` is zero. An empty basis has shape `(0, ambient_dimension)`.
+
+For a binary parity-check matrix, a generator matrix is its right null-space basis:
+
+```python
+from zeebra import field_array_class
+
+F2 = field_array_class(2)
+H = F2([[1, 1, 0, 0], [0, 1, 1, 1]])
+G = H.null_space()
+assert (H @ G.T).shape == (2, 2)
+assert (H @ G.T).tolist() == [[0, 0], [0, 0]]
+```
 
 `np.sum`, `np.prod`, `np.cumsum`, and `np.cumprod` use modular folds, as do the matching
 `np.add` and `np.multiply` `reduce` and `accumulate` methods. Reductions accept negative and
@@ -84,6 +116,26 @@ the input. Results retain the field array class, including zero-dimensional resu
 metadata and boolean queries such as `np.shape`, `np.any`, and `np.count_nonzero` remain available.
 Unsupported mathematical NumPy functions, such as `np.mean`, raise `TypeError` rather than
 returning an integer or floating-point answer.
+Field classes also construct multivariate rings and evaluate ring elements over a batch of
+points:
+
+```python
+F = field_array_class(7)
+R = F.ring("x,y")
+x, y = R.gens
+grid = F(np.stack(np.meshgrid(np.arange(7), np.arange(7), indexing="ij"), axis=-1))
+values = F.evaluate(x*x + 3*x*y + y + 1, grid)
+assert values.shape == (7, 7)
+assert int(values[2, 4]) == int((x*x + 3*x*y + y + 1)(2, 4))
+```
+
+The last axis of `points` has one coordinate per ring variable; every preceding axis is a batch
+axis. Empty and strided batches work. The polynomial and points must use the class's field,
+including the extension modulus and generator name. Values in extension-field arrays are encoded
+in base `p`, with the constant coefficient first, as in the field-array encoding contract.
+`F.ring` uses the existing `PolynomialRing` API: prime fields through `2^31 - 1` support up to
+14 variables; named prime fields and extension fields support up to 10. Batch evaluation uses
+the ring's scalar evaluator for each point.
 
 ### NumPy buffer bridge
 
@@ -560,6 +612,29 @@ element itself and `x - a` here, and are not bound.
 builds the rest: `2*x**3 - x + 1`. `f.coefficients()` gives them back as elements, `f[i]` is the
 coefficient of `x^i`, and `f.degree()` is -1 for zero. `str(f)` is `2*x^3 + 12*x + 1`.
 `+`, `-`, `*`, `**`, `//`, `%` and `divmod` are the ring's; a scalar on either side is a constant.
+
+For galois-style descending coefficients, use
+`Poly.from_coefficients([2, 0, 1], field=F)`. Specify `order="asc"` for the legacy convention;
+`f.coefficients(order="desc")` reads them back in descending order. `f.as_array()` returns a
+field array in descending order, or `f.as_array(order="asc")` in ascending order. A zero
+polynomial exports as the one-entry array `[0]`; `f.coefficients()` retains its legacy empty-list
+representation for zero. `Poly.Zero(F)`, `Poly.One(F)`, `Poly.Identity(F)`,
+`Poly.Degrees(degrees, coefficients, field=F)`, `Poly.Roots(roots, field=F)`, and
+`Poly.Random(degree, field=F, seed=...)` provide explicit constructors. These work over prime
+fields; the random seed reproduces Zeebra's draws and does not promise galois's sequence.
+
+`f.coeffs` is the descending field-array form. Calling `f(points)` with a field array evaluates
+every entry in one native batch and returns a field array of the same shape, including scalar and
+empty shapes. A zero polynomial returns zeros. The existing scalar call returns a `FieldElement`,
+and the existing list call returns a list of elements. Points from another field are rejected.
+
+`f.derivative(k=1)` computes formal derivatives. `f.factors()` returns parallel lists of monic
+irreducible factors and multiplicities; the existing `factor()` retains its list of pairs.
+`f.roots()` retains its list of distinct elements, while `f.roots(multiplicity=True)` also returns
+their multiplicities, so repeated roots are visible. `Poly.interpolate_arrays(x, y, field=F)`
+accepts matching one-dimensional field arrays and rejects duplicate abscissae. Arithmetic,
+division, gcd, irreducibility checks and the original interpolation API retain their existing
+spellings and exact native implementations.
 
 | Call | Returns |
 |---|---|

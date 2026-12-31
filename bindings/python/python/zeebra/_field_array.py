@@ -66,6 +66,31 @@ def _base_class(np):
             def __array_finalize__(self, obj):
                 pass
 
+            def row_reduce(self):
+                from ._array_subspaces import subspace
+
+                return subspace(self, "row_reduce")
+
+            def row_space(self):
+                from ._array_subspaces import subspace
+
+                return subspace(self, "row_space")
+
+            def column_space(self):
+                from ._array_subspaces import subspace
+
+                return subspace(self, "column_space")
+
+            def null_space(self):
+                from ._array_subspaces import subspace
+
+                return subspace(self, "null_space")
+
+            def left_null_space(self):
+                from ._array_subspaces import subspace
+
+                return subspace(self, "left_null_space")
+
             def __getitem__(self, key):
                 result = np.ndarray.__getitem__(self, key)
                 if isinstance(result, np.ndarray):
@@ -77,7 +102,8 @@ def _base_class(np):
                 np.ndarray.__setitem__(self, key, np.asarray(converted))
 
             def __array_function__(self, function, types, args, kwargs):
-                from ._array_reductions import array_function
+                from ._array_linalg import array_function as linalg_function
+                from ._array_reductions import array_function as reduction_function
 
                 cls = type(self)
                 if function in (np.shares_memory, np.may_share_memory):
@@ -95,7 +121,10 @@ def _base_class(np):
                 if function in (np.reshape, np.transpose, np.copy):
                     result = function(np.asarray(args[0]), *args[1:], **kwargs)
                     return result.view(cls)
-                return array_function(self, function, args, kwargs)
+                result = reduction_function(self, function, args, kwargs)
+                if result is not NotImplemented:
+                    return result
+                return linalg_function(self, function, args, kwargs)
 
             def __reduce__(self):
                 return (
@@ -198,6 +227,48 @@ def _base_class(np):
                     values[index] = sum(int(digit) * cls.characteristic**power
                                         for power, digit in enumerate(raw[index]))
                 return cls(values)
+            def ring(cls, names, order="grevlex"):
+                """Construct a multivariate polynomial ring over this array's field."""
+                from ._rings import PolynomialRing
+
+                return PolynomialRing(cls.field, names, order)
+
+            @classmethod
+            def evaluate(cls, polynomial, points):
+                """Evaluate a ring element at points with shape ``(..., nvars)``."""
+                from ._rings import RingElement
+
+                if not isinstance(polynomial, RingElement):
+                    raise TypeError("polynomial must be a RingElement")
+                ring = polynomial.ring
+                if ring.field != cls.field or type(points) is not cls:
+                    raise InputError("polynomial and points must belong to the same field")
+                raw = np.asarray(points)
+                if raw.ndim == 0 or raw.shape[-1] != len(ring.names):
+                    raise InputError(f"points need {len(ring.names)} coordinates on the last axis")
+                result = np.empty(raw.shape[:-1], dtype=object)
+                zero_exponents = (0,) * len(ring.names)
+                for index in np.ndindex(result.shape):
+                    coordinates = []
+                    for value in raw[index]:
+                        encoded = int(value)
+                        if cls.degree == 1:
+                            coordinates.append(encoded)
+                        else:
+                            digits = []
+                            for _ in range(cls.degree):
+                                encoded, digit = divmod(encoded, cls.characteristic)
+                                digits.append(digit)
+                            coordinates.append(ring([(tuple(digits), zero_exponents)]))
+                    terms = polynomial(*coordinates).terms()
+                    if not terms:
+                        result[index] = 0
+                    elif cls.degree == 1:
+                        result[index] = int(terms[0][0])
+                    else:
+                        result[index] = sum(int(digit) * cls.characteristic**power
+                                            for power, digit in enumerate(terms[0][0]))
+                return cls(result)
 
         _BASE = FieldArray
     return _BASE

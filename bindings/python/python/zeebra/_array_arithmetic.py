@@ -12,6 +12,11 @@ def array_ufunc(self, ufunc, method, *inputs, **kwargs):
     from . import _field_array
     from ._array_reductions import array_ufunc_reduce
 
+    if ufunc is np.matmul:
+        from ._array_linalg import matmul_ufunc
+
+        return matmul_ufunc(self, ufunc, method, *inputs, **kwargs)
+
     if method != "__call__":
         return array_ufunc_reduce(self, ufunc, method, *inputs, **kwargs)
     if ufunc is np.square:
