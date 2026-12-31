@@ -1,0 +1,3 @@
+qldpc==0.5.1
+galois==0.4.12
+pytest

@@ -6,6 +6,9 @@ over prime fields, in process and without writing Rust. It also has
 [polynomial rings as objects](#rings-as-objects), which also serve `GF(p^k)`. It lives in `bindings/python`, a separate crate built with
 PyO3, so the core crate gains no dependency.
 
+An opt-in [qLDPC classical-code migration check](qldpc-migration-check.md) compares a pinned
+downstream workflow with the unmodified galois baseline and records the class-identity gaps.
+
 ## Installing
 
 ```sh
