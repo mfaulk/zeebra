@@ -2,12 +2,12 @@ use std::time::Duration;
 
 use super::{
     f4_signature, f4_signature_reported, routed_options, signature_options, signature_route,
-    Cascade, ShippingReason, SignatureDispatch, SignatureRoute, SIGNATURE_CROSSOVER_TERMS,
-    SIGNATURE_CROSSOVER_VARIABLES, SIGNATURE_CROSSOVER_WIDE_WORKERS, SIGNATURE_CROSSOVER_WORKERS,
-    SIGNATURE_MIN_VARIABLES, SIGNATURE_SMALL_TEAM, SIGNATURE_SMALL_TEAM_TERMS,
-    SIGNATURE_SMALL_TEAM_VARIABLES, SIGNATURE_SPARSE_CUBIC_LINEAR_WORKERS,
-    SIGNATURE_SPARSE_CUBIC_MIN_DEGREE, SIGNATURE_SPARSE_CUBIC_WORKERS, SIGNATURE_SPARSE_DENSITY,
-    SIGNATURE_SPARSE_MIN_DEGREE,
+    Cascade, DispatchFeatures, ShippingReason, SignatureDispatch, SignatureRoute,
+    SIGNATURE_CROSSOVER_TERMS, SIGNATURE_CROSSOVER_VARIABLES, SIGNATURE_CROSSOVER_WIDE_WORKERS,
+    SIGNATURE_CROSSOVER_WORKERS, SIGNATURE_MIN_VARIABLES, SIGNATURE_SMALL_TEAM,
+    SIGNATURE_SMALL_TEAM_TERMS, SIGNATURE_SMALL_TEAM_VARIABLES,
+    SIGNATURE_SPARSE_CUBIC_LINEAR_WORKERS, SIGNATURE_SPARSE_CUBIC_MIN_DEGREE,
+    SIGNATURE_SPARSE_CUBIC_WORKERS, SIGNATURE_SPARSE_DENSITY, SIGNATURE_SPARSE_MIN_DEGREE,
 };
 use crate::{
     fields::{Gf256, PrimeFieldElement64, Zp2, Zp2147483647, Zp32003},
@@ -2614,6 +2614,131 @@ fn observer_stop_is_typed_with_or_without_retaining_rounds() {
         assert_eq!(stop.0, 2);
         assert_eq!(stats.batch_series.len(), if measure_stages { 2 } else { 0 });
     }
+}
+
+/// #2642's reference: the feature scan as it walked every monomial's exponents three times,
+/// for support, top degree and held variables. The one-pass scan must stay bit-identical.
+fn reference_scan<const N: usize, F: FiniteField>(
+    generators: &[MultivariatePolynomial<N, F>],
+    workers: usize,
+    field_bits: u32,
+) -> DispatchFeatures {
+    let mut used = [false; N];
+    // Variables with a pure power in some top form; a nonzero constant covers them all.
+    let mut covered = [false; N];
+    let mut degrees = Vec::with_capacity(generators.len());
+    let mut unit = (F::ONE + F::ONE).is_zero();
+    let mut blocks = super::Blocks::<N>::new();
+    let mut features = DispatchFeatures {
+        workers,
+        field_bits,
+        ..DispatchFeatures::default()
+    };
+    for p in generators.iter().filter(|p| !p.is_zero()) {
+        features.generators += 1;
+        features.terms += p.terms().len();
+        let degree = p.degree();
+        if degree == 0 {
+            covered = [true; N];
+        }
+        unit = unit && p.terms().values().all(|c| *c == F::ONE);
+        let mut holds = [false; N];
+        let mut top = [false; N];
+        for m in p.terms().keys() {
+            let mut support = m.exponents().iter().enumerate().filter(|(_, &e)| e > 0);
+            match (support.next(), support.next()) {
+                (Some((k, &e)), None) => {
+                    covered[k] |= u64::from(e) == degree;
+                    blocks.split &= e != 2;
+                }
+                (Some((a, &1)), Some((b, &1))) if support.next().is_none() => blocks.apart(a, b),
+                _ => {}
+            }
+            let at_top = m.exponents().iter().map(|&e| u64::from(e)).sum::<u64>() == degree;
+            for ((seen, in_top), &e) in holds.iter_mut().zip(top.iter_mut()).zip(m.exponents()) {
+                *seen |= e > 0;
+                *in_top |= at_top && e > 0;
+            }
+        }
+        features.generator_variables += holds.iter().filter(|&&h| h).count();
+        features.top_variables += top.iter().filter(|&&h| h).count();
+        for (seen, held) in used.iter_mut().zip(holds) {
+            *seen |= held;
+        }
+        features.linear_generators += usize::from(degree == 1);
+        degrees.push(degree);
+        features.max_degree = features.max_degree.max(degree);
+        if degree > 1
+            && (features.min_nonlinear_degree == 0 || degree < features.min_nonlinear_degree)
+        {
+            features.min_nonlinear_degree = degree;
+        }
+    }
+    features.variables = used.iter().filter(|&&u| u).count();
+    features.infinity_witness = (0..N).find(|&k| used[k] && !covered[k]);
+    features.unit_characteristic_two = unit && features.generators > 0;
+    features.bilinear = blocks.split && features.max_degree == 2;
+    features.monomials = degrees
+        .iter()
+        .map(|&d| super::monomials_up_to_degree(features.variables, d))
+        .fold(0, u64::saturating_add);
+    features
+}
+
+/// #2642: the one-pass scan is bit-identical to the three-walk reference on the dispatch corpus:
+/// M40's guard shapes at both fields, the rule rows, and the sparse and planted families.
+#[test]
+fn test_the_one_pass_scan_matches_the_three_walk_reference() {
+    use crate::{fields::BabyBear, grobner::sigf4::tests::chandrasekhar_h};
+    fn same<const N: usize, F: FiniteField>(system: &[MultivariatePolynomial<N, F>]) {
+        let bits = u32::try_from(8 * std::mem::size_of::<F>()).unwrap_or(u32::MAX);
+        for count in [1, 8, 32] {
+            let decision = signature_route(system, GREVLEX, &workers(count)).expect("graded");
+            let reference = reference_scan(system, count, bits);
+            assert_eq!(decision.features, reference, "{count} workers");
+        }
+    }
+    same(&eco::<12, BabyBear>());
+    same(&eco::<13, BabyBear>());
+    same(&eco::<14, BabyBear>());
+    same(&eco::<12, Goldilocks>());
+    same(&eco::<13, Goldilocks>());
+    same(&eco::<14, Goldilocks>());
+    same(&katsura::<12, BabyBear>());
+    same(&katsura::<13, BabyBear>());
+    same(&katsura::<12, Goldilocks>());
+    same(&katsura::<13, Goldilocks>());
+    same(&noon::<9, BabyBear>());
+    same(&noon::<10, BabyBear>());
+    same(&noon::<9, Goldilocks>());
+    same(&noon::<10, Goldilocks>());
+    same(&dense_quadratic::<11, BabyBear>(1));
+    same(&dense_quadratic::<12, BabyBear>(1));
+    same(&dense_quadratic::<11, Goldilocks>(1));
+    same(&dense_quadratic::<12, Goldilocks>(1));
+    same(&chandrasekhar_h::<11, BabyBear>());
+    same(&chandrasekhar_h::<12, BabyBear>());
+    same(&chandrasekhar_h::<13, BabyBear>());
+    same(&chandrasekhar_h::<14, BabyBear>());
+    same(&chandrasekhar_h::<11, Goldilocks>());
+    same(&chandrasekhar_h::<12, Goldilocks>());
+    same(&chandrasekhar_h::<13, Goldilocks>());
+    same(&chandrasekhar_h::<14, Goldilocks>());
+    same(&dense::<12, Zp32003>(24, 2, 7));
+    same(&dense::<12, BabyBear>(13, 2, 7));
+    same(&dense::<7, Zp32003>(28, 6, 1784));
+    same(&sparse_seeded::<14, BabyBear>(7, 17, 150, 3));
+    same(&seeded_bilinear::<16, BabyBear>(4, 0));
+    same(&kipnis_shamir::<14, Zp32003>(6, 6, 5, 3, 1));
+    // A planted row with a constant term and mixed degrees: the pure-power and top-form paths.
+    let planted: Vec<MultivariatePolynomial<6, Zp32003>> = dense::<6, Zp32003>(10, 2, 11)
+        .into_iter()
+        .map(|g| {
+            let value = g.eval(&(1..=6).map(Zp32003::new).collect::<Vec<_>>());
+            g - MultivariatePolynomial::new(&[(crate::Monomial::new(&[0; 6]), value)])
+        })
+        .collect();
+    same(&planted);
 }
 
 mod rules;

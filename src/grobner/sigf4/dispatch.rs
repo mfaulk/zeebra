@@ -416,65 +416,11 @@ pub fn signature_route<const N: usize, F: FiniteField>(
     let workers = caller_workers(options);
     let started = Instant::now();
     engine::graded(order)?;
-    let mut used = [false; N];
-    // Variables with a pure power in some top form; a nonzero constant covers them all.
-    let mut covered = [false; N];
-    let mut degrees = Vec::with_capacity(generators.len());
-    let mut unit = (F::ONE + F::ONE).is_zero();
-    let mut blocks = Blocks::<N>::new();
-    let mut features = DispatchFeatures {
+    let features = scan_features(
+        generators,
         workers,
-        field_bits: u32::try_from(8 * std::mem::size_of::<F>()).unwrap_or(u32::MAX),
-        ..DispatchFeatures::default()
-    };
-    for p in generators.iter().filter(|p| !p.is_zero()) {
-        features.generators += 1;
-        features.terms += p.terms().len();
-        let degree = p.degree();
-        if degree == 0 {
-            covered = [true; N];
-        }
-        unit = unit && p.terms().values().all(|c| *c == F::ONE);
-        let mut holds = [false; N];
-        let mut top = [false; N];
-        for m in p.terms().keys() {
-            let mut support = m.exponents().iter().enumerate().filter(|(_, &e)| e > 0);
-            match (support.next(), support.next()) {
-                (Some((k, &e)), None) => {
-                    covered[k] |= u64::from(e) == degree;
-                    blocks.split &= e != 2;
-                }
-                (Some((a, &1)), Some((b, &1))) if support.next().is_none() => blocks.apart(a, b),
-                _ => {}
-            }
-            let at_top = m.exponents().iter().map(|&e| u64::from(e)).sum::<u64>() == degree;
-            for ((seen, in_top), &e) in holds.iter_mut().zip(top.iter_mut()).zip(m.exponents()) {
-                *seen |= e > 0;
-                *in_top |= at_top && e > 0;
-            }
-        }
-        features.generator_variables += holds.iter().filter(|&&h| h).count();
-        features.top_variables += top.iter().filter(|&&h| h).count();
-        for (seen, held) in used.iter_mut().zip(holds) {
-            *seen |= held;
-        }
-        features.linear_generators += usize::from(degree == 1);
-        degrees.push(degree);
-        features.max_degree = features.max_degree.max(degree);
-        if degree > 1
-            && (features.min_nonlinear_degree == 0 || degree < features.min_nonlinear_degree)
-        {
-            features.min_nonlinear_degree = degree;
-        }
-    }
-    features.variables = used.iter().filter(|&&u| u).count();
-    features.infinity_witness = (0..N).find(|&k| used[k] && !covered[k]);
-    features.unit_characteristic_two = unit && features.generators > 0;
-    features.bilinear = blocks.split && features.max_degree == 2;
-    features.monomials = degrees
-        .iter()
-        .map(|&d| monomials_up_to_degree(features.variables, d))
-        .fold(0, u64::saturating_add);
+        u32::try_from(8 * std::mem::size_of::<F>()).unwrap_or(u32::MAX),
+    );
     let route = if features.min_nonlinear_degree == 0 {
         SignatureRoute::Shipping(ShippingReason::Linear)
     } else if features.variables < SIGNATURE_MIN_VARIABLES
@@ -536,6 +482,91 @@ pub fn signature_route<const N: usize, F: FiniteField>(
         features,
         dispatch: started.elapsed(),
     })
+}
+
+/// #2642: the input's features, in one pass over each monomial's nonzero exponents
+/// ([`Monomial::support`], which skips zeros sixteen at a time). A top-degree term pays a second
+/// nonzero pass for the top variables, which the first cannot mark before it knows the term's
+/// total degree. Bit-identical to the three full-width walks this replaced; the reference is
+/// kept as [`scan_features_reference`] in the tests.
+fn scan_features<const N: usize, F: FiniteField>(
+    generators: &[MultivariatePolynomial<N, F>],
+    workers: usize,
+    field_bits: u32,
+) -> DispatchFeatures {
+    let mut used = [false; N];
+    // Variables with a pure power in some top form; a nonzero constant covers them all.
+    let mut covered = [false; N];
+    let mut degrees = Vec::with_capacity(generators.len());
+    let mut unit = (F::ONE + F::ONE).is_zero();
+    let mut blocks = Blocks::<N>::new();
+    let mut features = DispatchFeatures {
+        workers,
+        field_bits,
+        ..DispatchFeatures::default()
+    };
+    for p in generators.iter().filter(|p| !p.is_zero()) {
+        features.generators += 1;
+        features.terms += p.terms().len();
+        let degree = p.degree();
+        if degree == 0 {
+            covered = [true; N];
+        }
+        unit = unit && p.terms().values().all(|c| *c == F::ONE);
+        let mut holds = [false; N];
+        let mut top = [false; N];
+        for m in p.terms().keys() {
+            let mut total = 0u64;
+            let mut nonzeros = 0u32;
+            let mut first = None;
+            let mut second = None;
+            for (k, e) in m.support() {
+                total += u64::from(e);
+                holds[k] = true;
+                nonzeros += 1;
+                match nonzeros {
+                    1 => first = Some((k, e)),
+                    2 => second = Some((k, e)),
+                    _ => {}
+                }
+            }
+            match (first, second, nonzeros > 2) {
+                (Some((k, e)), None, _) => {
+                    covered[k] |= u64::from(e) == degree;
+                    blocks.split &= e != 2;
+                }
+                (Some((a, 1)), Some((b, 1)), false) => blocks.apart(a, b),
+                _ => {}
+            }
+            if total == degree {
+                for (k, _) in m.support() {
+                    top[k] = true;
+                }
+            }
+        }
+        features.generator_variables += holds.iter().filter(|&&h| h).count();
+        features.top_variables += top.iter().filter(|&&h| h).count();
+        for (seen, held) in used.iter_mut().zip(holds) {
+            *seen |= held;
+        }
+        features.linear_generators += usize::from(degree == 1);
+        degrees.push(degree);
+        features.max_degree = features.max_degree.max(degree);
+        if degree > 1
+            && (features.min_nonlinear_degree == 0 || degree < features.min_nonlinear_degree)
+        {
+            features.min_nonlinear_degree = degree;
+        }
+    }
+    features.variables = used.iter().filter(|&&u| u).count();
+    features.infinity_witness = (0..N).find(|&k| used[k] && !covered[k]);
+    features.unit_characteristic_two = unit && features.generators > 0;
+    features.bilinear = blocks.split && features.max_degree == 2;
+    features.monomials = degrees
+        .iter()
+        .map(|&d| monomials_up_to_degree(features.variables, d))
+        .fold(0, u64::saturating_add);
+    features
 }
 
 /// The signature engine's team for an input with these features: the caller's count, held to
