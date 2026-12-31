@@ -62,6 +62,27 @@ they held at call entry. With `where=mask`, false positions in `out` stay unchan
 raise. Core arithmetic uses one bulk Rust call per NumPy ufunc and does not construct a Python
 `FieldElement` for each array entry.
 
+Field classes also construct multivariate rings and evaluate ring elements over a batch of
+points:
+
+```python
+F = field_array_class(7)
+R = F.ring("x,y")
+x, y = R.gens
+grid = F(np.stack(np.meshgrid(np.arange(7), np.arange(7), indexing="ij"), axis=-1))
+values = F.evaluate(x*x + 3*x*y + y + 1, grid)
+assert values.shape == (7, 7)
+assert int(values[2, 4]) == int((x*x + 3*x*y + y + 1)(2, 4))
+```
+
+The last axis of `points` has one coordinate per ring variable; every preceding axis is a batch
+axis. Empty and strided batches work. The polynomial and points must use the class's field,
+including the extension modulus and generator name. Values in extension-field arrays are encoded
+in base `p`, with the constant coefficient first, as in the field-array encoding contract.
+`F.ring` uses the existing `PolynomialRing` API: prime fields through `2^31 - 1` support up to
+14 variables; named prime fields and extension fields support up to 10. Batch evaluation uses
+the ring's scalar evaluator for each point.
+
 ### NumPy buffer bridge
 
 Install the optional NumPy support with `pip install 'zeebra[numpy]'`. The internal

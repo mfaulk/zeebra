@@ -129,6 +129,50 @@ def _base_class(np):
                     raise InputError("Random supports field orders up to 2^63 - 1")
                 return cls(rng.integers(0, cls.order, size=shape), dtype=dtype)
 
+            @classmethod
+            def ring(cls, names, order="grevlex"):
+                """Construct a multivariate polynomial ring over this array's field."""
+                from ._rings import PolynomialRing
+
+                return PolynomialRing(cls.field, names, order)
+
+            @classmethod
+            def evaluate(cls, polynomial, points):
+                """Evaluate a ring element at points with shape ``(..., nvars)``."""
+                from ._rings import RingElement
+
+                if not isinstance(polynomial, RingElement):
+                    raise TypeError("polynomial must be a RingElement")
+                ring = polynomial.ring
+                if ring.field != cls.field or type(points) is not cls:
+                    raise InputError("polynomial and points must belong to the same field")
+                raw = np.asarray(points)
+                if raw.ndim == 0 or raw.shape[-1] != len(ring.names):
+                    raise InputError(f"points need {len(ring.names)} coordinates on the last axis")
+                result = np.empty(raw.shape[:-1], dtype=object)
+                zero_exponents = (0,) * len(ring.names)
+                for index in np.ndindex(result.shape):
+                    coordinates = []
+                    for value in raw[index]:
+                        encoded = int(value)
+                        if cls.degree == 1:
+                            coordinates.append(encoded)
+                        else:
+                            digits = []
+                            for _ in range(cls.degree):
+                                encoded, digit = divmod(encoded, cls.characteristic)
+                                digits.append(digit)
+                            coordinates.append(ring([(tuple(digits), zero_exponents)]))
+                    terms = polynomial(*coordinates).terms()
+                    if not terms:
+                        result[index] = 0
+                    elif cls.degree == 1:
+                        result[index] = int(terms[0][0])
+                    else:
+                        result[index] = sum(int(digit) * cls.characteristic**power
+                                            for power, digit in enumerate(terms[0][0]))
+                return cls(result)
+
         _BASE = FieldArray
     return _BASE
 
