@@ -1,0 +1,240 @@
+{
+ "schema": "bench-job-manifest-v1",
+ "mode": "publication",
+ "context": {
+  "issue": 2624,
+  "agent": "agent-a9c45aa37d38a70ce@research/2624-m48-baseline",
+  "job": "guard-layout-m46-z0"
+ },
+ "arms": [
+  {
+   "name": "guard32-m46.l0",
+   "library": "zeebra",
+   "contract": "T-GB",
+   "configuration": "dispatcher",
+   "commit": "4d6333aef628e448ea94102e3d7349cbfdd85b01",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/13aef68bbaa3bf997c985d1891aa9bd98f4e4e011f7ea18ae872030d4c0c441b/m34_matrix",
+   "sha256": "13aef68bbaa3bf997c985d1891aa9bd98f4e4e011f7ea18ae872030d4c0c441b",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 4d6333aef628e448ea94102e3d7349cbfdd85b01 | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix; layout N: cargo rustc --release --locked -j24 --example m34_matrix -- -C link-arg=-Wl,--shuffle-sections=.text*=N (tools/guard_protocol.py build)"
+   },
+   "workers": [
+    32
+   ],
+   "instances": [
+    "w59/eco-13"
+   ],
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--wall-s",
+    "300",
+    "--engine",
+    "adaptive"
+   ]
+  },
+  {
+   "name": "guard32-m46.l1",
+   "library": "zeebra",
+   "contract": "T-GB",
+   "configuration": "dispatcher",
+   "commit": "4d6333aef628e448ea94102e3d7349cbfdd85b01",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/2fa2203b9f05f3c582212aa830bf8f9057a47f5b35c4586c076922f073359562/m34_matrix",
+   "sha256": "2fa2203b9f05f3c582212aa830bf8f9057a47f5b35c4586c076922f073359562",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 4d6333aef628e448ea94102e3d7349cbfdd85b01 | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix; layout N: cargo rustc --release --locked -j24 --example m34_matrix -- -C link-arg=-Wl,--shuffle-sections=.text*=N (tools/guard_protocol.py build)"
+   },
+   "workers": [
+    32
+   ],
+   "instances": [
+    "w59/eco-13"
+   ],
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--wall-s",
+    "300",
+    "--engine",
+    "adaptive"
+   ]
+  },
+  {
+   "name": "guard32-m46.l2",
+   "library": "zeebra",
+   "contract": "T-GB",
+   "configuration": "dispatcher",
+   "commit": "4d6333aef628e448ea94102e3d7349cbfdd85b01",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/f11ae770c953e6d129aa22bd0e8073d0596f442d1c0fc418cedff75aa7cb3d5d/m34_matrix",
+   "sha256": "f11ae770c953e6d129aa22bd0e8073d0596f442d1c0fc418cedff75aa7cb3d5d",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 4d6333aef628e448ea94102e3d7349cbfdd85b01 | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix; layout N: cargo rustc --release --locked -j24 --example m34_matrix -- -C link-arg=-Wl,--shuffle-sections=.text*=N (tools/guard_protocol.py build)"
+   },
+   "workers": [
+    32
+   ],
+   "instances": [
+    "w59/eco-13"
+   ],
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--wall-s",
+    "300",
+    "--engine",
+    "adaptive"
+   ]
+  },
+  {
+   "name": "guard32-z0.l0",
+   "library": "zeebra",
+   "contract": "T-GB",
+   "configuration": "dispatcher",
+   "commit": "8c8b6836a0e582c626f75b365193806cadbd0fe6",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/a4b53f905b4ed8bc9d53fcca1ea6c62343de1758d41ba101945d6bb67dcae387/m34_matrix",
+   "sha256": "a4b53f905b4ed8bc9d53fcca1ea6c62343de1758d41ba101945d6bb67dcae387",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 8c8b6836a0e582c626f75b365193806cadbd0fe6 | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix; layout N: cargo rustc --release --locked -j24 --example m34_matrix -- -C link-arg=-Wl,--shuffle-sections=.text*=N (tools/guard_protocol.py build)"
+   },
+   "workers": [
+    32
+   ],
+   "instances": [
+    "w59/eco-13"
+   ],
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--wall-s",
+    "300",
+    "--engine",
+    "adaptive"
+   ]
+  },
+  {
+   "name": "guard32-z0.l1",
+   "library": "zeebra",
+   "contract": "T-GB",
+   "configuration": "dispatcher",
+   "commit": "8c8b6836a0e582c626f75b365193806cadbd0fe6",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/1233e7aff8d12c9ffe8c6330c7511beb7b065c997c4042f7e2066ead03715fad/m34_matrix",
+   "sha256": "1233e7aff8d12c9ffe8c6330c7511beb7b065c997c4042f7e2066ead03715fad",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 8c8b6836a0e582c626f75b365193806cadbd0fe6 | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix; layout N: cargo rustc --release --locked -j24 --example m34_matrix -- -C link-arg=-Wl,--shuffle-sections=.text*=N (tools/guard_protocol.py build)"
+   },
+   "workers": [
+    32
+   ],
+   "instances": [
+    "w59/eco-13"
+   ],
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--wall-s",
+    "300",
+    "--engine",
+    "adaptive"
+   ]
+  },
+  {
+   "name": "guard32-z0.l2",
+   "library": "zeebra",
+   "contract": "T-GB",
+   "configuration": "dispatcher",
+   "commit": "8c8b6836a0e582c626f75b365193806cadbd0fe6",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/e1c034fb851d3c7b70316c84f7b264f640898a72a74768b76bcb2b84239b801c/m34_matrix",
+   "sha256": "e1c034fb851d3c7b70316c84f7b264f640898a72a74768b76bcb2b84239b801c",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 8c8b6836a0e582c626f75b365193806cadbd0fe6 | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix; layout N: cargo rustc --release --locked -j24 --example m34_matrix -- -C link-arg=-Wl,--shuffle-sections=.text*=N (tools/guard_protocol.py build)"
+   },
+   "workers": [
+    32
+   ],
+   "instances": [
+    "w59/eco-13"
+   ],
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--wall-s",
+    "300",
+    "--engine",
+    "adaptive"
+   ]
+  }
+ ],
+ "instances": [
+  {
+   "name": "w59/eco-13",
+   "params": {
+    "id": "eco-13@w59"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/f8d7c502da90ceb6967635a3c2cd79ab75a095dffb652ad97bf1e15b886dc0b1/w59__eco-13.record.record.json",
+     "sha256": "f8d7c502da90ceb6967635a3c2cd79ab75a095dffb652ad97bf1e15b886dc0b1"
+    }
+   }
+  }
+ ],
+ "run": {
+  "workers": [
+   32
+  ],
+  "cpus": "8-39",
+  "placement": "whole-ccd",
+  "repetitions": 9,
+  "interleave": "rotate",
+  "seeds": [
+   0
+  ],
+  "retries": 0,
+  "mode_wait_seconds": 1800,
+  "limits": {
+   "wall_seconds": 330,
+   "kill_after_seconds": 30,
+   "rss_bytes": 68719476736,
+   "memory_max_bytes": 73014444032,
+   "live_bytes": null,
+   "output_bytes": 1073741824,
+   "aggregate_wall_seconds": 808
+  }
+ }
+}
