@@ -21,8 +21,8 @@
 | `w59/katsura-12` | 32 | 0.995 [0.994, 1.004] (3) | - | - | - | screen | pass |
 | `w59/katsura-13` | 32 | 1.004 [0.991, 1.005] (3) | - | - | - | screen | pass |
 | `w59/mq-full-11-s0` | 32 | 1.003 [0.994, 1.004] (3) | - | - | - | screen | pass |
-| `w59/mq-full-12-s0` | 32 | 1.006 [0.994, 1.014] (12) | - | - | - | screen | pass |
+| `w59/mq-full-12-s0` | 32 | 1.006 [0.994, 1.014] (12) | - | - | - | layout | **due**: 8 of 9 layout repetitions |
 | `w59/noon-10` | 32 | 0.988 [0.987, 0.997] (3) | - | - | - | screen | pass |
 | `w59/noon-9` | 32 | 1.010 [0.997, 1.015] (3) | - | - | - | screen | pass |
 
-- 32 workers, 24 cells: geometric mean 0.9695 against 1.01, set pass; 1 layout-move, 23 pass.
+- 32 workers, 24 cells: geometric mean not scored against 1.01, set due; 1 due, 1 layout-move, 22 pass.

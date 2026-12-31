@@ -61,7 +61,8 @@ twenty cells on another day and each ranks the same in both
     faster at heights 1–4 at 8 workers; against msolve as it ships it reads 0.97, 0.63, 0.44 and
     0.36, against grobx 1.61–2.41.
   - Bilinear 9×9 projects at 7.7 h at 32 workers: no attempt. Every guard cell passes under the
-    protocol in both sessions.
+    protocol before the freeze; on a second day one 32-worker cell's layout read was short and
+    stays due.
 - **M46**, [working cores](../MILESTONE-WORKING-CORES.md#6-integration-report-2460), scored
   *Minimum* with one guard cell over its bar (measured at `fdc3dc22`, released as 0.12.0, beside
   the frozen baseline `4d6333ae`, 0.11.0; bench host, `--release`, publication mode on reserved

@@ -1,6 +1,6 @@
 # M48 I: the pre-freeze check and the integration read on the final tree (#2631)
 
-**Verdict:** reference: the final tree `f68e790b` passed #2590's guard gate before the freeze and was frozen once. Against Z0 (`v0.12.0`) in two sessions on different days, held-out bilinear 4×12 at 32 workers reads **0.887** and **0.881** on nine pairs each, which misses *Successful*'s 0.85; planted MQ-20 at 2³¹ − 1 at 8 workers reads **0.987**, which misses its 0.80, since P's build was rejected. The Poseidon2 AIR chain's basis is 1.47, 1.60, 1.43 and 1.64 times faster at heights 1–4 at 8 workers and now ahead of msolve as it ships at every height (0.972, 0.630, 0.443, 0.360), which meets *Successful*'s AIR clause; it is 1.61–2.41× behind grobx, within 2× at height 1 only. Bilinear 8×8 reads 0.941 at BabyBear and 0.989 at Goldilocks in both sessions. Every guard cell passes under the protocol in both sessions, every peak is inside its bounds and every row has one digest. The panel on the final tree, which decides *Strong*'s and *Exceptional*'s panel clauses, is declared and not read: it waits on #2625. 9.26 P620 hours.
+**Verdict:** reference: the final tree `f68e790b` passed #2590's guard gate before the freeze and was frozen once. Against Z0 (`v0.12.0`) in two sessions on different days, held-out bilinear 4×12 at 32 workers reads **0.887** and **0.881** on nine pairs each, which misses *Successful*'s 0.85; planted MQ-20 at 2³¹ − 1 at 8 workers reads **0.987**, which misses its 0.80, since P's build was rejected. The Poseidon2 AIR chain's basis is 1.47, 1.60, 1.43 and 1.64 times faster at heights 1–4 at 8 workers and now ahead of msolve as it ships at every height (0.972, 0.630, 0.443, 0.360), which meets *Successful*'s AIR clause; it is 1.61–2.41× behind grobx, within 2× at height 1 only. Bilinear 8×8 reads 0.941 at BabyBear and 0.989 at Goldilocks in both sessions. Every guard cell passes under the protocol before the freeze and every second-session cell but one, which a short layout read leaves due (#2658), every peak is inside its bounds and every row has one digest. The panel on the final tree, which decides *Strong*'s and *Exceptional*'s panel clauses, is declared and not read: it waits on #2625. 9.26 P620 hours.
 **Status:** M48 package I, #2631, steps 1–3 complete; step 4 (the panel on the final tree) waits on #2625; the release (step 6) is prepared on `release/0.13.0` and not published. Pre-freeze check 2026-12-30 13:40–16:45 local; session 1 2026-12-30 16:46–21:05; session 2 submitted 2026-12-31 00:00, ran to 05:05.
 **Measured at:** the final tree `f68e790b2cbbabfb5a6973754d007cd1541f469e` (`main` at #2628's merge, tag `measured/m48-final-tree`), `m34_matrix` SHA-256 `07956ecfaa07ba7179c2c79282842b90f63f242760ec35f7ebbc27c5e062f083` with its relinks `484d4d55…688e` and `a76fcedf…7b2c` (`research/2631-integration/build-final.json`); beside Z0 `8c8b6836a0e582c626f75b365193806cadbd0fe6` (tag `v0.12.0`, `a4b53f90…e387`, relinks `1233e7af…5fad` and `e1c034fb…801c`) from the pinned store, not rebuilt. Every binary is a `--release --locked` build from a `git archive` of its commit into an empty target directory, `RUSTC_WRAPPER="" CARGO_INCREMENTAL=0`, the relinks by `tools/guard_protocol.py build`, with no flag at run time. Comparands: grobx 0.202.2 `4062aef6` through the scored driver `eba286ec…456d`, msolve 0.12.0 `ee8e27aa` as it ships, through `comparand_arm` `7256d4c4…548e` (`559a2b7f`).
 **Machine and mode:** the bench host (Threadripper PRO 5995WX, 64 cores in 8 CCDs, 502 GB), CCDs 1–4 reserved (CPUs 8–39), `tools/bench-job` publication mode, unattended under the `zeebra-bench-drain` unit, arms rotated one place a repetition, no retries.
@@ -144,18 +144,23 @@ at 95 of 108 attempts, and `fc973338cb9a`, its last two repetitions):
 
 The guards are §2's pre-freeze read, on the frozen binary. The 32-worker screen was read again in session 2
 (`48080f12c1fe`, with its re-reads `7533f8b5fdf3`, `a069d3d44d91` and `795f5142192e`;
-`research/2631-integration/gate-s2.md`): `gate` exits 0, set mean 0.970.
+`research/2631-integration/gate-s2.md`, by `gate` as fixed in #2662): `gate` exits 2, the set **due** on one cell; the other 23 cells pass or are layout moves.
 
 | Cell at 32 workers, session 2 | Default links (pairs) | Layout-averaged *E* [95%] | Limit | Outcome |
 |---|--:|--:|--:|---|
 | `babybear/mq-full-11-s0` | 1.021 (12) | 1.012 [1.006, 1.020] | 1.030 | layout move |
 | `babybear/mq-full-12-s0` | 1.016 (12) | 1.007 [0.998, 1.017] | 1.033 | pass |
 | `babybear/noon-9` | 1.002 (12) | 1.004 [0.993, 1.011] | 1.030 | pass |
-| `w59/mq-full-12-s0` | 1.006 (12) | 1.003 on eight repetitions | – | pass by `gate`'s fallback (#2658) |
+| `w59/mq-full-12-s0` | 1.006 (12) | 1.003 on eight repetitions | – | **due**: 8 of 9 layout repetitions |
 
 `w59/mq-full-12-s0`'s layout read lost one repetition to a busy SMT sibling and its one re-read
-lost it again, so it holds eight full repetitions; `gate` decides it on its pooled default links,
-the fallback #2658 records. Over the eight, *E* is 1.003. `babybear/mq-full-11-s0` reads 1.012
+lost it again, so it holds eight full repetitions. This is the case of #2658, which M48 A filed when
+`gate` passed `eco-13@w59` on its default links while that cell's layout read was short: before
+#2662, `gate` decided this cell the same way, on its pooled default links (1.006, pass), and exited
+0 with a set mean of 0.970. As fixed, it keeps the cell `due`, and the protocol's one re-read is
+spent, so the second session's guard set is reported as due on this cell and not as a pass. Over
+its eight full repetitions *E* is 1.003. The freeze's gate (§2) is unchanged by the fix: re-run
+with #2662's `gate` it still exits 0 with the same table. `babybear/mq-full-11-s0` reads 1.012
 averaged over the links in both sessions; its default links read 1.009 and 1.021.
 
 Memory: no scored pair is above 1.25 and every median is at or under 1.05 (largest, 8×8 at
@@ -165,7 +170,7 @@ of Z0 and the AIR chain's to 0.89–1.00.
 ## 6. Tier clauses
 
 Plan §4 asks for each tier's evidence "on the no-flag final tree with the guard gate passing".
-The gate passed before the freeze (§2), and the 32-worker guards pass again in session 2 (§5).
+The gate passed before the freeze (§2); in session 2 the 32-worker guards are due on one cell whose layout read is short (§5, #2658).
 
 | Tier | Clause | Bar | Read | Result |
 |---|---|---|---|---|

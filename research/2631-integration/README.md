@@ -127,7 +127,7 @@ Every job below was written, committed and pushed before its first attempt.
 - **`guards-s2`**, declared after the freeze and before session 2, with its re-read of three short
   cells, a layout read of the four cells it left due, and one repetition more of
   `w59/mq-full-12-s0`'s layout read, which a flag left at eight; the re-read lost the same
-  repetition again, so the cell holds eight and `gate` decides it on its default links (#2658).
+  repetition again, so the cell holds eight. `gate` before #2662 decided it on its default links (#2658, the case A filed for `eco-13@w59`); `gate-s2.md` is the fixed tool's table, which keeps it due.
 - **The pre-freeze check is four jobs, not one.** `bench-job` takes one repetition count a job, so
   the screen with the scored rows' peaks (three), the declared layout read (nine) and 8×8's peak
   (one pair) were submitted together as three jobs.

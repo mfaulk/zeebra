@@ -219,9 +219,9 @@ Digests unchanged. Zeebra is now ahead of msolve as it ships at every height. gr
 | 1 | 1 | 24 | 0.990 | 1.022 | 2, both layout moves (1.005, 1.007) | 0.999 | pass |
 | 8 | 1 | 24 | 0.895 | 1.016 | 1, `mq-full-11-s0` 1.008 | 0.968 | pass |
 | 32 | 1 | 24 | 0.893 | 1.009 | 1, `mq-full-11-s0` 1.012 | 0.968 | pass |
-| 32 | 2 | 24 | 0.893 | 1.021 | 4, one layout move, three pass | 0.970 | pass |
+| 32 | 2 | 24 | 0.893 | 1.021 | 4: one layout move, two pass, one due (8 of 9) | (0.970 before #2662) | due on one cell |
 
-- **Every cell passes under #2590's protocol in both sessions.** The cell #2628 left due,
+- **Every cell passes under #2590's protocol before the freeze, and every second-session cell but one** (`w59/mq-full-12-s0`, due on a short layout read, §6.10). The cell #2628 left due,
   `babybear/mq-full-11-s0`, reads 1.008 at 8 workers and 1.012 at 32 averaged over three links of
   each tree. 49 of the session-1 cells read at or under Z0.
 - **Memory.** Median paired peak ratio at most 1.05 on every scored cell (8×8 at BabyBear 1.048,
@@ -240,7 +240,7 @@ Final ÷ Z0, session 1 on 2026-12-30 and session 2 on 2026-12-31:
 | planted MQ-20, 2³¹ − 1 | 9 | 0.955 [0.914, 0.983] | 0.958 [0.937, 0.987] | none | yes |
 | bilinear 8×8 s1, BabyBear | 3 | 0.941 [0.936, 0.943] | 0.941 [0.936, 0.945] | must not regress | yes: held |
 | bilinear 8×8 s1, Goldilocks | 3 | 0.989 [0.984, 0.991] | 0.989 [0.981, 0.989] | none | yes |
-| the 24 guard rows | 3 | `gate` pass | `gate` pass | protocol §7.6 | yes |
+| the 24 guard rows | 3 | `gate` pass | 23 decided, 1 due (§6.10) | protocol §7.6 | yes, on the 23 |
 
 At 8 workers (one session): planted MQ-20 0.987, held-out 4×12 0.941. T32 ÷ T8 on the held-out row
 is 0.590 on the final tree and 0.626 on Z0. The panel's 32-worker cells on Z0 are M48 A's, in two
@@ -261,7 +261,7 @@ sessions; on the final tree they are not read (§6.10).
 | Strong | AIR heights 1–4 within 2× of grobx at 8 workers | **missed**: 1.61, 2.11, 2.34, 2.41 |
 | Strong | held-out 4×12 at 32 workers ≤ 0.75 | **missed** |
 | Exceptional | 9×9 inside 4 h at 32 workers, or the panel's mean against msolve `--signature-f4 0` ≤ 1.0 at 32 workers | 9×9: N's no-go; the panel clause open (Z0, session 1: 0.855) |
-| every tier | the guard gate passing | met, both sessions |
+| every tier | the guard gate passing | met: the freeze's gate passes; the second session's 32-worker set is due on one cell |
 
 **Scored: Minimum, pending the panel's publication.** *Successful* is missed on two clauses that the panel cannot change. *Strong* and *Exceptional* have one panel clause each that is open, and are missed or not attempted on every other clause.
 
@@ -288,7 +288,7 @@ Child wall on the bench host, each attempt counted once, against a ceiling of 60
 - **0.13.0 is prepared and not published**: branch `release/0.13.0` from `f68e790b` (version, lockfiles, CITATION, the changelog folded; `cargo nextest run --profile ci` 5,506 passed, `cargo publish --dry-run` clean), not tagged, so that the release carries the finished report.
 - **The pre-freeze check was four jobs and their re-reads, not one** (`bench-job` takes one repetition count a job).
 - **`air-comparands` stopped on its aggregate wall** at 95 of 108 attempts; its last two repetitions were read in a second job (`air-comparands-rest`).
-- **One layout cell of the guards' second session holds eight of nine repetitions** after its one re-read (`w59/mq-full-12-s0`, *E* 1.003 on eight); `gate` passes it on its default links, the fallback of #2658.
+- **One layout cell of the guards' second session holds eight of nine repetitions** after its one re-read (`w59/mq-full-12-s0`, *E* 1.003 on eight). This is #2658's case, which A filed when `gate` passed `eco-13@w59` on its default links with a short layout read: `gate` before #2662 passed it on its default links (1.006); as fixed it is `due`, so the second session's 32-worker guard set is reported due on this one cell. The freeze's gate is unchanged under the fixed tool.
 - **8×8 is three pairs a session at both fields** (M46 read five at BabyBear), the plan's long-row rule.
 - **`main` moved past the freeze with one source change** (#2656); it is in neither the measured tree nor 0.13.0.
 - **Flags.** Most flagged 32-worker attempts were a busy SMT sibling (CPUs 96, 97) or the bench clock 3–5% off the session median; each cell was read once more.
