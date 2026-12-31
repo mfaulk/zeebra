@@ -13,8 +13,9 @@ use std::{
 };
 
 use super::{
-    coefficients_in, divides, mask, ratio_cmp, rejects, share, source_view, Element, Engine, Knob,
-    Knobs, Pending, QueryClock, Row, RowSource, Signature, Source, SyzygySource, SyzygyStore, NONE,
+    coefficients_in, divides, finish_row, mask, ratio_cmp, rejects, share, source_view, Element,
+    Engine, Knob, Knobs, Pending, QueryClock, Row, RowSource, Signature, Source, SyzygySource,
+    SyzygyStore, Terms, NONE,
 };
 use crate::{
     fields::ConcurrentJob,
@@ -31,6 +32,10 @@ const TEAM_ENTRIES: usize = if cfg!(test) { 8 } else { 1 << 15 };
 /// Batch rows below which setup converts them on the calling thread.
 pub(super) const TEAM_ROWS: usize = if cfg!(test) { 4 } else { 1 << 13 };
 
+/// A batch's finished rows below which the serial pass converts them on the calling thread
+/// (#2725): each conversion reads one row, and a team's spawns cost tens of microseconds.
+pub(super) const TEAM_FINALS: usize = if cfg!(test) { 2 } else { 1 << 10 };
+
 /// Signature groups a criteria piece holds at least, per team member: groups cost unequal amounts.
 const PIECES_PER_MEMBER: usize = 4;
 
@@ -38,8 +43,9 @@ const PIECES_PER_MEMBER: usize = 4;
 thread_local! {
     /// Under test, keeps both maps on the calling thread, for the serial oracle.
     static SERIAL: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    /// Under test, the team maps this thread ran: select's and setup's.
-    static ENGAGED: std::cell::Cell<(usize, usize)> = const { std::cell::Cell::new((0, 0)) };
+    /// Under test, the team maps this thread ran: select's, setup's and the serial pass's.
+    static ENGAGED: std::cell::Cell<(usize, usize, usize)> =
+        const { std::cell::Cell::new((0, 0, 0)) };
 }
 
 /// The team for `len` items of a map whose threshold is `min`: one member below it.
@@ -184,15 +190,131 @@ impl<const N: usize, F: FiniteField> ConcurrentJob<F> for LaneJob<'_, '_, N, F> 
     }
 }
 
-/// Under test, counts a team map: select's at index 0, setup's at 1.
+/// A finished row in field form: `row`, or its lane form converted back when only that was kept.
+pub(super) fn field_row<F: FiniteField>(
+    lane: Option<&Lane<F>>,
+    row: Vec<(u32, F)>,
+    lane_row: Option<LaneRow<F>>,
+) -> Vec<(u32, F)> {
+    match (lane, lane_row) {
+        (Some(lane), Some(lane_row)) if row.is_empty() => lane_row.to_field(lane),
+        _ => row,
+    }
+}
+
+/// A finished row and its lane form, as the cascade or the serial pass left them.
+pub(super) type FinalRow<F> = (Vec<(u32, F)>, Option<LaneRow<F>>);
+
+/// #2725: each finished row in field form, in order, its lane form freed with it; on the team
+/// when `workers > 1` and the field may be shared across threads. Settlement then reads the rows
+/// in signature order on the calling thread, as before.
+pub(super) fn field_rows<F: FiniteField>(
+    lane: Option<&Lane<F>>,
+    items: Vec<FinalRow<F>>,
+    workers: usize,
+) -> Vec<Vec<(u32, F)>> {
+    if workers > 1 {
+        match F::run_concurrent(FieldRowsJob {
+            lane,
+            items,
+            workers,
+        }) {
+            Ok(rows) => return rows,
+            Err(job) => return serial_field_rows(lane, job.items),
+        }
+    }
+    serial_field_rows(lane, items)
+}
+
+fn serial_field_rows<F: FiniteField>(
+    lane: Option<&Lane<F>>,
+    items: Vec<FinalRow<F>>,
+) -> Vec<Vec<(u32, F)>> {
+    (items.into_iter())
+        .map(|(row, lane_row)| field_row(lane, row, lane_row))
+        .collect()
+}
+
+struct FieldRowsJob<'a, F> {
+    lane: Option<&'a Lane<F>>,
+    items: Vec<FinalRow<F>>,
+    workers: usize,
+}
+
+impl<F: FiniteField> ConcurrentJob<F> for FieldRowsJob<'_, F> {
+    type Output = Vec<Vec<(u32, F)>>;
+
+    fn run(self) -> Self::Output
+    where
+        F: Send + Sync,
+    {
+        engaged(2);
+        let lane = self.lane;
+        team::map_chunks(self.workers, 0, self.items, |(row, lane_row)| {
+            field_row(lane, row, lane_row)
+        })
+    }
+}
+
+/// #2725: each new element's terms from its field row, in order; on the team when
+/// `workers > 1` and the field may be shared across threads.
+pub(super) fn finish_rows<const N: usize, F: FiniteField>(
+    results: Vec<(Signature<N>, Vec<(u32, F)>)>,
+    columns: &[Monomial<N>],
+    ids: Option<&[u32]>,
+    workers: usize,
+) -> Vec<(Signature<N>, Terms<N, F>)> {
+    if workers > 1 {
+        match F::run_concurrent(FinishJob {
+            results,
+            columns,
+            ids,
+            workers,
+        }) {
+            Ok(rows) => return rows,
+            Err(job) => {
+                return (job.results.into_iter())
+                    .map(|(sig, entries)| (sig, finish_row(entries, columns, ids)))
+                    .collect()
+            }
+        }
+    }
+    (results.into_iter())
+        .map(|(sig, entries)| (sig, finish_row(entries, columns, ids)))
+        .collect()
+}
+
+struct FinishJob<'a, const N: usize, F> {
+    results: Vec<(Signature<N>, Vec<(u32, F)>)>,
+    columns: &'a [Monomial<N>],
+    ids: Option<&'a [u32]>,
+    workers: usize,
+}
+
+impl<const N: usize, F: FiniteField> ConcurrentJob<F> for FinishJob<'_, N, F> {
+    type Output = Vec<(Signature<N>, Terms<N, F>)>;
+
+    fn run(self) -> Self::Output
+    where
+        F: Send + Sync,
+    {
+        engaged(2);
+        let (columns, ids) = (self.columns, self.ids);
+        team::map_chunks(self.workers, 0, self.results, |(sig, entries)| {
+            (sig, finish_row(entries, columns, ids))
+        })
+    }
+}
+
+/// Under test, counts a team map: select's at index 0, setup's at 1, the serial pass's at 2.
 fn engaged(site: usize) {
     #[cfg(test)]
     {
-        let (select, setup) = ENGAGED.get();
-        ENGAGED.set(if site == 0 {
-            (select + 1, setup)
-        } else {
-            (select, setup + 1)
+        let (select, setup, settle) = ENGAGED.get();
+        ENGAGED.set(match site {
+            0 => (select + 1, setup, settle),
+            1 => (select, setup + 1, settle),
+            _ => (select, setup, settle + 1),
         });
     }
     #[cfg(not(test))]
@@ -486,7 +608,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
 
 #[cfg(test)]
 mod tests {
-    use super::{team_for, ENGAGED, SERIAL, TEAM_ENTRIES, TEAM_ROWS};
+    use super::{team_for, ENGAGED, SERIAL, TEAM_ENTRIES, TEAM_FINALS, TEAM_ROWS};
     use crate::{
         fields::{BabyBear, Zp32003},
         grobner::{
@@ -528,7 +650,7 @@ mod tests {
     }
 
     /// Runs `system` with the team maps allowed or kept serial; returns the run and the team
-    /// maps it engaged, select's and setup's.
+    /// maps it engaged: select's, setup's and the serial pass's.
     fn run<const N: usize, F: FiniteField>(
         system: &[MultivariatePolynomial<N, F>],
         workers: usize,
@@ -536,10 +658,10 @@ mod tests {
     ) -> (
         Vec<MultivariatePolynomial<N, F>>,
         SigF4Statistics,
-        (usize, usize),
+        (usize, usize, usize),
     ) {
         SERIAL.set(serial);
-        ENGAGED.set((0, 0));
+        ENGAGED.set((0, 0, 0));
         let (basis, statistics) = sig_f4_reported(system, GREVLEX, &options(workers));
         SERIAL.set(false);
         (
@@ -554,12 +676,12 @@ mod tests {
         label: &str,
     ) {
         let (serial_basis, serial, none) = run(system, 4, true);
-        assert_eq!(none, (0, 0), "{label}: the oracle stays serial");
+        assert_eq!(none, (0, 0, 0), "{label}: the oracle stays serial");
         for workers in [2, 4, 7] {
             let (basis, team, engaged) = run(system, workers, false);
             let label = format!("{label} w={workers}");
             assert!(
-                engaged.0 > 0 && engaged.1 > 0,
+                engaged.0 > 0 && engaged.1 > 0 && engaged.2 > 0,
                 "{label}: engaged {engaged:?}"
             );
             assert_eq!(basis, serial_basis, "{label}: basis");
@@ -576,8 +698,9 @@ mod tests {
         }
     }
 
-    /// On the team, select and setup give the serial maps' basis, pairs, targets in order, rows
-    /// and criteria counts, on systems large enough to engage both.
+    /// On the team, select, setup and the serial pass's conversions (#2725) give the serial
+    /// maps' basis, pairs, targets in order, rows and criteria counts, on systems large enough to
+    /// engage all three.
     #[test]
     fn team_select_and_setup_match_the_serial_maps() {
         agrees(&katsura::<7, Zp32003>(), "katsura-7");
@@ -597,7 +720,7 @@ mod tests {
     /// at the threshold it has the engine's team.
     #[test]
     fn small_maps_stay_on_the_calling_thread() {
-        for min in [TEAM_ENTRIES, TEAM_ROWS] {
+        for min in [TEAM_ENTRIES, TEAM_ROWS, TEAM_FINALS] {
             assert_eq!(team_for(0, min, 8), 1);
             assert_eq!(team_for(min - 1, min, 8), 1);
             assert_eq!(team_for(min, min, 8), 8);
