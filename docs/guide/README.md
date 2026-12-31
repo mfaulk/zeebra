@@ -16,6 +16,7 @@ one table per area, and says what Zeebra does not do yet.
 | Guide | Covers |
 |---|---|
 | [Finite fields](finite-fields.md) | Prime fields from 31 to 255 bits, binary and extension fields, and what their arithmetic costs |
+| [Extension-field encoding](extension-field-encoding.md) | Python field identity, integer and coefficient order, compatible defaults, and provenance |
 | [Polynomials](polynomials.md) | Multivariate arithmetic, GCD and squarefree decomposition, composition, univariate factorization, permutation polynomials, multilinear polynomials and sumcheck |
 | [Number-theoretic transform](ntt.md) | The NTT and the univariate operations built on it: multiplication, division, evaluation, interpolation, root finding |
 | [Linear algebra](linear-algebra.md) | Dense and sparse matrices over a finite field, and the echelon backends F4 selects between |

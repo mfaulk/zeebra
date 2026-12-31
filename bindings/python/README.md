@@ -50,3 +50,9 @@ Where Sage is installed, `sage -python tests/sage_agreement.py` (or Sage's own `
 launcher has no `-python`) compares the ideal operations and
 the field, polynomial and matrix objects with Sage's own answers, with this package built into
 Sage's Python.
+
+`tests/extension_encoding_cases.json` fixes the integer and polynomial representations of
+GF(4), two presentations of GF(256), and GF(3^5). `test_extension_encoding.py` checks Zeebra
+against those cases and, when the optional `galois==0.4.12` reference is installed, checks it too.
+The [encoding guide](../../docs/guide/extension-field-encoding.md) explains defaults and field
+identity.

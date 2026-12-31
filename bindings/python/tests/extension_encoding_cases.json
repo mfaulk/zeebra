@@ -1,0 +1,61 @@
+{
+  "schema_version": 1,
+  "reference": "galois==0.4.12",
+  "integer_encoding": "sum(coefficients[i] * characteristic**i), constant coefficient first",
+  "fields": [
+    {
+      "id": "GF4-conway",
+      "characteristic": 2,
+      "degree": 2,
+      "modulus": [1, 1, 1],
+      "default": true,
+      "primitive_element": 2,
+      "left": 2,
+      "right": 3,
+      "sum": 1,
+      "product": 1
+    },
+    {
+      "id": "GF256-conway",
+      "characteristic": 2,
+      "degree": 8,
+      "modulus": [1, 0, 1, 1, 1, 0, 0, 0, 1],
+      "default": true,
+      "primitive_element": 2,
+      "left": 87,
+      "right": 131,
+      "sum": 212,
+      "product": 49
+    },
+    {
+      "id": "GF256-aes",
+      "characteristic": 2,
+      "degree": 8,
+      "modulus": [1, 1, 0, 1, 1, 0, 0, 0, 1],
+      "default": false,
+      "primitive_element": 3,
+      "left": 87,
+      "right": 131,
+      "sum": 212,
+      "product": 193
+    },
+    {
+      "id": "GF3pow5-conway",
+      "characteristic": 3,
+      "degree": 5,
+      "modulus": [1, 2, 0, 0, 0, 1],
+      "default": true,
+      "primitive_element": 3,
+      "left": 71,
+      "right": 143,
+      "sum": 121,
+      "product": 84
+    }
+  ],
+  "unavailable_compatible_default": {
+    "characteristic": 101,
+    "degree": 2,
+    "zeebra_modulus": [2, 0, 1],
+    "galois_modulus": [2, 97, 1]
+  }
+}
