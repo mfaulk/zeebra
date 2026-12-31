@@ -37,7 +37,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: linux-py39-numpy126, os: ubuntu-latest, target: x86_64, manylinux: '2_28', python: '3.9', numpy: 'numpy==1.26.4' }
+          - { name: linux-py39-numpy126, os: ubuntu-22.04, target: x86_64, manylinux: '2_28', python: '3.9', numpy: 'numpy==1.26.4' }
           - { name: linux-py312-numpy2, os: ubuntu-latest, target: x86_64, manylinux: '2_28', python: '3.12', numpy: 'numpy>=2,<3' }
           - { name: macos-py312-numpy2, os: macos-latest, target: aarch64, manylinux: 'off', python: '3.12', numpy: 'numpy>=2,<3' }
           - { name: macos-py313-numpy2, os: macos-latest, target: aarch64, manylinux: 'off', python: '3.13', numpy: 'numpy>=2.1,<3' }
