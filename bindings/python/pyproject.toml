@@ -19,7 +19,7 @@ classifiers = [
 Repository = "https://github.com/mfaulk/zeebra"
 
 [project.optional-dependencies]
-test = ["pytest"]
+test = ["pytest", "galois==0.4.12"]
 
 [tool.maturin]
 python-source = "python"
