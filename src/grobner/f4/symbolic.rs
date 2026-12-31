@@ -860,14 +860,14 @@ impl<const N: usize, F: FiniteField> MonicBasis<N, F> {
     /// every katsura instance under a graded order, and 200 of 206 under lex. Asserting it here
     /// would fire on correct computations.
     ///
-    /// Debug-only, and the call site in [`super::f4_with_options`] is gated the same way, so this
-    /// does not exist in a release build. `cargo test --profile ci-release` therefore does **not**
-    /// run it — `ci-release` inherits `release`, where `debug-assertions` is off. The default
-    /// `cargo test` job does.
+    /// The call site in [`super::f4_with_options`] is debug-only, so no release build pays for this
+    /// and `cargo test --profile ci-release` checks no engine run with it: `ci-release` inherits
+    /// `release`, where `debug-assertions` is off. The default `cargo test` job does. The method
+    /// itself is also built under `cfg(test)`, for the tests that call it directly.
     ///
     /// # Panics
     /// If any stored field disagrees with its recomputation.
-    #[cfg(debug_assertions)]
+    #[cfg(any(test, debug_assertions))]
     pub(crate) fn check(&self) {
         if let (Some(store), Some(keys)) = (&self.store, &self.sparse_terms) {
             // #2522: the keys are the terms, so the checks below run on what they write.

@@ -8,9 +8,10 @@ on:
   schedule:
     - cron: '17 9 * * *'
 
-# A new run supersedes an older run of the same event, PR or branch.
+# A new run supersedes an older run of the same event, PR or branch. A push to `main` is its own
+# group: the README badge reads "failing" while the newest finished push run is a cancelled one.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || (github.event_name == 'push' && github.sha) || github.ref }}
   cancel-in-progress: true
 
 env:
@@ -93,15 +94,7 @@ jobs:
       # reaches the disk; eighteen builds with it all finished (#2526).
       - name: Add swap
         if: needs.changes.outputs.rust == 'true'
-        run: |
-          sudo fallocate -l 8G /mnt/ci-swap
-          sudo chmod 600 /mnt/ci-swap
-          sudo mkswap /mnt/ci-swap
-          sudo swapon /mnt/ci-swap
-          echo zstd | sudo tee /sys/module/zswap/parameters/compressor
-          echo 25 | sudo tee /sys/module/zswap/parameters/max_pool_percent
-          echo 1 | sudo tee /sys/module/zswap/parameters/enabled
-          free -g
+        run: bash tools/ci-swap.sh
       # The script reports the build's peak RSS and peak swap, and warns past 3 GiB of swap. After
       # #2167's dispatch change two runs swapped 0.36 and 2.23 GiB here (14.4 GiB RSS both), so
       # the swap is noisy and the warning is for growth well past that, not for any swap at all.
@@ -159,12 +152,7 @@ jobs:
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Add swap
-        run: |
-          sudo fallocate -l 8G /mnt/ci-swap
-          sudo chmod 600 /mnt/ci-swap
-          sudo mkswap /mnt/ci-swap
-          sudo swapon /mnt/ci-swap
-          free -g
+        run: bash tools/ci-swap.sh
       - name: Test
         run: cargo nextest run --profile pr --features runtime-ring --test runtime_ring
       - name: Doc tests
@@ -186,8 +174,10 @@ jobs:
       ACTIVE: ${{ matrix.set != 'comparand-replay' || needs.changes.outputs.comparand == 'true' }}
       RUST: ${{ matrix.set != 'comparand-replay' }}
       # Most sets compile the lib test harness with their feature. On four jobs it peaked at
-      # 15.5 GiB and the runner swapped for 40 minutes and was lost (#2065); on two, 13.0 GiB.
-      CARGO_BUILD_JOBS: '2'
+      # 15.5 GiB and the runner swapped for 40 minutes and was lost (#2065). On two jobs without
+      # swap the harness outgrew it again: 20 sets lost in six nights to 2026-12-30 (#2386). So
+      # one job, and swap, as in `Build and test`.
+      CARGO_BUILD_JOBS: '1'
     steps:
       - uses: actions/checkout@v4
         if: env.ACTIVE == 'true'
@@ -197,6 +187,9 @@ jobs:
         if: env.ACTIVE == 'true' && env.RUST == 'true'
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Add swap
+        if: env.ACTIVE == 'true' && env.RUST == 'true'
+        run: bash tools/ci-swap.sh
       - name: Research checks
         if: env.ACTIVE == 'true'
         run: bash tools/ci-research.sh ${{ matrix.set }}
@@ -225,12 +218,7 @@ jobs:
       # so on two jobs beside the lib it lost the runner every night (#2065, #1547). It compiles
       # first and alone on one job, with 8 GiB of extra swap as headroom; the rest then on two.
       - name: Add swap
-        run: |
-          sudo fallocate -l 8G /mnt/ci-swap
-          sudo chmod 600 /mnt/ci-swap
-          sudo mkswap /mnt/ci-swap
-          sudo swapon /mnt/ci-swap
-          free -g
+        run: bash tools/ci-swap.sh
       - name: Build the release library test harness
         run: cargo test --profile ci-release --lib --no-run --timings -j1
       - name: Build release tests
@@ -331,12 +319,7 @@ jobs:
       # The package builds the library with `runtime-ring` (#2396), the rlib of the `Runtime ring`
       # job: rustc peaked at 17.8 GiB on it unoptimized, over this runner's 16 GB.
       - name: Add swap
-        run: |
-          sudo fallocate -l 8G /mnt/ci-swap
-          sudo chmod 600 /mnt/ci-swap
-          sudo mkswap /mnt/ci-swap
-          sudo swapon /mnt/ci-swap
-          free -g
+        run: bash tools/ci-swap.sh
       - name: Build and install
         working-directory: bindings/python
         run: |
