@@ -86,7 +86,7 @@ jobs:
       # A pull request does the same. Its one build, `nextest --tests` on four jobs, fitted until
       # the harness grew: by 2026-12-25 it lost the runner on most runs, five minutes into the
       # compile or after 45 minutes of swapping (#2413). The swap is headroom for the harness's
-      # further growth, as in `Tests (release)`; #2167 is the issue for its size.
+      # further growth, as in `Unit tests (release)`; #2167 is the issue for its size.
       # By 2026-12-27 the harness needed 16.8 GiB on two jobs and 16.1 on one, against 14.7
       # available, so every build swapped 2 to 3 GiB to the runner's one disk, and one in
       # three on two jobs stopped answering for 48 minutes and was lost (none of nine on one job).
@@ -195,11 +195,12 @@ jobs:
         run: bash tools/ci-research.sh ${{ matrix.set }}
 
   release-tests:
-    name: Tests (release)
+    name: Unit tests (release)
     needs: changes
     if: needs.changes.outputs.nightly == 'true'
     runs-on: ubuntu-latest
-    # Nightly, so it can afford the optimizer coverage `ci-release` drops: opt-level 3 and thin LTO.
+    # Slower to build than `ci-release` as written, but without LTO this harness loses the runner,
+    # at opt-level 1 and 2 (#2386). Split into parts it would not (#2167).
     env:
       CARGO_PROFILE_CI_RELEASE_LTO: thin
       CARGO_PROFILE_CI_RELEASE_OPT_LEVEL: '3'
@@ -211,20 +212,16 @@ jobs:
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       # Separate build/execution so the logs distinguish compiler time from test time.
-      # `--tests` skips the `test = false` examples: they run nothing here, the debug job and Clippy
-      # check they compile, and building them optimized was 60% of this job's compile time (#921).
       # The optimized lib test harness alone peaks at 17.3 GiB on two jobs and 14.9 GiB on one
       # (front end, five minutes in; 64 or 256 codegen units and `lto = off` all stay above 16.5),
-      # so on two jobs beside the lib it lost the runner every night (#2065, #1547). It compiles
-      # first and alone on one job, with 8 GiB of extra swap as headroom; the rest then on two.
+      # so on two jobs it lost the runner every night (#2065, #1547). It compiles on one job, with
+      # 8 GiB of extra swap as headroom.
       - name: Add swap
         run: bash tools/ci-swap.sh
       - name: Build the release library test harness
         run: cargo test --profile ci-release --lib --no-run --timings -j1
-      - name: Build release tests
-        run: cargo test --profile ci-release --tests --no-run --timings -j2
       - name: Test (release)
-        run: cargo nextest run --profile nightly --cargo-profile ci-release --tests
+        run: cargo nextest run --profile nightly --cargo-profile ci-release --lib
       # This workload regressed when reduced batch rows raised the live-entry demand; the debug
       # build keeps it ignored for cost.
       - name: Reduced batch live-budget regression
@@ -267,16 +264,46 @@ jobs:
           path: target/cargo-timings/
           if-no-files-found: ignore
 
-  # Its own job because `Tests (release)` spends up to five hours building on a runner that stops at
-  # six, and these took 39 to 59 minutes at the end of it (#2386). They use none of that build.
+  # Every other test program, beside the lib harness instead of after it: the two builds in one job
+  # took five of the six hours a hosted runner allows (#2386).
+  release-other-tests:
+    name: Other tests (release)
+    needs: changes
+    if: needs.changes.outputs.nightly == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: taiki-e/install-action@nextest
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Add swap
+        run: bash tools/ci-swap.sh
+      # Leaves out the `test = false` examples too: they run nothing here, the debug job and Clippy
+      # check they compile, and building them optimized was 60% of this job's compile time (#921).
+      - name: List the test targets
+        run: |
+          targets="$(python3 tools/ci-other-targets.py)"
+          echo "TARGETS=$targets" >> "$GITHUB_ENV"
+      - name: Build release tests
+        run: cargo test --profile ci-release $TARGETS --no-run --timings -j2
+      - name: Test (release)
+        run: cargo nextest run --profile nightly --cargo-profile ci-release $TARGETS
+      - name: Upload build timings
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-other-build-timings
+          path: target/cargo-timings/
+          if-no-files-found: ignore
+
+  # Its own job: these use none of the test programs' build (#2386).
   release-doctests:
     name: Doc tests (release)
     needs: changes
     if: needs.changes.outputs.nightly == 'true'
     runs-on: ubuntu-latest
-    env:
-      CARGO_PROFILE_CI_RELEASE_LTO: thin
-      CARGO_PROFILE_CI_RELEASE_OPT_LEVEL: '3'
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -293,10 +320,6 @@ jobs:
     needs: changes
     if: needs.changes.outputs.nightly == 'true'
     runs-on: ubuntu-latest
-    # Nightly, so it can afford the optimizer coverage `ci-release` drops: opt-level 3 and thin LTO.
-    env:
-      CARGO_PROFILE_CI_RELEASE_LTO: thin
-      CARGO_PROFILE_CI_RELEASE_OPT_LEVEL: '3'
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -547,7 +570,7 @@ jobs:
   # A scheduled failure would otherwise reach only the owner's email; an open issue reaches `orient`.
   nightly-report:
     name: Report nightly failure
-    needs: [changes, test, doctest, runtime-ring, research, release-tests, release-doctests, bench-smoke, python, sage, julia, lint, msrv, agent-scripts]
+    needs: [changes, test, doctest, runtime-ring, research, release-tests, release-other-tests, release-doctests, bench-smoke, python, sage, julia, lint, msrv, agent-scripts]
     # A job stopped at the six-hour limit ends `cancelled`, not `failure`.
     if: always() && github.event_name == 'schedule' && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
     runs-on: ubuntu-latest
@@ -573,7 +596,7 @@ jobs:
 
   complete:
     name: CI complete
-    needs: [changes, test, doctest, runtime-ring, research, release-tests, release-doctests, bench-smoke, python, sage, julia, lint, msrv, agent-scripts, merge-staleness]
+    needs: [changes, test, doctest, runtime-ring, research, release-tests, release-other-tests, release-doctests, bench-smoke, python, sage, julia, lint, msrv, agent-scripts, merge-staleness]
     if: always()
     runs-on: ubuntu-latest
     steps:

@@ -225,8 +225,8 @@ arithmetic, a research feature or a benchmark — dispatch the workflow on it:
 
 A scheduled run with a failed or cancelled job opens an issue titled `Nightly CI failed`, or
 comments on the open one, so the failure reaches `orient` rather than only the owner's email. Close
-it when main is green again. A hosted job is stopped at six hours, and `Tests (release)` spends up
-to five of them building, so the optimized doctests are a job of their own (#2386).
+it when main is green again. A hosted job is stopped at six hours, so the optimized unit tests, the
+other test programs and the doctests are three jobs (#2386).
 
 `CI complete` always runs and fails if any dependency failed or was cancelled. Intentionally
 skipped jobs are accepted.
@@ -284,10 +284,12 @@ written 15 of the 19 features were past their issue; #1303 retired 14 of them (l
 `6f22e1e7`) and kept `research-zdd` for #1211, and the audit has been clean since.
 
 The suite runs under Nextest in debug on every code change and under `ci-release` nightly. Both
-matter: release arithmetic has `debug-assertions` and `overflow-checks` disabled. The nightly
-optimized and smoke jobs override `ci-release` with `CARGO_PROFILE_CI_RELEASE_OPT_LEVEL=3` and
-`CARGO_PROFILE_CI_RELEASE_LTO=thin`. In debug, F4 additionally recomputes basis leaders, monicity and
-ordering and validates the critical-pair queue each batch; optimized tests do not run those checks.
+matter: release arithmetic has `debug-assertions` and `overflow-checks` disabled. `ci-release` is
+opt-level 2 without LTO, chosen for build time (#2386). Only the nightly unit tests are built as
+`--release` is, with `CARGO_PROFILE_CI_RELEASE_OPT_LEVEL=3` and `CARGO_PROFILE_CI_RELEASE_LTO=thin`:
+without LTO that harness loses the hosted runner. In debug, F4 additionally recomputes basis
+leaders, monicity and ordering and validates the critical-pair queue each batch; optimized tests do
+not run those checks.
 
 CI sets `CARGO_PROFILE_DEV_DEBUG=0` for every job. The hosted runner has 16 GB, and the one rustc
 that compiles the library's debug test harness peaks above that with the manifest's line tables:
@@ -297,8 +299,9 @@ A panic message keeps its `file:line`; only backtrace frames lose theirs.
 The nightly optimized harness (opt 3, thin LTO) is larger still: 17.3 GiB for the one rustc on two
 jobs and 14.9 GiB on one (#2065; bench host, December 2026). The peak is the front end, about five
 minutes in, so 64 or 256 codegen units (16.8 GiB) and `lto = off` (16.5 GiB) do not bring it under
-16. The release job therefore adds 8 GiB of swap, builds the harness alone with
-`cargo test --profile ci-release --lib --no-run -j1`, then the remaining test targets on two jobs.
+16. `release-tests` therefore adds 8 GiB of swap and builds the harness alone with
+`cargo test --profile ci-release --lib --no-run -j1`. `release-other-tests` builds the remaining
+test targets, which `tools/ci-other-targets.py` lists, on two jobs.
 
 Without debuginfo the debug harness still peaks near the runner's limit (#2065; bench host,
 December 2026): 12.2 GiB on one job, 13.8 on two and 15.7 on four. CI therefore sets
@@ -444,17 +447,18 @@ route 1.0–4.6%.
 Other CI commands:
 
 ```sh
-cargo test --profile ci-release --lib --no-run --timings -j1
-cargo test --profile ci-release --tests --no-run --timings -j2
 CARGO_PROFILE_CI_RELEASE_OPT_LEVEL=3 CARGO_PROFILE_CI_RELEASE_LTO=thin \
-  cargo test --profile ci-release --doc -- --test-threads=4
+  cargo test --profile ci-release --lib --no-run --timings -j1
+cargo test --profile ci-release $(python3 tools/ci-other-targets.py) --no-run --timings -j2
+cargo test --profile ci-release --doc -- --test-threads=4
 cargo test --lib --no-run --timings -j1
 cargo build --all-targets --timings
 bash scripts/agent-checks.sh
 ```
 
 Release compilation and execution are separate steps. Cargo's HTML build-timing reports are
-uploaded as `release-build-timings` and `debug-build-timings` from nightly runs. Compare compiler
+uploaded as `release-build-timings`, `release-other-build-timings` and `debug-build-timings` from
+nightly runs. Compare compiler
 time plus test time when tuning a CI profile. Shared runners provide CI latency evidence, not
 publishable algebra benchmark measurements. Local `cargo bench` and `cargo test --release` use
 `release` (ThinLTO, 16 codegen units), and so does a figure for publication: everything is built
