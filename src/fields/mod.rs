@@ -5,6 +5,7 @@ mod binary_field;
 mod binary_tower;
 mod binomial_extension;
 mod budgeted_generator;
+mod context_prime;
 mod discrete_log;
 mod element_algebra;
 mod extension_field;
@@ -34,6 +35,7 @@ pub use binomial_extension::{
     power_limbs as binomial_power_limbs, BinomialExtension, BinomialModulus,
 };
 pub use budgeted_generator::{try_primitive_element_with_budget, GeneratorSearchError};
+pub use context_prime::{ContextPrimeElement, PrimeContextError, PrimeFieldContext};
 pub use discrete_log::{discrete_log, DiscreteLog, DiscreteLogBudget};
 pub use element_algebra::{
     absolute_norm, absolute_trace, conjugates, degree_over_prime_field, extension_degree,
