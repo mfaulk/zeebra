@@ -71,6 +71,10 @@ JOBS = {
     'wide-s1-reread': (2, 60, 270, [('wide', C.WIDE, [32], ARMS, lambda: [M31])]),
     # Session 2: their 32-worker cells, submitted on a later local day than session 1's last attempt.
     'wide-s2': (9, 350, 270, [('wide', C.WIDE, [32], ARMS, WIDE_ROWS)]),
+    # Added after `wide-s2` was scored: flagged attempts (bench clock, busy SMT siblings) left MQ-20
+    # at 32 workers at four pairs and the held-out 4x12 at eight; each read once more, in session 2.
+    'wide-s2-reread-mq': (5, 120, 270, [('wide', C.WIDE, [32], ARMS, lambda: [M31])]),
+    'wide-s2-reread-h412': (1, 60, 270, [('wide', C.WIDE, [32], ARMS, lambda: [C.BB])]),
     # The AIR chain's basis, heights 1-4 at 8 workers, nine pairs (66 s of process wall a repetition).
     'air': (9, 1300, 630, [('air', AIR, [8], ARMS, lambda: list(C.F4.AIR))]),
     # The same rows, the final tree beside grobx and msolve as it ships, nine repetitions: the
@@ -97,7 +101,7 @@ GUARDS = {
     'guards-s2': ('screen', [32], 500),
 }
 ORDER = ['prefreeze', 'prefreeze-layout', 'prefreeze-b8', 'wide-s1', 'wide-s1-reread', 'air', 'air-comparands', 'air-comparands-rest', 'b8bb-s1', 'b8gl-s1',
-         'wide-s2', 'guards-s2', 'b8bb-s2', 'b8gl-s2']
+         'wide-s2', 'wide-s2-reread-mq', 'wide-s2-reread-h412', 'guards-s2', 'b8bb-s2', 'b8gl-s2']
 
 
 def build(tree):
