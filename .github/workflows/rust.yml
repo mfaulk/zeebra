@@ -345,6 +345,10 @@ jobs:
           VIRTUAL_ENV="$PWD/.venv" .venv/bin/maturin develop --locked
       - name: Test
         run: bindings/python/.venv/bin/python -m pytest bindings/python/tests
+      - name: Test against galois and NumPy
+        run: |
+          bindings/python/.venv/bin/pip install -r bindings/python/requirements-differential.txt
+          bindings/python/.venv/bin/python -m pytest -q bindings/python/tests/test_differential.py bindings/python/tests/test_import_without_galois.py
       - name: Lint
         if: ${{ !cancelled() }}
         working-directory: bindings/python
