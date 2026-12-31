@@ -254,6 +254,19 @@ dispatcher, which selects schoolbook, Karatsuba or transform routes as appropria
 `intt` call the existing Rust FFT domain and evaluation/interpolation functions. NumPy's
 `np.fft.fft` remains a floating-point API and is not dispatched on field arrays.
 
+The existing named wide prime fields (`Goldilocks`, `BN254`, and `BLS12-381`) also have array
+classes when passed as `GF` objects: `field_array_class(GF("BN254"))`. `Goldilocks` uses
+`uint64` storage; `BN254` and `BLS12-381` use NumPy object storage, so Python integers round
+trip beyond the signed and unsigned 64-bit limits.
+Construction checks every value before storage; exporting with `np.asarray(array)` exposes those
+integers without narrowing, and pickling preserves the field descriptor and values. Specify
+`dtype=object` explicitly when exchanging data with code that otherwise chooses fixed-width
+integers. A fixed-width dtype is rejected if it cannot hold every residue in the field. Copying
+object arrays copies references to immutable integers and incurs Python object overhead;
+arithmetic in this lane uses exact Python integers and is slower than the native small-prime
+slice lane. Arbitrary unnamed primes above `2^31 - 1` are not accepted by `GF` or the array
+factory; select a supported named field explicitly.
+
 ### NumPy buffer bridge
 
 Install the optional NumPy support with `pip install 'zeebra[numpy]'`. The internal

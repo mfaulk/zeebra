@@ -6,6 +6,28 @@ from . import InputError, _native
 from ._algebra import FieldElement
 
 
+def _wide_prime_op(operation, modulus, left, right=None, exponents=None):
+    """Exact Python-integer lane for the named primes wider than Rust's slice lane."""
+    if operation == "pow_each":
+        return [pow(int(value), exponent, modulus)
+                for value, exponent in zip(left, exponents)]
+    if operation == "neg":
+        return [(-int(value)) % modulus for value in left]
+    if operation == "reciprocal":
+        if any(int(value) == 0 for value in left):
+            raise ZeroDivisionError("division by zero in a field array")
+        return [pow(int(value), -1, modulus) for value in left]
+    if operation == "div" and any(int(value) == 0 for value in right):
+        raise ZeroDivisionError("division by zero in a field array")
+    arithmetic = {
+        "add": lambda a, b: (a + b) % modulus,
+        "sub": lambda a, b: (a - b) % modulus,
+        "mul": lambda a, b: (a * b) % modulus,
+        "div": lambda a, b: a * pow(b, -1, modulus) % modulus,
+    }
+    return [arithmetic[operation](int(a), int(b)) for a, b in zip(left, right)]
+
+
 def array_ufunc(self, ufunc, method, *inputs, **kwargs):
     import numpy as np
 
@@ -115,6 +137,9 @@ def array_ufunc(self, ufunc, method, *inputs, **kwargs):
         if cls.degree > 1:
             from ._extension_array import operate
             residues = operate("pow_each", cls.field, safe_base.ravel(), exponents=entries)
+        elif cls.characteristic > 2**31 - 1:
+            residues = _wide_prime_op("pow_each", cls.characteristic,
+                                      safe_base.ravel(), exponents=entries)
         else:
             residues = _native.prime_slice_op(
                 "pow_each", cls.characteristic,
@@ -131,6 +156,9 @@ def array_ufunc(self, ufunc, method, *inputs, **kwargs):
             from ._extension_array import operate
             residues = operate(operation, cls.field, left.ravel(),
                                None if right is None else right.ravel())
+        elif cls.characteristic > 2**31 - 1:
+            residues = _wide_prime_op(operation, cls.characteristic, left.ravel(),
+                                      None if right is None else right.ravel())
         else:
             residues = _native.prime_slice_op(
                 operation, cls.characteristic,

@@ -80,7 +80,7 @@ linear algebra, and code issues; the current scalar `GF` object cannot replace t
 ## Coverage table
 
 <!-- coverage-table:start -->
-Reference: `galois==0.4.12`. Total: 33 operations.
+Reference: `galois==0.4.12`. Total: 34 operations.
 
 | ID | Area | galois operation | Status | Current Zeebra behavior | Migration |
 |---|---|---|---|---|---|
@@ -99,6 +99,7 @@ Reference: `galois==0.4.12`. Total: 33 operations.
 | AR-006 | array | reshape, transpose, view, concatenate preserve field identity | missing | Matrix.transpose() returns a Matrix; no ndarray views | #2673 handles field-preserving views and array manipulation. |
 | AR-007 | array | np.asarray(a) exposes integer residues | missing | Matrix.entries() returns nested integer lists | #2670 defines safe NumPy buffer access. |
 | AR-008 | array | GF.Random(shape, seed=...) creates random field arrays | missing | No Python array random constructor | Add after array construction, with explicit reproducibility tests. |
+| AR-009 | array | GF(p) arrays can represent primes wider than 64 bits | partial | Named Goldilocks, BN254 and BLS12-381 fields have lossless arrays; arbitrary unnamed primes above 2^31 - 1 are unsupported | Pass a named GF object to field_array_class. Goldilocks uses uint64; larger named fields use Python-integer object storage. |
 | OP-001 | arithmetic | array +, -, *, /, ** use field arithmetic and broadcasting | partial | FieldElement supports scalar operations; Matrix supports add, subtract and multiply | #2674 adds ufunc and broadcasting behavior to arrays. |
 | OP-002 | arithmetic | np.add, np.multiply, np.negative on field arrays | missing | No NumPy ufunc dispatch | #2674 implements explicit ufunc dispatch. |
 | OP-003 | arithmetic | np.sum, np.prod, np.any, np.count_nonzero | partial | Prime-field arrays support np.sum, np.prod, np.cumsum and np.cumprod as finite-field operations; np.any and np.count_nonzero return ordinary logical and integer results | Use explicit field reductions for arithmetic. Logical reductions and counts follow NumPy semantics; unsupported reduce forms raise TypeError rather than falling back to integer arithmetic. |
@@ -118,5 +119,5 @@ Reference: `galois==0.4.12`. Total: 33 operations.
 | ZE-002 | existing Zeebra | No direct counterpart for Matrix(GF(p), rows) | supported | Matrix(GF(13), [[1, 2], [3, 4]]) and Matrix[i, j] return scalar elements | Preserve exactly. |
 | ZE-003 | existing Zeebra | No direct counterpart for PolynomialRing(GF(p,k), names) | supported | PolynomialRing(GF(2, 2), ['x', 'y']) uses the existing coefficient field object | Preserve exactly. |
 
-Status counts: supported 3, partial 15, different 5, missing 10.
+Status counts: supported 3, partial 16, different 5, missing 10.
 <!-- coverage-table:end -->
