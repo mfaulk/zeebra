@@ -23,6 +23,12 @@ downstream workflow with the unmodified galois baseline and records the class-id
 pip install zeebra
 ```
 
+For a local Zeebra/galois comparison after installing the Python test dependencies, run
+`PYTHONPATH=bindings/python/python python bindings/python/benchmarks/compare_galois.py --profile laptop`.
+The [benchmark README](../../bindings/python/benchmarks/README.md) shows how to save raw JSON
+samples and a Markdown report, and describes the larger workstation profile. Import, conversion,
+first call and warmed operations are recorded separately; unsupported cases have no timing claim.
+
 ### Field array construction
 
 Install `zeebra[numpy]` to construct NumPy arrays tagged with a finite field:

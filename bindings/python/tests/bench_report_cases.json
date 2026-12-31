@@ -1,0 +1,4 @@
+[
+  {"case":"construction","engine":"zeebra","status":"measured","variant":"field-array","warm_ns":[10,11]},
+  {"case":"transform","engine":"zeebra","status":"unsupported","reason":"no explicit transform binding"}
+]
