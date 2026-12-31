@@ -1,5 +1,8 @@
 # zeebra for Python
 
+The [galois compatibility contract](../../docs/guide/galois-compatibility.md) records the
+planned NumPy array API and the existing `GF` calls that retain their meaning.
+
 Gröbner bases and polynomial system solving over prime fields, including the BN254 and BLS12-381
 scalar fields, with field elements, univariate polynomials and matrices beside them.
 
