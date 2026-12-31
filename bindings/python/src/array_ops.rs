@@ -73,3 +73,58 @@ pub fn prime_slice_op(
     })?;
     Ok(output)
 }
+
+/// Fold or scan equal-length contiguous segments of canonical prime residues.
+#[pyfunction]
+#[pyo3(signature = (operation, modulus, values, segment_len, segments, cumulative=false, initial=None))]
+pub fn prime_fold(
+    operation: &str,
+    modulus: u64,
+    values: Vec<u32>,
+    segment_len: usize,
+    segments: usize,
+    cumulative: bool,
+    initial: Option<u32>,
+) -> PyResult<Vec<u32>> {
+    let field = PrimeFieldContext::new(modulus)
+        .map_err(|error| PyValueError::new_err(error.to_string()))?;
+    if segment_len.checked_mul(segments) != Some(values.len()) {
+        return Err(PyValueError::new_err(
+            "segment shape does not match input length",
+        ));
+    }
+    let identity = match operation {
+        "add" => 0,
+        "mul" => 1,
+        _ => return Err(PyValueError::new_err("unsupported fold operation")),
+    };
+    let start = field
+        .import(u64::from(initial.unwrap_or(identity)))
+        .map_err(|error| PyValueError::new_err(error.to_string()))?;
+    let mut output = Vec::with_capacity(if cumulative { values.len() } else { segments });
+    for segment in values.chunks(segment_len.max(1)) {
+        // Empty segments are handled below: chunks(1) has no items when values is empty.
+        let mut acc = start;
+        for &value in segment {
+            let element = field
+                .import(u64::from(value))
+                .map_err(|error| PyValueError::new_err(error.to_string()))?;
+            acc = if operation == "add" {
+                field.add(acc, element)
+            } else {
+                field.mul(acc, element)
+            }
+            .map_err(|error| PyValueError::new_err(error.to_string()))?;
+            if cumulative {
+                output.push(acc.residue());
+            }
+        }
+        if !cumulative {
+            output.push(acc.residue());
+        }
+    }
+    if segment_len == 0 && !cumulative {
+        output.resize(segments, start.residue());
+    }
+    Ok(output)
+}

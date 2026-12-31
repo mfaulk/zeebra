@@ -10,9 +10,10 @@ def array_ufunc(self, ufunc, method, *inputs, **kwargs):
     import numpy as np
 
     from . import _field_array
+    from ._array_reductions import array_ufunc_reduce
 
     if method != "__call__":
-        return NotImplemented
+        return array_ufunc_reduce(self, ufunc, method, *inputs, **kwargs)
     binary = {
         np.add: "add", np.subtract: "sub", np.multiply: "mul",
         np.true_divide: "div", np.divide: "div", np.floor_divide: "div",

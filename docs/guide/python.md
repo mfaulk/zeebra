@@ -62,6 +62,15 @@ they held at call entry. With `where=mask`, false positions in `out` stay unchan
 raise. Core arithmetic uses one bulk Rust call per NumPy ufunc and does not construct a Python
 `FieldElement` for each array entry.
 
+`np.sum`, `np.prod`, `np.cumsum`, and `np.cumprod` use modular folds, as do the matching
+`np.add` and `np.multiply` `reduce` and `accumulate` methods. Reductions accept negative and
+multiple axes, `keepdims`, `initial`, boolean `where`, and same-field `out`. An empty sum is zero
+and an empty product is one. Cumulative operations accept an axis and `out`; axis `None` flattens
+the input. Results retain the field array class, including zero-dimensional results. Safe
+metadata and boolean queries such as `np.shape`, `np.any`, and `np.count_nonzero` remain available.
+Unsupported mathematical NumPy functions, such as `np.mean`, raise `TypeError` rather than
+returning an integer or floating-point answer.
+
 ### NumPy buffer bridge
 
 Install the optional NumPy support with `pip install 'zeebra[numpy]'`. The internal
