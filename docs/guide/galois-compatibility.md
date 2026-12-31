@@ -110,12 +110,12 @@ Reference: `galois==0.4.12`. Total: 32 operations.
 | PO-002 | polynomial | Poly.coeffs and coefficients(order='asc'\|'desc') | partial | Poly.coefficients() returns ascending integer residues | #2678 exposes explicit order conversion and field arrays. |
 | PO-003 | polynomial | Poly arithmetic, division, gcd, roots, evaluation | partial | Prime Poly has full scalar operations; extension Poly has arithmetic, array evaluation, bounded roots and factor search | Match descending coefficient order explicitly; extension factor search has a 100000-candidate limit. |
 | PO-004 | polynomial | Poly.Degrees, Poly.Str and other alternate constructors | missing | No galois-style alternate constructors | #2678 decides which constructors to expose. |
-| CO-001 | codes | ReedSolomon(n, k).H and BCH(n, k).H | missing | No Python code classes | #2687 and #2688 bind code operations and fix ordering conventions. |
+| CO-001 | codes | ReedSolomon(n, k).H and BCH(n, k).H | partial | LinearCode and ReedSolomon accept prime-field arrays for encoding, syndromes and bounded correction; BCH and code H properties are not bound | Match root, point order and message coefficient order; #2688 adds BCH. |
 | TR-001 | transforms | np.fft.fft(field_array), ntt(), intt() | missing | No Python finite-field transforms | #2686 adds explicit finite-field transforms. |
 | ER-001 | errors | Invalid field order, entries, dtype and mixed-field operations raise errors | partial | InputError for invalid prime and mixed fields; TypeError for nonintegral scalar; no array dtype checks | Array factory raises InputError for invalid field specification, TypeError for noninteger input, ValueError for out-of-range array entries, and InputError for mixed fields. Never silently narrow. |
 | ZE-001 | existing Zeebra | No direct counterpart for GF(p)(n) as FieldElement | supported | GF(13)(5) constructs an immutable FieldElement and reduces integers modulo 13 | Preserve exactly. |
 | ZE-002 | existing Zeebra | No direct counterpart for Matrix(GF(p), rows) | supported | Matrix(GF(13), [[1, 2], [3, 4]]) and Matrix[i, j] return scalar elements | Preserve exactly. |
 | ZE-003 | existing Zeebra | No direct counterpart for PolynomialRing(GF(p,k), names) | supported | PolynomialRing(GF(2, 2), ['x', 'y']) uses the existing coefficient field object | Preserve exactly. |
 
-Status counts: supported 3, partial 14, different 4, missing 11.
+Status counts: supported 3, partial 15, different 4, missing 10.
 <!-- coverage-table:end -->

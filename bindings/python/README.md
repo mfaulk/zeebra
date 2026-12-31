@@ -35,6 +35,11 @@ the Python guide for field identity, buffer ownership and error rules.
 The [prime-field NumPy preview](https://github.com/mfaulk/zeebra/blob/main/docs/guide/prime-field-preview.md)
 has a runnable array, linear algebra and polynomial example, an installed-wheel coverage
 table, and a list of known differences from galois.
+Field arrays also feed `zeebra.LinearCode(generator=G)` or
+`zeebra.LinearCode(parity_check=H)` over GF(2) and GF(17), and
+`zeebra.ReedSolomon(F, n, k)` over GF(17) and GF(257). Codewords, syndromes,
+decoded messages and corrected words stay field arrays. The Python guide gives
+the matrix orientation, evaluation points and correction bounds.
 
 ## Building from a clone
 

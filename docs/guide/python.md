@@ -148,6 +148,74 @@ in base `p`, with the constant coefficient first, as in the field-array encoding
 14 variables; named prime fields and extension fields support up to 10. Batch evaluation uses
 the ring's scalar evaluator for each point.
 
+### Linear and Reed-Solomon codes
+
+`LinearCode(generator=G)` reads each row of `G` as a length-`n` generator word;
+`LinearCode(parity_check=H)` reads each row of `H` as a parity equation. Both
+matrices have `n` columns. `generator` has shape `(k, n)` and `parity_check`
+has shape `(n-k, n)`. Dependent rows are reduced to an independent basis.
+`encode(message)` multiplies a length-`k` row vector by the generator, and
+`encode(message, systematic=True)` places the message at `information_set`.
+`syndrome(word)` returns the parity-check matrix times the word. The current
+binding supports `GF(2)` and `GF(17)`; `decode` uses a bounded syndrome table
+(`budget=100000` by default), so larger tables raise `CodeError`.
+
+```python
+from zeebra import LinearCode, ReedSolomon, field_array_class
+
+F2 = field_array_class(2)
+H = F2([[1, 1, 0, 1], [0, 1, 1, 1]])
+code = LinearCode(parity_check=H)
+word = code.encode(F2([1, 0]))
+assert code.syndrome(word).tolist() == [0, 0]
+
+F17 = field_array_class(17)
+rs = ReedSolomon(F17, 8, 4)
+message = F17([1, 2, 3, 4])
+word = rs.encode(message)
+assert rs.decode(word).message.tolist() == message.tolist()
+```
+
+`ReedSolomon(F, n, k)` uses the points `1, root, ..., root^(n-1)` in that
+order, with a primitive `n`th root. By default it derives the root from 3;
+pass `root=` to select another valid root. `encode` interprets the message as
+ascending polynomial coefficients, while `systematic=True` interprets them
+as values at the first `k` points. The latter has the message as the first
+`k` codeword symbols. `syndromes` returns the last `n-k` coefficients of the
+interpolated received word. `decode` corrects at most `floor((n-k)/2)` unknown
+symbol errors; `recover_erasures` fills up to `n-k` known positions, ignoring
+their placeholder values. Both return `Correction(codeword, message,
+error_positions)`. Invalid shapes and fields raise `InputError`; unsuccessful
+correction raises `CodeError`. A received word beyond the correction bound
+has no guaranteed original message even if it happens to lie near a different
+codeword. Current binding support is `GF(17)` and `GF(257)`, with power-of-two
+`n` dividing `p-1`.
+
+### Exact finite-field transforms
+
+`ntt(values, axis=-1, root=None)` evaluates polynomial coefficients at `1, root, ...,
+root^(n-1)` in that order. `intt` reverses it, including the factor `1/n`; neither uses
+floating-point arithmetic. The root must have exact order `n`. When omitted, the binding uses
+the documented primitive generator 3 to derive it. The Python binding currently supports prime
+fields 17, 257 and 998244353 at positive power-of-two lengths dividing `p - 1`. It rejects
+unsupported fields, lengths and roots explicitly. Strided inputs and any axis are accepted; the
+output is an independent field array.
+
+```python
+from zeebra import field_array_class, ntt, intt, finite_convolve
+
+F = field_array_class(17)
+coefficients = F([1, 2, 3, 4])
+assert intt(ntt(coefficients)).tolist() == coefficients.tolist()
+assert finite_convolve(F([1, 2, 3]), F([4, 5])).tolist() == [4, 13, 5, 15]
+```
+
+`finite_convolve` returns the full coefficient product with length `len(a) + len(b) - 1`, or an
+empty array if either input is empty. It calls the existing Rust polynomial multiplication
+dispatcher, which selects schoolbook, Karatsuba or transform routes as appropriate. `ntt` and
+`intt` call the existing Rust FFT domain and evaluation/interpolation functions. NumPy's
+`np.fft.fft` remains a floating-point API and is not dispatched on field arrays.
+
 ### NumPy buffer bridge
 
 Install the optional NumPy support with `pip install 'zeebra[numpy]'`. The internal
