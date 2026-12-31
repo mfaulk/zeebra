@@ -283,9 +283,10 @@ def test_an_extension_field_and_its_generator():
             GF(*arguments)
     with pytest.raises(zeebra.InputError, match="named twice|generator"):
         PolynomialRing(K, ["a", "x"])
-    for refused in (lambda: K(1), K.x, K.primitive_element, lambda: zeebra.Poly(K, [1, 1])):
+    for refused in (lambda: K(1), K.primitive_element):
         with pytest.raises(zeebra.UnsupportedError, match="prime fields"):
             refused()
+    assert K.x() == zeebra.Poly(K, [0, 1])
     with pytest.raises(zeebra.UnsupportedError, match="prime fields"):
         zeebra.Matrix(K, [[1]])
     with pytest.raises(zeebra.UnsupportedError, match="prime fields"):

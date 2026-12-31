@@ -227,6 +227,8 @@ def _base_class(np):
                     values[index] = sum(int(digit) * cls.characteristic**power
                                         for power, digit in enumerate(raw[index]))
                 return cls(values)
+
+            @classmethod
             def ring(cls, names, order="grevlex"):
                 """Construct a multivariate polynomial ring over this array's field."""
                 from ._rings import PolynomialRing

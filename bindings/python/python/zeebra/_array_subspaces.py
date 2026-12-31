@@ -4,8 +4,6 @@ from ._array_linalg import _array, _matrix
 
 
 def subspace(array, operation):
-    if array.degree != 1:
-        raise TypeError("extension-field subspace operations are not available yet")
     if array.ndim != 2:
         raise TypeError("subspace operations need a two-dimensional field array")
     matrix = _matrix(array)

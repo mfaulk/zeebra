@@ -78,6 +78,7 @@ subfield; `F.MinimalPolynomial(encoded)` returns a prime-field `Poly`. Extension
 8 are supported where the runtime field constructor accepts the modulus. Distinct moduli or
 generator names identify distinct fields and cannot be mixed in one operation. This path invokes
 the ring's scalar arithmetic per entry and does not yet have the prime-array bulk slice kernel.
+
 `@` and `np.dot` support field vectors and matrices with one or two dimensions, including
 rectangular products. `np.linalg.matrix_rank`, `det`, `inv`, `solve`, and `matrix_power` use exact
 Rust matrix operations. `solve` takes a vector or a matrix of right-hand sides and requires a
@@ -95,6 +96,16 @@ space. `column_space()` returns basis vectors as rows in the row coordinate spac
 `null_space()` returns right-kernel basis vectors as rows, so `H @ H.null_space().T` is zero;
 `left_null_space()` returns left-kernel basis vectors as rows, so
 `H.left_null_space() @ H` is zero. An empty basis has shape `(0, ambient_dimension)`.
+These matrix and subspace calls also work for supported extension arrays. They use exact
+Rust-backed ring coefficient operations, with one scalar ring call per elimination step.
+
+`Poly(GF(p, k), coefficients)` uses the same ascending coefficient order as prime-field
+`Poly`; `Poly.from_coefficients(..., field=GF(p, k))` accepts descending order by default.
+`as_array`, array evaluation, `Poly.interpolate_arrays`, roots and factorization preserve the
+chosen extension modulus and generator name. Roots enumerate at most 65,536 field values;
+factorization tries at most 100,000 monic candidates, raising `UnsupportedError` beyond those
+limits. This extension polynomial path supports arithmetic, division, powers, roots and
+factorization. Other scalar `Poly` methods remain prime-field only.
 
 For a binary parity-check matrix, a generator matrix is its right null-space basis:
 
@@ -533,8 +544,9 @@ str(S(h) + a), str(h + a)
   same variables and order, into `S`. A ring over `GF(p^d)` embeds in one over `GF(p^k)` when `d`
   divides `k` and both moduli are Conway polynomials: the smaller generator goes to the power
   `(p^k - 1) / (p^d - 1)` of the larger. Any other pair is an `InputError`.
-- **`GF(p, k)` is a coefficient field only.** Field elements, `Poly` and `Matrix` are over prime
-  fields, and raise `UnsupportedError` over an extension; a constant of a ring is its element.
+- **`GF(p, k)` remains the ring coefficient field.** Scalar `FieldElement` and `Matrix` objects
+  are prime-field only; extension arrays provide exact matrices and univariate polynomials.
+  A constant of a ring is its scalar element.
 - **The string functions take prime fields only.**
 
 Sage 10.10 agrees with the ring objects on the recorded cases under each of the three orders, on

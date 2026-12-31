@@ -18,6 +18,10 @@ def _same_field(cls, value):
 def _matrix(array, shape=None):
     import numpy as np
 
+    if array.degree > 1:
+        from ._extension_matrix import ExtensionMatrix
+
+        return ExtensionMatrix(array.field, shape or array.shape, np.asarray(array).ravel().tolist())
     return Matrix._of(array.field, shape or array.shape, np.asarray(array).ravel().tolist())
 
 
