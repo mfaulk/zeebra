@@ -50,6 +50,8 @@ pub mod weight_detector;
 mod graded_engine_tests;
 #[cfg(test)]
 mod weighted_reference_bases;
+#[cfg(test)]
+mod work_counts;
 
 pub use buchberger::{
     buchberger, buchberger_with_criteria, buchberger_with_statistics,

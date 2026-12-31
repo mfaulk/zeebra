@@ -477,6 +477,21 @@ Each PR and branch has one run per event in flight; a newer push cancels its pre
 receives the fast push checks and the nightly run. The suite is not sharded: duplicate compilation
 would be the dominant cost, so splitting test execution is not the first optimization to apply.
 
+### Work counts
+
+`grobner::work_counts` (#2727, [note](../research/2727-work-counts.md)) compares exact work
+counters of both engines, at one worker on six small BabyBear systems, with
+`src/grobner/work_counts.txt`. A change that moves pairs, criteria, matrix shape or products
+fails it, with each moved counter listed. If the change is meant, rewrite the file and say why on
+its first line, in the same pull request:
+
+```sh
+ZEEBRA_UPDATE_WORK_COUNTS=1 cargo nextest run --lib -E 'test(work_counts)'
+```
+
+The update fails the test until the `# reason:` line is filled in. It does not see a change in the
+cost of the same work, such as #2522's Cyclic-7 regression; that stays the guard read's job.
+
 ## Testing the merged result
 
 A pull-request run **does** test a merged result, which is worth stating because the obvious
