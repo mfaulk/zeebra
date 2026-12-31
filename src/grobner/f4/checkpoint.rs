@@ -267,6 +267,9 @@ impl<const N: usize, F: FiniteField> F4Checkpoint<N, F> {
             counters.criteria.product,
             counters.criteria.chain,
             counters.criteria.gebauer_moller,
+            counters.criteria.gebauer_moller_b,
+            counters.criteria.gebauer_moller_m,
+            counters.criteria.gebauer_moller_f,
             counters.max_terms,
             counters.row_operations,
             counters.zero_rows,
@@ -375,7 +378,7 @@ impl<const N: usize, F: FiniteField> F4Checkpoint<N, F> {
             });
         }
 
-        let mut words = [0usize; 13];
+        let mut words = [0usize; 16];
         for word in &mut words {
             *word = reader.usize()?;
         }
@@ -393,13 +396,16 @@ impl<const N: usize, F: FiniteField> F4Checkpoint<N, F> {
                 product: words[4],
                 chain: words[5],
                 gebauer_moller: words[6],
+                gebauer_moller_b: words[7],
+                gebauer_moller_m: words[8],
+                gebauer_moller_f: words[9],
             },
-            max_terms: words[7],
-            row_operations: words[8],
-            zero_rows: words[9],
-            reducer_rows: words[10],
-            max_matrix_rows: words[11],
-            max_matrix_columns: words[12],
+            max_terms: words[10],
+            row_operations: words[11],
+            zero_rows: words[12],
+            reducer_rows: words[13],
+            max_matrix_rows: words[14],
+            max_matrix_columns: words[15],
             max_pair_degree,
             step_degrees,
         };

@@ -8,6 +8,9 @@ use std::time::Duration;
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct SignatureBatch {
     pub degree: u64,
+    /// The round's largest column degree (#2498); zero unless the run measures stages. On an
+    /// inhomogeneous input this can sit below `degree`, which is a signature degree.
+    pub max_column_degree: u64,
     /// Pending entries removed before applying the criteria, including inputs.
     pub entries: usize,
     /// Selected targets including input rows, excluding promoted reducers.
@@ -61,6 +64,7 @@ impl SignatureBatch {
         Self {
             rows: std::mem::take(&mut s.max_matrix_rows),
             columns: std::mem::take(&mut s.max_matrix_columns),
+            max_column_degree: std::mem::take(&mut s.max_column_degree),
             peak_live_bytes: std::mem::take(&mut s.claim_peak_live_bytes),
             selected: s.targets - s.promoted_reducers,
             reducer_rows: s.reducer_rows,
@@ -85,6 +89,7 @@ impl SignatureBatch {
         let batch = Self {
             rows: s.max_matrix_rows,
             columns: s.max_matrix_columns,
+            max_column_degree: s.max_column_degree,
             peak_live_bytes: s.claim_peak_live_bytes,
             selected: s.targets - s.promoted_reducers - self.selected,
             reducer_rows: s.reducer_rows - self.reducer_rows,
@@ -103,6 +108,7 @@ impl SignatureBatch {
         };
         s.max_matrix_rows = self.rows.max(batch.rows);
         s.max_matrix_columns = self.columns.max(batch.columns);
+        s.max_column_degree = self.max_column_degree.max(batch.max_column_degree);
         s.claim_peak_live_bytes = self.peak_live_bytes.max(batch.peak_live_bytes);
         batch
     }

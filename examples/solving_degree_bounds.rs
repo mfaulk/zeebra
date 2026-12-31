@@ -38,8 +38,9 @@
 //! reduction under a few degree-`d` pivot columns.
 //!
 //! **`sigf4`**: the signature engine (`SigF4Options::default()`, `measure_stages` on): pairs
-//! created, the rejections by criterion, targets reduced, zero reductions and the largest
-//! signature degree of a round.
+//! created, the rejections by criterion, targets reduced, zero reductions, the largest
+//! signature degree of a round and the largest column degree, the paper's "degree of a
+//! polynomial processed" on that engine.
 
 #[path = "support/basis_digest.rs"]
 mod basis_digest;
@@ -340,8 +341,21 @@ fn conventional_counters(s: &F4Statistics) -> Json {
             Json::Array(s.step_degrees.iter().map(|&d| Json::int(d)).collect()),
         ),
         ("pair_updates", size(s.pair_update.updates)),
+        ("candidates", size(s.pair_update.candidates)),
         ("pairs_inserted", size(s.pair_update.pairs_inserted)),
         ("rejected_gebauer_moller", size(s.criteria.gebauer_moller)),
+        (
+            "rejected_gebauer_moller_b",
+            size(s.criteria.gebauer_moller_b),
+        ),
+        (
+            "rejected_gebauer_moller_m",
+            size(s.criteria.gebauer_moller_m),
+        ),
+        (
+            "rejected_gebauer_moller_f",
+            size(s.criteria.gebauer_moller_f),
+        ),
         ("pairs_considered", size(s.pairs_considered)),
         ("rejected_product", size(s.criteria.product)),
         ("rejected_chain", size(s.criteria.chain)),
@@ -483,6 +497,7 @@ fn signature_record<const N: usize, F: KnownOrder>(
         .map(|b| {
             Json::object([
                 ("degree", Json::int(b.degree)),
+                ("max_column_degree", Json::int(b.max_column_degree)),
                 ("entries", size(b.entries)),
                 ("selected", size(b.selected)),
                 ("rows", size(b.rows)),
@@ -503,6 +518,7 @@ fn signature_record<const N: usize, F: KnownOrder>(
             "max_round_degree",
             Json::int(s.batch_series.iter().map(|b| b.degree).max().unwrap_or(0)),
         ),
+        ("max_column_degree", Json::int(s.max_column_degree)),
         ("pairs_created", size(s.pairs_created)),
         ("pairs_singular", size(s.pairs_singular)),
         ("rejected_product", size(s.rejected_product)),

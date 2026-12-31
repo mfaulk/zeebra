@@ -348,8 +348,8 @@ assert_eq!((a * a).value(), 1);
 - **One at a time per process.** Setting the modulus already in force again is a no-op. Setting a
   different one returns `ModulusError::AlreadySet`. `replace_modulus` changes it, under a stricter
   contract: no other thread is using the type, and no element made under the old modulus is used
-  again. Two moduli cannot coexist, so a library that needs two primes at once should use the
-  const-generic types.
+  again. Two `RuntimePrimeField` moduli cannot coexist; use `PrimeFieldContext` below for
+  independent bulk-operation contexts.
 - **`set_modulus` is `unsafe`.** Arithmetic reads the modulus from a plain static so loops can
   hoist it: with an atomic read, F4 on Katsura-9 ran 1.8x slower than over the const-generic
   fields, and with a plain read it is level with them. The contract is that no other thread uses
@@ -362,6 +362,30 @@ assert_eq!((a * a).value(), 1);
   corrections use `std::hint::select_unpredictable`, which keeps them as `cmov`.
 - **Both elimination lanes** take their modulus at run time, so F4's dense kernels serve it as
   they serve `PrimeFieldElement32<P>`.
+
+### Independent prime-field contexts
+
+`PrimeFieldContext` validates the same `2..=2^31-1` prime range, but stores the modulus in each
+descriptor and element rather than process state. It is suitable for simultaneous Python array
+calls over different primes. `import` accepts only canonical `u32` residues in `[0, p)`;
+`reduce` is the explicit alternative for arbitrary unsigned integers. `export` checks field
+identity before returning a canonical `u32`, and `add`, `sub` and `mul` check both operands.
+Contexts and elements can be copied across threads; an element stays valid when the original
+context variable goes out of scope. No global modulus is installed.
+
+```rust
+use zeebra::fields::PrimeFieldContext;
+
+let seven = PrimeFieldContext::new(7).unwrap();
+let eleven = PrimeFieldContext::new(11).unwrap();
+let six = seven.import(6).unwrap();
+assert_eq!(seven.add(six, seven.import(3).unwrap()).unwrap().residue(), 2);
+assert!(eleven.export(six).is_err());
+```
+
+The stored element representation is its canonical `u32` residue plus a `u32` field identity.
+These context operations use ordinary `u64` arithmetic and are not a replacement for the solver's
+optimized `RuntimePrimeField` kernels.
 
 ## An extension field chosen at run time
 

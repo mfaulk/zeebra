@@ -678,6 +678,10 @@ pub struct SigF4Statistics {
     pub batch_series: Vec<SignatureBatch>,
     /// Counts with the same meaning in both exact F4 engines.
     pub common: crate::grobner::F4Work,
+    /// The largest column degree of any round (#2498): the degree of a polynomial the round
+    /// processed, which the round's signature degree can exceed on an inhomogeneous input. Read
+    /// only under `measure_stages`, which is what pays the pass over a round's columns.
+    pub max_column_degree: u64,
     /// Pending signatures generated from basis-element pairs (inputs excluded).
     pub pairs_created: usize,
     /// Pairs whose two multiples have equal signature: not regular, never queued.
