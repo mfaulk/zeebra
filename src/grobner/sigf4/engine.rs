@@ -41,12 +41,14 @@ use crate::{
         resource_policy::ResidentWatch,
     },
     linalg::lane::{
-        annihilator::RowRef, BandLead, BandRow, Lane, LaneBand, LaneRow, LaneWorkspace,
-        SharedLaneColumns, BAND_ROWS,
+        annihilator::RowRef, BandLead, BandRow, Lane, LaneBand, LaneRow, LaneWorkspace, BAND_ROWS,
     },
     poly::MonomialOrder,
     FiniteField, Monomial, MultivariatePolynomial,
 };
+
+#[path = "batch_team.rs"]
+mod batch_team;
 
 #[path = "beat.rs"]
 mod beat;
@@ -311,12 +313,6 @@ enum Source {
 struct Pending<const N: usize> {
     sig: Signature<N>,
     source: Source,
-}
-
-/// Ascending by signature, ties in arrival order. Outside the engine so that it is compiled once
-/// per `N` (#1546).
-fn sort_pending<const N: usize>(entries: &mut [Pending<N>], order: MonomialOrder) {
-    entries.sort_by(|a, b| a.sig.cmp_in(&b.sig, order));
 }
 
 /// One row of a batch matrix: `mult · source` with signature `sig`.
@@ -997,14 +993,6 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         self.stats.peak_pending = self.stats.peak_pending.max(self.pending);
     }
 
-    /// `ratio_cmp(a, b)` from the ranks; by cross-multiplication under the test-only reference.
-    fn newer_ratio_cmp(&self, a: u32, b: u32) -> Ordering {
-        if Knobs::reference_pairs(self.options) {
-            return ratio_cmp(&self.basis, self.order, a, b);
-        }
-        self.ratio_rank[a as usize].cmp(&self.ratio_rank[b as usize])
-    }
-
     /// Places a new element, `(sig, lead)`, in the ratio order and ranks it, before it joins the
     /// basis. Ranks at or above a new distinct ratio's move up by one.
     fn rank(&mut self, sig: &Signature<N>, lead: &Monomial<N>) {
@@ -1042,34 +1030,6 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         }
         self.by_ratio.insert(at, self.basis.len() as u32);
         self.ratio_rank.push(rank);
-    }
-
-    /// The canonical rewriter of `t`: the `⊴_rat`-maximal element whose signature divides `t`
-    /// (EF Def 7.1, 7.13), i.e. the **greatest** sig-lead ratio, whose multiple at `t` has the
-    /// smallest lead; the newest on a tie. Greatest, not least: an element reduced from a multiple
-    /// of `α` has a larger ratio than `α` and must supersede it, which the least-ratio choice
-    /// does not (it lost pairs on katsura-4).
-    fn rewriter(&mut self, t: &Signature<N>) -> u32 {
-        let m = mask(&t.mono);
-        let mut best = NONE;
-        let candidates = &self.by_index[t.index as usize];
-        let mut tests = 0;
-        for &(sig_mask, id) in candidates {
-            let passes = !rejects(sig_mask, m);
-            tests += u64::from(passes);
-            let divisible = passes && divides(&self.basis[id as usize].sig.mono, &t.mono);
-            if !divisible {
-                continue;
-            }
-            if best == NONE || self.newer_ratio_cmp(id, best) != Ordering::Less {
-                best = id;
-            }
-        }
-        let work = &mut self.stats.pair_work;
-        work.rewriter_calls += 1;
-        work.rewriter_scanned += candidates.len() as u64;
-        work.rewriter_divisibility += tests;
-        best
     }
 
     /// The least-signature reducer multiple for column `id`, i.e. the least-ratio element whose
@@ -1146,7 +1106,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
     /// True if the ideal turned out to be the whole ring.
     fn batch(
         &mut self,
-        mut entries: Vec<Pending<N>>,
+        entries: Vec<Pending<N>>,
         capture: Option<&mut dyn CaptureSink>,
         coprime: &mut coprime_stop::CoprimeStop,
     ) -> Result<bool, SigF4Error> {
@@ -1154,80 +1114,13 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         self.beat("selection", degree);
         let clock = Instant::now();
         let stage = team_idle::stage(team_idle::Stage::Select);
-        let mut criteria = QueryClock::new(self.options.measure_stages);
-        let order = self.order;
-        sort_pending(&mut entries, order);
-        let mut targets: Vec<Row<N>> = Vec::new();
-        let mut start = 0;
-        while start < entries.len() {
-            let mut end = start + 1;
-            while end < entries.len() && entries[end].sig == entries[start].sig {
-                end += 1;
-            }
-            let group = &entries[start..end];
-            let t = group[0].sig;
-            start = end;
-            criteria.start();
-            let rejected = self.reject_by_syzygy(&t, false);
-            criteria.stop();
-            if rejected {
-                self.stats.rejected_duplicate += group.len() - 1;
-                continue;
-            }
-            if let Some(i) = group.iter().find_map(|p| match p.source {
-                Source::Input(i) => Some(i as usize),
-                Source::Pair { .. } => None,
-            }) {
-                self.stats.rejected_duplicate += group.len() - 1;
-                targets.push(Row {
-                    sig: t,
-                    mult: Monomial::one(),
-                    source: RowSource::Input(i),
-                });
-                continue;
-            }
-            criteria.start();
-            let rewriter = self.rewriter(&t);
-            let mut kept = None;
-            for p in group {
-                let Source::Pair { element, other } = p.source else {
-                    continue;
-                };
-                let passes = element == rewriter && {
-                    let (e, o) = (&self.basis[element as usize], &self.basis[other as usize]);
-                    let other_mult = Monomial::lcm(&e.lead, &o.lead)
-                        .checked_div(&o.lead)
-                        .expect("lcm");
-                    let other_sig = o.sig.times(&other_mult);
-                    self.rewriter(&other_sig) == other
-                };
-                if !passes {
-                    self.stats.rejected_rewrite += 1;
-                } else if kept.is_some() {
-                    self.stats.rejected_duplicate += 1;
-                } else {
-                    kept = Some(element);
-                }
-            }
-            criteria.stop();
-            if let Some(element) = kept {
-                let mult = t
-                    .mono
-                    .checked_div(&self.basis[element as usize].sig.mono)
-                    .expect("the element's signature divides the pair's");
-                targets.push(Row {
-                    sig: t,
-                    mult,
-                    source: RowSource::Element(element),
-                });
-            }
-        }
+        let (targets, criteria) = self.select(entries);
         let select = clock.elapsed();
         drop(stage);
         self.stats.bookkeeping += select;
         self.stats.bookkeeping_select += select;
-        self.stats.remainder.criteria += criteria.spent;
-        self.stats.remainder.selection += select.saturating_sub(criteria.spent);
+        self.stats.remainder.criteria += criteria;
+        self.stats.remainder.selection += select.saturating_sub(criteria);
         if targets.is_empty() {
             return Ok(false);
         }
@@ -1678,17 +1571,6 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         self.options.shared_coefficients && self.options.id_terms
     }
 
-    /// The coefficients of a reducer row's element, held and not copied.
-    fn coefficients_of(&self, source: RowSource) -> Arc<[F]> {
-        let RowSource::Element(id) = source else {
-            unreachable!("a reducer is a basis-element multiple")
-        };
-        self.basis[id as usize]
-            .terms
-            .shared_coefficients()
-            .expect("shared reducer rows run under id-backed terms")
-    }
-
     /// Regular elimination: each target, in increasing signature order, is fully reduced by
     /// pivots of strictly smaller signature — reducer multiples, or earlier targets of this batch
     /// (Lairez Algorithm 8 line 98). Returns the new elements in signature order.
@@ -1738,11 +1620,17 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         } else {
             Vec::new()
         };
-        let mut sparse_rows: Vec<Vec<(u32, F)>> = rows
-            .iter()
-            .zip(handles)
-            .map(|(row, handles)| self.terms_of(row.source).entries(handles, |h| h))
-            .collect();
+        // #2628: each row is converted on its own, so a large batch converts them on the team.
+        let setup_team = batch_team::team_for(rows.len(), batch_team::TEAM_ROWS, self.team);
+        let sources = batch_team::Sources {
+            inputs: &self.inputs,
+            hashes: &self.input_hashes,
+            basis: &self.basis,
+        };
+        let mut sparse_rows: Vec<Vec<(u32, F)>> = sources.rows(
+            rows.iter().map(|row| row.source).zip(handles).collect(),
+            setup_team,
+        );
         let mut reducer_at: Vec<u32> = vec![NONE; ncols];
         let mut reducer_rows: Vec<Vec<(u32, F)>> = sparse_rows.split_off(target_count);
         let reducer_sigs: Vec<Signature<N>> = rows[target_count..].iter().map(|r| r.sig).collect();
@@ -1814,47 +1702,47 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         // Each pivot is held once (#945's corrective iteration): in lane form when there is a lane.
         let field_copies = lane.is_none();
         let mut shared_rows: Vec<SharedRow<F>> = Vec::new();
+        let reducer_sources = || rows[target_count..].iter().map(|row| row.source);
         let lane_rows: Vec<LaneRow<F>> = match &lane {
             None => {
                 shared_rows = reducer_columns
                     .into_iter()
-                    .zip(&rows[target_count..])
-                    .map(|(columns, row)| SharedRow {
+                    .zip(reducer_sources())
+                    .map(|(columns, source)| SharedRow {
                         columns,
-                        coefficients: self.coefficients_of(row.source),
+                        coefficients: coefficients_in(&self.basis, source),
                     })
                     .collect();
                 Vec::new()
             }
-            Some(lane) if field_copies => reducer_rows
-                .iter()
-                .map(|row| LaneRow::from_monic(lane, lane.kernel(), row))
-                .collect(),
-            // #1415: each lane row from its own field row, one at a time, so the block is never
-            // held whole in field form.
-            Some(lane) if !reducer_columns.is_empty() => reducer_columns
-                .into_iter()
-                .zip(&rows[target_count..])
-                .map(|(columns, row)| {
-                    if self.options.shared_lane_reducers && lane.is_31_bit() {
-                        let columns = if ncols <= 1 << 16 {
-                            SharedLaneColumns::Narrow(
-                                columns.into_iter().map(|c| c as u16).collect(),
-                            )
-                        } else {
-                            SharedLaneColumns::Wide(columns)
-                        };
-                        LaneRow::from_shared(lane, columns, self.coefficients_of(row.source))
-                    } else {
-                        let row = self.terms_of(row.source).entries(columns, |h| h);
-                        LaneRow::from_monic(lane, lane.kernel(), &row)
-                    }
-                })
-                .collect(),
-            Some(lane) => std::mem::take(&mut reducer_rows)
-                .into_iter()
-                .map(|row| LaneRow::from_monic(lane, lane.kernel(), &row))
-                .collect(),
+            Some(lane) => {
+                let items: Vec<batch_team::LaneItem<'_, F>> = if field_copies {
+                    reducer_rows
+                        .iter()
+                        .map(|row| batch_team::LaneItem::Monic(row))
+                        .collect()
+                } else if !reducer_columns.is_empty() {
+                    // #1415: each lane row from its own field row, one at a time, so the block is
+                    // never held whole in field form.
+                    reducer_columns
+                        .into_iter()
+                        .zip(reducer_sources())
+                        .map(|(columns, source)| batch_team::LaneItem::Columns(columns, source))
+                        .collect()
+                } else {
+                    std::mem::take(&mut reducer_rows)
+                        .into_iter()
+                        .map(batch_team::LaneItem::Owned)
+                        .collect()
+                };
+                let cx = batch_team::LaneCx {
+                    lane,
+                    sources,
+                    ncols,
+                    shared: self.options.shared_lane_reducers,
+                };
+                cx.rows(items, setup_team)
+            }
         };
         let block = ReducerBlock {
             order,
@@ -3001,6 +2889,20 @@ impl LiveBudget {
             _ => Ok(()),
         }
     }
+}
+
+/// The coefficients of a reducer row's element, held and not copied.
+fn coefficients_in<const N: usize, F: FiniteField>(
+    basis: &[Element<N, F>],
+    source: RowSource,
+) -> Arc<[F]> {
+    let RowSource::Element(id) = source else {
+        unreachable!("a reducer is a basis-element multiple")
+    };
+    basis[id as usize]
+        .terms
+        .shared_coefficients()
+        .expect("shared reducer rows run under id-backed terms")
 }
 
 /// A row source's terms, from the engine's fields so the table can be borrowed beside them.

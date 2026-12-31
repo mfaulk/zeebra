@@ -304,6 +304,19 @@ pub struct FglmOptions {
     /// [`FiniteField::run_concurrent`](crate::FiniteField::run_concurrent) stays serial.
     pub wiedemann_workers: usize,
 
+    /// The block width `w` of the block Wiedemann route, or zero for the scalar route alone, the
+    /// default in every preset (#1964). Experimental opt-in.
+    ///
+    /// Where the scalar route would be attempted, a width `w` first runs `w` independent
+    /// projections of `2 ceil(D / w) + 4` terms each, on `w` shares of
+    /// [`Self::wiedemann_workers`], computes their matrix generator, recovers the shape basis from
+    /// it (Hyun, Neiger, Rahkooy and Schost, §2.4), and certifies it with the forward certificate.
+    /// The lex basis is the scalar route's. Any rejection, recorded in
+    /// [`FglmStatistics::block_wiedemann_fallback`](super::FglmStatistics::block_wiedemann_fallback),
+    /// hands the conversion to the scalar attempts. A checkpointed conversion stays scalar.
+    /// `docs/research/1964-block-wiedemann.md` has the model and the reads.
+    pub wiedemann_block_width: usize,
+
     /// Threads the classical walk's dependence stage shares each candidate's two dense products
     /// across, capped at the process's available parallelism. Zero and one both mean the calling
     /// thread alone (#1779). One in every preset. A team of sixteen takes Katsura-13's forced walk
@@ -472,6 +485,7 @@ impl FglmOptions {
             operator_storage: OperatorStorage::Adaptive,
             border_batch: BorderBatch::recommended(),
             wiedemann_workers: 16,
+            wiedemann_block_width: 0,
             dependence_workers: 1,
             dependence_team: DependenceTeam::Sized { workers: 16 },
             dense_operator_rule: DenseOperatorRule::OperationCount,
@@ -502,6 +516,7 @@ impl FglmOptions {
             operator_storage: OperatorStorage::Sparse,
             border_batch: BorderBatch::unbounded(),
             wiedemann_workers: 1,
+            wiedemann_block_width: 0,
             dependence_workers: 1,
             dependence_team: DependenceTeam::Fixed,
             dense_operator_rule: DenseOperatorRule::QuarterDense,
@@ -532,6 +547,7 @@ impl FglmOptions {
             operator_storage: OperatorStorage::Sparse,
             border_batch: BorderBatch::recommended(),
             wiedemann_workers: 1,
+            wiedemann_block_width: 0,
             dependence_workers: 1,
             dependence_team: DependenceTeam::Fixed,
             dense_operator_rule: DenseOperatorRule::QuarterDense,
@@ -600,6 +616,15 @@ impl FglmOptions {
     pub fn with_wiedemann_workers(self, wiedemann_workers: usize) -> Self {
         Self {
             wiedemann_workers,
+            ..self
+        }
+    }
+
+    /// These options with the block Wiedemann route at width `w`, or the scalar route alone at
+    /// zero. See [`Self::wiedemann_block_width`].
+    pub fn with_wiedemann_block_width(self, w: usize) -> Self {
+        Self {
+            wiedemann_block_width: w,
             ..self
         }
     }

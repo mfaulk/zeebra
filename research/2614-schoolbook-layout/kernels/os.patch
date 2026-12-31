@@ -1,0 +1,22 @@
+--- a/src/poly/univariate/karatsuba.rs
++++ b/src/poly/univariate/karatsuba.rs
+@@ -287,11 +287,15 @@
+ /// `a.len() + b.len() - 1` long either way.
+ fn schoolbook_into<F: FiniteField>(a: &[F], b: &[F], out: &mut [F]) {
+     let (outer, inner) = if a.len() <= b.len() { (a, b) } else { (b, a) };
+-    for (i, x) in outer.iter().enumerate() {
+-        let x = *x;
+-        for (slot, y) in out[i..].iter_mut().zip(inner.iter()) {
+-            *slot += x * *y;
++    let (m, n) = (outer.len(), inner.len());
++    for (k, slot) in out.iter_mut().enumerate() {
++        let lo = (k + 1).saturating_sub(n);
++        let hi = k.min(m - 1);
++        let mut s = F::zero();
++        for i in lo..=hi {
++            s += outer[i] * inner[k - i];
+         }
++        *slot = s;
+     }
+ }
+ 

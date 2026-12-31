@@ -1231,3 +1231,194 @@ fn test_the_sparse_closure_is_gated() {
     basis.index_sparse_terms();
     assert!(!basis.indexes_sparse_terms());
 }
+
+// === #2522: a basis that stores its terms as keys ===
+
+/// The basis a full-width setup prepares from `system` made monic, zeros and duplicates dropped.
+fn full_width_setup<const W: usize>(
+    system: &[MultivariatePolynomial<W, Zp2147483647>],
+    order: MonomialOrder,
+) -> MonicBasis<W, Zp2147483647> {
+    let mut monic: Vec<MultivariatePolynomial<W, Zp2147483647>> = Vec::new();
+    for p in system.iter().filter(|p| !p.is_zero()) {
+        let scaled = p.scale(&p.leading_coefficient(order).inverse());
+        if !monic.contains(&scaled) {
+            monic.push(scaled);
+        }
+    }
+    MonicBasis::new(&monic, order)
+}
+
+/// Every element, coefficient run and polynomial of `sparse` is `full`'s, and `sparse` written
+/// at full width is `full`.
+fn assert_same_elements<const W: usize>(
+    sparse: &MonicBasis<W, Zp2147483647>,
+    full: &MonicBasis<W, Zp2147483647>,
+    name: &str,
+) {
+    assert_eq!(sparse.len(), full.len(), "{name}");
+    let mut spilled = sparse.clone();
+    spilled.spill();
+    for index in 0..full.len() {
+        assert_eq!(
+            sparse.leading_monomial(index),
+            full.leading_monomial(index),
+            "{name} {index}"
+        );
+        assert_eq!(
+            sparse.term_count(index),
+            full.term_count(index),
+            "{name} {index}"
+        );
+        if let Some(coefficients) = sparse.stored_coefficients(index) {
+            let expected: Vec<Zp2147483647> =
+                full.element(index).terms.iter().map(|&(_, c)| c).collect();
+            assert_eq!(coefficients, expected, "{name} {index}");
+        }
+        assert_eq!(
+            sparse.polynomial(index),
+            full.polynomial(index),
+            "{name} {index}"
+        );
+        assert_eq!(
+            spilled.element(index),
+            full.element(index),
+            "{name} {index}"
+        );
+    }
+}
+
+/// Setup on keys holds no full-width term, and prepares the elements a full-width setup would,
+/// on one thread and on a team, under all three orders keys compare in.
+#[test]
+fn test_a_basis_set_up_on_keys_holds_no_full_width_term() {
+    let mut chain = wide_chain::<40>();
+    chain.push(chain[6].clone());
+    chain.insert(2, MultivariatePolynomial::zero());
+    let cases = [
+        ("chain-40", chain),
+        ("random-40", wide_random::<40>(7, 9, 5)),
+    ];
+    for (name, system) in cases {
+        for order in ALL_ORDERS {
+            let full = full_width_setup(&system, order);
+            for workers in [1, 3] {
+                let SparseSetup::Built(sparse) =
+                    MonicBasis::from_generators_sparse(&system, order, workers, &|| false)
+                else {
+                    panic!("{name}: every term fits a key");
+                };
+                assert!(sparse.stores_sparse(), "{name}");
+                assert_eq!(sparse.held_full_width_terms(), 0, "{name}");
+                assert_same_elements(&sparse, &full, name);
+            }
+        }
+    }
+}
+
+/// Setup on keys is refused in a narrow ring, under an order keys cannot compare in, and for a
+/// term in more variables than a key holds, and is stopped when asked.
+#[test]
+fn test_setup_on_keys_is_refused_where_keys_do_not_serve() {
+    let order = MonomialOrder::GradedReverseLexicographic;
+    fn refused<const W: usize>(setup: SparseSetup<W, Zp2147483647>) -> bool {
+        matches!(setup, SparseSetup::Refused)
+    }
+    let narrow = katsura::<5, Zp2147483647>();
+    assert!(refused(MonicBasis::from_generators_sparse(
+        &narrow,
+        order,
+        1,
+        &|| false
+    )));
+    let chain = wide_chain::<40>();
+    let weighted = MonomialOrder::weighted(&[2; 40], crate::WeightedTieBreak::Lexicographic)
+        .expect("positive weights");
+    assert!(refused(MonicBasis::from_generators_sparse(
+        &chain,
+        weighted,
+        1,
+        &|| false
+    )));
+    let mut exponents = [0u32; 40];
+    exponents[..9].fill(1);
+    let wide = MultivariatePolynomial::new(&[
+        (Monomial::<40>::new(&exponents), Zp2147483647::new(1)),
+        (Monomial::one(), Zp2147483647::new(1)),
+    ]);
+    assert!(refused(MonicBasis::from_generators_sparse(
+        &[wide],
+        order,
+        1,
+        &|| false
+    )));
+    assert!(matches!(
+        MonicBasis::from_generators_sparse(&chain, order, 1, &|| true),
+        SparseSetup::Stopped
+    ));
+}
+
+/// Appending keys, ordered terms and polynomials to a basis on keys keeps it on keys and equal to
+/// the full-width basis with the same appends, and a term no key holds moves it to full width.
+#[test]
+fn test_appends_keep_a_basis_on_keys_until_a_term_does_not_fit() {
+    use crate::grobner::f4::sparse_symbolic::SparseKey;
+    let order = MonomialOrder::GradedReverseLexicographic;
+    let system = wide_chain::<40>();
+    let SparseSetup::Built(sparse) =
+        MonicBasis::from_generators_sparse(&system, order, 1, &|| false)
+    else {
+        panic!("every term fits a key");
+    };
+    let mut sparse = *sparse;
+    let mut full = full_width_setup(&system, order);
+    sparse.index_supports();
+    full.index_supports();
+    full.index_sparse_terms();
+
+    let c = Zp2147483647::new;
+    let monomial = |pairs: &[(usize, u32)]| {
+        let mut exponents = [0u32; 40];
+        for &(index, exponent) in pairs {
+            exponents[index] += exponent;
+        }
+        Monomial::<40>::new(&exponents)
+    };
+    let terms = vec![
+        (monomial(&[(30, 2), (31, 1)]), c(5)),
+        (monomial(&[(2, 1)]), c(7)),
+        (Monomial::one(), c(9)),
+    ];
+    let keys = terms
+        .iter()
+        .map(|(m, coefficient)| (SparseKey::of(m).unwrap(), *coefficient))
+        .collect();
+    sparse.push_sparse(keys);
+    full.push_ordered(terms);
+    let ordered = vec![(monomial(&[(33, 3)]), c(2)), (monomial(&[(1, 1)]), c(4))];
+    sparse.push_ordered(ordered.clone());
+    full.push_ordered(ordered);
+    let polynomial = MultivariatePolynomial::new(&[
+        (monomial(&[(35, 1), (36, 2)]), c(3)),
+        (monomial(&[(0, 1)]), c(1)),
+    ]);
+    sparse.push(&polynomial, order);
+    full.push(&polynomial, order);
+    assert!(sparse.stores_sparse());
+    assert_eq!(sparse.held_full_width_terms(), 0);
+    assert_same_elements(&sparse, &full, "appended on keys");
+    sparse.check();
+
+    let mut exponents = [0u32; 40];
+    exponents[20..29].fill(1);
+    let too_wide = vec![
+        (Monomial::<40>::new(&exponents), c(3)),
+        (Monomial::one(), c(1)),
+    ];
+    sparse.push_ordered(too_wide.clone());
+    full.push_ordered(too_wide);
+    assert!(!sparse.stores_sparse());
+    assert_same_elements(&sparse, &full, "after the move to full width");
+    assert_eq!(sparse, full);
+    sparse.check();
+}

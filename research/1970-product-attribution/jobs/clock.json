@@ -1,0 +1,315 @@
+{
+ "schema": "bench-job-manifest-v1",
+ "mode": "publication",
+ "context": {
+  "issue": 1970,
+  "agent": "agent-a6e71b889d0d00da9@research/1970-31bit-gap-attribution",
+  "job": "m48-p-attribution-clock"
+ },
+ "arms": [
+  {
+   "name": "z0",
+   "commit": "8c8b6836a0e582c626f75b365193806cadbd0fe6",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/a4b53f905b4ed8bc9d53fcca1ea6c62343de1758d41ba101945d6bb67dcae387/m34_matrix",
+   "sha256": "a4b53f905b4ed8bc9d53fcca1ea6c62343de1758d41ba101945d6bb67dcae387",
+   "library": "zeebra",
+   "configuration": "dispatcher",
+   "contract": "T-GB",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 8c8b6836a0e582c626f75b365193806cadbd0fe6 | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix (Z0 of M48, #2624; research/2456-baseline/build.sh's recipe)"
+   },
+   "instances": [
+    "m31/mq-dense-20-s20",
+    "gf31/mq-dense-20-s20",
+    "babybear/bilinear-4x12-s1"
+   ],
+   "workers": [
+    1,
+    8,
+    32
+   ],
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--task",
+    "gb",
+    "--engine",
+    "adaptive",
+    "--wall-s",
+    "1740",
+    "--live-budget-mb",
+    "68720",
+    "--matrix-side",
+    "100000000",
+    "--conversion-mb",
+    "68720",
+    "--conversion-dimension",
+    "40000",
+    "--memory-ceiling",
+    "{rss_bytes}"
+   ]
+  },
+  {
+   "name": "z0-stages",
+   "commit": "8c8b6836a0e582c626f75b365193806cadbd0fe6",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/a4b53f905b4ed8bc9d53fcca1ea6c62343de1758d41ba101945d6bb67dcae387/m34_matrix",
+   "sha256": "a4b53f905b4ed8bc9d53fcca1ea6c62343de1758d41ba101945d6bb67dcae387",
+   "library": "zeebra",
+   "configuration": "dispatcher",
+   "contract": "T-GB",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 8c8b6836a0e582c626f75b365193806cadbd0fe6 | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix (Z0 of M48, #2624; research/2456-baseline/build.sh's recipe)"
+   },
+   "instances": [
+    "m31/mq-dense-20-s20",
+    "gf31/mq-dense-20-s20",
+    "babybear/bilinear-4x12-s1"
+   ],
+   "workers": [
+    1,
+    8,
+    32
+   ],
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--task",
+    "gb",
+    "--engine",
+    "adaptive",
+    "--wall-s",
+    "1740",
+    "--live-budget-mb",
+    "68720",
+    "--matrix-side",
+    "100000000",
+    "--conversion-mb",
+    "68720",
+    "--conversion-dimension",
+    "40000",
+    "--memory-ceiling",
+    "{rss_bytes}",
+    "--stages"
+   ]
+  },
+  {
+   "name": "msolve-f4",
+   "commit": "559a2b7f",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/7256d4c4906055824364d4cd5987488433485637f9b890172226d88706cc548e/comparand_arm",
+   "sha256": "7256d4c4906055824364d4cd5987488433485637f9b890172226d88706cc548e",
+   "contract": "T-GB",
+   "library": "msolve",
+   "library_version": "0.12.0",
+   "configuration": "no-signature-f4",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 559a2b7f | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked --example comparand_arm",
+    "comparand": "msolve 0.12.0 (ee8e27aa), provisioned (#2256) at /home/mfaulk/.local/opt/zeebra-ext/msolve-0.12.0/bin/msolve, sha256 dd49faeb99588d4b03dfc0a8225560da10780a746e4f8eb275ce9bce1e33242f"
+   },
+   "pinned": {
+    "msolve-f4": {
+     "path": "/home/mfaulk/.local/opt/zeebra-ext/msolve-0.12.0/bin/msolve",
+     "sha256": "dd49faeb99588d4b03dfc0a8225560da10780a746e4f8eb275ce9bce1e33242f"
+    }
+   },
+   "instances": [
+    "m31/mq-dense-20-s20",
+    "gf31/mq-dense-20-s20",
+    "babybear/bilinear-4x12-s1"
+   ],
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--arm",
+    "msolve-f4",
+    "--tier",
+    "discovery",
+    "--wall-s",
+    "1740",
+    "--output-grace-s",
+    "300",
+    "--rss-bytes",
+    "68719476736",
+    "--binary",
+    "{pinned[msolve-f4]}",
+    "--work-dir",
+    "/buildcache/bench-jobs/work-1970/kept/clock/msolve-f4/{slug}-{workers}-{rep}"
+   ]
+  },
+  {
+   "name": "count-stop",
+   "commit": "8c8b6836a0e582c626f75b365193806cadbd0fe6",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/a4b53f905b4ed8bc9d53fcca1ea6c62343de1758d41ba101945d6bb67dcae387/m34_matrix",
+   "sha256": "a4b53f905b4ed8bc9d53fcca1ea6c62343de1758d41ba101945d6bb67dcae387",
+   "library": "zeebra",
+   "configuration": "forced-signature",
+   "contract": "T-GB",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 8c8b6836a0e582c626f75b365193806cadbd0fe6 | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix (Z0 of M48, #2624; research/2456-baseline/build.sh's recipe)"
+   },
+   "instances": [
+    "m31/mq-dense-20-s20",
+    "gf31/mq-dense-20-s20"
+   ],
+   "workers": [
+    8
+   ],
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--task",
+    "gb",
+    "--engine",
+    "sig",
+    "--wall-s",
+    "1740",
+    "--live-budget-mb",
+    "68720",
+    "--matrix-side",
+    "100000000",
+    "--conversion-mb",
+    "68720",
+    "--conversion-dimension",
+    "40000",
+    "--memory-ceiling",
+    "{rss_bytes}",
+    "--coprime-stop",
+    "--stages"
+   ]
+  },
+  {
+   "name": "count-sig",
+   "commit": "8c8b6836a0e582c626f75b365193806cadbd0fe6",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/a4b53f905b4ed8bc9d53fcca1ea6c62343de1758d41ba101945d6bb67dcae387/m34_matrix",
+   "sha256": "a4b53f905b4ed8bc9d53fcca1ea6c62343de1758d41ba101945d6bb67dcae387",
+   "library": "zeebra",
+   "configuration": "forced-signature",
+   "contract": "T-GB",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 8c8b6836a0e582c626f75b365193806cadbd0fe6 | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix (Z0 of M48, #2624; research/2456-baseline/build.sh's recipe)"
+   },
+   "instances": [
+    "babybear/bilinear-4x12-s1"
+   ],
+   "workers": [
+    8
+   ],
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--task",
+    "gb",
+    "--engine",
+    "sig",
+    "--wall-s",
+    "1740",
+    "--live-budget-mb",
+    "68720",
+    "--matrix-side",
+    "100000000",
+    "--conversion-mb",
+    "68720",
+    "--conversion-dimension",
+    "40000",
+    "--memory-ceiling",
+    "{rss_bytes}",
+    "--stages"
+   ]
+  }
+ ],
+ "instances": [
+  {
+   "name": "m31/mq-dense-20-s20",
+   "params": {
+    "id": "mq-dense-20-s20@m31",
+    "slug": "m31__mq-dense-20-s20"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/058e144f15d17dec133718a11c51888c6cea7faa088371bc4e3be530425a04fb/m31__mq-dense-20-s20.record.json",
+     "sha256": "058e144f15d17dec133718a11c51888c6cea7faa088371bc4e3be530425a04fb"
+    }
+   }
+  },
+  {
+   "name": "gf31/mq-dense-20-s20",
+   "params": {
+    "id": "mq-dense-20-s20@gf31",
+    "slug": "gf31__mq-dense-20-s20"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/b030e0572381adf53441b50922407dd10558374b60d63f71ba476796e9080e9c/gf31__mq-dense-20-s20.record.json",
+     "sha256": "b030e0572381adf53441b50922407dd10558374b60d63f71ba476796e9080e9c"
+    }
+   }
+  },
+  {
+   "name": "babybear/bilinear-4x12-s1",
+   "params": {
+    "id": "bilinear-4x12-s1@babybear",
+    "slug": "babybear__bilinear-4x12-s1"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/b7122f72cc03994569b5ea3b8a9e1e61d7b4ad26aa2d21ec7482b43e2c303286/babybear__bilinear-4x12-s1.record.json",
+     "sha256": "b7122f72cc03994569b5ea3b8a9e1e61d7b4ad26aa2d21ec7482b43e2c303286"
+    }
+   }
+  }
+ ],
+ "run": {
+  "workers": [
+   1,
+   8,
+   32
+  ],
+  "cpus": "8-39",
+  "placement": "whole-ccd",
+  "repetitions": 3,
+  "interleave": "rotate",
+  "seeds": [
+   0
+  ],
+  "retries": 0,
+  "mode_wait_seconds": 3600,
+  "limits": {
+   "wall_seconds": 2070,
+   "rss_bytes": 68719476736,
+   "memory_max_bytes": 73014444032,
+   "kill_after_seconds": 60,
+   "live_bytes": null,
+   "output_bytes": 1073741824,
+   "aggregate_wall_seconds": 4530
+  }
+ }
+}

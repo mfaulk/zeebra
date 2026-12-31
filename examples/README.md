@@ -214,6 +214,7 @@ opening doc comment gives its arguments. `support/` holds modules that examples 
 | `wiedemann_conversion` | Wiedemann (sparse) FGLM conversion. |
 | `block_krylov_study` | Where scalar Wiedemann spends its time, and what block Krylov would remove. |
 | `matrix_generator` | What a matrix generator costs for a planted `w x w` sequence: quadratic matrix Berlekamp–Massey against a divide-and-conquer approximant basis (#1964). `--dump FILE` writes the sequence and the generator's determinant at three points for `tools/external/linbox-driver planted` (#2003). |
+| `fglm_block_wiedemann` | The block Wiedemann route against the scalar route on a synthetic dense system, stage by stage, with either certificate (#1964). |
 | `fglm_operator_export` | The last multiplication operator of a frozen grevlex basis with its projection blocks, in a text format another engine reads, and Zeebra's direct evaluations of the products, sequences and minimal polynomial that engine is to reproduce (#2003; formats in [`tools/external/linbox-driver`](../tools/external/linbox-driver/README.md)). |
 | `quotient_spectra` | Eigenvalues of multiplication operators on the quotient algebra. |
 | `lex_pipeline` | One fresh-process complete lex-basis computation, for cross-engine tables. |

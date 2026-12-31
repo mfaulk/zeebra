@@ -1,6 +1,6 @@
 # The 31-bit gap to grobx by stage and per product, re-read on today's tree (#1970)
 
-**Verdict:** pending. On the laptop the elimination passes lead the one-worker gap on planted MQ only; elsewhere the first term is symbolic preprocessing, bookkeeping or final interreduction.
+**Verdict:** superseded by [1970-product-attribution.md](1970-product-attribution.md): M48 restated #1970 against msolve's conventional F4 on three rows, and the bench-host read is there. On the laptop the elimination passes lead the one-worker gap to grobx on planted MQ only; elsewhere the first term is symbolic preprocessing, bookkeeping or final interreduction.
 
 **Measured at:** Zeebra `83483a9fda0c99bbefb242e76cd68adfc1a9c774` (tag
 `measured/1970-31bit-reattribution`), 2026-12-24 UTC. grobx 0.202.2 `4062aef6`, `exact_reduction`.

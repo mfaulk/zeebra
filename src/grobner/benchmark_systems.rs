@@ -292,6 +292,52 @@ pub fn dense_blocks<const N: usize, F: FiniteField>(
     system
 }
 
+/// `N` seeded dense equations of total degree `degree` in `N` variables: every monomial of degree
+/// at most `degree` present with a pseudo-random coefficient, from a SplitMix64 stream on `seed`
+/// as [`dense_blocks`] draws it.
+///
+/// Generic coefficients make the system zero-dimensional with `degree^N` solutions counted with
+/// multiplicity, the Bézout bound, and put it in shape position for the last variable; nothing
+/// here checks either. A synthetic stand-in for a conversion of a given quotient dimension: the
+/// block Wiedemann read (#1964) converts `dense_random::<4, _>(7, seed)`, `D = 2,401`.
+pub fn dense_random<const N: usize, F: FiniteField>(
+    degree: u32,
+    seed: u64,
+) -> Vec<MultivariatePolynomial<N, F>> {
+    let mut state = seed;
+    let mut next = move || {
+        state = state.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        let mut z = state;
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        z ^ (z >> 31)
+    };
+    // Every exponent vector of total degree at most `degree`, in a fixed order.
+    let mut exponents: Vec<[u32; N]> = vec![[0; N]];
+    for i in 0..N {
+        exponents = exponents
+            .into_iter()
+            .flat_map(|e| {
+                let used: u32 = e.iter().sum();
+                (0..=degree - used).map(move |k| {
+                    let mut e = e;
+                    e[i] = k;
+                    e
+                })
+            })
+            .collect();
+    }
+    (0..N)
+        .map(|_| {
+            let terms: Vec<_> = exponents
+                .iter()
+                .map(|e| (Monomial::new(e), F::new(next())))
+                .collect();
+            MultivariatePolynomial::new(&terms)
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod public_family_tests {
     use super::{eco, noon, reimer};

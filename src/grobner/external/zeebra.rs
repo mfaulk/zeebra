@@ -1003,11 +1003,17 @@ fn solve_parsed<const N: usize, F: KnownOrder>(
     Ok(solved)
 }
 
-// Const-generic widths require one match arm per built-in instantiation.
+// Const-generic widths require one match arm per built-in instantiation, and each arm compiles a
+// copy of F4 and FGLM. Every lib test that runs this adapter reaches every arm, which made the
+// match ~210k of the lib test harness's instantiations, in a rustc that has to fit the hosted
+// runner's 16 GB (#2167). So under `cfg(test)` an arm is compiled only for the widths after
+// `harness`, the ones lib tests run; a lib test that reaches another fails naming this. Integration
+// tests and the binaries link the library built without `cfg(test)`, with every arm.
 macro_rules! dispatch {
     ($field:ty, $instance:expr, $task:expr, $f4:expr, $fglm:expr, $answering:expr,
-     $($n:literal),+ $(,)?) => {{
-        match $instance.variables.len() {
+     [$($n:literal),+ $(,)?], harness [$($h:literal),* $(,)?] $(,)?) => {{
+        #[cfg(not(test))]
+        let solved = match $instance.variables.len() {
             $( $n => solve_parsed::<$n, $field>(
                 &$instance.variables, &$instance.system, $instance.order, $task, $f4, $fglm,
                 $answering,
@@ -1015,7 +1021,20 @@ macro_rules! dispatch {
             _ => Err(RunFailure::Incomplete {
                 detail: "no compiled dimension, which `supports` should have refused".into(),
             }),
-        }
+        };
+        #[cfg(test)]
+        let solved = match $instance.variables.len() {
+            $( $h => solve_parsed::<$h, $field>(
+                &$instance.variables, &$instance.system, $instance.order, $task, $f4, $fglm,
+                $answering,
+            ), )*
+            _ => Err(RunFailure::Incomplete {
+                detail: "a width the lib test harness does not compile (#2167): add it after \
+                         `harness` in `ZeebraSolver::dispatch`, or test it in an integration test"
+                    .into(),
+            }),
+        };
+        solved
     }};
 }
 
@@ -1053,11 +1072,27 @@ impl ZeebraSolver {
         }
         match instance.field.characteristic {
             BINARY_CHARACTERISTIC => {
-                dispatch!(Zp2, instance, task, f4, fglm, answering, 4, 5, 6, 7, 8, 9, 10)
+                dispatch!(
+                    Zp2,
+                    instance,
+                    task,
+                    f4,
+                    fglm,
+                    answering,
+                    [4, 5, 6, 7, 8, 9, 10],
+                    harness[5],
+                )
             }
             SMALL_PRIME_CHARACTERISTIC => {
                 dispatch!(
-                    Zp32003, instance, task, f4, fglm, answering, 3, 4, 5, 6, 7, 8, 9, 10, 11, 14
+                    Zp32003,
+                    instance,
+                    task,
+                    f4,
+                    fglm,
+                    answering,
+                    [3, 4, 5, 6, 7, 8, 9, 10, 11, 14],
+                    harness [4, 5, 6],
                 )
             }
             ALTERNATE_CHARACTERISTIC => dispatch!(
@@ -1067,15 +1102,8 @@ impl ZeebraSolver {
                 f4,
                 fglm,
                 answering,
-                4,
-                5,
-                6,
-                7,
-                8,
-                9,
-                10,
-                11,
-                14
+                [4, 5, 6, 7, 8, 9, 10, 11, 14],
+                harness[5],
             ),
             REFERENCE_CHARACTERISTIC => dispatch!(
                 PrimeFieldElement64<REFERENCE_CHARACTERISTIC>,
@@ -1084,15 +1112,8 @@ impl ZeebraSolver {
                 f4,
                 fglm,
                 answering,
-                4,
-                5,
-                6,
-                7,
-                8,
-                9,
-                10,
-                11,
-                14
+                [4, 5, 6, 7, 8, 9, 10, 11, 14],
+                harness [4, 5, 7, 14],
             ),
             KOALABEAR_CHARACTERISTIC => dispatch!(
                 PrimeFieldElement64<KOALABEAR_CHARACTERISTIC>,
@@ -1101,9 +1122,8 @@ impl ZeebraSolver {
                 f4,
                 fglm,
                 answering,
-                5,
-                7,
-                9
+                [5, 7, 9],
+                harness [],
             ),
             18_446_744_073_709_551_557 => dispatch!(
                 crate::fields::Zp18446744073709551557,
@@ -1112,7 +1132,8 @@ impl ZeebraSolver {
                 f4,
                 fglm,
                 answering,
-                2
+                [2],
+                harness[2],
             ),
             WIDE_64_CHARACTERISTIC => dispatch!(
                 PrimeFieldElement64<WIDE_64_CHARACTERISTIC>,
@@ -1121,11 +1142,8 @@ impl ZeebraSolver {
                 f4,
                 fglm,
                 answering,
-                2,
-                4,
-                6,
-                10,
-                14
+                [2, 4, 6, 10, 14],
+                harness [2, 6, 10, 14],
             ),
             _ => Err(RunFailure::Incomplete {
                 detail: "no compiled field, which `supports` should have refused".to_string(),
@@ -1296,10 +1314,10 @@ mod tests {
     use super::{compiled_dimensions, ZeebraSolver};
     use crate::grobner::external::{
         corpus::{
-            instance, ALTERNATE_CHARACTERISTIC, REFERENCE_CHARACTERISTIC,
+            instance, ALTERNATE_CHARACTERISTIC, KOALABEAR_CHARACTERISTIC, REFERENCE_CHARACTERISTIC,
             SMALL_PRIME_CHARACTERISTIC,
         },
-        ExternalSolver, Limits, RssBasis, RunStatus, Support, Task, Unsupported,
+        ExternalSolver, Limits, RssBasis, RunFailure, RunStatus, Support, Task, Unsupported,
     };
     use crate::MonomialOrder;
     use std::time::Duration;
@@ -1954,6 +1972,33 @@ mod tests {
         )));
         for (characteristic, widths) in listing {
             assert_eq!(compiled_dimensions(characteristic), widths);
+        }
+    }
+
+    // A built-in width left out of the lib test harness fails naming #2167 rather than solving.
+    #[test]
+    fn test_a_width_outside_the_harness_fails_naming_the_harness() {
+        let koalabear = crate::grobner::external::Instance::new(
+            "koalabear-5",
+            "harness",
+            crate::grobner::external::FieldSpec::prime(KOALABEAR_CHARACTERISTIC),
+            (1..=5).map(|i| format!("x{i}")).collect(),
+            (1..=5).map(|i| format!("x{i} - {i}")).collect(),
+            GREVLEX,
+        );
+        let mut solver = ZeebraSolver::new();
+        assert_eq!(
+            solver.supports(&koalabear, Task::ReducedGrobnerBasis),
+            Support::Yes
+        );
+        match solver
+            .run(&koalabear, Task::ReducedGrobnerBasis, &limits())
+            .status
+        {
+            RunStatus::Failed(RunFailure::Incomplete { detail }) => {
+                assert!(detail.contains("#2167"), "{}", detail)
+            }
+            other => panic!("expected the harness refusal, got {:?}", other),
         }
     }
 
