@@ -12,8 +12,9 @@ import time
 
 CASES = ("construction", "arithmetic", "matrix", "polynomial", "transform")
 PROFILES = {
-    "laptop": {"array": 64, "matrix": 8, "points": 32, "samples": 3},
-    "workstation": {"array": 4096, "matrix": 64, "points": 2048, "samples": 9},
+    "laptop": {"array": 64, "matrix": 8, "points": 32, "transform": 16, "samples": 3},
+    "workstation": {"array": 4096, "matrix": 64, "points": 2048,
+                    "transform": 1024, "samples": 9},
 }
 PRIME = 257
 
@@ -36,7 +37,7 @@ def _measure(call, expected, samples):
         times.append(time.perf_counter_ns() - start)
         if expected(result) is not True:
             raise AssertionError("warm result disagrees with the independent integer oracle")
-    return first_ns, times
+    return first_ns, times, first
 
 
 def _child(engine, case, profile):
@@ -52,7 +53,8 @@ def _child(engine, case, profile):
         return {"status": "unsupported", "reason": f"dependency unavailable: {error}"}
     import_ns = time.perf_counter_ns() - started
     record = {
-        "engine": engine, "case": case, "profile": profile, "field": PRIME,
+        "engine": engine, "case": case, "profile": profile,
+        "field": 998244353 if case == "transform" else PRIME,
         "numpy_version": np.__version__, "package_version": package.__version__,
         "python_version": platform.python_version(), "platform": platform.platform(),
         "import_ns": import_ns, "rss_bytes": None,
@@ -61,29 +63,28 @@ def _child(engine, case, profile):
             "NUMEXPR_NUM_THREADS", "RAYON_NUM_THREADS"
         )},
     }
-    if case == "transform":
-        return dict(record, status="unsupported",
-                    reason="explicit finite-field transform comparison awaits #2686")
-
     started = time.perf_counter_ns()
+    modulus = record["field"]
     if engine == "zeebra":
-        field = package.GF(PRIME)
+        field = package.GF(modulus)
         F = package.field_array_class(field)
     else:
-        F = package.GF(PRIME)
+        F = package.GF(modulus)
+    field_setup_ns = time.perf_counter_ns() - started
     if case == "construction":
         values = [i % PRIME for i in range(config["array"])]
-        convert_ns = time.perf_counter_ns() - started
+        convert_ns = field_setup_ns
         call = lambda: F(values)
         expected = lambda result: np.asarray(result).tolist() == values
-        shape, dtype = [len(values)], str(np.asarray(F(values)).dtype)
+        shape, dtype = [len(values)], None
         variant = "field-array"
     elif case == "arithmetic":
         a = [i % PRIME for i in range(config["array"])]
         b = [(3 * i + 1) % PRIME for i in range(config["array"])]
-        left, right = F(a), F(b)
         oracle = [(x * y + x) % PRIME for x, y in zip(a, b)]
-        convert_ns = time.perf_counter_ns() - started
+        started = time.perf_counter_ns()
+        left, right = F(a), F(b)
+        convert_ns = field_setup_ns + time.perf_counter_ns() - started
         call = lambda: left * right + left
         expected = lambda result: np.asarray(result).tolist() == oracle
         shape, dtype = [len(a)], str(np.asarray(left).dtype)
@@ -94,6 +95,7 @@ def _child(engine, case, profile):
         right_rows = [[(2 * i + j + 1) % PRIME for j in range(n)] for i in range(n)]
         oracle = [[sum(left_rows[i][k] * right_rows[k][j] for k in range(n)) % PRIME
                    for j in range(n)] for i in range(n)]
+        started = time.perf_counter_ns()
         if engine == "zeebra":
             left = package.Matrix(field, left_rows)
             right = package.Matrix(field, right_rows)
@@ -105,7 +107,7 @@ def _child(engine, case, profile):
             expected = lambda result: np.asarray(result).tolist() == oracle
             variant = "field-array"
             dtype = str(np.asarray(left).dtype)
-        convert_ns = time.perf_counter_ns() - started
+        convert_ns = field_setup_ns + time.perf_counter_ns() - started
         call = lambda: left @ right
         shape = [n, n]
     elif case == "polynomial":
@@ -113,6 +115,7 @@ def _child(engine, case, profile):
         points = [i % PRIME for i in range(config["points"])]
         oracle = [sum(c * pow(x, i, PRIME) for i, c in enumerate(coefficients)) % PRIME
                   for x in points]
+        started = time.perf_counter_ns()
         if engine == "zeebra":
             poly = package.Poly(field, coefficients)
             expected = lambda result: [int(value) for value in result] == oracle
@@ -126,11 +129,32 @@ def _child(engine, case, profile):
             call = lambda: poly(x)
             variant = "field-array"
             dtype = str(np.asarray(x).dtype)
-        convert_ns = time.perf_counter_ns() - started
+        convert_ns = field_setup_ns + time.perf_counter_ns() - started
         shape = [len(points)]
+    elif case == "transform":
+        n = config["transform"]
+        values = [i * i % modulus for i in range(n)]
+        root = pow(3, (modulus - 1) // n, modulus)
+        powers = [pow(root, i, modulus) for i in range(n)]
+        oracle = []
+        for k in range(n):
+            step, power, total = powers[k], 1, 0
+            for value in values:
+                total = (total + value * power) % modulus
+                power = power * step % modulus
+            oracle.append(total)
+        started = time.perf_counter_ns()
+        vector = F(values)
+        convert_ns = field_setup_ns + time.perf_counter_ns() - started
+        call = lambda: package.ntt(vector)
+        expected = lambda result: np.asarray(result).tolist() == oracle
+        shape, dtype = [n], str(np.asarray(vector).dtype)
+        variant = "explicit-ntt"
     else:
         raise AssertionError(case)
-    first_ns, warm_ns = _measure(call, expected, config["samples"])
+    first_ns, warm_ns, first = _measure(call, expected, config["samples"])
+    if dtype is None:
+        dtype = str(np.asarray(first).dtype)
     return dict(record, status="measured", conversion_ns=convert_ns,
                 first_call_ns=first_ns, warm_ns=warm_ns, shape=shape, dtype=dtype,
                 variant=variant, rss_bytes=_rss_bytes())
