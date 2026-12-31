@@ -19,7 +19,7 @@ def _initial(value, field, cls):
             raise TypeError("initial must be a scalar")
         return operator.index(value.item())
     try:
-        return operator.index(value) % field.characteristic
+        return operator.index(value) % field.order
     except TypeError:
         raise TypeError("initial must be an integer or field element") from None
 
@@ -45,6 +45,15 @@ def _finish(cls, result, dtype, out):
     return out
 
 
+def _fold(cls, operation, values, length, segments, *, cumulative=False, initial=None):
+    if cls.degree > 1:
+        from ._extension_array import fold
+        return fold(operation, cls.field, values, length, segments,
+                    cumulative=cumulative, initial=initial)
+    return _native.prime_fold(operation, cls.characteristic, values, length, segments,
+                              cumulative=cumulative, initial=initial)
+
+
 def _calculate(cls, array, *, product, cumulative, axis, dtype=None, out=None,
                keepdims=False, initial=_MISSING, where=True):
     import numpy as np
@@ -57,9 +66,8 @@ def _calculate(cls, array, *, product, cumulative, axis, dtype=None, out=None,
             raise TypeError("cumulative operations do not accept initial, keepdims or where")
         if axis is None:
             flat = raw.ravel()
-            result = _native.prime_fold(operation, cls.characteristic, flat.tolist(),
-                                        flat.size, 1, cumulative=True)
-            result = np.asarray(result, dtype=np.uint32)
+            result = _fold(cls, operation, flat.tolist(), flat.size, 1, cumulative=True)
+            result = np.asarray(result, dtype=object if cls.degree > 1 else np.uint32)
         else:
             if raw.ndim == 0:
                 raise TypeError("cannot accumulate a scalar")
@@ -70,9 +78,8 @@ def _calculate(cls, array, *, product, cumulative, axis, dtype=None, out=None,
             segments = math.prod(raw.shape[index] for index in outer)
             length = raw.shape[selected]
             values = transposed.ravel().tolist()
-            folded = _native.prime_fold(operation, cls.characteristic, values, length,
-                                        segments, cumulative=True)
-            result = np.asarray(folded, dtype=np.uint32).reshape(transposed.shape)
+            folded = _fold(cls, operation, values, length, segments, cumulative=True)
+            result = np.asarray(folded, dtype=object if cls.degree > 1 else np.uint32).reshape(transposed.shape)
             result = np.transpose(result, np.argsort(permutation))
     else:
         mask = np.asarray(where)
@@ -86,9 +93,9 @@ def _calculate(cls, array, *, product, cumulative, axis, dtype=None, out=None,
         segments = math.prod(raw.shape[index] for index in outer)
         length = math.prod(raw.shape[index] for index in axes)
         start = None if initial is _MISSING else _initial(initial, cls.field, cls)
-        folded = _native.prime_fold(operation, cls.characteristic, transposed.ravel().tolist(),
-                                    length, segments, initial=start)
-        result = np.asarray(folded, dtype=np.uint32)
+        folded = _fold(cls, operation, transposed.ravel().tolist(), length, segments,
+                       initial=start)
+        result = np.asarray(folded, dtype=object if cls.degree > 1 else np.uint32)
         shape = tuple(1 if index in axes else raw.shape[index] for index in range(raw.ndim))
         result = result.reshape(shape if keepdims else tuple(raw.shape[index] for index in outer))
     return _finish(cls, result, array.dtype if dtype is None else dtype, out)
@@ -118,8 +125,6 @@ def array_ufunc_reduce(self, ufunc, method, *inputs, **kwargs):
         return NotImplemented
     if len(inputs) != 1 or type(inputs[0]) is not type(self):
         raise InputError("reduction input must belong to the same field")
-    if self.degree != 1:
-        raise TypeError("extension-field reductions are not available yet")
     if set(kwargs) - {"axis", "dtype", "out", "keepdims", "initial", "where"}:
         raise TypeError("unsupported reduction keyword")
     cumulative = method == "accumulate"
@@ -144,8 +149,6 @@ def array_function(self, function, args, kwargs):
         return NotImplemented
     if type(args[0]) is not type(self):
         raise InputError("reduction input must belong to the same field")
-    if self.degree != 1:
-        raise TypeError("extension-field reductions are not available yet")
     names = ("axis", "dtype", "out") if function in (np.cumsum, np.cumprod) else (
         "axis", "dtype", "out", "keepdims", "initial", "where"
     )

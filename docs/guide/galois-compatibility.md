@@ -86,7 +86,7 @@ Reference: `galois==0.4.12`. Total: 32 operations.
 |---|---|---|---|---|---|
 | GF-001 | field | GF(13) returns a FieldArray class; GF(13)([1, 2]) makes an array | different | GF(13) returns a GF object; GF(13)(2) makes a FieldElement | Add a separate array class factory; retain GF and its scalar call. |
 | GF-002 | field | GF(256) selects GF(2^8) | different | GF(256) rejects a nonprime characteristic; GF(2, 8) is the extension field object | The new class factory accepts both order and (characteristic, degree); GF keeps its signature. |
-| GF-003 | field | GF(2, 8) selects GF(2^8) | partial | GF(2, 8) is available for PolynomialRing coefficients only | Array class factory accepts (2, 8); extension arrays follow #2682 and #2683. |
+| GF-003 | field | GF(2, 8) selects GF(2^8) | partial | GF(2, 8) is a field object and field_array_class(2, 8) is the corresponding array class | Use field_array_class(2, 8) or field_array_class(256) for arrays. The encoded representation uses constant-first base-2 digits. |
 | GF-004 | field | GF(order, irreducible_poly=...) selects an extension modulus | partial | GF(p, k, modulus=[...]) accepts ascending coefficients | Require explicit coefficient conversion and verify the modulus before comparing elements. |
 | GF-005 | field | GF.characteristic, GF.degree, GF.order are class properties | partial | GF object has characteristic, degree, order properties | Expose these on the array class as class properties too. |
 | GF-006 | field | GF.primitive_element is a field scalar | partial | GF(p).primitive_element() is a method; extension GF lacks this method | Keep the method; add a class property on the array class. |

@@ -131,6 +131,74 @@ def _base_class(np):
                     raise InputError("Random supports field orders up to 2^63 - 1")
                 return cls(rng.integers(0, cls.order, size=shape), dtype=dtype)
 
+            @classmethod
+            def Trace(cls, values):
+                """Return the field trace to the prime subfield for extension entries."""
+                if cls.degree == 1:
+                    raise TypeError("Trace is for extension-field arrays")
+                from ._extension_array import trace_norm
+
+                values = cls(values)
+                residues = [trace_norm(cls.field, value, norm=False)
+                            for value in np.asarray(values).ravel()]
+                return field_array_class(cls.characteristic)(
+                    np.asarray(residues, dtype=object).reshape(values.shape)
+                )
+
+            @classmethod
+            def Norm(cls, values):
+                """Return the field norm to the prime subfield for extension entries."""
+                if cls.degree == 1:
+                    raise TypeError("Norm is for extension-field arrays")
+                from ._extension_array import trace_norm
+
+                values = cls(values)
+                residues = [trace_norm(cls.field, value, norm=True)
+                            for value in np.asarray(values).ravel()]
+                return field_array_class(cls.characteristic)(
+                    np.asarray(residues, dtype=object).reshape(values.shape)
+                )
+
+            @classmethod
+            def MinimalPolynomial(cls, value):
+                """Return the minimal polynomial of one encoded extension element."""
+                if cls.degree == 1:
+                    raise TypeError("MinimalPolynomial is for extension-field arrays")
+                from ._extension_array import minimal_polynomial
+
+                return minimal_polynomial(cls.field, operator.index(value))
+
+            @classmethod
+            def Vector(cls, values):
+                """Expand encoded elements to base-field coordinates, constant first."""
+                if cls.degree == 1:
+                    raise TypeError("Vector is for extension-field arrays")
+                values = cls(values)
+                digits = np.empty(values.shape + (cls.degree,), dtype=object)
+                for index in np.ndindex(values.shape):
+                    encoded = int(np.asarray(values)[index])
+                    for power in range(cls.degree):
+                        encoded, digit = divmod(encoded, cls.characteristic)
+                        digits[index + (power,)] = digit
+                return field_array_class(cls.characteristic)(digits)
+
+            @classmethod
+            def FromVector(cls, coordinates):
+                """Pack base-field coordinates into extension elements."""
+                if cls.degree == 1:
+                    raise TypeError("FromVector is for extension-field arrays")
+                base = field_array_class(cls.characteristic)
+                if type(coordinates) is not base:
+                    raise InputError("coordinates must belong to the base field")
+                raw = np.asarray(coordinates)
+                if raw.ndim == 0 or raw.shape[-1] != cls.degree:
+                    raise InputError(f"vectors need {cls.degree} coordinates on the last axis")
+                values = np.empty(raw.shape[:-1], dtype=object)
+                for index in np.ndindex(values.shape):
+                    values[index] = sum(int(digit) * cls.characteristic**power
+                                        for power, digit in enumerate(raw[index]))
+                return cls(values)
+
         _BASE = FieldArray
     return _BASE
 
@@ -184,6 +252,7 @@ def field_array_class(field, degree=None, *, modulus=None, name="a"):
             "field": selected,
             "characteristic": selected.characteristic,
             "degree": selected.degree,
+            "modulus": selected.modulus,
             "order": selected.order,
             "is_prime_field": selected.degree == 1,
             "is_extension_field": selected.degree > 1,

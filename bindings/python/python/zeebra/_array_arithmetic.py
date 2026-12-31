@@ -14,6 +14,8 @@ def array_ufunc(self, ufunc, method, *inputs, **kwargs):
 
     if method != "__call__":
         return array_ufunc_reduce(self, ufunc, method, *inputs, **kwargs)
+    if ufunc is np.square:
+        return np.power(inputs[0], 2, **kwargs)
     binary = {
         np.add: "add", np.subtract: "sub", np.multiply: "mul",
         np.true_divide: "div", np.divide: "div", np.floor_divide: "div",
@@ -26,8 +28,6 @@ def array_ufunc(self, ufunc, method, *inputs, **kwargs):
         np.power, np.positive
     ):
         return NotImplemented
-    if self.degree != 1:
-        raise TypeError("extension-field array arithmetic is not available yet")
     if set(kwargs) - {"out", "where"}:
         raise TypeError("unsupported NumPy ufunc keyword for field arrays")
 
@@ -107,21 +107,31 @@ def array_ufunc(self, ufunc, method, *inputs, **kwargs):
                 raise OverflowError("power exponent does not fit i64")
             entries.append(power)
         safe_base = np.where(mask, base, 1)
-        residues = _native.prime_slice_op(
-            "pow_each", cls.characteristic,
-            np.asarray(safe_base, dtype=np.uint32).ravel().tolist(),
-            exponents=entries,
-        )
+        if cls.degree > 1:
+            from ._extension_array import operate
+            residues = operate("pow_each", cls.field, safe_base.ravel(), exponents=entries)
+        else:
+            residues = _native.prime_slice_op(
+                "pow_each", cls.characteristic,
+                np.asarray(safe_base, dtype=np.uint32).ravel().tolist(),
+                exponents=entries,
+            )
         result = np.asarray(residues, dtype=self.dtype).reshape(shape)
     else:
         broadcast = np.broadcast_arrays(*values)
         left = np.where(mask, broadcast[0], 1)
         right = np.where(mask, broadcast[1], 1) if len(broadcast) == 2 else None
-        residues = _native.prime_slice_op(
-            binary.get(ufunc, unary.get(ufunc)), cls.characteristic,
-            np.asarray(left, dtype=np.uint32).ravel().tolist(),
-            None if right is None else np.asarray(right, dtype=np.uint32).ravel().tolist(),
-        )
+        operation = binary.get(ufunc, unary.get(ufunc))
+        if cls.degree > 1:
+            from ._extension_array import operate
+            residues = operate(operation, cls.field, left.ravel(),
+                               None if right is None else right.ravel())
+        else:
+            residues = _native.prime_slice_op(
+                operation, cls.characteristic,
+                np.asarray(left, dtype=np.uint32).ravel().tolist(),
+                None if right is None else np.asarray(right, dtype=np.uint32).ravel().tolist(),
+            )
         result = np.asarray(residues, dtype=self.dtype).reshape(shape)
 
     if output is not None:

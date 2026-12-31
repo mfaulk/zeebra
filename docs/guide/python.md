@@ -62,6 +62,20 @@ they held at call entry. With `where=mask`, false positions in `out` stay unchan
 raise. Core arithmetic uses one bulk Rust call per NumPy ufunc and does not construct a Python
 `FieldElement` for each array entry.
 
+Extension-field arrays use the same defaults as `GF`: `field_array_class(256)` and
+`field_array_class(2, 8)` are one class, with the same polynomial modulus. Class attributes
+`characteristic`, `degree`, `order`, `modulus`, and `field` describe the representation. An
+encoded value `c0 + c1*p + ...` stores the extension coordinates with the constant coefficient
+first, as specified in the [extension encoding contract](extension-field-encoding.md).
+`F.Vector(values)` returns a prime-field array with a final coordinate axis of length `degree`;
+`F.FromVector(coordinates)` reverses that conversion. Arithmetic, broadcasting, powers, sums,
+products, cumulative reductions, trace, norm and minimal polynomials use the existing ring's
+Rust extension arithmetic. `F.Trace(values)` and `F.Norm(values)` return arrays over the prime
+subfield; `F.MinimalPolynomial(encoded)` returns a prime-field `Poly`. Extension degrees 2 through
+8 are supported where the runtime field constructor accepts the modulus. Distinct moduli or
+generator names identify distinct fields and cannot be mixed in one operation. This path invokes
+the ring's scalar arithmetic per entry and does not yet have the prime-array bulk slice kernel.
+
 `np.sum`, `np.prod`, `np.cumsum`, and `np.cumprod` use modular folds, as do the matching
 `np.add` and `np.multiply` `reduce` and `accumulate` methods. Reductions accept negative and
 multiple axes, `keepdims`, `initial`, boolean `where`, and same-field `out`. An empty sum is zero
