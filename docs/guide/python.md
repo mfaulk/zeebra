@@ -12,6 +12,24 @@ PyO3, so the core crate gains no dependency.
 pip install zeebra
 ```
 
+### NumPy buffer bridge
+
+Install the optional NumPy support with `pip install 'zeebra[numpy]'`. The internal
+`zeebra._native.buffer_roundtrip(array, out=None)` probe accepts native-endian `int8`, `int16`,
+`int32`, `int64`, `uint8`, `uint16`, `uint32` and `uint64` NumPy arrays. It returns an independent
+array of the same shape and dtype; with `out`, it writes to and returns that array. This is a
+bridge contract for the later `FieldArray` API, not finite-field arithmetic.
+
+An aligned C-contiguous input is borrowed while the GIL is held, then copied into Rust-owned
+storage before any output is written. Sliced or unaligned input is first copied by NumPy to
+aligned C-contiguous storage. A read-only input is accepted. The output write occurs after the
+input borrow ends, so overlapping input and output views are safe. Byte-swapped, float, bool and
+object dtypes are rejected, as are wrong output shape or dtype and read-only output.
+
+The bridge uses NumPy's C API through `rust-numpy`. The base package does not import NumPy, and
+the wheel remains `abi3-py39` for CPython 3.9 and newer. PyO3's generic `PyBuffer` is unavailable
+at that abi3 floor, so this bridge uses NumPy-specific borrowing without changing wheel coverage.
+
 [PyPI](https://pypi.org/project/zeebra/) has wheels for Linux x86-64 (glibc 2.28 or newer) and macOS
 arm64. The first release is a pre-release, `0.4.0a1`; once a stable release exists, `pip` needs
 `--pre` to pick a pre-release. On other platforms, build a wheel from a clone, with Rust 1.91 or
