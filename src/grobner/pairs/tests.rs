@@ -269,21 +269,80 @@ fn test_criterion_counts_accumulate() {
         product: 3,
         chain: 1,
         gebauer_moller: 0,
+        gebauer_moller_b: 4,
+        gebauer_moller_m: 2,
+        gebauer_moller_f: 6,
     });
     total.add(&CriterionCounts {
         product: 2,
         chain: 0,
         gebauer_moller: 5,
+        ..CriterionCounts::default()
     });
     assert_eq!(
         total,
         CriterionCounts {
             product: 5,
             chain: 1,
-            gebauer_moller: 5
+            gebauer_moller: 5,
+            gebauer_moller_b: 4,
+            gebauer_moller_m: 2,
+            gebauer_moller_f: 6,
         }
     );
     assert_eq!(total.total(), 11);
+}
+
+/// #2498: the Gebauer–Möller total splits by criterion, and the candidate count is the older
+/// leads visited before any criterion.
+#[test]
+fn test_gebauer_moller_splits_by_criterion_and_candidates_are_counted() {
+    let exponents = |vars: &[(usize, u32)]| {
+        let mut e = [0u32; 3];
+        for &(var, exp) in vars {
+            e[var] = exp;
+        }
+        Monomial::<3>::new(&e)
+    };
+    // B fires: the pending pair (x*y, x*z) has lcm x*y*z and is not coprime, `h = x` divides
+    // the lcm, and both witness lcms differ from it.
+    let b_shape = [
+        exponents(&[(0, 1), (1, 1)]),
+        exponents(&[(0, 1), (2, 1)]),
+        exponents(&[(0, 1)]),
+    ];
+    // M and F fire on this shape (test_a_coprime_partner_discards_its_equal_lcm_class).
+    let mf_shape = monomials::<3>(&[[1, 0, 1], [0, 0, 1], [1, 1, 0]]);
+    for sparse in [false, true] {
+        for (leads, fires) in [
+            (&b_shape[..], (true, false, false)),
+            (&mf_shape[..], (false, true, true)),
+        ] {
+            let mut counts = CriterionCounts::default();
+            let mut queue = PairQueue::new().with_sparse_leads(sparse);
+            // `product` carries criterion F; M and B run under `gebauer_moller` alone.
+            let criteria = PairCriteria {
+                product: true,
+                ..GEBAUER_MOLLER_ONLY
+            };
+            for added in 0..leads.len() {
+                queue.push_pairs_from_leads(leads, added, &criteria, &mut counts);
+            }
+            assert_eq!(counts.gebauer_moller_b > 0, fires.0, "B, sparse {sparse}");
+            assert_eq!(counts.gebauer_moller_m > 0, fires.1, "M, sparse {sparse}");
+            assert_eq!(counts.gebauer_moller_f > 0, fires.2, "F, sparse {sparse}");
+            assert_eq!(
+                counts.gebauer_moller,
+                counts.gebauer_moller_b + counts.gebauer_moller_m + counts.gebauer_moller_f,
+                "the split sums to the total, sparse {sparse}"
+            );
+            assert_eq!(
+                queue.update_counts.candidates,
+                (0..leads.len()).sum::<usize>(),
+                "one candidate per older lead visited, sparse {sparse}"
+            );
+        }
+    }
 }
 
 const CHAIN_ONLY: PairCriteria = PairCriteria {

@@ -478,6 +478,46 @@ fn test_basis_budget_returns_a_typed_error() {
     ));
 }
 
+/// #2498: under measure_stages the rounds record their largest column degree, and the run's is
+/// the rounds' maximum; off, nothing pays the pass. A round's columns are its row's terms, so
+/// the column degree never exceeds the round's signature degree.
+#[test]
+fn test_the_column_degree_is_recorded_under_measure_stages() {
+    let system = katsura::<6, Zp32003>();
+    let mut measured = SigF4Options::default();
+    measured.measure_stages = true;
+    let (_, s) = sig_f4_reported(&system, GREVLEX, &measured);
+    assert!(s.max_column_degree > 0, "the run records a column degree");
+    assert_eq!(
+        s.max_column_degree,
+        s.batch_series
+            .iter()
+            .map(|b| b.max_column_degree)
+            .max()
+            .unwrap_or(0),
+        "the run's figure is the rounds' maximum"
+    );
+    for batch in &s.batch_series {
+        assert!(
+            batch.max_column_degree <= batch.degree,
+            "a round's columns sit at or below its signature degree: {batch:?}"
+        );
+    }
+    // On the inhomogeneous katsura system a late round's columns sit below its signature degree.
+    assert!(
+        s.batch_series
+            .iter()
+            .any(|b| b.max_column_degree < b.degree),
+        "the signature degree exceeds the column degree somewhere"
+    );
+    let (_, plain) = sig_f4_reported(&system, GREVLEX, &SigF4Options::default());
+    assert_eq!(
+        plain.max_column_degree, 0,
+        "nothing is paid when stages are off"
+    );
+    assert!(plain.batch_series.is_empty());
+}
+
 /// A zero wall budget stops after the first batch with the shipping F4's typed error.
 #[test]
 fn test_wall_budget_returns_a_typed_error() {

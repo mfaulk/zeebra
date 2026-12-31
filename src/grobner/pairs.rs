@@ -744,6 +744,18 @@ pub struct CriterionCounts {
     /// `product` keeps meaning what the baseline measured — pairs eliminated after being
     /// selected — and so that `pairs_considered` still bounds it.
     pub gebauer_moller: usize,
+
+    /// Gebauer–Möller's criterion B: a pending pair removed unselected (#2498). The paper's
+    /// chain criterion (C2) is these plus `chain` at selection.
+    pub gebauer_moller_b: usize,
+
+    /// Gebauer–Möller's criterion M: a new pair never inserted (#2498). Part of the paper's
+    /// chain criterion (C2).
+    pub gebauer_moller_m: usize,
+
+    /// Gebauer–Möller's criterion F: a new pair discarded as coprime at insertion (#2498). The
+    /// paper's product criterion (C1) is these plus `product` at selection.
+    pub gebauer_moller_f: usize,
 }
 
 impl CriterionCounts {
@@ -757,6 +769,9 @@ impl CriterionCounts {
         self.product += other.product;
         self.chain += other.chain;
         self.gebauer_moller += other.gebauer_moller;
+        self.gebauer_moller_b += other.gebauer_moller_b;
+        self.gebauer_moller_m += other.gebauer_moller_m;
+        self.gebauer_moller_f += other.gebauer_moller_f;
     }
 }
 
@@ -769,6 +784,10 @@ impl CriterionCounts {
 pub struct PairUpdateCounts {
     /// Calls: one for each element whose pairs were formed, the queue's seeding included.
     pub updates: usize,
+    /// Candidate pairs before any criterion: the older leads the update visited (#2498). Since
+    /// #2201 both updates visit every older lead, the sparse one forming an lcm for each and the
+    /// full-width one only for a lead that shares a variable with the new one (see `lcms`).
+    pub candidates: usize,
     /// Pairs the updates inserted into the pending set.
     pub pairs_inserted: usize,
     /// Full-width lcms formed. The sparse update forms one per older element, the full-width update
@@ -1232,6 +1251,7 @@ impl<const N: usize> PairQueue<N> {
             for existing in 0..added {
                 self.push(CriticalPair::from_leads(leads, existing, added));
             }
+            self.update_counts.candidates += added;
             self.update_counts.pairs_inserted += added;
             return;
         }
@@ -1291,6 +1311,7 @@ impl<const N: usize> PairQueue<N> {
             self.removed.insert(key);
             self.live -= 1;
             counts.gebauer_moller += 1;
+            counts.gebauer_moller_b += 1;
         }
         self.purge_removed();
 
@@ -1300,6 +1321,7 @@ impl<const N: usize> PairQueue<N> {
         let before = self.deferred.len();
         self.deferred.retain(|pair| !condition(pair));
         counts.gebauer_moller += before - self.deferred.len();
+        counts.gebauer_moller_b += before - self.deferred.len();
 
         // Criterion M. `accepted` holds the indices `g` whose pair with `h` survived, in the order
         // they were examined, which is the published algorithm's intermediate set `D`.
@@ -1351,6 +1373,7 @@ impl<const N: usize> PairQueue<N> {
 
             if blocked {
                 counts.gebauer_moller += 1;
+                counts.gebauer_moller_m += 1;
             } else {
                 accepted.push(existing);
             }
@@ -1363,6 +1386,7 @@ impl<const N: usize> PairQueue<N> {
                 coprimality += 1;
                 if are_relatively_prime(&lead_h, &leads[existing]) {
                     counts.gebauer_moller += 1;
+                    counts.gebauer_moller_f += 1;
                     continue;
                 }
             }
@@ -1371,6 +1395,7 @@ impl<const N: usize> PairQueue<N> {
         }
 
         let work = &mut self.update_counts;
+        work.candidates += added;
         work.pairs_inserted += inserted;
         // A formed-lcm blocking test forms one lcm per test.
         let blocking_lcms = if N <= FORMED_LCM_BLOCKING_MAX_VARIABLES {
@@ -1452,11 +1477,13 @@ impl<const N: usize> PairQueue<N> {
             self.removed.insert(key);
             self.live -= 1;
             counts.gebauer_moller += 1;
+            counts.gebauer_moller_b += 1;
         }
         self.purge_removed();
         let before = self.deferred.len();
         self.deferred.retain(|pair| !condition(pair));
         counts.gebauer_moller += before - self.deferred.len();
+        counts.gebauer_moller_b += before - self.deferred.len();
 
         // Criterion M, as in the full-width update.
         let mut accepted: Vec<usize> = Vec::new();
@@ -1501,6 +1528,7 @@ impl<const N: usize> PairQueue<N> {
             }
             if blocked {
                 counts.gebauer_moller += 1;
+                counts.gebauer_moller_m += 1;
             } else {
                 accepted.push(existing);
             }
@@ -1511,6 +1539,7 @@ impl<const N: usize> PairQueue<N> {
         for existing in accepted {
             if criteria.product && coprime[existing] {
                 counts.gebauer_moller += 1;
+                counts.gebauer_moller_f += 1;
                 continue;
             }
             inserted += 1;
@@ -1518,6 +1547,7 @@ impl<const N: usize> PairQueue<N> {
         }
 
         let work = &mut self.update_counts;
+        work.candidates += added;
         work.pairs_inserted += inserted;
         work.lcms += inserted;
         work.divisibility_tests += tests + full;

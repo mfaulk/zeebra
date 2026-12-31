@@ -585,7 +585,7 @@ fn run_session<const N: usize, F: FiniteField>(
             let before = super::SignatureBatch::begin(engine.stats);
             let clock = Instant::now();
             let capture = observer.as_mut().and_then(|o| o.capture());
-            let result = engine.batch(entries, capture, &mut coprime);
+            let result = engine.batch(entries, capture, &mut coprime, true);
             let wall = clock.elapsed();
             let mut batch = before.finish(engine.stats, &result);
             batch.degree = degree;
@@ -603,7 +603,7 @@ fn run_session<const N: usize, F: FiniteField>(
             result.map_err(|stop| checkpoint::stopped(&mut session, &engine, stop))?
         } else {
             engine
-                .batch(entries, None, &mut coprime)
+                .batch(entries, None, &mut coprime, false)
                 .map_err(|stop| checkpoint::stopped(&mut session, &engine, stop))?
         };
         if cancel.is_some_and(|stop| stop()) {
@@ -1103,12 +1103,15 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
     }
 
     /// Selects this degree's targets, builds and eliminates the matrix, and adds new elements.
-    /// True if the ideal turned out to be the whole ring.
+    /// True if the ideal turned out to be the whole ring. `record` says the caller will read this
+    /// round's record: it pays the pass over the columns for the round's largest column degree
+    /// (#2498).
     fn batch(
         &mut self,
         entries: Vec<Pending<N>>,
         capture: Option<&mut dyn CaptureSink>,
         coprime: &mut coprime_stop::CoprimeStop,
+        record: bool,
     ) -> Result<bool, SigF4Error> {
         let degree = entries.first().map_or(0, |entry| entry.sig.degree());
         self.beat("selection", degree);
@@ -1132,6 +1135,12 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         self.beat("symbolic", degree);
         let (columns, rows, handles, reducer_count) = self.symbolic(&targets)?;
         self.beat("elimination", degree);
+        // #2498: the round's largest column degree, the paper's solving degree; the pass over
+        // the columns is only paid when the caller reads the round's record.
+        if record {
+            let max = columns.iter().map(|m| m.degree()).max().unwrap_or(0);
+            self.stats.max_column_degree = self.stats.max_column_degree.max(max);
+        }
         let mut reuse = LaneReuse {
             products: self.stats.coefficient_products,
             targets: targets.len() as u64,
