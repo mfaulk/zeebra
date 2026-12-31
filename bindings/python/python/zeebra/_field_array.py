@@ -4,6 +4,7 @@ import operator
 
 from . import InputError
 from ._algebra import GF, FieldElement
+from ._array_arithmetic import array_ufunc
 
 _CLASSES = {}
 _BASE = None
@@ -38,7 +39,7 @@ def _base_class(np):
             """Base class for arrays whose class identifies their finite field."""
 
             __array_priority__ = 1000
-            __array_ufunc__ = None
+            __array_ufunc__ = array_ufunc
 
             def __new__(cls, values, dtype=None, copy=True):
                 if isinstance(values, FieldArray) and type(values) is not cls:

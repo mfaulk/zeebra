@@ -5,6 +5,7 @@
 //! own modules, so the two front ends serve the same wide fields.
 
 mod algebra;
+mod array_ops;
 mod buffer;
 mod ideal;
 #[path = "../../../src/bin/zeebra/input.rs"]
@@ -482,5 +483,6 @@ fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(operate, module)?)?;
     module.add_function(wrap_pyfunction!(compute, module)?)?;
     module.add_function(wrap_pyfunction!(buffer::buffer_roundtrip, module)?)?;
+    module.add_function(wrap_pyfunction!(array_ops::prime_slice_op, module)?)?;
     module.add_function(wrap_pyfunction!(parse_msolve, module)?)
 }

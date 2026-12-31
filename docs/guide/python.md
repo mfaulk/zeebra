@@ -48,6 +48,20 @@ storage and bypasses validation when written to; convert it back with `F(raw)` t
 NumPy functions without a field-aware implementation raise `TypeError` while array operations
 are being added.
 
+Prime-field arrays support NumPy `add`, `subtract`, `multiply`, division, negation, reciprocal,
+power, and comparisons with broadcasting. Arithmetic operands must be field arrays of the same
+class or `FieldElement` values of that field; use `F(2)` or `GF(13)(2)` rather than a bare integer
+for arithmetic. Exponents are ordinary signed integers or integer ndarrays, not field elements.
+Comparisons with integer arrays use residue ordering and return boolean ndarrays. Unsupported
+ufuncs raise `TypeError`.
+
+An arithmetic `out=` must be a writable array of the same field and result shape. Inputs are
+copied into native buffers before writing `out`, so overlapping and strided views use the values
+they held at call entry. With `where=mask`, false positions in `out` stay unchanged; without
+`out`, false positions are zero (or `False` for comparisons). A masked-off zero divisor does not
+raise. Core arithmetic uses one bulk Rust call per NumPy ufunc and does not construct a Python
+`FieldElement` for each array entry.
+
 ### NumPy buffer bridge
 
 Install the optional NumPy support with `pip install 'zeebra[numpy]'`. The internal
