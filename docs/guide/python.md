@@ -9,11 +9,25 @@ over prime fields, in process and without writing Rust. It also has
 [polynomial rings as objects](#rings-as-objects), which also serve `GF(p^k)`. It lives in `bindings/python`, a separate crate built with
 PyO3, so the core crate gains no dependency.
 
+For a clean install and a runnable NumPy workflow, see the
+[prime-field preview](prime-field-preview.md).
+For users moving from galois 0.4.12, see the
+[versioned migration guide](galois-migration-0.4.12.md).
+
+An opt-in [qLDPC classical-code migration check](qldpc-migration-check.md) compares a pinned
+downstream workflow with the unmodified galois baseline and records the class-identity gaps.
+
 ## Installing
 
 ```sh
 pip install zeebra
 ```
+
+For a local Zeebra/galois comparison after installing the Python test dependencies, run
+`PYTHONPATH=bindings/python/python python bindings/python/benchmarks/compare_galois.py --profile laptop`.
+The [benchmark README](../../bindings/python/benchmarks/README.md) shows how to save raw JSON
+samples and a Markdown report, and describes the larger workstation profile. Import, conversion,
+first call and warmed operations are recorded separately; unsupported cases have no timing claim.
 
 ### Field array construction
 
@@ -42,6 +56,230 @@ that holds every residue, or object dtype for very wide orders. `np.asarray(valu
 integer residues; arithmetic on those raw values is ordinary integer arithmetic. Field array
 arithmetic and field-preserving indexing are added in later stages. The existing `GF(13)(14)`
 scalar constructor still reduces to 1.
+
+Integer indexing returns a zero-dimensional field array. Basic slices, reversed strides,
+`reshape`, and transpose share storage; advanced integer and boolean indexing, `copy`, `stack`,
+and `concatenate` make independent arrays. Assignment checks every entry and field identity before
+writing. `np.asarray(values)` and `values.view(np.ndarray)` expose an integer view that shares
+storage and bypasses validation when written to; convert it back with `F(raw)` to validate it.
+NumPy functions without a field-aware implementation raise `TypeError` while array operations
+are being added.
+
+Prime-field arrays support NumPy `add`, `subtract`, `multiply`, division, negation, reciprocal,
+power, and comparisons with broadcasting. Arithmetic operands must be field arrays of the same
+class or `FieldElement` values of that field; use `F(2)` or `GF(13)(2)` rather than a bare integer
+for arithmetic. Exponents are ordinary signed integers or integer ndarrays, not field elements.
+Comparisons with integer arrays use residue ordering and return boolean ndarrays. Unsupported
+ufuncs raise `TypeError`.
+
+An arithmetic `out=` must be a writable array of the same field and result shape. Inputs are
+copied into native buffers before writing `out`, so overlapping and strided views use the values
+they held at call entry. With `where=mask`, false positions in `out` stay unchanged; without
+`out`, false positions are zero (or `False` for comparisons). A masked-off zero divisor does not
+raise. Core arithmetic uses one bulk Rust call per NumPy ufunc and does not construct a Python
+`FieldElement` for each array entry.
+
+Extension-field arrays use the same defaults as `GF`: `field_array_class(256)` and
+`field_array_class(2, 8)` are one class, with the same polynomial modulus. Class attributes
+`characteristic`, `degree`, `order`, `modulus`, and `field` describe the representation. An
+encoded value `c0 + c1*p + ...` stores the extension coordinates with the constant coefficient
+first, as specified in the [extension encoding contract](extension-field-encoding.md).
+`F.Vector(values)` returns a prime-field array with a final coordinate axis of length `degree`;
+`F.FromVector(coordinates)` reverses that conversion. Arithmetic, broadcasting, powers, sums,
+products, cumulative reductions, trace, norm and minimal polynomials use the existing ring's
+Rust extension arithmetic. `F.Trace(values)` and `F.Norm(values)` return arrays over the prime
+subfield; `F.MinimalPolynomial(encoded)` returns a prime-field `Poly`. Extension degrees 2 through
+8 are supported where the runtime field constructor accepts the modulus. Distinct moduli or
+generator names identify distinct fields and cannot be mixed in one operation. This path invokes
+the ring's scalar arithmetic per entry and does not yet have the prime-array bulk slice kernel.
+
+`@` and `np.dot` support field vectors and matrices with one or two dimensions, including
+rectangular products. `np.linalg.matrix_rank`, `det`, `inv`, `solve`, and `matrix_power` use exact
+Rust matrix operations. `solve` takes a vector or a matrix of right-hand sides and requires a
+square nonsingular coefficient matrix; it raises `np.linalg.LinAlgError` when singular. This is
+stricter than `Matrix.solve`, which can return one solution of a rectangular system. Determinants
+and dot products preserve the field as zero-dimensional arrays; rank is a Python integer.
+Zero-sized matrices follow the usual identities, including determinant one for a 0 by 0 matrix.
+Matrix batches with three or more dimensions are not yet supported. A matrix product can write
+to a same-field `out` array; it snapshots both operands before writing overlapping output.
+
+For a two-dimensional field array, `row_reduce()` returns RREF with the original shape and zero
+rows at the bottom. Each pivot is one, pivot columns are zero elsewhere, and pivots move right
+down the rows. `row_space()` returns its nonzero rows as basis vectors in the column coordinate
+space. `column_space()` returns basis vectors as rows in the row coordinate space.
+`null_space()` returns right-kernel basis vectors as rows, so `H @ H.null_space().T` is zero;
+`left_null_space()` returns left-kernel basis vectors as rows, so
+`H.left_null_space() @ H` is zero. An empty basis has shape `(0, ambient_dimension)`.
+These matrix and subspace calls also work for supported extension arrays. They use exact
+Rust-backed ring coefficient operations, with one scalar ring call per elimination step.
+
+`Poly(GF(p, k), coefficients)` uses the same ascending coefficient order as prime-field
+`Poly`; `Poly.from_coefficients(..., field=GF(p, k))` accepts descending order by default.
+`as_array`, array evaluation, `Poly.interpolate_arrays`, roots and factorization preserve the
+chosen extension modulus and generator name. Roots enumerate at most 65,536 field values;
+factorization tries at most 100,000 monic candidates, raising `UnsupportedError` beyond those
+limits. This extension polynomial path supports arithmetic, division, powers, roots and
+factorization. Other scalar `Poly` methods remain prime-field only.
+
+For a binary parity-check matrix, a generator matrix is its right null-space basis:
+
+```python
+from zeebra import field_array_class
+
+F2 = field_array_class(2)
+H = F2([[1, 1, 0, 0], [0, 1, 1, 1]])
+G = H.null_space()
+assert (H @ G.T).shape == (2, 2)
+assert (H @ G.T).tolist() == [[0, 0], [0, 0]]
+```
+
+`np.sum`, `np.prod`, `np.cumsum`, and `np.cumprod` use modular folds, as do the matching
+`np.add` and `np.multiply` `reduce` and `accumulate` methods. Reductions accept negative and
+multiple axes, `keepdims`, `initial`, boolean `where`, and same-field `out`. An empty sum is zero
+and an empty product is one. Cumulative operations accept an axis and `out`; axis `None` flattens
+the input. Results retain the field array class, including zero-dimensional results. Safe
+metadata and boolean queries such as `np.shape`, `np.any`, and `np.count_nonzero` remain available.
+Unsupported mathematical NumPy functions, such as `np.mean`, raise `TypeError` rather than
+returning an integer or floating-point answer.
+Field classes also construct multivariate rings and evaluate ring elements over a batch of
+points:
+
+```python
+F = field_array_class(7)
+R = F.ring("x,y")
+x, y = R.gens
+grid = F(np.stack(np.meshgrid(np.arange(7), np.arange(7), indexing="ij"), axis=-1))
+values = F.evaluate(x*x + 3*x*y + y + 1, grid)
+assert values.shape == (7, 7)
+assert int(values[2, 4]) == int((x*x + 3*x*y + y + 1)(2, 4))
+```
+
+The last axis of `points` has one coordinate per ring variable; every preceding axis is a batch
+axis. Empty and strided batches work. The polynomial and points must use the class's field,
+including the extension modulus and generator name. Values in extension-field arrays are encoded
+in base `p`, with the constant coefficient first, as in the field-array encoding contract.
+`F.ring` uses the existing `PolynomialRing` API: prime fields through `2^31 - 1` support up to
+14 variables; named prime fields and extension fields support up to 10. Batch evaluation uses
+the ring's scalar evaluator for each point.
+
+### Linear and Reed-Solomon codes
+
+`LinearCode(generator=G)` reads each row of `G` as a length-`n` generator word;
+`LinearCode(parity_check=H)` reads each row of `H` as a parity equation. Both
+matrices have `n` columns. `generator` has shape `(k, n)` and `parity_check`
+has shape `(n-k, n)`. Dependent rows are reduced to an independent basis.
+`encode(message)` multiplies a length-`k` row vector by the generator, and
+`encode(message, systematic=True)` places the message at `information_set`.
+`syndrome(word)` returns the parity-check matrix times the word. The current
+binding supports `GF(2)` and `GF(17)`; `decode` uses a bounded syndrome table
+(`budget=100000` by default), so larger tables raise `CodeError`.
+
+```python
+from zeebra import LinearCode, ReedSolomon, field_array_class
+
+F2 = field_array_class(2)
+H = F2([[1, 1, 0, 1], [0, 1, 1, 1]])
+code = LinearCode(parity_check=H)
+word = code.encode(F2([1, 0]))
+assert code.syndrome(word).tolist() == [0, 0]
+
+F17 = field_array_class(17)
+rs = ReedSolomon(F17, 8, 4)
+message = F17([1, 2, 3, 4])
+word = rs.encode(message)
+assert rs.decode(word).message.tolist() == message.tolist()
+```
+
+`ReedSolomon(F, n, k)` uses the points `1, root, ..., root^(n-1)` in that
+order, with a primitive `n`th root. By default it derives the root from 3;
+pass `root=` to select another valid root. `encode` interprets the message as
+ascending polynomial coefficients, while `systematic=True` interprets them
+as values at the first `k` points. The latter has the message as the first
+`k` codeword symbols. `syndromes` returns the last `n-k` coefficients of the
+interpolated received word. `decode` corrects at most `floor((n-k)/2)` unknown
+symbol errors; `recover_erasures` fills up to `n-k` known positions, ignoring
+their placeholder values. Both return `Correction(codeword, message,
+error_positions)`. Invalid shapes and fields raise `InputError`; unsuccessful
+correction raises `CodeError`. A received word beyond the correction bound
+has no guaranteed original message even if it happens to lie near a different
+codeword. Current binding support is `GF(17)` and `GF(257)`, with power-of-two
+`n` dividing `p-1`.
+
+`BCHCode(F, n, designed_distance, root_field=E, root=..., offset=1)` has symbols in
+the prime field `F` and its prescribed roots in `E`. `E` must have the same
+characteristic. The binding supports binary symbols with roots in the default
+GF(16), GF(32), GF(256), or GF(256) with the AES modulus
+`[1, 1, 0, 1, 1, 0, 0, 0, 1]`; it also supports GF(7) symbols with roots in
+GF(7). The binary default picks the smallest supported root field whose
+multiplicative order is divisible by `n`. A supplied `root` must have exact
+order `n` in that field. An unrecognized extension modulus is an `InputError`.
+
+```python
+from zeebra import BCHCode, field_array_class
+
+F2 = field_array_class(2)
+code = BCHCode(F2, 15, 5, root_field=field_array_class(16), root=2)
+message = F2([1, 0, 1, 1, 0, 0, 1])
+word = code.encode(message)
+received = word.copy()
+received[3] = F2(1 - int(received[3]))
+received[11] = F2(1 - int(received[11]))
+assert code.decode(received).message.tolist() == message.tolist()
+```
+
+`generator_polynomial` is monic with ascending coefficients. `encode` multiplies
+the ascending message polynomial by it, so the word is not systematic. Word
+positions are coefficient indices, starting at the constant term. `syndromes`
+returns a root-field array of `designed_distance - 1` evaluations at
+`root^offset, ..., root^(offset+designed_distance-2)`. `decode` returns the
+same `Correction` shape as Reed-Solomon and corrects at most
+`floor((designed_distance - 1)/2)` unknown symbol errors. An uncorrectable
+received word raises `CodeError`; beyond the radius, the original message is
+not guaranteed. `BchCode` is an alias of `BCHCode`.
+
+For comparison, `galois.BCH(15, 7)` defaults to systematic encoding and uses
+descending polynomial coefficients and codeword positions. Match this example
+with `galois.BCH(15, 7, systematic=False)` and reverse the message and word
+arrays at that boundary. `galois.BCH` takes `k` as its second argument;
+Zeebra takes the designed distance and reports the resulting `dimension`.
+
+### Exact finite-field transforms
+
+`ntt(values, axis=-1, root=None)` evaluates polynomial coefficients at `1, root, ...,
+root^(n-1)` in that order. `intt` reverses it, including the factor `1/n`; neither uses
+floating-point arithmetic. The root must have exact order `n`. When omitted, the binding uses
+the documented primitive generator 3 to derive it. The Python binding currently supports prime
+fields 17, 257 and 998244353 at positive power-of-two lengths dividing `p - 1`. It rejects
+unsupported fields, lengths and roots explicitly. Strided inputs and any axis are accepted; the
+output is an independent field array.
+
+```python
+from zeebra import field_array_class, ntt, intt, finite_convolve
+
+F = field_array_class(17)
+coefficients = F([1, 2, 3, 4])
+assert intt(ntt(coefficients)).tolist() == coefficients.tolist()
+assert finite_convolve(F([1, 2, 3]), F([4, 5])).tolist() == [4, 13, 5, 15]
+```
+
+`finite_convolve` returns the full coefficient product with length `len(a) + len(b) - 1`, or an
+empty array if either input is empty. It calls the existing Rust polynomial multiplication
+dispatcher, which selects schoolbook, Karatsuba or transform routes as appropriate. `ntt` and
+`intt` call the existing Rust FFT domain and evaluation/interpolation functions. NumPy's
+`np.fft.fft` remains a floating-point API and is not dispatched on field arrays.
+
+The existing named wide prime fields (`Goldilocks`, `BN254`, and `BLS12-381`) also have array
+classes when passed as `GF` objects: `field_array_class(GF("BN254"))`. `Goldilocks` uses
+`uint64` storage; `BN254` and `BLS12-381` use NumPy object storage, so Python integers round
+trip beyond the signed and unsigned 64-bit limits.
+Construction checks every value before storage; exporting with `np.asarray(array)` exposes those
+integers without narrowing, and pickling preserves the field descriptor and values. Specify
+`dtype=object` explicitly when exchanging data with code that otherwise chooses fixed-width
+integers. A fixed-width dtype is rejected if it cannot hold every residue in the field. Copying
+object arrays copies references to immutable integers and incurs Python object overhead;
+arithmetic in this lane uses exact Python integers and is slower than the native small-prime
+slice lane. Arbitrary unnamed primes above `2^31 - 1` are not accepted by `GF` or the array
+factory; select a supported named field explicitly.
 
 ### NumPy buffer bridge
 
@@ -439,8 +677,9 @@ str(S(h) + a), str(h + a)
   same variables and order, into `S`. A ring over `GF(p^d)` embeds in one over `GF(p^k)` when `d`
   divides `k` and both moduli are Conway polynomials: the smaller generator goes to the power
   `(p^k - 1) / (p^d - 1)` of the larger. Any other pair is an `InputError`.
-- **`GF(p, k)` is a coefficient field only.** Field elements, `Poly` and `Matrix` are over prime
-  fields, and raise `UnsupportedError` over an extension; a constant of a ring is its element.
+- **`GF(p, k)` remains the ring coefficient field.** Scalar `FieldElement` and `Matrix` objects
+  are prime-field only; extension arrays provide exact matrices and univariate polynomials.
+  A constant of a ring is its scalar element.
 - **The string functions take prime fields only.**
 
 Sage 10.10 agrees with the ring objects on the recorded cases under each of the three orders, on
@@ -518,6 +757,29 @@ element itself and `x - a` here, and are not bound.
 builds the rest: `2*x**3 - x + 1`. `f.coefficients()` gives them back as elements, `f[i]` is the
 coefficient of `x^i`, and `f.degree()` is -1 for zero. `str(f)` is `2*x^3 + 12*x + 1`.
 `+`, `-`, `*`, `**`, `//`, `%` and `divmod` are the ring's; a scalar on either side is a constant.
+
+For galois-style descending coefficients, use
+`Poly.from_coefficients([2, 0, 1], field=F)`. Specify `order="asc"` for the legacy convention;
+`f.coefficients(order="desc")` reads them back in descending order. `f.as_array()` returns a
+field array in descending order, or `f.as_array(order="asc")` in ascending order. A zero
+polynomial exports as the one-entry array `[0]`; `f.coefficients()` retains its legacy empty-list
+representation for zero. `Poly.Zero(F)`, `Poly.One(F)`, `Poly.Identity(F)`,
+`Poly.Degrees(degrees, coefficients, field=F)`, `Poly.Roots(roots, field=F)`, and
+`Poly.Random(degree, field=F, seed=...)` provide explicit constructors. These work over prime
+fields; the random seed reproduces Zeebra's draws and does not promise galois's sequence.
+
+`f.coeffs` is the descending field-array form. Calling `f(points)` with a field array evaluates
+every entry in one native batch and returns a field array of the same shape, including scalar and
+empty shapes. A zero polynomial returns zeros. The existing scalar call returns a `FieldElement`,
+and the existing list call returns a list of elements. Points from another field are rejected.
+
+`f.derivative(k=1)` computes formal derivatives. `f.factors()` returns parallel lists of monic
+irreducible factors and multiplicities; the existing `factor()` retains its list of pairs.
+`f.roots()` retains its list of distinct elements, while `f.roots(multiplicity=True)` also returns
+their multiplicities, so repeated roots are visible. `Poly.interpolate_arrays(x, y, field=F)`
+accepts matching one-dimensional field arrays and rejects duplicate abscissae. Arithmetic,
+division, gcd, irreducibility checks and the original interpolation API retain their existing
+spellings and exact native implementations.
 
 | Call | Returns |
 |---|---|

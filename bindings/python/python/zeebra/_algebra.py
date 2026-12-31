@@ -1,4 +1,4 @@
-"""Field elements, univariate polynomials and matrices over a prime field (docs/guide/python.md).
+"""Scalar field elements, polynomials and matrices (docs/guide/python.md).
 
 Convenience objects for a notebook: every operation is one call into the Rust library, with its
 operands written out in decimal on the way in and read back on the way out. They are not arrays,
@@ -6,6 +6,7 @@ and a loop over many elements pays that call each time.
 """
 
 import operator
+import random
 
 from . import FIELDS, InputError, UnsupportedError, _answer, _native, _positive, _ring
 
@@ -57,8 +58,8 @@ class GF:
     the library's default modulus, the Conway polynomial where its table has one, or ``modulus``:
     the coefficients of a monic irreducible polynomial of degree ``k``, the constant term first.
     ``name`` is what the generator is written as. An extension field is the coefficient field of a
-    :class:`PolynomialRing`; field elements, :class:`Poly` and :class:`Matrix` are over prime
-    fields.
+    :class:`PolynomialRing`; extension arrays and univariate polynomials use its encoding.
+    Scalar field elements and :class:`Matrix` objects remain prime-field only.
     """
 
     __slots__ = ("characteristic", "degree", "modulus", "name", "_default")
@@ -152,6 +153,17 @@ class GF:
 
 def _scalar(value):
     return isinstance(value, (int, FieldElement))
+
+
+def _polynomial_array_input(values, field):
+    """Check field-tagged and shaped coefficient or root arrays before converting to a list."""
+    from . import _field_array
+
+    if hasattr(values, "ndim") and values.ndim != 1:
+        raise InputError("polynomial input arrays must be one-dimensional")
+    if _field_array._BASE is not None and isinstance(values, _field_array._BASE):
+        if values.field != field:
+            raise InputError("coefficient array belongs to a different field")
 
 
 class FieldElement:
@@ -294,6 +306,15 @@ class Poly:
 
     __slots__ = ("field", "_coefficients")
 
+    def __new__(cls, field, coefficients=()):
+        if cls is Poly:
+            selected = field if isinstance(field, GF) else GF(field)
+            if selected.degree > 1:
+                from ._extension_polynomial import ExtensionPoly
+
+                return ExtensionPoly(selected, coefficients)
+        return super().__new__(cls)
+
     def __init__(self, field, coefficients=()):
         if not isinstance(field, GF):
             field = GF(field)
@@ -309,6 +330,84 @@ class Poly:
         raise AttributeError("a polynomial is immutable")
 
     @classmethod
+    def from_coefficients(cls, coefficients, *, field, order="desc"):
+        """Construct from explicit coefficient order; descending matches galois.Poly."""
+        field = field if isinstance(field, GF) else GF(field)
+        _polynomial_array_input(coefficients, field)
+        if order not in ("asc", "desc"):
+            raise InputError("coefficient order must be 'asc' or 'desc'")
+        values = list(coefficients)
+        return cls(field, values[::-1] if order == "desc" else values)
+
+    @classmethod
+    def Zero(cls, field):
+        return cls(field)
+
+    @classmethod
+    def One(cls, field):
+        return cls(field, [1])
+
+    @classmethod
+    def Identity(cls, field):
+        return cls(field, [0, 1])
+
+    @classmethod
+    def Degrees(cls, degrees, coefficients=None, *, field):
+        """Construct from nonzero powers, paired with coefficients (ones by default)."""
+        field = field if isinstance(field, GF) else GF(field)
+        if field.degree == 1:
+            _prime(field)
+        powers = [operator.index(power) for power in degrees]
+        if any(power < 0 for power in powers) or len(set(powers)) != len(powers):
+            raise InputError("polynomial degrees must be distinct nonnegative integers")
+        if coefficients is not None:
+            _polynomial_array_input(coefficients, field)
+        values = [1] * len(powers) if coefficients is None else list(coefficients)
+        if len(values) != len(powers):
+            raise InputError("degrees and coefficients have different lengths")
+        dense = [0] * (max(powers, default=-1) + 1)
+        residues = field._residues(values) if field.degree == 1 else [operator.index(v) for v in values]
+        for power, coefficient in zip(powers, residues):
+            dense[power] = coefficient
+        return cls(field, dense)
+
+    @classmethod
+    def Roots(cls, roots, *, field):
+        """Construct the monic polynomial whose roots are the given values."""
+        field = field if isinstance(field, GF) else GF(field)
+        if field.degree > 1:
+            from ._field_array import field_array_class
+
+            F = field_array_class(field)
+            if hasattr(roots, "field") and roots.field != field:
+                raise InputError("roots belong to a different field")
+            result = cls.One(field)
+            variable = cls(field, [0, 1])
+            for root in roots:
+                result *= variable - int(F(root))
+            return result
+        _prime(field)
+        _polynomial_array_input(roots, field)
+        result = cls.One(field)
+        for root in roots:
+            result *= cls(field, [-field._residue(root), 1])
+        return result
+
+    @classmethod
+    def Random(cls, degree, *, field, seed=None):
+        """A reproducible polynomial of exactly ``degree``."""
+        field = field if isinstance(field, GF) else GF(field)
+        if field.degree == 1:
+            _prime(field)
+        degree = operator.index(degree)
+        if degree < 0:
+            raise InputError("polynomial degree must be nonnegative")
+        generator = random.Random(seed)
+        values = [generator.randrange(field.order) for _ in range(degree)]
+        values.append(generator.randrange(1, field.order))
+        return cls(field, values)
+
+    @classmethod
     def x(cls, field):
         """The polynomial ``x``."""
         return cls(field, [0, 1])
@@ -321,6 +420,12 @@ class Poly:
         points = [tuple(point) for point in points]
         if any(len(point) != 2 for point in points):
             raise InputError("a point is a pair (x, y)")
+        if field.degree > 1:
+            from ._field_array import field_array_class
+
+            F = field_array_class(field)
+            return cls.interpolate_arrays(F([x for x, _ in points]),
+                                          F([y for _, y in points]), field=field)
         abscissae = field._residues(x for x, _ in points)
         ordinates = field._residues(y for _, y in points)
         return cls(field, _integers(_call("poly_interpolate", field, [abscissae, ordinates])))
@@ -367,9 +472,24 @@ class Poly:
         """The degree, and -1 for the zero polynomial."""
         return len(self._coefficients) - 1
 
-    def coefficients(self):
-        """The coefficients as field elements, lowest degree first; empty for zero."""
-        return [FieldElement(self.field, c) for c in self._coefficients]
+    def coefficients(self, order="asc"):
+        """Coefficients as field elements. The legacy default is lowest degree first."""
+        if order not in ("asc", "desc"):
+            raise InputError("coefficient order must be 'asc' or 'desc'")
+        values = self._coefficients if order == "asc" else reversed(self._coefficients)
+        return [FieldElement(self.field, c) for c in values]
+
+    @property
+    def coeffs(self):
+        """A field array of coefficients in galois-style descending order."""
+        return self.as_array(order="desc")
+
+    def as_array(self, order="desc", dtype=None):
+        """A field array of coefficients; zero is represented by one zero entry."""
+        from ._field_array import field_array_class
+
+        values = [int(value) for value in self.coefficients(order=order)] or [0]
+        return field_array_class(self.field)(values, dtype=dtype)
 
     def leading_coefficient(self):
         """The coefficient of the highest power, and zero for the zero polynomial."""
@@ -467,6 +587,20 @@ class Poly:
 
     def __call__(self, point):
         field = self.field
+        from . import _field_array
+
+        if _field_array._BASE is not None and isinstance(point, _field_array._BASE):
+            if point.field != field:
+                raise InputError("evaluation points belong to a different field")
+            import numpy as np
+
+            shape = point.shape
+            values = _call(
+                "poly_evaluate", field,
+                [self._coefficients, np.asarray(point).ravel().tolist()],
+            )
+            return type(point)(np.asarray(list(map(int, values)), dtype=object).reshape(shape),
+                               dtype=point.dtype)
         if _scalar(point):
             (value,) = _call("poly_evaluate", field, [self._coefficients, [field._residue(point)]])
             return field._element(value)
@@ -495,11 +629,58 @@ class Poly:
         factors = [(self._make(factor), multiplicity) for factor, multiplicity in factors]
         return sorted(factors, key=lambda pair: (pair[0].degree(), pair[0]._coefficients[::-1]))
 
-    def roots(self):
+    def factors(self):
+        """The galois-style parallel lists of factors and multiplicities."""
+        pairs = self.factor()
+        return [factor for factor, _ in pairs], [multiplicity for _, multiplicity in pairs]
+
+    def roots(self, multiplicity=False):
         """The distinct roots in the field, in increasing order. Raises :class:`InputError` for
         zero."""
         roots = _call("poly_roots", self.field, [self._coefficients])
-        return [self.field._element(root) for root in sorted(map(int, roots))]
+        roots = [self.field._element(root) for root in sorted(map(int, roots))]
+        if not multiplicity:
+            return roots
+        counts = {
+            (-factor._coefficients[0]) % self.field.characteristic: count
+            for factor, count in self.factor() if factor.degree() == 1
+        }
+        return roots, [counts[int(root)] for root in roots]
+
+    def derivative(self, k=1):
+        """The ``k``-th formal derivative, with derivative zero for constants."""
+        k = operator.index(k)
+        if k < 0:
+            raise InputError("derivative order must be nonnegative")
+        coefficients = list(self._coefficients)
+        for _ in range(min(k, len(coefficients))):
+            coefficients = [
+                (degree * value) % self.field.characteristic
+                for degree, value in enumerate(coefficients[1:], start=1)
+            ]
+        return Poly(self.field, coefficients)
+
+    @classmethod
+    def interpolate_arrays(cls, x, y, *, field):
+        """Interpolate paired one-dimensional field arrays, rejecting duplicate abscissae."""
+        from . import _field_array
+
+        field = field if isinstance(field, GF) else GF(field)
+        if field.degree > 1:
+            from ._extension_polynomial import ExtensionPoly
+
+            return ExtensionPoly.interpolate_arrays(x, y, field=field)
+        if _field_array._BASE is None or not isinstance(x, _field_array._BASE) or not isinstance(
+            y, _field_array._BASE
+        ):
+            raise TypeError("interpolation inputs must be field arrays")
+        if x.field != field or y.field != field:
+            raise InputError("interpolation arrays belong to a different field")
+        if x.ndim != 1 or y.ndim != 1 or x.shape != y.shape:
+            raise InputError("interpolation arrays must have matching one-dimensional shapes")
+        import numpy as np
+
+        return cls.interpolate(field, zip(np.asarray(x).tolist(), np.asarray(y).tolist()))
 
     def is_irreducible(self):
         """Whether the polynomial is irreducible. A constant is not."""

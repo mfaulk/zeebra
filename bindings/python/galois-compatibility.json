@@ -5,8 +5,14 @@
     "version": "0.4.12",
     "documentation": "https://mhostetter.github.io/galois/v0.4.12/",
     "qldpc_sample": [
-      {"path": "src/qldpc/math.py", "blob_sha": "682302a89e145e858b34dc5fdf8173b53438076d"},
-      {"path": "src/qldpc/codes/classical.py", "blob_sha": "906e257ea516d7dadd894bc6406a3265d37aff93"}
+      {
+        "path": "src/qldpc/math.py",
+        "blob_sha": "682302a89e145e858b34dc5fdf8173b53438076d"
+      },
+      {
+        "path": "src/qldpc/codes/classical.py",
+        "blob_sha": "906e257ea516d7dadd894bc6406a3265d37aff93"
+      }
     ]
   },
   "statuses": {
@@ -16,37 +22,380 @@
     "missing": "No current Python equivalent. A later issue may implement it."
   },
   "operations": [
-    {"id":"GF-001","area":"field","galois":"GF(13) returns a FieldArray class; GF(13)([1, 2]) makes an array","status":"different","zeebra":"GF(13) returns a GF object; GF(13)(2) makes a FieldElement","migration":"Add a separate array class factory; retain GF and its scalar call."},
-    {"id":"GF-002","area":"field","galois":"GF(256) selects GF(2^8)","status":"different","zeebra":"GF(256) rejects a nonprime characteristic; GF(2, 8) is the extension field object","migration":"The new class factory accepts both order and (characteristic, degree); GF keeps its signature."},
-    {"id":"GF-003","area":"field","galois":"GF(2, 8) selects GF(2^8)","status":"partial","zeebra":"GF(2, 8) is available for PolynomialRing coefficients only","migration":"Array class factory accepts (2, 8); extension arrays follow #2682 and #2683."},
-    {"id":"GF-004","area":"field","galois":"GF(order, irreducible_poly=...) selects an extension modulus","status":"partial","zeebra":"GF(p, k, modulus=[...]) accepts ascending coefficients","migration":"Require explicit coefficient conversion and verify the modulus before comparing elements."},
-    {"id":"GF-005","area":"field","galois":"GF.characteristic, GF.degree, GF.order are class properties","status":"partial","zeebra":"GF object has characteristic, degree, order properties","migration":"Expose these on the array class as class properties too."},
-    {"id":"GF-006","area":"field","galois":"GF.primitive_element is a field scalar","status":"partial","zeebra":"GF(p).primitive_element() is a method; extension GF lacks this method","migration":"Keep the method; add a class property on the array class."},
-    {"id":"GF-007","area":"field","galois":"GF2 is the canonical binary field class","status":"missing","zeebra":"GF(2) is an object, with no GF2 export","migration":"Export a canonical array class when array classes land."},
-    {"id":"AR-001","area":"array","galois":"GF([1, 2, 3]) constructs a finite-field ndarray","status":"missing","zeebra":"No FieldArray constructor","migration":"#2672 adds typed array construction."},
-    {"id":"AR-002","area":"array","galois":"GF(value, dtype=..., copy=...) controls storage","status":"missing","zeebra":"No NumPy dtype or buffer contract","migration":"#2670 and #2672 define integer storage and copy behavior."},
-    {"id":"AR-003","area":"array","galois":"GF.Zeros(shape), GF.Ones(shape), GF.Identity(n)","status":"partial","zeebra":"Matrix.identity(GF(p), n) exists; no array class constructors","migration":"#2672 adds array constructors, including zero-sized shapes."},
-    {"id":"AR-004","area":"array","galois":"a[i] is a 0-D field array and a[:, j] preserves field type","status":"different","zeebra":"Matrix[i, j] is a FieldElement; Matrix[i] is unsupported; Matrix.rows() returns row lists","migration":"Retain Matrix indexing; FieldArray indexing follows galois, including 0-D results."},
-    {"id":"AR-005","area":"array","galois":"a[i] = value and a[...] += value mutate a field array","status":"missing","zeebra":"FieldElement and Matrix are immutable","migration":"#2673 and #2674 add assignment and in-place arithmetic to arrays only."},
-    {"id":"AR-006","area":"array","galois":"reshape, transpose, view, concatenate preserve field identity","status":"missing","zeebra":"Matrix.transpose() returns a Matrix; no ndarray views","migration":"#2673 handles field-preserving views and array manipulation."},
-    {"id":"AR-007","area":"array","galois":"np.asarray(a) exposes integer residues","status":"missing","zeebra":"Matrix.entries() returns nested integer lists","migration":"#2670 defines safe NumPy buffer access."},
-    {"id":"AR-008","area":"array","galois":"GF.Random(shape, seed=...) creates random field arrays","status":"missing","zeebra":"No Python array random constructor","migration":"Add after array construction, with explicit reproducibility tests."},
-    {"id":"OP-001","area":"arithmetic","galois":"array +, -, *, /, ** use field arithmetic and broadcasting","status":"partial","zeebra":"FieldElement supports scalar operations; Matrix supports add, subtract and multiply","migration":"#2674 adds ufunc and broadcasting behavior to arrays."},
-    {"id":"OP-002","area":"arithmetic","galois":"np.add, np.multiply, np.negative on field arrays","status":"missing","zeebra":"No NumPy ufunc dispatch","migration":"#2674 implements explicit ufunc dispatch."},
-    {"id":"OP-003","area":"arithmetic","galois":"np.sum, np.prod, np.any, np.count_nonzero","status":"missing","zeebra":"No array reductions","migration":"#2675 defines supported reductions and rejects unsafe NumPy fallbacks."},
-    {"id":"OP-004","area":"arithmetic","galois":"a @ b is a finite-field matrix product","status":"partial","zeebra":"Matrix multiplication uses *; vectors are not array operands","migration":"#2676 adds @ for arrays; retain Matrix * semantics."},
-    {"id":"LA-001","area":"linear algebra","galois":"np.linalg.matrix_rank(a)","status":"partial","zeebra":"Matrix.rank() over prime fields","migration":"#2676 bridges NumPy linalg for arrays."},
-    {"id":"LA-002","area":"linear algebra","galois":"np.linalg.det(a), np.linalg.inv(a), np.linalg.solve(a, b)","status":"partial","zeebra":"Matrix.det(), inverse(), solve() over prime fields","migration":"#2676 bridges NumPy linalg with field-preserving outputs."},
-    {"id":"LA-003","area":"linear algebra","galois":"a.row_reduce(), a.row_space(), a.null_space()","status":"partial","zeebra":"Matrix.row_space() and Matrix.kernel() exist; no row_reduce method","migration":"#2677 adds array methods and verifies row and null-space orientation."},
-    {"id":"PO-001","area":"polynomial","galois":"Poly([2, 0, 1], field=GF) uses descending coefficients","status":"different","zeebra":"Poly(GF(13), [1, 0, 2]) uses ascending coefficients","migration":"Retain Poly constructor and coefficients(); add explicit galois-style constructor/conversion."},
-    {"id":"PO-002","area":"polynomial","galois":"Poly.coeffs and coefficients(order='asc'|'desc')","status":"partial","zeebra":"Poly.coefficients() returns ascending integer residues","migration":"#2678 exposes explicit order conversion and field arrays."},
-    {"id":"PO-003","area":"polynomial","galois":"Poly arithmetic, division, gcd, roots, evaluation","status":"partial","zeebra":"Poly implements these over prime fields; list evaluation is available","migration":"#2678 and #2679 add array and extension-field coverage."},
-    {"id":"PO-004","area":"polynomial","galois":"Poly.Degrees, Poly.Str and other alternate constructors","status":"missing","zeebra":"No galois-style alternate constructors","migration":"#2678 decides which constructors to expose."},
-    {"id":"CO-001","area":"codes","galois":"ReedSolomon(n, k).H and BCH(n, k).H","status":"missing","zeebra":"No Python code classes","migration":"#2687 and #2688 bind code operations and fix ordering conventions."},
-    {"id":"TR-001","area":"transforms","galois":"np.fft.fft(field_array), ntt(), intt()","status":"missing","zeebra":"No Python finite-field transforms","migration":"#2686 adds explicit finite-field transforms."},
-    {"id":"ER-001","area":"errors","galois":"Invalid field order, entries, dtype and mixed-field operations raise errors","status":"partial","zeebra":"InputError for invalid prime and mixed fields; TypeError for nonintegral scalar; no array dtype checks","migration":"Array factory raises InputError for invalid field specification, TypeError for noninteger input, ValueError for out-of-range array entries, and InputError for mixed fields. Never silently narrow."},
-    {"id":"ZE-001","area":"existing Zeebra","galois":"No direct counterpart for GF(p)(n) as FieldElement","status":"supported","zeebra":"GF(13)(5) constructs an immutable FieldElement and reduces integers modulo 13","migration":"Preserve exactly."},
-    {"id":"ZE-002","area":"existing Zeebra","galois":"No direct counterpart for Matrix(GF(p), rows)","status":"supported","zeebra":"Matrix(GF(13), [[1, 2], [3, 4]]) and Matrix[i, j] return scalar elements","migration":"Preserve exactly."},
-    {"id":"ZE-003","area":"existing Zeebra","galois":"No direct counterpart for PolynomialRing(GF(p,k), names)","status":"supported","zeebra":"PolynomialRing(GF(2, 2), ['x', 'y']) uses the existing coefficient field object","migration":"Preserve exactly."}
+    {
+      "id": "GF-001",
+      "area": "field",
+      "galois": "GF(13) returns a FieldArray class; GF(13)([1, 2]) makes an array",
+      "status": "different",
+      "zeebra": "GF(13) returns a GF object; GF(13)(2) makes a FieldElement",
+      "migration": "Add a separate array class factory; retain GF and its scalar call.",
+      "tests": [
+        "bindings/python/tests/test_galois_contract.py::test_existing_gf_order_and_degree_meanings"
+      ]
+    },
+    {
+      "id": "GF-002",
+      "area": "field",
+      "galois": "GF(256) selects GF(2^8)",
+      "status": "different",
+      "zeebra": "GF(256) rejects a nonprime characteristic; GF(2, 8) is the extension field object",
+      "migration": "The new class factory accepts both order and (characteristic, degree); GF keeps its signature.",
+      "tests": [
+        "bindings/python/tests/test_field_array_construction.py::test_factory_identity_and_existing_apis"
+      ]
+    },
+    {
+      "id": "GF-003",
+      "area": "field",
+      "galois": "GF(2, 8) selects GF(2^8)",
+      "status": "supported",
+      "zeebra": "field_array_class(2, 8) returns the GF(256) array class",
+      "migration": "Use the array factory for NumPy values; GF(2, 8) remains the scalar field descriptor.",
+      "tests": [
+        "bindings/python/tests/test_field_array_construction.py::test_factory_identity_and_existing_apis"
+      ]
+    },
+    {
+      "id": "GF-004",
+      "area": "field",
+      "galois": "GF(order, irreducible_poly=...) selects an extension modulus",
+      "status": "partial",
+      "zeebra": "GF(p, k, modulus=[...]) accepts ascending coefficients",
+      "migration": "Require explicit coefficient conversion and verify the modulus before comparing elements.",
+      "tests": [
+        "bindings/python/tests/test_field_array_construction.py::test_explicit_modulus_and_serialization"
+      ]
+    },
+    {
+      "id": "GF-005",
+      "area": "field",
+      "galois": "GF.characteristic, GF.degree, GF.order are class properties",
+      "status": "supported",
+      "zeebra": "Array classes expose characteristic, degree and order; GF objects keep the same properties",
+      "migration": "Read properties from the class returned by field_array_class.",
+      "tests": [
+        "bindings/python/tests/test_field_array_construction.py::test_factory_identity_and_existing_apis"
+      ]
+    },
+    {
+      "id": "GF-006",
+      "area": "field",
+      "galois": "GF.primitive_element is a field scalar",
+      "status": "partial",
+      "zeebra": "GF(p).primitive_element() is a method; extension GF lacks this method",
+      "migration": "Keep the method; add a class property on the array class."
+    },
+    {
+      "id": "GF-007",
+      "area": "field",
+      "galois": "GF2 is the canonical binary field class",
+      "status": "missing",
+      "zeebra": "GF(2) is an object, with no GF2 export",
+      "migration": "Export a canonical array class when array classes land."
+    },
+    {
+      "id": "AR-001",
+      "area": "array",
+      "galois": "GF([1, 2, 3]) constructs a finite-field ndarray",
+      "status": "supported",
+      "zeebra": "field_array_class(p)(values) constructs a field-preserving ndarray",
+      "migration": "Replace the galois field factory call with field_array_class(p).",
+      "tests": [
+        "bindings/python/tests/test_field_array_construction.py::test_constructors_and_raw_view"
+      ]
+    },
+    {
+      "id": "AR-002",
+      "area": "array",
+      "galois": "GF(value, dtype=..., copy=...) controls storage",
+      "status": "partial",
+      "zeebra": "FieldArray accepts integer dtype and copy controls with validation before storage",
+      "migration": "Check dtype width and copy semantics explicitly at the boundary.",
+      "tests": [
+        "bindings/python/tests/test_field_array_construction.py::test_validation_before_narrowing_and_field_identity"
+      ]
+    },
+    {
+      "id": "AR-003",
+      "area": "array",
+      "galois": "GF.Zeros(shape), GF.Ones(shape), GF.Identity(n)",
+      "status": "supported",
+      "zeebra": "FieldArray classes expose Zeros, Ones and Identity",
+      "migration": "Use the class returned by field_array_class.",
+      "tests": [
+        "bindings/python/tests/test_field_array_construction.py::test_constructors_and_raw_view"
+      ]
+    },
+    {
+      "id": "AR-004",
+      "area": "array",
+      "galois": "a[i] is a 0-D field array and a[:, j] preserves field type",
+      "status": "supported",
+      "zeebra": "FieldArray indexing returns 0-D field arrays and preserves fields on slices",
+      "migration": "Use FieldArray indexing; scalar Matrix indexing keeps its original behavior.",
+      "tests": [
+        "bindings/python/tests/test_field_array_views.py::test_indexing_views_and_advanced_copies"
+      ]
+    },
+    {
+      "id": "AR-005",
+      "area": "array",
+      "galois": "a[i] = value and a[...] += value mutate a field array",
+      "status": "supported",
+      "zeebra": "FieldArray assignment and in-place arithmetic validate field identity",
+      "migration": "Wrap scalar operands in the field class.",
+      "tests": [
+        "bindings/python/tests/test_field_array_views.py::test_assignment_validates_before_writing",
+        "bindings/python/tests/test_field_array_arithmetic.py::test_strides_in_place_out_where_and_overlap"
+      ]
+    },
+    {
+      "id": "AR-006",
+      "area": "array",
+      "galois": "reshape, transpose, view, concatenate preserve field identity",
+      "status": "partial",
+      "zeebra": "Slices, reshape, transpose, copy, concatenate and stack preserve field identity",
+      "migration": "Raw ndarray views bypass validation; reconstruct with F(raw) before field arithmetic.",
+      "tests": [
+        "bindings/python/tests/test_field_array_views.py::test_reshape_transpose_copy_stack_and_concatenate"
+      ]
+    },
+    {
+      "id": "AR-007",
+      "area": "array",
+      "galois": "np.asarray(a) exposes integer residues",
+      "status": "supported",
+      "zeebra": "np.asarray(a) exposes integer residues without changing the source array",
+      "migration": "Raw ndarray arithmetic is ordinary integer arithmetic.",
+      "tests": [
+        "bindings/python/tests/test_field_array_views.py::test_raw_export_and_reimport"
+      ]
+    },
+    {
+      "id": "AR-008",
+      "area": "array",
+      "galois": "GF.Random(shape, seed=...) creates random field arrays",
+      "status": "supported",
+      "zeebra": "FieldArray.Random(shape, seed=...) creates reproducible field arrays",
+      "migration": "Use the class returned by field_array_class.",
+      "tests": [
+        "bindings/python/tests/test_field_array_construction.py::test_constructors_and_raw_view"
+      ]
+    },
+    {
+      "id": "AR-009",
+      "area": "array",
+      "galois": "GF(p) arrays can represent primes wider than 64 bits",
+      "status": "partial",
+      "zeebra": "Named Goldilocks, BN254 and BLS12-381 fields have lossless arrays; arbitrary unnamed primes above 2^31 - 1 are unsupported",
+      "migration": "Pass a named GF object to field_array_class. Goldilocks uses uint64; larger named fields use Python-integer object storage.",
+      "tests": [
+        "bindings/python/tests/test_field_array_wide.py::test_wide_field_roundtrip_and_serialization"
+      ]
+    },
+    {
+      "id": "OP-001",
+      "area": "arithmetic",
+      "galois": "array +, -, *, /, ** use field arithmetic and broadcasting",
+      "status": "supported",
+      "zeebra": "FieldArray arithmetic and broadcasting use exact field operations",
+      "migration": "Wrap scalar operands as field values; mixed fields raise InputError.",
+      "tests": [
+        "bindings/python/tests/test_field_array_arithmetic.py::test_broadcast_arithmetic_and_powers"
+      ]
+    },
+    {
+      "id": "OP-002",
+      "area": "arithmetic",
+      "galois": "np.add, np.multiply, np.negative on field arrays",
+      "status": "supported",
+      "zeebra": "NumPy arithmetic ufuncs dispatch to exact field operations",
+      "migration": "Use supported ufuncs on FieldArray inputs.",
+      "tests": [
+        "bindings/python/tests/test_field_array_arithmetic.py::test_broadcast_arithmetic_and_powers"
+      ]
+    },
+    {
+      "id": "OP-003",
+      "area": "arithmetic",
+      "galois": "np.sum, np.prod, np.any, np.count_nonzero",
+      "status": "partial",
+      "zeebra": "Prime-field arrays support np.sum, np.prod, np.cumsum and np.cumprod as finite-field operations; np.any and np.count_nonzero return ordinary logical and integer results",
+      "migration": "Use explicit field reductions for arithmetic. Logical reductions and counts follow NumPy semantics; unsupported reduce forms raise TypeError rather than falling back to integer arithmetic.",
+      "tests": [
+        "bindings/python/tests/test_field_array_reductions.py::test_sum_product_axes_and_initial",
+        "bindings/python/tests/test_field_array_reductions.py::test_out_validation_and_guarded_functions"
+      ]
+    },
+    {
+      "id": "OP-004",
+      "area": "arithmetic",
+      "galois": "a @ b is a finite-field matrix product",
+      "status": "partial",
+      "zeebra": "@ and np.dot support exact field vectors and matrices with one or two dimensions",
+      "migration": "Three-dimensional matrix batches are not yet supported.",
+      "tests": [
+        "bindings/python/tests/test_field_array_linalg.py::test_products_vectors_rectangles_and_views"
+      ]
+    },
+    {
+      "id": "LA-001",
+      "area": "linear algebra",
+      "galois": "np.linalg.matrix_rank(a)",
+      "status": "partial",
+      "zeebra": "np.linalg.matrix_rank() supports prime and extension field arrays",
+      "migration": "Use FieldArray inputs; scalar Matrix remains prime-field only.",
+      "tests": [
+        "bindings/python/tests/test_field_array_linalg.py::test_rank_det_inverse_solve_and_power",
+        "bindings/python/tests/test_field_array_extension_linalg_poly.py::test_extension_matrix_products_rank_kernel_and_solve"
+      ]
+    },
+    {
+      "id": "LA-002",
+      "area": "linear algebra",
+      "galois": "np.linalg.det(a), np.linalg.inv(a), np.linalg.solve(a, b)",
+      "status": "partial",
+      "zeebra": "Exact det, inverse and solve support prime and extension field arrays",
+      "migration": "Use same-field FieldArray inputs; scalar Matrix remains prime-field only.",
+      "tests": [
+        "bindings/python/tests/test_field_array_linalg.py::test_rank_det_inverse_solve_and_power",
+        "bindings/python/tests/test_field_array_extension_linalg_poly.py::test_extension_matrix_products_rank_kernel_and_solve"
+      ]
+    },
+    {
+      "id": "LA-003",
+      "area": "linear algebra",
+      "galois": "a.row_reduce(), a.row_space(), a.null_space()",
+      "status": "supported",
+      "zeebra": "Array row_reduce, row_space, column_space and kernels support prime and extension fields",
+      "migration": "Basis vectors are rows; null_space is the right kernel.",
+      "tests": [
+        "bindings/python/tests/test_field_array_subspaces.py::test_rectangular_rank_deficient_and_rank_nullity",
+        "bindings/python/tests/test_field_array_extension_linalg_poly.py::test_extension_matrix_products_rank_kernel_and_solve"
+      ]
+    },
+    {
+      "id": "PO-001",
+      "area": "polynomial",
+      "galois": "Poly([2, 0, 1], field=GF) uses descending coefficients",
+      "status": "different",
+      "zeebra": "Poly(GF(13), [1, 0, 2]) uses ascending coefficients",
+      "migration": "Retain Poly constructor and coefficients(); add explicit galois-style constructor/conversion.",
+      "tests": [
+        "bindings/python/tests/test_poly_construction.py::test_legacy_and_descending_construction"
+      ]
+    },
+    {
+      "id": "PO-002",
+      "area": "polynomial",
+      "galois": "Poly.coeffs and coefficients(order='asc'|'desc')",
+      "status": "supported",
+      "zeebra": "Poly.coeffs is a descending field array; coefficients(order) chooses direction",
+      "migration": "Use order=\"desc\" when exchanging with galois.",
+      "tests": [
+        "bindings/python/tests/test_poly_construction.py::test_array_roundtrip_and_mismatch"
+      ]
+    },
+    {
+      "id": "PO-003",
+      "area": "polynomial",
+      "galois": "Poly arithmetic, division, gcd, roots, evaluation",
+      "status": "partial",
+      "zeebra": "Prime Poly has full scalar operations; extension Poly has arithmetic, array evaluation, bounded roots and factor search",
+      "migration": "Match descending coefficient order explicitly; extension factor search has a 100000-candidate limit.",
+      "tests": [
+        "bindings/python/tests/test_poly_arrays.py::test_derivative_factor_roots_and_interpolation",
+        "bindings/python/tests/test_field_array_extension_linalg_poly.py::test_extension_polynomial_interpolation_roots_and_factorization"
+      ]
+    },
+    {
+      "id": "PO-004",
+      "area": "polynomial",
+      "galois": "Poly.Degrees, Poly.Str and other alternate constructors",
+      "status": "partial",
+      "zeebra": "Poly.Degrees, Roots and Random are available; Poly.Str is not",
+      "migration": "Use the available constructors and explicit coefficient order.",
+      "tests": [
+        "bindings/python/tests/test_poly_construction.py::test_sparse_roots_and_random"
+      ]
+    },
+    {
+      "id": "CO-001",
+      "area": "codes",
+      "galois": "ReedSolomon(n, k).H and BCH(n, k).H",
+      "status": "partial",
+      "zeebra": "LinearCode, ReedSolomon and BCHCode accept prime-field arrays for encoding, syndromes and bounded correction; code H properties are not bound",
+      "migration": "Match root, point order and coefficient order before comparing; construct H from the generator when needed.",
+      "tests": [
+        "bindings/python/tests/test_field_array_codes.py::test_reed_solomon_errors_erasures_and_scalar_oracle",
+        "bindings/python/tests/test_field_array_bch.py::test_binary_15_7_generator_word_and_two_error_correction"
+      ]
+    },
+    {
+      "id": "CO-002",
+      "area": "codes",
+      "galois": "BCH(n, k, systematic=True) with descending word order",
+      "status": "different",
+      "zeebra": "BCHCode(F, n, designed_distance) encodes ascending coefficients without systematic layout and returns root-field syndromes",
+      "migration": "Use galois.BCH(..., systematic=False), reverse message and word order, and supply matching root and offset.",
+      "tests": [
+        "bindings/python/tests/test_field_array_bch.py::test_binary_15_7_generator_word_and_two_error_correction"
+      ]
+    },
+    {
+      "id": "TR-001",
+      "area": "transforms",
+      "galois": "np.fft.fft(field_array), ntt(), intt()",
+      "status": "partial",
+      "zeebra": "Explicit ntt, intt and finite_convolve serve selected prime fields",
+      "migration": "Use explicit finite-field transforms and align the root and normalization; np.fft is not dispatched.",
+      "tests": [
+        "bindings/python/tests/test_field_array_transforms.py::test_ntt_matches_direct_finite_sum_and_inverse"
+      ]
+    },
+    {
+      "id": "ER-001",
+      "area": "errors",
+      "galois": "Invalid field order, entries, dtype and mixed-field operations raise errors",
+      "status": "partial",
+      "zeebra": "Array construction checks field, dtype width and integer entries; mixed fields raise InputError",
+      "migration": "Catch InputError, TypeError or ValueError for malformed arrays.",
+      "tests": [
+        "bindings/python/tests/test_field_array_construction.py::test_validation_before_narrowing_and_field_identity"
+      ]
+    },
+    {
+      "id": "ZE-001",
+      "area": "existing Zeebra",
+      "galois": "No direct counterpart for GF(p)(n) as FieldElement",
+      "status": "supported",
+      "zeebra": "GF(13)(5) constructs an immutable FieldElement and reduces integers modulo 13",
+      "migration": "Preserve exactly.",
+      "tests": [
+        "bindings/python/tests/test_galois_contract.py::test_existing_gf_scalar_matrix_polynomial_and_ring_calls"
+      ]
+    },
+    {
+      "id": "ZE-002",
+      "area": "existing Zeebra",
+      "galois": "No direct counterpart for Matrix(GF(p), rows)",
+      "status": "supported",
+      "zeebra": "Matrix(GF(13), [[1, 2], [3, 4]]) and Matrix[i, j] return scalar elements",
+      "migration": "Preserve exactly.",
+      "tests": [
+        "bindings/python/tests/test_galois_contract.py::test_existing_gf_scalar_matrix_polynomial_and_ring_calls"
+      ]
+    },
+    {
+      "id": "ZE-003",
+      "area": "existing Zeebra",
+      "galois": "No direct counterpart for PolynomialRing(GF(p,k), names)",
+      "status": "supported",
+      "zeebra": "PolynomialRing(GF(2, 2), ['x', 'y']) uses the existing coefficient field object",
+      "migration": "Preserve exactly.",
+      "tests": [
+        "bindings/python/tests/test_galois_contract.py::test_existing_gf_scalar_matrix_polynomial_and_ring_calls"
+      ]
+    }
   ]
 }

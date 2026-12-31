@@ -31,10 +31,24 @@ Tasks, ideal operations, rings as objects, the field, polynomial and matrix obje
 exceptions and the fields served are in
 [the Python guide](https://github.com/mfaulk/zeebra/blob/main/docs/guide/python.md).
 
-The optional NumPy bridge is installed with `pip install 'zeebra[numpy]'`. Its internal
-`zeebra._native.buffer_roundtrip` probe accepts native-endian integer ndarrays and returns an
-independent array with the same dtype and shape. It establishes the buffer ownership rules for
-the forthcoming field arrays; see the Python guide for the copy and error rules.
+The optional NumPy bridge is installed with `pip install 'zeebra[numpy]'`.
+`field_array_class(p)` constructs arrays with exact finite-field arithmetic; see
+the Python guide for field identity, buffer ownership and error rules.
+
+The [prime-field NumPy preview](https://github.com/mfaulk/zeebra/blob/main/docs/guide/prime-field-preview.md)
+has a runnable array, linear algebra and polynomial example, an installed-wheel coverage
+table, and a list of known differences from galois.
+
+The [galois 0.4.12 migration guide](https://github.com/mfaulk/zeebra/blob/main/docs/guide/galois-migration-0.4.12.md)
+shows constructor changes, extension encodings and coding conventions.
+
+Field arrays also feed `zeebra.LinearCode(generator=G)` or
+`zeebra.LinearCode(parity_check=H)` over GF(2) and GF(17), and
+`zeebra.ReedSolomon(F, n, k)` over GF(17) and GF(257). Codewords, syndromes,
+decoded messages and corrected words stay field arrays. The Python guide gives
+the matrix orientation, evaluation points and correction bounds.
+`BCHCode(F2, 15, 5, root_field=field_array_class(16), root=2)` exposes the
+binary BCH code with two-error correction and explicit root-field conventions.
 
 ## Building from a clone
 
