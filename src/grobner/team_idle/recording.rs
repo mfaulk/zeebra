@@ -572,7 +572,8 @@ mod tests {
         }
         assert!(!s.claim_phase_a.is_zero() && !s.symbolic.is_zero() && !s.bookkeeping.is_zero());
         assert!(!row(&report, Stage::PhaseA).seated.is_zero());
-        assert_eq!(row(&report, Stage::Select).seated, Duration::ZERO);
+        // Select's sort and criteria run on the team (#2628), from eight pending pairs in a test build.
+        assert!(!row(&report, Stage::Select).seated.is_zero());
         if s.pairs_team_blocks == 0 {
             assert_eq!(row(&report, Stage::Insert).seated, Duration::ZERO);
         } else {
