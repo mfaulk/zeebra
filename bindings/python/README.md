@@ -35,6 +35,10 @@ the Python guide for field identity, buffer ownership and error rules.
 The [prime-field NumPy preview](https://github.com/mfaulk/zeebra/blob/main/docs/guide/prime-field-preview.md)
 has a runnable array, linear algebra and polynomial example, an installed-wheel coverage
 table, and a list of known differences from galois.
+
+The [galois 0.4.12 migration guide](https://github.com/mfaulk/zeebra/blob/main/docs/guide/galois-migration-0.4.12.md)
+shows constructor changes, extension encodings and coding conventions.
+
 Field arrays also feed `zeebra.LinearCode(generator=G)` or
 `zeebra.LinearCode(parity_check=H)` over GF(2) and GF(17), and
 `zeebra.ReedSolomon(F, n, k)` over GF(17) and GF(257). Codewords, syndromes,

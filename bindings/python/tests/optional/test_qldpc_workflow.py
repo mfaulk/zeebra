@@ -30,8 +30,7 @@ def test_classical_code_adapter_matches_unmodified_qldpc():
     assert np.linalg.matrix_rank(check) == baseline.rank == 2
     assert generator.shape == baseline.generator.shape == (2, 4)
     assert np.asarray(generator.row_space()).tolist() == baseline.generator.row_space().tolist()
-    with pytest.raises(TypeError, match="numpy.any"):
-        np.any(check @ generator.T)
+    assert not np.any(check @ generator.T)
     assert not np.any(np.asarray(check @ generator.T))
     assert np.asarray(check.row_reduce()).tolist() == baseline.matrix.row_reduce().tolist()
 

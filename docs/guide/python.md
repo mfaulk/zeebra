@@ -8,6 +8,8 @@ PyO3, so the core crate gains no dependency.
 
 For a clean install and a runnable NumPy workflow, see the
 [prime-field preview](prime-field-preview.md).
+For users moving from galois 0.4.12, see the
+[versioned migration guide](galois-migration-0.4.12.md).
 
 An opt-in [qLDPC classical-code migration check](qldpc-migration-check.md) compares a pinned
 downstream workflow with the unmodified galois baseline and records the class-identity gaps.

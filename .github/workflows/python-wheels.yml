@@ -62,6 +62,7 @@ jobs:
           python -m pip install pytest '${{ matrix.numpy }}' bindings/python/dist/zeebra-*.whl
           python -m pytest bindings/python/tests --junitxml=bindings/python/preview-results.xml
           python bindings/python/generate_prime_preview_coverage.py bindings/python/preview-results.xml --output bindings/python/preview-coverage.md
+          python bindings/python/generate_galois_coverage.py --check --junit bindings/python/preview-results.xml
           if python -c 'from importlib.metadata import metadata; assert "sympy" in metadata("zeebra").get_all("Provides-Extra", [])'; then
             wheel=$(ls bindings/python/dist/zeebra-*.whl)
             python -m pip install "${wheel}[sympy]"
