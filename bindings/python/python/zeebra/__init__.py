@@ -60,6 +60,7 @@ __all__ = [
     "FieldElement",
     "Poly",
     "Matrix",
+    "field_array_class",
     "ZeebraError",
     "InputError",
     "UnsupportedError",
@@ -620,3 +621,4 @@ def parse_msolve(text):
 # Last, because the module takes this one's errors and helpers.
 from ._algebra import GF, FieldElement, Matrix, Poly  # noqa: E402
 from ._rings import Ideal, IdealComponent, PolynomialRing, RingElement  # noqa: E402
+from ._field_array import field_array_class  # noqa: E402

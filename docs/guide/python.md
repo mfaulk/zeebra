@@ -12,6 +12,34 @@ PyO3, so the core crate gains no dependency.
 pip install zeebra
 ```
 
+### Field array construction
+
+Install `zeebra[numpy]` to construct NumPy arrays tagged with a finite field:
+
+```python
+import numpy as np
+from zeebra import field_array_class
+
+F = field_array_class(13)
+values = F([[1, 2], [3, 4]])
+assert isinstance(values, F)
+assert np.asarray(values).tolist() == [[1, 2], [3, 4]]
+assert field_array_class(256) is field_array_class(2, 8)
+```
+
+The factory accepts a field order, a `(characteristic, degree)` pair as two arguments, or an
+existing `GF` object. Equivalent specifications return the same class. `modulus=` takes ascending
+coefficients for an extension field. The class exposes `characteristic`, `degree`, `order`,
+`is_prime_field`, `is_extension_field`, and supported `dtypes`. It accepts a scalar, list, or
+integer ndarray and provides `Zeros`, `Ones`, `Random(seed=...)`, `Identity`, and `Range`.
+
+Entries must already be in `[0, order)`; construction does not reduce them. Validation happens
+before conversion to the storage dtype. The default uses the smallest unsigned integer dtype
+that holds every residue, or object dtype for very wide orders. `np.asarray(values)` gives the raw
+integer residues; arithmetic on those raw values is ordinary integer arithmetic. Field array
+arithmetic and field-preserving indexing are added in later stages. The existing `GF(13)(14)`
+scalar constructor still reduces to 1.
+
 ### NumPy buffer bridge
 
 Install the optional NumPy support with `pip install 'zeebra[numpy]'`. The internal

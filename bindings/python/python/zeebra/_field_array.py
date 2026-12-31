@@ -1,0 +1,164 @@
+"""Field-specific NumPy array construction. Arithmetic is added in later stages."""
+
+import operator
+
+from . import InputError
+from ._algebra import GF, FieldElement
+
+_CLASSES = {}
+_BASE = None
+
+
+def _field_from_order(order):
+    order = operator.index(order)
+    if order < 2:
+        raise InputError("a field order must be at least 2")
+    # Test exact powers first, without trial-dividing enormous field orders.
+    for degree in range(8, 1, -1):
+        low, high = 2, 1 << ((order.bit_length() + degree - 1) // degree)
+        while low <= high:
+            root = (low + high) // 2
+            power = root**degree
+            if power == order:
+                return GF(root, degree)
+            if power < order:
+                low = root + 1
+            else:
+                high = root - 1
+    if order > 2**31 - 1:
+        raise InputError("integer field orders above 2^31 - 1 need an explicit GF object")
+    return GF(order)
+
+
+def _base_class(np):
+    global _BASE
+    if _BASE is None:
+
+        class FieldArray(np.ndarray):
+            """Base class for arrays whose class identifies their finite field."""
+
+            __array_priority__ = 1000
+            __array_ufunc__ = None
+
+            def __new__(cls, values, dtype=None, copy=True):
+                if isinstance(values, FieldArray) and type(values) is not cls:
+                    raise InputError("a field array belongs to a different field")
+                storage = _storage_dtype(np, cls.order, dtype)
+                source = np.asarray(values)
+                if source.size and source.dtype.kind not in "iuO":
+                    raise TypeError("field array entries must be integers")
+                entries = np.empty(source.shape, dtype=object)
+                for index, value in np.ndenumerate(source):
+                    if isinstance(value, FieldElement) and value.field != cls.field:
+                        raise InputError("an element belongs to a different field")
+                    try:
+                        entry = operator.index(value)
+                    except TypeError:
+                        raise TypeError("field array entries must be integers") from None
+                    if not 0 <= entry < cls.order:
+                        raise ValueError(f"field array entry {entry} is outside [0, {cls.order})")
+                    entries[index] = entry
+                if not copy and source.dtype == storage and source.dtype.kind in "iu":
+                    return source.view(cls)
+                return np.asarray(entries, dtype=storage).view(cls)
+
+            def __array_finalize__(self, obj):
+                pass
+
+            def __reduce__(self):
+                return (
+                    _restore_array,
+                    (self.field.characteristic, self.field.degree, self.field.modulus,
+                     self.field.name, self.tolist(), self.dtype.str),
+                )
+
+            @classmethod
+            def Zeros(cls, shape, dtype=None):
+                return cls(np.zeros(shape, dtype=_storage_dtype(np, cls.order, dtype)))
+
+            @classmethod
+            def Ones(cls, shape, dtype=None):
+                return cls(np.ones(shape, dtype=_storage_dtype(np, cls.order, dtype)))
+
+            @classmethod
+            def Identity(cls, size, dtype=None):
+                return cls(np.eye(operator.index(size), dtype=_storage_dtype(np, cls.order, dtype)))
+
+            @classmethod
+            def Range(cls, start, stop=None, step=1, dtype=None):
+                if stop is None:
+                    start, stop = 0, start
+                return cls(list(range(operator.index(start), operator.index(stop),
+                                      operator.index(step))), dtype=dtype)
+
+            @classmethod
+            def Random(cls, shape=(), seed=None, dtype=None):
+                rng = np.random.default_rng(seed)
+                # Python big integers are needed once the order exceeds int64.
+                if cls.order > 2**63 - 1:
+                    raise InputError("Random supports field orders up to 2^63 - 1")
+                return cls(rng.integers(0, cls.order, size=shape), dtype=dtype)
+
+        _BASE = FieldArray
+    return _BASE
+
+
+def _storage_dtype(np, order, dtype):
+    if dtype is None:
+        for candidate in (np.uint8, np.uint16, np.uint32, np.uint64):
+            if order - 1 <= np.iinfo(candidate).max:
+                return np.dtype(candidate)
+        return np.dtype(object)
+    result = np.dtype(dtype)
+    if result.kind == "O":
+        return result
+    if result.kind not in "iu":
+        raise TypeError("field array storage dtype must be an integer or object dtype")
+    if not result.isnative:
+        raise TypeError("field array storage dtype must use native byte order")
+    if np.iinfo(result).max < order - 1:
+        raise ValueError(f"dtype {result} cannot hold residues of order {order}")
+    return result
+
+
+def _restore_array(characteristic, degree, modulus, name, values, dtype):
+    field = GF(characteristic, degree, modulus=modulus, name=name or "a")
+    return field_array_class(field)(values, dtype=dtype)
+
+
+def field_array_class(field, degree=None, *, modulus=None, name="a"):
+    """Return a cached NumPy array class for a finite field.
+
+    ``field_array_class(256)`` and ``field_array_class(2, 8)`` share a class.
+    Importing NumPy is deferred until this factory is called.
+    """
+    import numpy as np
+
+    if isinstance(field, GF):
+        if degree is not None or modulus is not None or name != "a":
+            raise InputError("a GF object already specifies the field")
+        selected = field
+    elif degree is None and modulus is None:
+        selected = _field_from_order(field)
+    elif degree is None:
+        raise InputError("degree is required with an explicit modulus")
+    else:
+        selected = GF(field, degree, modulus=modulus, name=name)
+    key = selected._key()
+    if key not in _CLASSES:
+        base = _base_class(np)
+        label = f"FieldArray_{selected.characteristic}_{selected.degree}_{len(_CLASSES)}"
+        _CLASSES[key] = type(label, (base,), {
+            "field": selected,
+            "characteristic": selected.characteristic,
+            "degree": selected.degree,
+            "order": selected.order,
+            "is_prime_field": selected.degree == 1,
+            "is_extension_field": selected.degree > 1,
+            "dtypes": tuple(np.dtype(dtype) for dtype in (np.int8, np.int16, np.int32,
+                       np.int64, np.uint8, np.uint16, np.uint32, np.uint64, object)
+                       if dtype is object or
+                       selected.order - 1 <= np.iinfo(dtype).max),
+            "__module__": __name__,
+        })
+    return _CLASSES[key]
