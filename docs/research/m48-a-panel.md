@@ -1,8 +1,21 @@
 # M48 A: the standing panel on 0.12.0, every 32-worker cell in two sessions (#2625)
 
-**Verdict:** reference: VERDICT
-**Status:** M48 package A, #2625. SESSIONS_STATUS
-**Measured at:** Zeebra Z0 `8c8b6836a0e582c626f75b365193806cadbd0fe6` (tag `v0.12.0`), `m34_matrix` SHA-256 `a4b53f90…e387`, a `--release` build from an archive of the commit with no flag at run time ([`m48-a-baseline.md`](m48-a-baseline.md) §1); grobx 0.202.2 `4062aef6b7e226675071e2732f1f9d59ed50969d` through the scored driver of #2304 (`eba286ec…456d`); msolve 0.12.0 `ee8e27aa` (`dd49faeb…242f`); `comparand_arm` at `559a2b7f` (`7256d4c4…548e`). M45's column is [`m45-l-panel.md`](m45-l-panel.md)'s first session: Zeebra `1d0cf1e03a3961b9b8013c3313f8d113527fd61f`, the same comparand binaries. Bench host (Threadripper PRO 5995WX), `tools/bench-job` publication mode on CPUs 8–39 (CCDs 1–4, reserved by the drain), session 1 on 2026-12-30 (local, EST) and session 2 on SESSION2_DATE.
+**Verdict:** reference: on 0.12.0, Zeebra stands ahead of every comparand by more than at M45.
+Over M43's workstation rows, the geometric mean of Zeebra ÷ comparand at 1, 8 and 32 workers is:
+- against grobx, 0.555, 0.546 and 0.164 (M45: 0.905, 0.760, 0.224);
+- against msolve as it ships, 0.829, 0.437 and 0.338 (M45: 0.986, 0.688, 0.502);
+- against msolve `--signature-f4 0`, 1.198, 0.970 and 0.855 (M45: 1.369, 1.521, 1.346). Against
+  this arm the 8- and 32-worker means fall below 1 for the first time.
+
+On the cells both panels hold, the M48 mean is 0.49–0.73 of M45's in every arm and at every worker
+count. Every 32-worker cell was read in two sessions on different local days. Against grobx, 8 are
+ahead and 4 behind (the four AIR heights). Against msolve, 8 are ahead, 1 behind (bilinear 4×12)
+and 1 unstable (AIR height 1). Against `--signature-f4 0`, 2 are ahead, 6 behind and 2 unstable:
+planted MQ-20 at 2³¹ − 1 (0.815, then 1.000) and AIR height 1. The AIR chain's basis is still 2–5×
+behind grobx at every count, but it was 5–11× behind at M45. Zeebra and grobx agree on every
+digest. Package A used 6.17 of its 8 P620 hours, and the panel took 3.73 of them.
+**Status:** M48 package A, #2625. Both sessions complete: session 1 on 2026-12-30 (32-worker jobs 03:30–08:05 local), session 2 on 2026-12-31 (03:27–04:42 local).
+**Measured at:** Zeebra Z0 `8c8b6836a0e582c626f75b365193806cadbd0fe6` (tag `v0.12.0`), `m34_matrix` SHA-256 `a4b53f90…e387`, a `--release` build from an archive of the commit with no flag at run time ([`m48-a-baseline.md`](m48-a-baseline.md) §1); grobx 0.202.2 `4062aef6b7e226675071e2732f1f9d59ed50969d` through the scored driver of #2304 (`eba286ec…456d`); msolve 0.12.0 `ee8e27aa` (`dd49faeb…242f`); `comparand_arm` at `559a2b7f` (`7256d4c4…548e`). M45's column is [`m45-l-panel.md`](m45-l-panel.md)'s first session: Zeebra `1d0cf1e03a3961b9b8013c3313f8d113527fd61f`, the same comparand binaries. Bench host (Threadripper PRO 5995WX), `tools/bench-job` publication mode on CPUs 8–39 (CCDs 1–4, reserved by the drain), session 1 on 2026-12-30 (local, EST) and session 2 on 2026-12-31 (local).
 **Issue:** #2625; plan [`MILESTONE-PRODUCT-RATE.md`](../MILESTONE-PRODUCT-RATE.md) §3 A and §4; protocol §7.5. Records and manifests: [`research/2625-panel/`](../../research/2625-panel/README.md).
 
 ## 1. Declared before any attempt
@@ -73,7 +86,24 @@ second session over the same cells.
 
 | Rows | Comparand | Workers | Cells | M48 | M45 | Change | Session 2 |
 |---|---|--:|--:|--:|--:|--:|--:|
-MEANS_ROWS
+| workstation | grobx | 1 | 7 | 0.555 | 0.905 | 0.61 | – |
+| workstation | grobx | 8 | 8 | 0.546 | 0.760 | 0.72 | – |
+| workstation | grobx | 32 | 8 | 0.164 | 0.224 | 0.73 | 0.165 |
+| workstation | msolve | 1 | 5 | 0.829 | 1.348 | 0.62 | – |
+| workstation | msolve | 8 | 6 | 0.437 | 0.688 | 0.64 | – |
+| workstation | msolve | 32 | 6 | 0.338 | 0.502 | 0.67 | 0.345 |
+| workstation | msolve-f4 | 1 | 5 | 1.198 | 1.948 | 0.61 | – |
+| workstation | msolve-f4 | 8 | 6 | 0.970 | 1.521 | 0.64 | – |
+| workstation | msolve-f4 | 32 | 6 | 0.855 | 1.346 | 0.64 | 0.915 |
+| all | grobx | 1 | 11 | 1.128 | 1.975 | 0.57 | – |
+| all | grobx | 8 | 12 | 0.987 | 1.682 | 0.59 | – |
+| all | grobx | 32 | 12 | 0.419 | 0.727 | 0.58 | 0.424 |
+| all | msolve | 1 | 9 | 0.926 | 1.644 | 0.56 | – |
+| all | msolve | 8 | 10 | 0.573 | 1.099 | 0.52 | – |
+| all | msolve | 32 | 10 | 0.424 | 0.863 | 0.49 | 0.452 |
+| all | msolve-f4 | 1 | 9 | 1.915 | 3.397 | 0.56 | – |
+| all | msolve-f4 | 8 | 10 | 1.545 | 2.955 | 0.52 | – |
+| all | msolve-f4 | 32 | 10 | 1.037 | 1.789 | 0.58 | 1.155 |
 
 The comparand binaries are the same in both panels, so the change is Zeebra's, from M45's final
 tree to 0.12.0. That covers M46's packages (the second lane and the AIR chain's conventional
@@ -107,11 +137,83 @@ row is the only cell where M45 has a ratio and M48 does not.
 
 ## 3. Every 32-worker cell in two sessions
 
-SESSIONS_SECTION
+Every 32-worker cell was read again on 2026-12-31, from the same binaries, after the last session-1
+32-worker attempt on 2026-12-30 (local, EST). The session-2 jobs (`*-s2`) were staged and pushed
+before local midnight and submitted at 00:00. They waited behind package I's jobs and ran from 03:27
+to 04:42. Session 2 made 137 attempts. 129 are samples and 8 are msolve's refusals of the Goldilocks
+rows. None is flagged. Each standing below is protocol §7.5 rule 3: each session's Zeebra median
+divided by the comparand's fastest and slowest session medians. *Ahead* means every such ratio is
+below 1, *behind* means every one is above 1, and *unstable* means they fall on both sides.
+
+| Row | Comparand | Session 1 | Session 2 | Against fastest / slowest | Standing |
+|---|---|--:|--:|--:|---|
+| planted MQ-20, 2³¹ − 1 | grobx | 0.207 [0.206, 0.218] (3) | 0.234 [0.227, 0.251] (3) | 0.207 / 0.234 | ahead |
+| planted MQ-20, 2³¹ − 1 | msolve | 0.274 [0.219, 0.279] (3) | 0.296 [0.293, 0.310] (3) | 0.276 / 0.293 | ahead |
+| planted MQ-20, 2³¹ − 1 | msolve-f4 | 0.815 [0.782, 1.015] (3) | 1.000 [0.951, 1.104] (3) | 0.811 / 1.003 | **unstable** |
+| planted MQ-20, GF(31) | grobx | 0.243 [0.233, 0.270] (3) | 0.233 [0.180, 0.258] (3) | 0.235 / 0.243 | ahead |
+| planted MQ-20, GF(31) | msolve | 0.256 [0.247, 0.289] (3) | 0.271 [0.238, 0.278] (3) | 0.257 / 0.281 | ahead |
+| planted MQ-20, GF(31) | msolve-f4 | 1.277 [1.185, 1.654] (3) | 1.207 [1.173, 1.393] (3) | 1.219 / 1.269 | behind |
+| planted MQ-20, GF(31), held-out seed | grobx | 0.247 [0.234, 0.261] (9) | 0.254 [0.239, 0.271] (9) | 0.240 / 0.260 | ahead |
+| planted MQ-20, GF(31), held-out seed | msolve | 0.282 [0.261, 0.305] (9) | 0.271 [0.250, 0.296] (9) | 0.267 / 0.291 | ahead |
+| planted MQ-20, GF(31), held-out seed | msolve-f4 | 1.393 [1.178, 1.700] (9) | 1.786 [1.118, 1.933] (9) | 1.345 / 1.772 | behind |
+| MQ-14, BabyBear | grobx | 0.194 [0.184, 0.199] (3) | 0.193 [0.190, 0.197] (3) | 0.191 / 0.196 | ahead |
+| MQ-14, BabyBear | msolve | 0.222 (1) | 0.217 (1) | 0.217 / 0.222 | ahead |
+| MQ-14, BabyBear | msolve-f4 | 0.280 (1) | 0.273 (1) | 0.273 / 0.280 | ahead |
+| MQ-13, Goldilocks | grobx | 0.159 [0.154, 0.161] (3) | 0.158 [0.154, 0.163] (3) | 0.155 / 0.157 | ahead |
+| MinRank d=3 q=8, GF(32003) | grobx | 0.109 [0.109, 0.110] (3) | 0.107 [0.106, 0.110] (3) | 0.107 / 0.109 | ahead |
+| MinRank d=3 q=8, GF(32003) | msolve | 0.262 (1) | 0.269 (1) | 0.259 / 0.271 | ahead |
+| MinRank d=3 q=8, GF(32003) | msolve-f4 | 0.319 (1) | 0.296 (1) | 0.296 / 0.319 | ahead |
+| bilinear 4×12, BabyBear | grobx | 0.041 (1) | 0.040 (1) | 0.040 / 0.041 | ahead |
+| bilinear 4×12, BabyBear | msolve | 1.289 [1.126, 1.323] (3) | 1.334 [1.146, 1.378] (3) | 1.290 / 1.334 | behind |
+| bilinear 4×12, BabyBear | msolve-f4 | 3.010 [2.472, 3.255] (3) | 3.365 [2.892, 3.376] (3) | 3.010 / 3.361 | behind |
+| Poseidon2 R_P = 3, Goldilocks | grobx | 0.299 (1) | 0.298 (1) | 0.295 / 0.302 | ahead |
+| AIR chain height 1, BabyBear | grobx | 1.951 [1.925, 2.023] (3) | 2.005 [1.991, 2.074] (3) | 1.956 / 2.005 | behind |
+| AIR chain height 1, BabyBear | msolve | 0.557 [0.534, 0.861] (3) | 1.225 [0.529, 1.304] (3) | 0.557 / 1.226 | **unstable** |
+| AIR chain height 1, BabyBear | msolve-f4 | 0.804 [0.511, 0.944] (3) | 1.180 [0.427, 1.633] (3) | 0.816 / 1.167 | **unstable** |
+| AIR chain height 2, BabyBear | grobx | 2.886 [2.863, 2.900] (3) | 2.889 [2.840, 2.982] (3) | 2.851 / 2.929 | behind |
+| AIR chain height 2, BabyBear | msolve | 0.857 [0.714, 0.886] (3) | 0.674 [0.473, 0.851] (3) | 0.672 / 0.866 | ahead |
+| AIR chain height 2, BabyBear | msolve-f4 | 1.861 [1.848, 3.015] (3) | 1.749 [1.155, 1.802] (3) | 1.731 / 1.889 | behind |
+| AIR chain height 3, BabyBear | grobx | 2.954 (1) | 3.005 (1) | 2.954 / 3.005 | behind |
+| AIR chain height 3, BabyBear | msolve | 0.531 (1) | 0.464 (1) | 0.459 / 0.537 | ahead |
+| AIR chain height 3, BabyBear | msolve-f4 | 1.369 (1) | 1.755 (1) | 1.369 / 1.755 | behind |
+| AIR chain height 4, BabyBear | grobx | 3.459 (1) | 3.586 (1) | 3.459 / 3.586 | behind |
+| AIR chain height 4, BabyBear | msolve | 0.500 (1) | 0.549 (1) | 0.500 / 0.549 | ahead |
+| AIR chain height 4, BabyBear | msolve-f4 | 1.796 (1) | 1.985 (1) | 1.796 / 1.985 | behind |
+
+| Comparand | Ahead | Behind | Unstable |
+|---|--:|--:|--:|
+| grobx | 8 | 4 | 0 |
+| msolve | 8 | 1 | 1 |
+| msolve-f4 | 2 | 6 | 2 |
+
+- **Three cells are unstable.** All three are against msolve, whose own medians moved between
+  sessions while Zeebra's held:
+  - planted MQ-20 at 2³¹ − 1 against `--signature-f4 0`: 0.815, then 1.000. msolve went from 3.67 s
+    to 3.11 s, and Zeebra from 2.98 s to 3.12 s.
+  - AIR height 1 against msolve as it ships: 0.557, then 1.225. msolve went from 0.44 s to 0.20 s,
+    and Zeebra read 0.245 s both days.
+  - AIR height 1 against `--signature-f4 0`: 0.804, then 1.180.
+- **Every grobx standing held.** Zeebra is ahead of grobx on the eight workstation rows and behind
+  it on the four AIR heights. The session-to-session change is at most 13% (MQ-20 at 2³¹ − 1,
+  0.207 then 0.234).
+- **The workstation means hardly move.** At 32 workers they are 0.164 / 0.165 against grobx,
+  0.338 / 0.345 against msolve and 0.855 / 0.915 against `--signature-f4 0`, sessions 1 / 2.
 
 ## 4. Budget
 
-BUDGET_SECTION
+Child wall on the P620, every solver, summed from the attempts' `process_wall_ns`:
+
+| Part | Jobs | Attempts | Hours |
+|---|--:|--:|--:|
+| Panel, session 1 | 10 | 340 | 2.86 |
+| Panel, session 2 | 5 | 137 | 0.87 |
+| **Panel** | 15 | 477 | **3.73** (declared at 6.59) |
+| #2624: floor, guards, `katsura-13`, baseline cells ([`m48-a-baseline.md`](m48-a-baseline.md)) | 14 | 1,295 | 2.44 |
+| **Package A** | 29 | 1,772 | **6.17 of 8** |
+
+The panel used 57% of its declared walls, which are M43's, and package A stays inside its 8 hours, so
+nothing came from the reserve. The baseline note's hour model estimated session 2 at 0.87 hours,
+and it took 0.868.
 
 ## 5. What this read does not say
 
