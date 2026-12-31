@@ -1,0 +1,140 @@
+{
+ "schema": "bench-job-manifest-v1",
+ "mode": "publication",
+ "context": {
+  "issue": 2631,
+  "agent": "agent-ae21f7656d008a5e0@research/2631-m48-integration",
+  "job": "m48-i-guards-s2-reread"
+ },
+ "arms": [
+  {
+   "name": "guard32-z0",
+   "library": "zeebra",
+   "contract": "T-GB",
+   "configuration": "dispatcher",
+   "commit": "8c8b6836a0e582c626f75b365193806cadbd0fe6",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/a4b53f905b4ed8bc9d53fcca1ea6c62343de1758d41ba101945d6bb67dcae387/m34_matrix",
+   "sha256": "a4b53f905b4ed8bc9d53fcca1ea6c62343de1758d41ba101945d6bb67dcae387",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 8c8b6836a0e582c626f75b365193806cadbd0fe6 | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix; layout N: cargo rustc --release --locked -j24 --example m34_matrix -- -C link-arg=-Wl,--shuffle-sections=.text*=N (tools/guard_protocol.py build)"
+   },
+   "workers": [
+    32
+   ],
+   "instances": [
+    "babybear/eco-13",
+    "babybear/gen-chandrasekhar-h-13",
+    "w59/gen-chandrasekhar-h-11"
+   ],
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--wall-s",
+    "300",
+    "--engine",
+    "adaptive"
+   ]
+  },
+  {
+   "name": "guard32-final",
+   "library": "zeebra",
+   "contract": "T-GB",
+   "configuration": "dispatcher",
+   "commit": "f68e790b2cbbabfb5a6973754d007cd1541f469e",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/07956ecfaa07ba7179c2c79282842b90f63f242760ec35f7ebbc27c5e062f083/m34_matrix",
+   "sha256": "07956ecfaa07ba7179c2c79282842b90f63f242760ec35f7ebbc27c5e062f083",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive f68e790b2cbbabfb5a6973754d007cd1541f469e | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix; layout N: cargo rustc --release --locked -j24 --example m34_matrix -- -C link-arg=-Wl,--shuffle-sections=.text*=N (tools/guard_protocol.py build)"
+   },
+   "workers": [
+    32
+   ],
+   "instances": [
+    "babybear/eco-13",
+    "babybear/gen-chandrasekhar-h-13",
+    "w59/gen-chandrasekhar-h-11"
+   ],
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--wall-s",
+    "300",
+    "--engine",
+    "adaptive"
+   ]
+  }
+ ],
+ "instances": [
+  {
+   "name": "babybear/eco-13",
+   "params": {
+    "id": "eco-13@babybear"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/87054ff23a6163dd8e4e5a84e060cee35b9c7b264223f1e083a6c3bf9fdaaac7/babybear__eco-13.record.record.json",
+     "sha256": "87054ff23a6163dd8e4e5a84e060cee35b9c7b264223f1e083a6c3bf9fdaaac7"
+    }
+   }
+  },
+  {
+   "name": "babybear/gen-chandrasekhar-h-13",
+   "params": {
+    "id": "gen-chandrasekhar-h-13@babybear"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/c28fdb7fb90046d901f3ed66b17405996699b86608119abe51988d73fc37c89a/babybear__gen-chandrasekhar-h-13.record.record.json",
+     "sha256": "c28fdb7fb90046d901f3ed66b17405996699b86608119abe51988d73fc37c89a"
+    }
+   }
+  },
+  {
+   "name": "w59/gen-chandrasekhar-h-11",
+   "params": {
+    "id": "gen-chandrasekhar-h-11@w59"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/b6ba7cc21f2917e3b4da815fbdcac47999c5c3866b35e58ef5783728e46a1bab/w59__gen-chandrasekhar-h-11.record.record.json",
+     "sha256": "b6ba7cc21f2917e3b4da815fbdcac47999c5c3866b35e58ef5783728e46a1bab"
+    }
+   }
+  }
+ ],
+ "run": {
+  "workers": [
+   32
+  ],
+  "cpus": "8-39",
+  "placement": "whole-ccd",
+  "repetitions": 2,
+  "interleave": "rotate",
+  "seeds": [
+   0
+  ],
+  "retries": 0,
+  "mode_wait_seconds": 1800,
+  "limits": {
+   "wall_seconds": 330,
+   "kill_after_seconds": 30,
+   "rss_bytes": 68719476736,
+   "memory_max_bytes": 73014444032,
+   "live_bytes": null,
+   "output_bytes": 1073741824,
+   "aggregate_wall_seconds": 461
+  }
+ }
+}
