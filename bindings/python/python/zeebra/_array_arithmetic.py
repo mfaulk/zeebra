@@ -6,6 +6,28 @@ from . import InputError, _native
 from ._algebra import FieldElement
 
 
+def _wide_prime_op(operation, modulus, left, right=None, exponents=None):
+    """Exact Python-integer lane for the named primes wider than Rust's slice lane."""
+    if operation == "pow_each":
+        return [pow(int(value), exponent, modulus)
+                for value, exponent in zip(left, exponents)]
+    if operation == "neg":
+        return [(-int(value)) % modulus for value in left]
+    if operation == "reciprocal":
+        if any(int(value) == 0 for value in left):
+            raise ZeroDivisionError("division by zero in a field array")
+        return [pow(int(value), -1, modulus) for value in left]
+    if operation == "div" and any(int(value) == 0 for value in right):
+        raise ZeroDivisionError("division by zero in a field array")
+    arithmetic = {
+        "add": lambda a, b: (a + b) % modulus,
+        "sub": lambda a, b: (a - b) % modulus,
+        "mul": lambda a, b: (a * b) % modulus,
+        "div": lambda a, b: a * pow(b, -1, modulus) % modulus,
+    }
+    return [arithmetic[operation](int(a), int(b)) for a, b in zip(left, right)]
+
+
 def array_ufunc(self, ufunc, method, *inputs, **kwargs):
     import numpy as np
 
@@ -106,21 +128,30 @@ def array_ufunc(self, ufunc, method, *inputs, **kwargs):
                 raise OverflowError("power exponent does not fit i64")
             entries.append(power)
         safe_base = np.where(mask, base, 1)
-        residues = _native.prime_slice_op(
-            "pow_each", cls.characteristic,
-            np.asarray(safe_base, dtype=np.uint32).ravel().tolist(),
-            exponents=entries,
-        )
+        if cls.characteristic > 2**31 - 1:
+            residues = _wide_prime_op("pow_each", cls.characteristic,
+                                      safe_base.ravel(), exponents=entries)
+        else:
+            residues = _native.prime_slice_op(
+                "pow_each", cls.characteristic,
+                np.asarray(safe_base, dtype=np.uint32).ravel().tolist(),
+                exponents=entries,
+            )
         result = np.asarray(residues, dtype=self.dtype).reshape(shape)
     else:
         broadcast = np.broadcast_arrays(*values)
         left = np.where(mask, broadcast[0], 1)
         right = np.where(mask, broadcast[1], 1) if len(broadcast) == 2 else None
-        residues = _native.prime_slice_op(
-            binary.get(ufunc, unary.get(ufunc)), cls.characteristic,
-            np.asarray(left, dtype=np.uint32).ravel().tolist(),
-            None if right is None else np.asarray(right, dtype=np.uint32).ravel().tolist(),
-        )
+        operation = binary.get(ufunc, unary.get(ufunc))
+        if cls.characteristic > 2**31 - 1:
+            residues = _wide_prime_op(operation, cls.characteristic, left.ravel(),
+                                      None if right is None else right.ravel())
+        else:
+            residues = _native.prime_slice_op(
+                operation, cls.characteristic,
+                np.asarray(left, dtype=np.uint32).ravel().tolist(),
+                None if right is None else np.asarray(right, dtype=np.uint32).ravel().tolist(),
+            )
         result = np.asarray(residues, dtype=self.dtype).reshape(shape)
 
     if output is not None:
