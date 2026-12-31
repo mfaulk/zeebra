@@ -78,11 +78,29 @@ attempts' `process_wall_ns` (`tables.py ledger`).
 | `prefreeze-layout2` | `d26a0185c609` | pre-freeze | 108 | 1 | 3,939 |
 | `prefreeze-layout-reread` | `59d1ac8bea1b` | pre-freeze | 12 | 0 | 6 |
 | `prefreeze-layout2-reread` | `2cce5618c699` | pre-freeze | 6 | 0 | 9 |
+| `wide-s1` | `41d212de4348` | 1 | 72 | 2 | 673 |
+| `wide-s1-reread` | `e766b6e0bbea` | 1 | 4 | 0 | 13 |
+| `air` | `84d7a4c0efbc` | 1 | 72 | 0 | 1,139 |
+| `air-comparands` | `4c39e59cd7a9` | 1 | 95 (stopped: aggregate wall) | 0 | 1,818 |
+| `air-comparands-rest` | `fc973338cb9a` | 1 | 24 | 0 | 463 |
+| `b8bb-s1` | `55b6c7ae29ee` | 1 | 6 | 0 | 2,938 |
+| `b8gl-s1` | `6880986848db` | 1 | 6 | 0 | 6,983 |
+| `wide-s2` | `316251fc2043` | 2 | 36 | 6 | 247 |
+| `wide-s2-reread-mq` | `38203948705b` | 2 | 10 | 0 | 32 |
+| `wide-s2-reread-h412` | `e706eceaa76e` | 2 | 2 | 0 | 21 |
+| `guards-s2` | `48080f12c1fe` | 2 | 144 | 4 | 459 |
+| `guards-s2-reread` | `7533f8b5fdf3` | 2 | 12 | 0 | 30 |
+| `guards-s2-layout` | `a069d3d44d91` | 2 | 216 | 1 | 279 |
+| `guards-s2-layout-reread` | `795f5142192e` | 2 | 6 | 1 | 12 |
+| `b8bb-s2` | `068e33e72239` | 2 | 6 | 0 | 2,960 |
+| `b8gl-s2` | `613db4dac99d` | 2 | 6 | 0 | 6,987 |
 
 The pre-freeze check ran 2026-12-30 from 13:40 to 16:45 local (EST). `gate.md` is
 `guard_protocol.py gate prefreeze-records.jsonl.gz reread-records.jsonl.gz layout-records.jsonl.gz
 --num final --den z0 --floor floor-z0.json`, which exits 0. The candidate was then frozen: tag
-`measured/m48-final-tree`.
+`measured/m48-final-tree`. Session 1 ran 2026-12-30 from 16:46 to 21:05 local; session 2 was
+submitted by a timed loop at 00:00 on 2026-12-31, a later local day than every session-1 attempt,
+and ran to 05:05 beside M48 A's panel jobs. 9.26 hours of child wall in all.
 
 ## Changed after staging
 
@@ -101,6 +119,15 @@ Every job below was written, committed and pushed before its first attempt.
   one re-read, is what was followed.
 - One flagged attempt of the `prefreeze` job's peak rows (MQ-20 at 32 workers, a bench clock 3.4%
   off) left that cell at two pairs. It is a peak read, not a guard, and was not re-read.
+- **`wide-s1-reread`**, **`wide-s2-reread-mq`**, **`wide-s2-reread-h412`**: the scored cells a
+  flagged attempt left under nine pairs, each read once more in its own session.
+- **`air-comparands-rest`**: `air-comparands` stopped on its aggregate wall at 95 of 108 attempts
+  (`bench-job` refuses an attempt when the spent child wall plus one attempt cap would pass the
+  budget, and the estimate did not cover the cap); its last two repetitions, same arms.
+- **`guards-s2`**, declared after the freeze and before session 2, with its re-read of three short
+  cells, a layout read of the four cells it left due, and one repetition more of
+  `w59/mq-full-12-s0`'s layout read, which a flag left at eight; the re-read lost the same
+  repetition again, so the cell holds eight and `gate` decides it on its default links (#2658).
 - **The pre-freeze check is four jobs, not one.** `bench-job` takes one repetition count a job, so
   the screen with the scored rows' peaks (three), the declared layout read (nine) and 8×8's peak
   (one pair) were submitted together as three jobs.
@@ -115,6 +142,9 @@ Every job below was written, committed and pushed before its first attempt.
 | `tables.py` | `extract`, `tables`, `scored`, `comparands`, `flagged`, `ledger` |
 | `prefreeze-records.jsonl.gz`, `reread-records.jsonl.gz`, `layout-records.jsonl.gz`, `prefreeze-b8-records.jsonl.gz` | one line an attempt of the pre-freeze jobs |
 | `gate.md` | the guard gate's table over the pre-freeze records |
+| `records-s1.jsonl.gz`, `records-s2.jsonl.gz`, `guards-s2-records.jsonl.gz` | one line an attempt of each session's Zeebra jobs |
+| `comparands.jsonl.gz`, `comparands.md` | the AIR comparand jobs, by #2279's extraction, and their table |
+| `scored-s1.md`, `scored-s2.md`, `tables-s1.md`, `tables-s2.md`, `gate-s2.md` | the scored cells, each session's tables, the second session's guard gate |
 | `build-final.json` | the candidate's three links, as `guard_protocol.py build` wrote it |
 | `floor-z0.json` | M48 A's publication floor, the protocol's `floor` output |
 | `comparand-arms.json` | the grobx and msolve arms, from M48 A's panel |

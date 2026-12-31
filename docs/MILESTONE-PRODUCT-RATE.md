@@ -1,6 +1,6 @@
 # M48 — Product Rate
 
-**Status:** planned 2026-12-29. Tracker [#2632](https://github.com/mfaulk/zeebra/issues/2632).
+**Status:** planned 2026-12-29; integration read on the final tree 2026-12-30 and 31 (§6), the panel on the final tree pending. Tracker [#2632](https://github.com/mfaulk/zeebra/issues/2632).
 
 **Measured at:** `fdc3dc22` (M46's final tree, released as 0.12.0) beside Z0 `4d6333ae`
 (`v0.11.0`) for the [M46 integration read](MILESTONE-WORKING-CORES.md#6-integration-report-2460),
@@ -167,3 +167,132 @@ what was built, W's gains, N's projection, the guards and memory results, both s
 32-worker ranking, each tier clause, the budget ledger and the deviations. It rewrites the
 standing paragraph of the [status page](guide/status.md), regenerates the research index, tags
 the measured commits and releases 0.13.0.
+
+## 6. Integration report (#2631)
+
+**Measured at:** the final tree `f68e790b2cbbabfb5a6973754d007cd1541f469e` (tag `measured/m48-final-tree`, `m34_matrix` SHA-256 `07956ecfaa07ba7179c2c79282842b90f63f242760ec35f7ebbc27c5e062f083`) beside Z0 `8c8b6836a0e582c626f75b365193806cadbd0fe6` (tag `v0.12.0`, `a4b53f90…e387`); the bench host, `tools/bench-job` publication mode on CCDs 1–4, `--release` builds from a `git archive` of each commit. The figures are [`m48-i-integration.md`](research/m48-i-integration.md)'s. The panel on Z0 is M48 A's (#2625, draft PR #2636); the panel on the final tree is not read yet (§6.10).
+
+**M48 scores Minimum on the evidence in hand, pending the panel.** The pre-freeze check passed the guard gate on its first read and the tree was frozen once. On the no-flag final tree against Z0, held-out bilinear 4×12 at 32 workers reads **0.887** and **0.881** on nine pairs in each of two sessions, against *Successful*'s 0.85: missed. Planted MQ-20 at 2³¹ − 1 at 8 workers reads **0.987**, against 0.80: missed, because P's one build was a measured rejection. The AIR chain's basis is 1.43–1.64 times faster at 8 workers and now **ahead of msolve as it ships at every height** (0.972 at height 1, 0.630 at height 2): met. grobx is within 2× at height 1 only, so that *Strong* clause is missed. Bilinear 8×8 reads 0.941 at BabyBear and 0.989 at Goldilocks in both sessions, so it does not regress. *Minimum* holds once M48 A's panel publishes its second session (#2636). The panel on the final tree, which decides *Strong*'s and *Exceptional*'s panel clauses, waits on that merge; on Z0 the panel's mean against msolve `--signature-f4 0` is already 0.970 at 8 workers and 0.855 at 32 in one session.
+
+### 6.1 Frozen revisions and pins
+
+| What | Commit | `m34_matrix` SHA-256 | Tag |
+|---|---|---|---|
+| Z0, 0.12.0 | `8c8b6836` | `a4b53f90…e387`, relinks `1233e7af…5fad`, `e1c034fb…801c` | `v0.12.0` |
+| Final tree, released as 0.13.0 | `f68e790b` | `07956ecf…f083`, relinks `484d4d55…688e`, `a76fcedf…7b2c` | `measured/m48-final-tree` |
+| P's rejected build (#2626) | `91dd73d6` | `57dfbe3c…9780` | `measured/2626-band-u32` |
+| S's census instrument (#2627) | `04571a22` | | `measured/2627-census` |
+| S's build, development read (#2628) | `c019245b` | `b09dc106…8393` | `measured/2628-batch-team` |
+
+Comparands: grobx 0.202.2 `4062aef6` through the scored driver `eba286ec…456d`; msolve 0.12.0 `ee8e27aa` (`dd49faeb…242f`); `comparand_arm` `7256d4c4…548e` (`559a2b7f`). Both were still the latest stable releases when Z0 was frozen (M48 A's baseline note, #2624). `main` gained one source change while the final tree was built (#2656, `d5b5a8bd`); it is not in the frozen tree.
+
+### 6.2 P's attribution and what was built from it
+
+[`1970-product-attribution.md`](research/1970-product-attribution.md): on the route 0.12.0 ships, the product gap to msolve's conventional F4 is the elimination kernel's inner loop. Zeebra's band kernel spends 1.16–1.19 cycles a coefficient product at 2³¹ − 1 against msolve's 0.64–0.67, at 1, 8 and 32 workers alike, and the difference follows the accumulator's width (8-byte cells against 4-byte Shoup-reduced ones). The one build was a 32-bit band cell, projected at 1.56× on planted MQ-20 at 8 workers. [`2626-band-u32.md`](research/2626-band-u32.md): **rejected**. It cost 1.38 cycles a product against 1.17 and read 1.139 of Z0 on the clock; the band's step is bound by its instructions and the pivot stream, not by the cell's width. The code was reverted. Planted MQ-20 at 2³¹ − 1 at 8 workers reads **0.987** of Z0 on the final tree (§6.7).
+
+### 6.3 S's census and what was built
+
+[`m48-s-census.md`](research/m48-s-census.md): at 32 workers the held-out bilinear 4×12 call ran 5.44 s of its 10.59 s with exactly one thread computing. Select, the ranked pass, insert, the symbolic stage, setup and the serial pass held most of it; select and setup were serial only as written. Run on the team they projected the call at 0.847–0.868 of Z0, under the 0.90 build gate. [`m48-s-batch-team.md`](research/m48-s-batch-team.md) built that (#2628, PR #2657). Scored: **0.887** and 0.881 at 32 workers, 0.941 at 8; bilinear 8×8 0.941 at BabyBear and 0.989 at Goldilocks, so it does not regress. The ranked pass's one thread is the next candidate, and it needs a soundness argument first (census §3).
+
+### 6.4 W's gains
+
+[`m48-w-air-small-heights.md`](research/m48-w-air-small-heights.md) put the AIR chain's deficit to msolve at small heights in the work before the first batch; [`2522-sparse-basis-terms.md`](research/2522-sparse-basis-terms.md) keeps a wide ring's basis terms as sparse keys. Scored on the final tree at 8 workers, nine pairs:
+
+| AIR chain basis, 8 workers | Height 1 | Height 2 | Height 3 | Height 4 |
+|---|--:|--:|--:|--:|
+| Final ÷ Z0 | 0.678 | 0.624 | 0.701 | 0.610 |
+| Times faster | 1.47 | 1.60 | 1.43 | 1.64 |
+| Peak ratio, median | 0.964 | 0.921 | 1.000 | 0.893 |
+| Final ÷ msolve as it ships | 0.972 | 0.630 | 0.443 | 0.360 |
+| Final ÷ grobx | 1.612 | 2.106 | 2.339 | 2.407 |
+
+Digests unchanged. Zeebra is now ahead of msolve as it ships at every height. grobx leads at every height, within 2× at height 1 only. The narrow guards pass (§6.6).
+
+### 6.5 N's projection
+
+[`m48-n-9x9-projection.md`](research/m48-n-9x9-projection.md): the corrected model projects bilinear 9×9 at BabyBear at 27,900 s (7.7 h) at 32 workers with a peak of 301–399 GiB, checked by a probe to the end of degree 9 (848.6 s measured against 847 s modelled). The go rule was 3.5 h: **no-go**, no four-hour attempt, #2137 stays open.
+
+### 6.6 Guards and memory on the final tree
+
+| Workers | Session | Cells | Lowest | Highest, default links | Layout reads | Set mean (bar 1.01) | `gate` |
+|--:|--:|--:|--:|--:|---|--:|---|
+| 1 | 1 | 24 | 0.990 | 1.022 | 2, both layout moves (1.005, 1.007) | 0.999 | pass |
+| 8 | 1 | 24 | 0.895 | 1.016 | 1, `mq-full-11-s0` 1.008 | 0.968 | pass |
+| 32 | 1 | 24 | 0.893 | 1.009 | 1, `mq-full-11-s0` 1.012 | 0.968 | pass |
+| 32 | 2 | 24 | 0.893 | 1.021 | 4, one layout move, three pass | 0.970 | pass |
+
+- **Every cell passes under #2590's protocol in both sessions.** The cell #2628 left due,
+  `babybear/mq-full-11-s0`, reads 1.008 at 8 workers and 1.012 at 32 averaged over three links of
+  each tree. 49 of the session-1 cells read at or under Z0.
+- **Memory.** Median paired peak ratio at most 1.05 on every scored cell (8×8 at BabyBear 1.048,
+  worst pair 1.050); the held-out 4×12 0.82–0.87, the AIR chain 0.89–1.00, Goldilocks 8×8 0.91–0.94.
+  Inside 1.10 and 1.25.
+- **Digests.** One basis digest a row on every row of every job, every arm and link, both
+  sessions. No completed rung regresses to a stop. No attempt recorded a compiler.
+
+### 6.7 Both sessions of every 32-worker ranking
+
+Final ÷ Z0, session 1 on 2026-12-30 and session 2 on 2026-12-31:
+
+| Cell at 32 workers | Pairs a session | Session 1 [95%] | Session 2 [95%] | Bar | Same side in both |
+|---|--:|--:|--:|---|---|
+| held-out bilinear 4×12 s8014, BabyBear | 9 | 0.887 [0.884, 0.890] | 0.881 [0.873, 0.884] | 0.85, 0.75 | yes: missed |
+| planted MQ-20, 2³¹ − 1 | 9 | 0.955 [0.914, 0.983] | 0.958 [0.937, 0.987] | none | yes |
+| bilinear 8×8 s1, BabyBear | 3 | 0.941 [0.936, 0.943] | 0.941 [0.936, 0.945] | must not regress | yes: held |
+| bilinear 8×8 s1, Goldilocks | 3 | 0.989 [0.984, 0.991] | 0.989 [0.981, 0.989] | none | yes |
+| the 24 guard rows | 3 | `gate` pass | `gate` pass | protocol §7.6 | yes |
+
+At 8 workers (one session): planted MQ-20 0.987, held-out 4×12 0.941. T32 ÷ T8 on the held-out row
+is 0.590 on the final tree and 0.626 on Z0. The panel's 32-worker cells on Z0 are M48 A's, in two
+sessions; on the final tree they are not read (§6.10).
+
+### 6.8 Tier clauses
+
+| Tier | Clause | Result |
+|---|---|---|
+| Minimum | the panel on 0.12.0 with both sessions of every 32-worker cell and its means | pending #2636: session 2 read on 2026-12-31 |
+| Minimum | #1970's attribution and S's census with each candidate's projected saving | met |
+| Minimum | the guard protocol merged and used | met |
+| Minimum | no scored read beside a compile or another timing | met |
+| Successful | planted MQ-20 at 2³¹ − 1 at 8 workers ≤ 0.80, nine pairs | **missed**: 0.987 |
+| Successful | held-out 4×12 at 32 workers ≤ 0.85, nine pairs in each of two sessions | **missed**: 0.887 and 0.881 |
+| Successful | AIR heights 1 and 2 at 8 workers not behind msolve as it ships | met: 0.972 and 0.630 |
+| Strong | the panel's mean against msolve `--signature-f4 0` ≤ 1.15 at 8 and at 32 workers | open: the panel on the final tree is not read (Z0, session 1: 0.970 and 0.855) |
+| Strong | AIR heights 1–4 within 2× of grobx at 8 workers | **missed**: 1.61, 2.11, 2.34, 2.41 |
+| Strong | held-out 4×12 at 32 workers ≤ 0.75 | **missed** |
+| Exceptional | 9×9 inside 4 h at 32 workers, or the panel's mean against msolve `--signature-f4 0` ≤ 1.0 at 32 workers | 9×9: N's no-go; the panel clause open (Z0, session 1: 0.855) |
+| every tier | the guard gate passing | met, both sessions |
+
+**Scored: Minimum, pending the panel's publication.** *Successful* is missed on two clauses that the panel cannot change. *Strong* and *Exceptional* have one panel clause each that is open, and are missed or not attempted on every other clause.
+
+### 6.9 Budget ledger
+
+Child wall on the bench host, each attempt counted once, against a ceiling of 60 hours (52 planned, 8 in reserve). A, P, S, W and N are from M48 A's hour model (#2624, read 2026-12-30 10:20 local); I is this read's ledger.
+
+| Package | Planned (h) | Used (h) |
+|---|--:|--:|
+| 0 + A: guard floor, baseline, guards, the panel on Z0 (two sessions) | 8 | about 6.4 |
+| P: the attribution and the rejected build's development reads | 12 | 0.95 |
+| S: the census and the build's development reads | 8 | 1.18 |
+| W: the split and the build's development reads | 8 | 1.12 |
+| N: the probe | 2 | 0.56 |
+| I: the pre-freeze check | | 2.30 |
+| I: scored session 1 | | 3.90 |
+| I: scored session 2 and the 32-worker guards again | | 3.06 |
+| I: the panel on the final tree | | not run (about 3.7 when it is) |
+| **M48 so far** | 52 of 60 | **about 19.5** |
+
+### 6.10 Deviations
+
+- **The panel on the final tree is not read.** #2631's step 4 is natively blocked by #2625, whose PR (#2636) was still a draft with its second session running when everything else here finished. `research/2631-integration/panel.py` declares its jobs (M48 A's, with the final tree's arm). *Strong*'s and *Exceptional*'s panel clauses wait on it.
+- **0.13.0 is prepared and not published**: branch `release/0.13.0` from `f68e790b` (version, lockfiles, CITATION, the changelog folded; `cargo nextest run --profile ci` 5,506 passed, `cargo publish --dry-run` clean), not tagged, so that the release carries the finished report.
+- **The pre-freeze check was four jobs and their re-reads, not one** (`bench-job` takes one repetition count a job).
+- **`air-comparands` stopped on its aggregate wall** at 95 of 108 attempts; its last two repetitions were read in a second job (`air-comparands-rest`).
+- **One layout cell of the guards' second session holds eight of nine repetitions** after its one re-read (`w59/mq-full-12-s0`, *E* 1.003 on eight); `gate` passes it on its default links, the fallback of #2658.
+- **8×8 is three pairs a session at both fields** (M46 read five at BabyBear), the plan's long-row rule.
+- **`main` moved past the freeze with one source change** (#2656); it is in neither the measured tree nor 0.13.0.
+- **Flags.** Most flagged 32-worker attempts were a busy SMT sibling (CPUs 96, 97) or the bench clock 3–5% off the session median; each cell was read once more.
+
+### 6.11 Release
+
+0.13.0 is to be cut from the measured tree `f68e790b` per [`guide/development.md`](guide/development.md#releasing); the branch is prepared (§6.10) and is tagged and published with this report once the panel on the final tree is in. The standing paragraph of [`guide/status.md`](guide/status.md) is rewritten and the research index regenerated.
