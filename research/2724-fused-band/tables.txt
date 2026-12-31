@@ -1,0 +1,24 @@
+prime      reduction   shipped  fused-4  fused-2x2  (ns/product, span 4096)
+m31        Mersenne31    0.171    0.166      0.194
+babybear   Barrett       0.169    0.190      0.251
+koalabear  Barrett       0.169    0.191      0.250
+prime      reduction   shipped  fused-4  fused-2x2  (ns/product, span 256)
+m31        Mersenne31    0.166    0.156      0.183
+babybear   Barrett       0.165    0.181      0.240
+koalabear  Barrett       0.165    0.181      0.240
+prime      reduction   shipped  fused-4  fused-2x2  (ns/product, span 4096)
+m31        Mersenne31    0.171    0.166      0.193
+babybear   Barrett       0.170    0.190      0.250
+koalabear  Barrett       0.170    0.190      0.250
+prime      reduction   shipped  fused-4  fused-2x2  (ns/product, span 256)
+m31        Mersenne31    0.165    0.156      0.184
+babybear   Barrett       0.165    0.181      0.241
+koalabear  Barrett       0.165    0.181      0.241
+prime      reduction   shipped  fused-4  fused-2x2  (ns/product, span 4096)
+m31        Mersenne31    0.170    0.166      0.194
+babybear   Barrett       0.170    0.189      0.251
+koalabear  Barrett       0.170    0.190      0.251
+prime      reduction   shipped  fused-4  fused-2x2  (ns/product, span 256)
+m31        Mersenne31    0.165    0.156      0.184
+babybear   Barrett       0.165    0.180      0.240
+koalabear  Barrett       0.165    0.180      0.241
