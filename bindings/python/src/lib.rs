@@ -6,6 +6,7 @@
 
 mod algebra;
 mod array_ops;
+mod bch;
 mod buffer;
 mod codes;
 mod ideal;
@@ -492,5 +493,7 @@ fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(codes::linear_code_info, module)?)?;
     module.add_function(wrap_pyfunction!(codes::linear_code_apply, module)?)?;
     module.add_function(wrap_pyfunction!(codes::rs_code_apply, module)?)?;
+    module.add_function(wrap_pyfunction!(bch::bch_code_info, module)?)?;
+    module.add_function(wrap_pyfunction!(bch::bch_code_apply, module)?)?;
     module.add_function(wrap_pyfunction!(parse_msolve, module)?)
 }

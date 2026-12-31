@@ -40,6 +40,8 @@ Field arrays also feed `zeebra.LinearCode(generator=G)` or
 `zeebra.ReedSolomon(F, n, k)` over GF(17) and GF(257). Codewords, syndromes,
 decoded messages and corrected words stay field arrays. The Python guide gives
 the matrix orientation, evaluation points and correction bounds.
+`BCHCode(F2, 15, 5, root_field=field_array_class(16), root=2)` exposes the
+binary BCH code with two-error correction and explicit root-field conventions.
 
 ## Building from a clone
 

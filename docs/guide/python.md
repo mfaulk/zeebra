@@ -191,6 +191,44 @@ has no guaranteed original message even if it happens to lie near a different
 codeword. Current binding support is `GF(17)` and `GF(257)`, with power-of-two
 `n` dividing `p-1`.
 
+`BCHCode(F, n, designed_distance, root_field=E, root=..., offset=1)` has symbols in
+the prime field `F` and its prescribed roots in `E`. `E` must have the same
+characteristic. The binding supports binary symbols with roots in the default
+GF(16), GF(32), GF(256), or GF(256) with the AES modulus
+`[1, 1, 0, 1, 1, 0, 0, 0, 1]`; it also supports GF(7) symbols with roots in
+GF(7). The binary default picks the smallest supported root field whose
+multiplicative order is divisible by `n`. A supplied `root` must have exact
+order `n` in that field. An unrecognized extension modulus is an `InputError`.
+
+```python
+from zeebra import BCHCode, field_array_class
+
+F2 = field_array_class(2)
+code = BCHCode(F2, 15, 5, root_field=field_array_class(16), root=2)
+message = F2([1, 0, 1, 1, 0, 0, 1])
+word = code.encode(message)
+received = word.copy()
+received[3] = F2(1 - int(received[3]))
+received[11] = F2(1 - int(received[11]))
+assert code.decode(received).message.tolist() == message.tolist()
+```
+
+`generator_polynomial` is monic with ascending coefficients. `encode` multiplies
+the ascending message polynomial by it, so the word is not systematic. Word
+positions are coefficient indices, starting at the constant term. `syndromes`
+returns a root-field array of `designed_distance - 1` evaluations at
+`root^offset, ..., root^(offset+designed_distance-2)`. `decode` returns the
+same `Correction` shape as Reed-Solomon and corrects at most
+`floor((designed_distance - 1)/2)` unknown symbol errors. An uncorrectable
+received word raises `CodeError`; beyond the radius, the original message is
+not guaranteed. `BchCode` is an alias of `BCHCode`.
+
+For comparison, `galois.BCH(15, 7)` defaults to systematic encoding and uses
+descending polynomial coefficients and codeword positions. Match this example
+with `galois.BCH(15, 7, systematic=False)` and reverse the message and word
+arrays at that boundary. `galois.BCH` takes `k` as its second argument;
+Zeebra takes the designed distance and reports the resulting `dimension`.
+
 ### Exact finite-field transforms
 
 `ntt(values, axis=-1, root=None)` evaluates polynomial coefficients at `1, root, ...,

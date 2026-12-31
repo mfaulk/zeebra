@@ -67,6 +67,8 @@ __all__ = [
     "LinearCode",
     "ReedSolomon",
     "CodeError",
+    "BCHCode",
+    "BchCode",
     "ZeebraError",
     "InputError",
     "UnsupportedError",
@@ -629,4 +631,4 @@ from ._algebra import GF, FieldElement, Matrix, Poly  # noqa: E402
 from ._rings import Ideal, IdealComponent, PolynomialRing, RingElement  # noqa: E402
 from ._field_array import field_array_class  # noqa: E402
 from ._transforms import finite_convolve, intt, ntt  # noqa: E402
-from ._codes import CodeError, LinearCode, ReedSolomon  # noqa: E402
+from ._codes import BCHCode, BchCode, CodeError, LinearCode, ReedSolomon  # noqa: E402
