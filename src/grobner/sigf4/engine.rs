@@ -589,7 +589,7 @@ fn run_session<const N: usize, F: FiniteField>(
             let before = super::SignatureBatch::begin(engine.stats);
             let clock = Instant::now();
             let capture = observer.as_mut().and_then(|o| o.capture());
-            let result = engine.batch(entries, capture);
+            let result = engine.batch(entries, capture, &mut coprime);
             let wall = clock.elapsed();
             let mut batch = before.finish(engine.stats, &result);
             batch.degree = degree;
@@ -607,7 +607,7 @@ fn run_session<const N: usize, F: FiniteField>(
             result.map_err(|stop| checkpoint::stopped(&mut session, &engine, stop))?
         } else {
             engine
-                .batch(entries, None)
+                .batch(entries, None, &mut coprime)
                 .map_err(|stop| checkpoint::stopped(&mut session, &engine, stop))?
         };
         if cancel.is_some_and(|stop| stop()) {
@@ -616,6 +616,10 @@ fn run_session<const N: usize, F: FiniteField>(
         }
         if unit {
             inconsistent = true;
+            break;
+        }
+        // #2647: the batch's pre-update coprime check fired, before the pair update.
+        if engine.stats.coprime_stop {
             break;
         }
         let next = engine.queue.keys().next().copied().map(queue_degree);
@@ -1144,6 +1148,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         &mut self,
         mut entries: Vec<Pending<N>>,
         capture: Option<&mut dyn CaptureSink>,
+        coprime: &mut coprime_stop::CoprimeStop,
     ) -> Result<bool, SigF4Error> {
         let degree = entries.first().map_or(0, |entry| entry.sig.degree());
         self.beat("selection", degree);
@@ -1275,21 +1280,55 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             }
         }
         if self.pairs_on_team() {
-            let whole_ring = self.insert_on_team(new);
+            let whole_ring = self.insert_on_team(new, coprime, degree);
             self.stats.bookkeeping += clock.elapsed();
             return whole_ring;
         }
+        // #2647: enroll the batch's elements first, then run the coprime check, then the pair
+        // update. The check reads the basis alone and the update does not change it, so the stop
+        // can fire before the update's bookkeeping on the pairs it would never select.
+        let first = self.basis.len() as u32;
+        let mut staged: Vec<(u32, Signature<N>)> = Vec::new();
         for (sig, terms) in new {
-            if terms.view().mono(&self.table, 0).is_one() {
+            let lead = terms.view().mono(&self.table, 0);
+            if lead.is_one() {
+                for (id, sig) in staged {
+                    self.insert_pairs(id, sig);
+                }
                 self.stats.bookkeeping += clock.elapsed();
                 return Ok(true);
             }
             // The first batch's elements are all enrolled: one batch is always reduced.
             let batches = self.stats.batches - self.resumed_batches;
             if let Some(stop) = overdue(self.wall, batches, 1, sig.degree()) {
+                for (id, sig) in staged {
+                    self.insert_pairs(id, sig);
+                }
                 return Err(stop);
             }
-            self.insert(sig, terms)?;
+            let id = self.basis.len() as u32;
+            let updating = Instant::now();
+            self.rank(&sig, &lead);
+            let ranked = updating.elapsed();
+            let enrolling = Instant::now();
+            let enrolled = self.enroll(sig, lead, mask(&lead), terms);
+            self.stats.remainder.update += ranked + enrolling.elapsed();
+            if let Err(error) = enrolled {
+                // `enroll` pushes the element before its limit refusal, so its pairs exist too.
+                staged.push((id, sig));
+                for (id, sig) in staged {
+                    self.insert_pairs(id, sig);
+                }
+                return Err(error);
+            }
+            staged.push((id, sig));
+        }
+        if self.coprime_stops_before_pairs(coprime, degree, first as usize) {
+            self.stats.bookkeeping += clock.elapsed();
+            return Ok(false);
+        }
+        for (id, sig) in staged {
+            self.insert_pairs(id, sig);
         }
         self.stats.bookkeeping += clock.elapsed();
         drop(stage);
@@ -2679,22 +2718,17 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         let _ = (row, columns);
     }
 
-    /// Adds `(sig, terms)` to the basis, recording Koszul syzygies and the new pairs.
-    fn insert(&mut self, sig: Signature<N>, terms: Terms<N, F>) -> Result<(), SigF4Error> {
-        let updating = Instant::now();
-        let lead = terms.view().mono(&self.table, 0);
-        let lead_mask = mask(&lead);
-        self.rank(&sig, &lead);
-        let ranked = updating.elapsed();
+    /// The pair update of the enrolled element `id`: its pairs with the elements before it, in
+    /// the serial loop's order, and the new-lead count the update settles (#2647 runs it after
+    /// the whole batch's enrollment, so the coprime check can precede it).
+    fn insert_pairs(&mut self, id: u32, sig: Signature<N>) {
+        let lead = self.basis[id as usize].lead;
+        let lead_mask = self.lead_masks[id as usize];
         let (pairing, criteria) = (Instant::now(), self.stats.remainder.criteria);
-        let covered = Knobs::pairs(self, sig, lead, lead_mask);
+        let covered = Knobs::pairs(self, id, sig, lead, lead_mask);
         let criteria = self.stats.remainder.criteria - criteria;
         self.stats.remainder.pairs += pairing.elapsed().saturating_sub(criteria);
         self.new_leads += usize::from(!covered);
-        let enrolling = Instant::now();
-        let enrolled = self.enroll(sig, lead, lead_mask, terms);
-        self.stats.remainder.update += ranked + enrolling.elapsed();
-        enrolled
     }
 
     /// Adds a ranked element to the basis and its indexes, without its pairs.
@@ -2736,10 +2770,10 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         Ok(())
     }
 
-    /// Creates the new element's pairs with every older element, recording Koszul syzygies, and
-    /// returns whether an older lead divides its lead. Exact against `pairs_reference`: the same
-    /// pairs are queued, rejected by the same criteria with the same attribution, and the syzygy
-    /// store ends each call identical.
+    /// Creates the enrolled element `id`'s pairs with the elements before it, recording Koszul
+    /// syzygies, and returns whether an earlier lead divides its lead. Exact against
+    /// `pairs_reference`: the same pairs are queued, rejected by the same criteria with the same
+    /// attribution, and the syzygy store ends each call identical.
     ///
     /// - The ratio ranks decide which half is larger, so only that half's signature `T` and its
     ///   Koszul signature `K` are built. `K = gcd(leads)·T` and both compare the same two ratios,
@@ -2749,12 +2783,11 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
     ///   §3.3). The order does not change the query's answer: past the product criterion `gcd ≠
     ///   1`, so `K` does not divide `T`, and the entries a kept `K` drops are its multiples, which
     ///   do not divide `T` either. The order of the remaining entries is kept.
-    fn pairs(&mut self, sig: Signature<N>, lead: Monomial<N>, lead_mask: u64) -> bool {
-        let id = self.basis.len() as u32;
+    fn pairs(&mut self, id: u32, sig: Signature<N>, lead: Monomial<N>, lead_mask: u64) -> bool {
         let rank = self.ratio_rank[id as usize];
         let mut covered = false;
         let mut criteria = QueryClock::new(self.options.measure_stages);
-        for g in 0..self.basis.len() {
+        for g in 0..id as usize {
             self.stats.pair_work.visited += 1;
             let other = &self.basis[g];
             let (g_sig, g_lead) = (other.sig, other.lead);

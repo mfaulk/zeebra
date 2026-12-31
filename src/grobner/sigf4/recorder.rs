@@ -95,16 +95,17 @@ pub(super) trait Knob {
         false
     }
 
-    /// The pairs of a new element: [`Engine::pairs`], or its reference under
+    /// The pairs of the enrolled element `id`: [`Engine::pairs`], or its reference under
     /// [`Self::reference_pairs`]. Whether the new lead is covered by an earlier one.
     #[inline]
     fn pairs<const N: usize, F: FiniteField>(
         engine: &mut Engine<'_, N, F>,
+        id: u32,
         sig: Signature<N>,
         lead: Monomial<N>,
         lead_mask: u64,
     ) -> bool {
-        engine.pairs(sig, lead, lead_mask)
+        engine.pairs(id, sig, lead, lead_mask)
     }
 
     /// Counts a nonzero row of the serial pass, and turns the one #1309 names into a zero row.
@@ -797,14 +798,15 @@ mod knobs {
 
         fn pairs<const N: usize, F: FiniteField>(
             engine: &mut Engine<'_, N, F>,
+            id: u32,
             sig: Signature<N>,
             lead: Monomial<N>,
             lead_mask: u64,
         ) -> bool {
             if engine.options.research.reference_pairs {
-                engine.pairs_reference(sig, lead, lead_mask)
+                engine.pairs_reference(id, sig, lead, lead_mask)
             } else {
-                engine.pairs(sig, lead, lead_mask)
+                engine.pairs(id, sig, lead, lead_mask)
             }
         }
 
@@ -900,14 +902,14 @@ mod knobs {
         /// query.
         fn pairs_reference(
             &mut self,
+            id: u32,
             sig: Signature<N>,
             lead: Monomial<N>,
             lead_mask: u64,
         ) -> bool {
-            let id = self.basis.len() as u32;
             let order = self.order;
             let mut covered = false;
-            for g in 0..self.basis.len() {
+            for g in 0..id as usize {
                 let (g_sig, g_lead) = (self.basis[g].sig, self.basis[g].lead);
                 covered =
                     covered || (!rejects(self.lead_masks[g], lead_mask) && divides(&g_lead, &lead));
