@@ -92,6 +92,31 @@ assert (H @ G.T).shape == (2, 2)
 assert (H @ G.T).tolist() == [[0, 0], [0, 0]]
 ```
 
+### Exact finite-field transforms
+
+`ntt(values, axis=-1, root=None)` evaluates polynomial coefficients at `1, root, ...,
+root^(n-1)` in that order. `intt` reverses it, including the factor `1/n`; neither uses
+floating-point arithmetic. The root must have exact order `n`. When omitted, the binding uses
+the documented primitive generator 3 to derive it. The Python binding currently supports prime
+fields 17, 257 and 998244353 at positive power-of-two lengths dividing `p - 1`. It rejects
+unsupported fields, lengths and roots explicitly. Strided inputs and any axis are accepted; the
+output is an independent field array.
+
+```python
+from zeebra import field_array_class, ntt, intt, finite_convolve
+
+F = field_array_class(17)
+coefficients = F([1, 2, 3, 4])
+assert intt(ntt(coefficients)).tolist() == coefficients.tolist()
+assert finite_convolve(F([1, 2, 3]), F([4, 5])).tolist() == [4, 13, 5, 15]
+```
+
+`finite_convolve` returns the full coefficient product with length `len(a) + len(b) - 1`, or an
+empty array if either input is empty. It calls the existing Rust polynomial multiplication
+dispatcher, which selects schoolbook, Karatsuba or transform routes as appropriate. `ntt` and
+`intt` call the existing Rust FFT domain and evaluation/interpolation functions. NumPy's
+`np.fft.fft` remains a floating-point API and is not dispatched on field arrays.
+
 ### NumPy buffer bridge
 
 Install the optional NumPy support with `pip install 'zeebra[numpy]'`. The internal

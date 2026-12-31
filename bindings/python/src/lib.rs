@@ -12,6 +12,7 @@ mod ideal;
 #[allow(dead_code)]
 mod input;
 mod ring;
+mod transforms;
 #[path = "../../../src/bin/zeebra/wide.rs"]
 #[allow(dead_code)]
 mod wide;
@@ -484,5 +485,7 @@ fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(compute, module)?)?;
     module.add_function(wrap_pyfunction!(buffer::buffer_roundtrip, module)?)?;
     module.add_function(wrap_pyfunction!(array_ops::prime_slice_op, module)?)?;
+    module.add_function(wrap_pyfunction!(transforms::prime_ntt, module)?)?;
+    module.add_function(wrap_pyfunction!(transforms::prime_convolution, module)?)?;
     module.add_function(wrap_pyfunction!(parse_msolve, module)?)
 }
