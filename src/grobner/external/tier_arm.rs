@@ -1116,14 +1116,28 @@ mod tests {
             let work = dir.join(name);
             std::fs::create_dir_all(&work).unwrap();
             let binary = script(&work, body);
-            attempt(
-                Comparand::Grobx,
-                &binary,
-                &work,
-                &instance(31),
-                limits,
-                grace,
-            )
+            // #2521: the script is written and executed at once; under the parallel test runner
+            // another thread's fork can hold the write descriptor open across this spawn, which
+            // is ETXTBSY. The holder exits, so a short sleep and a retry clears it.
+            for attempt_number in 0..4 {
+                let a = attempt(
+                    Comparand::Grobx,
+                    &binary,
+                    &work,
+                    &instance(31),
+                    limits,
+                    grace,
+                );
+                let busy = a
+                    .detail
+                    .as_deref()
+                    .is_some_and(|detail| detail.contains("Text file busy"));
+                if !busy {
+                    return a;
+                }
+                std::thread::sleep(Duration::from_millis(50 * (attempt_number + 1)));
+            }
+            unreachable!("the script stayed busy through four spawn attempts")
         };
         let started = r#"echo '{"event":"solve_started"}' >&2"#;
         let returned = r#"echo '{"event":"solve_returned","solve_ns":42,"stopped":null}' >&2"#;
