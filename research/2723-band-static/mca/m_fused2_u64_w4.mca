@@ -1,0 +1,158 @@
+Iterations:        500
+Instructions:      13000
+Total Cycles:      2894
+Total uOps:        13000
+
+Dispatch Width:    6
+uOps Per Cycle:    4.49
+IPC:               4.49
+Block RThroughput: 4.3
+
+
+Cycles with backend pressure increase [ 94.57% ]
+Throughput Bottlenecks: 
+  Resource Pressure       [ 87.84% ]
+  - Zn3FP0  [ 47.55% ]
+  - Zn3FP1  [ 68.45% ]
+  - Zn3FP2  [ 68.45% ]
+  - Zn3FP3  [ 47.55% ]
+  - Zn3FP45  [ 49.10% ]
+  - Zn3FPSt  [ 2.11% ]
+  Data Dependencies:      [ 49.79% ]
+  - Register Dependencies [ 49.79% ]
+  - Memory Dependencies   [ 0.00% ]
+
+Critical sequence based on the simulation:
+
+              Instruction                                 Dependency Information
+ +----< 12.   vpbroadcastd	4(%rdx,%r9,4), %ymm6
+ |
+ |    < loop carried > 
+ |
+ +----> 0.    vpbroadcastd	(%rsi,%r9,4), %ymm5       ## RESOURCE interference:  Zn3FP45 [ probability: 49% ]
+ +----> 1.    vpbroadcastd	(%rdx,%r9,4), %ymm6       ## RESOURCE interference:  Zn3FP1 [ probability: 36% ]
+ |      2.    vpmuludq	%ymm4, %ymm5, %ymm5
+ |      3.    vpaddq	-32(%r8), %ymm5, %ymm5
+ +----> 4.    vpmuludq	%ymm3, %ymm6, %ymm6               ## REGISTER dependency:  %ymm6
+ +----> 5.    vpaddq	%ymm6, %ymm5, %ymm5               ## REGISTER dependency:  %ymm6
+ +----> 6.    vpxor	%ymm0, %ymm5, %ymm6               ## REGISTER dependency:  %ymm5
+ |      7.    vpsubq	%ymm2, %ymm5, %ymm7
+ +----> 8.    vpcmpgtq	%ymm1, %ymm6, %ymm6               ## REGISTER dependency:  %ymm6
+ +----> 9.    vpblendvb	%ymm6, %ymm7, %ymm5, %ymm5        ## REGISTER dependency:  %ymm6
+ +----> 10.   vmovdqa	%ymm5, -32(%r8)                   ## REGISTER dependency:  %ymm5
+ +----> 11.   vpbroadcastd	4(%rsi,%r9,4), %ymm5      ## RESOURCE interference:  Zn3FP45 [ probability: 12% ]
+ +----> 12.   vpbroadcastd	4(%rdx,%r9,4), %ymm6      ## RESOURCE interference:  Zn3FP45 [ probability: 61% ]
+ |      13.   leaq	2(%r9), %r9
+ |      14.   vpmuludq	%ymm4, %ymm5, %ymm5
+ |      15.   vpaddq	(%r8), %ymm5, %ymm5
+ +----> 16.   vpmuludq	%ymm3, %ymm6, %ymm6               ## REGISTER dependency:  %ymm6
+ +----> 17.   vpaddq	%ymm6, %ymm5, %ymm5               ## REGISTER dependency:  %ymm6
+ +----> 18.   vpxor	%ymm0, %ymm5, %ymm6               ## REGISTER dependency:  %ymm5
+ |      19.   vpsubq	%ymm2, %ymm5, %ymm7
+ +----> 20.   vpcmpgtq	%ymm1, %ymm6, %ymm6               ## REGISTER dependency:  %ymm6
+ +----> 21.   vpblendvb	%ymm6, %ymm7, %ymm5, %ymm5        ## REGISTER dependency:  %ymm6
+ +----> 22.   vmovdqa	%ymm5, (%r8)                      ## REGISTER dependency:  %ymm5
+ |      23.   addq	$64, %r8
+ |      24.   cmpq	%r9, %rax
+ |      25.   jne	.Lloop
+ |
+ |    < loop carried > 
+ |
+ +----> 12.   vpbroadcastd	4(%rdx,%r9,4), %ymm6      ## RESOURCE interference:  Zn3FP45 [ probability: 12% ]
+
+
+Instruction Info:
+[1]: #uOps
+[2]: Latency
+[3]: RThroughput
+[4]: MayLoad
+[5]: MayStore
+[6]: HasSideEffects (U)
+
+[1]    [2]    [3]    [4]    [5]    [6]    Instructions:
+ 1      8     0.50    *                   vpbroadcastd	(%rsi,%r9,4), %ymm5
+ 1      8     0.50    *                   vpbroadcastd	(%rdx,%r9,4), %ymm6
+ 1      3     0.50                        vpmuludq	%ymm4, %ymm5, %ymm5
+ 1      8     0.50    *                   vpaddq	-32(%r8), %ymm5, %ymm5
+ 1      3     0.50                        vpmuludq	%ymm3, %ymm6, %ymm6
+ 1      1     0.25                        vpaddq	%ymm6, %ymm5, %ymm5
+ 1      1     0.25                        vpxor	%ymm0, %ymm5, %ymm6
+ 1      1     0.25                        vpsubq	%ymm2, %ymm5, %ymm7
+ 1      1     0.25                        vpcmpgtq	%ymm1, %ymm6, %ymm6
+ 1      1     0.50                        vpblendvb	%ymm6, %ymm7, %ymm5, %ymm5
+ 1      1     1.00           *            vmovdqa	%ymm5, -32(%r8)
+ 1      8     0.50    *                   vpbroadcastd	4(%rsi,%r9,4), %ymm5
+ 1      8     0.50    *                   vpbroadcastd	4(%rdx,%r9,4), %ymm6
+ 1      1     0.33                        leaq	2(%r9), %r9
+ 1      3     0.50                        vpmuludq	%ymm4, %ymm5, %ymm5
+ 1      8     0.50    *                   vpaddq	(%r8), %ymm5, %ymm5
+ 1      3     0.50                        vpmuludq	%ymm3, %ymm6, %ymm6
+ 1      1     0.25                        vpaddq	%ymm6, %ymm5, %ymm5
+ 1      1     0.25                        vpxor	%ymm0, %ymm5, %ymm6
+ 1      1     0.25                        vpsubq	%ymm2, %ymm5, %ymm7
+ 1      1     0.25                        vpcmpgtq	%ymm1, %ymm6, %ymm6
+ 1      1     0.50                        vpblendvb	%ymm6, %ymm7, %ymm5, %ymm5
+ 1      1     1.00           *            vmovdqa	%ymm5, (%r8)
+ 1      1     0.25                        addq	$64, %r8
+ 1      1     0.25                        cmpq	%r9, %rax
+ 1      1     0.50                        jne	.Lloop
+
+
+Resources:
+[0]   - Zn3AGU0
+[1]   - Zn3AGU1
+[2]   - Zn3AGU2
+[3]   - Zn3ALU0
+[4]   - Zn3ALU1
+[5]   - Zn3ALU2
+[6]   - Zn3ALU3
+[7]   - Zn3BRU1
+[8]   - Zn3FP0
+[9]   - Zn3FP1
+[10]  - Zn3FP2
+[11]  - Zn3FP3
+[12.0] - Zn3FP45
+[12.1] - Zn3FP45
+[13]  - Zn3FPSt
+[14.0] - Zn3LSU
+[14.1] - Zn3LSU
+[14.2] - Zn3LSU
+[15.0] - Zn3Load
+[15.1] - Zn3Load
+[15.2] - Zn3Load
+[16.0] - Zn3Store
+[16.1] - Zn3Store
+
+
+Resource pressure per iteration:
+[0]    [1]    [2]    [3]    [4]    [5]    [6]    [7]    [8]    [9]    [10]   [11]   [12.0] [12.1] [13]   [14.0] [14.1] [14.2] [15.0] [15.1] [15.2] [16.0] [16.1] 
+0.33   0.33   0.33   0.60   0.60   0.60   0.60   0.60   5.00   5.00   5.12   4.88   4.00   4.00   2.00   2.67   2.67   2.67   2.00   2.00   2.00   1.00   1.00   
+
+Resource pressure by instruction:
+[0]    [1]    [2]    [3]    [4]    [5]    [6]    [7]    [8]    [9]    [10]   [11]   [12.0] [12.1] [13]   [14.0] [14.1] [14.2] [15.0] [15.1] [15.2] [16.0] [16.1] Instructions:
+ -      -      -      -      -      -      -      -      -     0.38   0.62    -     0.26   0.74    -     0.33   0.33   0.34   0.25   0.13   0.62    -      -     vpbroadcastd	(%rsi,%r9,4), %ymm5
+ -      -      -      -      -      -      -      -      -     0.01   0.99    -     0.75   0.25    -     0.33   0.34   0.33   0.37   0.38   0.25    -      -     vpbroadcastd	(%rdx,%r9,4), %ymm6
+ -      -      -      -      -      -      -      -     0.62    -      -     0.38    -      -      -      -      -      -      -      -      -      -      -     vpmuludq	%ymm4, %ymm5, %ymm5
+ -      -      -      -      -      -      -      -      -     0.61   0.38    -     0.61   0.39    -     0.34   0.33   0.33   0.50   0.13   0.38    -      -     vpaddq	-32(%r8), %ymm5, %ymm5
+ -      -      -      -      -      -      -      -     0.49    -      -     0.51    -      -      -      -      -      -      -      -      -      -      -     vpmuludq	%ymm3, %ymm6, %ymm6
+ -      -      -      -      -      -      -      -     0.25   0.13   0.49   0.13    -      -      -      -      -      -      -      -      -      -      -     vpaddq	%ymm6, %ymm5, %ymm5
+ -      -      -      -      -      -      -      -     0.49   0.26   0.13   0.12    -      -      -      -      -      -      -      -      -      -      -     vpxor	%ymm0, %ymm5, %ymm6
+ -      -      -      -      -      -      -      -     0.38   0.01   0.37   0.25    -      -      -      -      -      -      -      -      -      -      -     vpsubq	%ymm2, %ymm5, %ymm7
+ -      -      -      -      -      -      -      -     0.25   0.50   0.13   0.12    -      -      -      -      -      -      -      -      -      -      -     vpcmpgtq	%ymm1, %ymm6, %ymm6
+ -      -      -      -      -      -      -      -     0.14    -      -     0.86    -      -      -      -      -      -      -      -      -      -      -     vpblendvb	%ymm6, %ymm7, %ymm5, %ymm5
+ -      -      -      -      -      -      -      -      -      -      -      -     0.38   0.62   1.00   0.34   0.33   0.33    -      -      -      -     1.00   vmovdqa	%ymm5, -32(%r8)
+ -      -      -      -      -      -      -      -      -     0.62   0.38    -     0.25   0.75    -     0.33   0.33   0.34   0.13   0.49   0.38    -      -     vpbroadcastd	4(%rsi,%r9,4), %ymm5
+ -      -      -      -      -      -      -      -      -     0.38   0.62    -     0.51   0.49    -     0.33   0.34   0.33   0.50   0.38   0.13    -      -     vpbroadcastd	4(%rdx,%r9,4), %ymm6
+0.33   0.33   0.33    -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     leaq	2(%r9), %r9
+ -      -      -      -      -      -      -      -     0.50    -      -     0.50    -      -      -      -      -      -      -      -      -      -      -     vpmuludq	%ymm4, %ymm5, %ymm5
+ -      -      -      -      -      -      -      -      -     0.50   0.50    -     0.61   0.39    -     0.34   0.33   0.33   0.26   0.49   0.25    -      -     vpaddq	(%r8), %ymm5, %ymm5
+ -      -      -      -      -      -      -      -     0.50    -      -     0.50    -      -      -      -      -      -      -      -      -      -      -     vpmuludq	%ymm3, %ymm6, %ymm6
+ -      -      -      -      -      -      -      -     0.37   0.25   0.26   0.12    -      -      -      -      -      -      -      -      -      -      -     vpaddq	%ymm6, %ymm5, %ymm5
+ -      -      -      -      -      -      -      -     0.38   0.37   0.13   0.12    -      -      -      -      -      -      -      -      -      -      -     vpxor	%ymm0, %ymm5, %ymm6
+ -      -      -      -      -      -      -      -     0.37   0.37    -     0.26    -      -      -      -      -      -      -      -      -      -      -     vpsubq	%ymm2, %ymm5, %ymm7
+ -      -      -      -      -      -      -      -     0.25   0.62   0.13    -      -      -      -      -      -      -      -      -      -      -      -     vpcmpgtq	%ymm1, %ymm6, %ymm6
+ -      -      -      -      -      -      -      -     0.01    -      -     0.99    -      -      -      -      -      -      -      -      -      -      -     vpblendvb	%ymm6, %ymm7, %ymm5, %ymm5
+ -      -      -      -      -      -      -      -      -      -      -      -     0.62   0.38   1.00   0.33   0.34   0.33    -      -      -     1.00    -     vmovdqa	%ymm5, (%r8)
+ -      -      -      -     0.40   0.20   0.40    -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     addq	$64, %r8
+ -      -      -     0.20   0.20   0.40   0.20    -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     cmpq	%r9, %rax
+ -      -      -     0.40    -      -      -     0.60    -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     jne	.Lloop

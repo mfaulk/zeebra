@@ -1,0 +1,163 @@
+Iterations:        500
+Instructions:      13500
+Total Cycles:      2731
+Total uOps:        14000
+
+Dispatch Width:    6
+uOps Per Cycle:    5.13
+IPC:               4.94
+Block RThroughput: 4.7
+
+
+Cycles with backend pressure increase [ 65.95% ]
+Throughput Bottlenecks: 
+  Resource Pressure       [ 61.74% ]
+  - Zn3FP0  [ 29.26% ]
+  - Zn3FP1  [ 22.01% ]
+  - Zn3FP2  [ 7.07% ]
+  - Zn3FP3  [ 25.56% ]
+  - Zn3FP45  [ 28.71% ]
+  - Zn3FPSt  [ 14.57% ]
+  - Zn3LSU  [ 0.04% ]
+  - Zn3Load  [ 0.04% ]
+  Data Dependencies:      [ 65.95% ]
+  - Register Dependencies [ 65.95% ]
+  - Memory Dependencies   [ 0.00% ]
+
+Critical sequence based on the simulation:
+
+              Instruction                                 Dependency Information
+ +----< 23.   incq	%rdi
+ |
+ |    < loop carried > 
+ |
+ +----> 0.    movl	(%r11,%rdi,8), %r8d               ## REGISTER dependency:  %rdi
+ +----> 1.    movl	4(%r11,%rdi,8), %r9d              ## RESOURCE interference:  Zn3Load [ probability: 0% ]
+ |      2.    shlq	$4, %r8
+ +----> 3.    shlq	$4, %r9                           ## REGISTER dependency:  %r9d
+ |      4.    vmovdqu	(%rdx,%r8), %xmm4
+ +----> 5.    vinserti128	$1, (%rdx,%r9), %ymm4, %ymm4 ## REGISTER dependency:  %r9
+ +----> 6.    vmovd	4(%r10,%rdi,8), %xmm5             ## RESOURCE interference:  Zn3FP45 [ probability: 0% ]
+ |      7.    vmovd	(%r10,%rdi,8), %xmm6
+ +----> 8.    vinserti128	$1, %xmm5, %ymm6, %ymm5   ## REGISTER dependency:  %xmm5
+ +----> 9.    vpshufd	$0, %ymm5, %ymm5                  ## REGISTER dependency:  %ymm5
+ +----> 10.   vpmulld	%ymm5, %ymm1, %ymm6               ## REGISTER dependency:  %ymm5
+ +----> 11.   vpmuludq	%ymm2, %ymm5, %ymm7               ## RESOURCE interference:  Zn3FP3 [ probability: 59% ]
+ |      12.   vpsrlq	$32, %ymm7, %ymm7
+ +----> 13.   vpmuludq	%ymm3, %ymm5, %ymm5               ## RESOURCE interference:  Zn3FP3 [ probability: 59% ]
+ +----> 14.   vpblendd	$170, %ymm5, %ymm7, %ymm5         ## REGISTER dependency:  %ymm5
+ +----> 15.   vpmulld	%ymm0, %ymm5, %ymm5               ## REGISTER dependency:  %ymm5
+ +----> 16.   vpsubd	%ymm5, %ymm6, %ymm5               ## REGISTER dependency:  %ymm5
+ +----> 17.   vpsubd	%ymm0, %ymm5, %ymm6               ## REGISTER dependency:  %ymm5
+ +----> 18.   vpminud	%ymm6, %ymm5, %ymm5               ## REGISTER dependency:  %ymm6
+ |      19.   vpaddd	%ymm4, %ymm5, %ymm4
+ |      20.   vpsubd	%ymm0, %ymm4, %ymm5
+ |      21.   vpminud	%ymm5, %ymm4, %ymm4
+ |      22.   vmovdqu	%xmm4, (%rdx,%r8)
+ |      23.   incq	%rdi
+ |      24.   vextracti128	$1, %ymm4, (%rdx,%r9)
+ |      25.   cmpq	%rdi, %rcx
+ |      26.   jne	.Lloop
+ |
+ |    < loop carried > 
+ |
+ +----> 13.   vpmuludq	%ymm3, %ymm5, %ymm5               ## RESOURCE interference:  Zn3FP0 [ probability: 0% ]
+
+
+Instruction Info:
+[1]: #uOps
+[2]: Latency
+[3]: RThroughput
+[4]: MayLoad
+[5]: MayStore
+[6]: HasSideEffects (U)
+
+[1]    [2]    [3]    [4]    [5]    [6]    Instructions:
+ 1      5     0.33    *                   movl	(%r11,%rdi,8), %r8d
+ 1      5     0.33    *                   movl	4(%r11,%rdi,8), %r9d
+ 1      1     0.50                        shlq	$4, %r8
+ 1      1     0.50                        shlq	$4, %r9
+ 1      8     0.50    *                   vmovdqu	(%rdx,%r8), %xmm4
+ 1      9     1.00    *                   vinserti128	$1, (%rdx,%r9), %ymm4, %ymm4
+ 1      8     0.50    *                   vmovd	4(%r10,%rdi,8), %xmm5
+ 1      8     0.50    *                   vmovd	(%r10,%rdi,8), %xmm6
+ 1      2     1.00                        vinserti128	$1, %xmm5, %ymm6, %ymm5
+ 1      1     0.50                        vpshufd	$0, %ymm5, %ymm5
+ 1      3     0.50                        vpmulld	%ymm5, %ymm1, %ymm6
+ 1      3     0.50                        vpmuludq	%ymm2, %ymm5, %ymm7
+ 1      1     0.50                        vpsrlq	$32, %ymm7, %ymm7
+ 1      3     0.50                        vpmuludq	%ymm3, %ymm5, %ymm5
+ 1      1     0.25                        vpblendd	$170, %ymm5, %ymm7, %ymm5
+ 1      3     0.50                        vpmulld	%ymm0, %ymm5, %ymm5
+ 1      1     0.25                        vpsubd	%ymm5, %ymm6, %ymm5
+ 1      1     0.25                        vpsubd	%ymm0, %ymm5, %ymm6
+ 1      1     0.25                        vpminud	%ymm6, %ymm5, %ymm5
+ 1      1     0.25                        vpaddd	%ymm4, %ymm5, %ymm4
+ 1      1     0.25                        vpsubd	%ymm0, %ymm4, %ymm5
+ 1      1     0.25                        vpminud	%ymm5, %ymm4, %ymm4
+ 1      1     1.00           *            vmovdqu	%xmm4, (%rdx,%r8)
+ 1      1     0.25                        incq	%rdi
+ 2      8     1.00           *            vextracti128	$1, %ymm4, (%rdx,%r9)
+ 1      1     0.25                        cmpq	%rdi, %rcx
+ 1      1     0.50                        jne	.Lloop
+
+
+Resources:
+[0]   - Zn3AGU0
+[1]   - Zn3AGU1
+[2]   - Zn3AGU2
+[3]   - Zn3ALU0
+[4]   - Zn3ALU1
+[5]   - Zn3ALU2
+[6]   - Zn3ALU3
+[7]   - Zn3BRU1
+[8]   - Zn3FP0
+[9]   - Zn3FP1
+[10]  - Zn3FP2
+[11]  - Zn3FP3
+[12.0] - Zn3FP45
+[12.1] - Zn3FP45
+[13]  - Zn3FPSt
+[14.0] - Zn3LSU
+[14.1] - Zn3LSU
+[14.2] - Zn3LSU
+[15.0] - Zn3Load
+[15.1] - Zn3Load
+[15.2] - Zn3Load
+[16.0] - Zn3Store
+[16.1] - Zn3Store
+
+
+Resource pressure per iteration:
+[0]    [1]    [2]    [3]    [4]    [5]    [6]    [7]    [8]    [9]    [10]   [11]   [12.0] [12.1] [13]   [14.0] [14.1] [14.2] [15.0] [15.1] [15.2] [16.0] [16.1] 
+0.67   0.67   0.67   1.00   1.00   1.00   1.00   1.00   4.00   4.01   3.99   3.99   3.00   3.00   2.00   2.67   2.67   2.67   2.00   2.00   2.00   1.00   1.00   
+
+Resource pressure by instruction:
+[0]    [1]    [2]    [3]    [4]    [5]    [6]    [7]    [8]    [9]    [10]   [11]   [12.0] [12.1] [13]   [14.0] [14.1] [14.2] [15.0] [15.1] [15.2] [16.0] [16.1] Instructions:
+0.33   0.33   0.33    -      -      -      -      -      -      -      -      -      -      -      -     0.33   0.34   0.33   0.39   0.60    -      -      -     movl	(%r11,%rdi,8), %r8d
+0.33   0.33   0.33    -      -      -      -      -      -      -      -      -      -      -      -     0.34   0.33   0.33   0.60    -     0.39    -      -     movl	4(%r11,%rdi,8), %r9d
+ -      -      -      -     1.00    -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     shlq	$4, %r8
+ -      -      -      -      -     1.00    -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     shlq	$4, %r9
+ -      -      -      -      -      -      -      -      -      -      -      -      -     1.00    -     0.33   0.33   0.34    -     0.40   0.60    -      -     vmovdqu	(%rdx,%r8), %xmm4
+ -      -      -      -      -      -      -      -      -     1.00    -      -     0.60   0.40    -     0.33   0.33   0.34   0.01   0.39   0.60    -      -     vinserti128	$1, (%rdx,%r9), %ymm4, %ymm4
+ -      -      -      -      -      -      -      -      -      -      -      -     0.60   0.40    -     0.33   0.34   0.33   0.39   0.60    -      -      -     vmovd	4(%r10,%rdi,8), %xmm5
+ -      -      -      -      -      -      -      -      -      -      -      -     0.40   0.60    -     0.33   0.33   0.34   0.60    -     0.40    -      -     vmovd	(%r10,%rdi,8), %xmm6
+ -      -      -      -      -      -      -      -      -     1.00    -      -      -      -      -      -      -      -      -      -      -      -      -     vinserti128	$1, %xmm5, %ymm6, %ymm5
+ -      -      -      -      -      -      -      -      -     0.02   0.98    -      -      -      -      -      -      -      -      -      -      -      -     vpshufd	$0, %ymm5, %ymm5
+ -      -      -      -      -      -      -      -     0.21    -      -     0.79    -      -      -      -      -      -      -      -      -      -      -     vpmulld	%ymm5, %ymm1, %ymm6
+ -      -      -      -      -      -      -      -     0.40    -      -     0.60    -      -      -      -      -      -      -      -      -      -      -     vpmuludq	%ymm2, %ymm5, %ymm7
+ -      -      -      -      -      -      -      -      -     0.22   0.78    -      -      -      -      -      -      -      -      -      -      -      -     vpsrlq	$32, %ymm7, %ymm7
+ -      -      -      -      -      -      -      -     0.40    -      -     0.60    -      -      -      -      -      -      -      -      -      -      -     vpmuludq	%ymm3, %ymm5, %ymm5
+ -      -      -      -      -      -      -      -     0.01   0.58   0.02   0.39    -      -      -      -      -      -      -      -      -      -      -     vpblendd	$170, %ymm5, %ymm7, %ymm5
+ -      -      -      -      -      -      -      -     0.77    -      -     0.23    -      -      -      -      -      -      -      -      -      -      -     vpmulld	%ymm0, %ymm5, %ymm5
+ -      -      -      -      -      -      -      -     0.02   0.58   0.01   0.39    -      -      -      -      -      -      -      -      -      -      -     vpsubd	%ymm5, %ymm6, %ymm5
+ -      -      -      -      -      -      -      -     0.39   0.01   0.40   0.21    -      -      -      -      -      -      -      -      -      -      -     vpsubd	%ymm0, %ymm5, %ymm6
+ -      -      -      -      -      -      -      -     0.39   0.01   0.40   0.20    -      -      -      -      -      -      -      -      -      -      -     vpminud	%ymm6, %ymm5, %ymm5
+ -      -      -      -      -      -      -      -     0.20   0.20   0.41   0.19    -      -      -      -      -      -      -      -      -      -      -     vpaddd	%ymm4, %ymm5, %ymm4
+ -      -      -      -      -      -      -      -     0.01   0.20   0.41   0.38    -      -      -      -      -      -      -      -      -      -      -     vpsubd	%ymm0, %ymm4, %ymm5
+ -      -      -      -      -      -      -      -     0.20   0.20   0.59    -      -      -      -      -      -      -      -      -      -      -      -     vpminud	%ymm5, %ymm4, %ymm4
+ -      -      -      -      -      -      -      -      -      -      -      -     0.60   0.40   1.00   0.33   0.34   0.33    -      -      -      -     1.00   vmovdqu	%xmm4, (%rdx,%r8)
+ -      -      -     1.00    -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     incq	%rdi
+ -      -      -      -      -      -      -      -     1.00    -      -      -     0.80   0.20   1.00   0.33   0.34   0.33    -      -      -     1.00    -     vextracti128	$1, %ymm4, (%rdx,%r9)
+ -      -      -      -      -      -     1.00    -      -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     cmpq	%rdi, %rcx
+ -      -      -      -      -      -      -     1.00    -      -      -      -      -      -      -      -      -      -      -      -      -      -      -     jne	.Lloop
