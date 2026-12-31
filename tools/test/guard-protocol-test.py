@@ -218,6 +218,16 @@ class LayoutRead(unittest.TestCase):
         flagged[-1]["flagged"] = True
         self.assertEqual(only(gate(flagged, floor_of(0.008))).outcome, "due")
 
+    def test_a_layout_read_short_of_nine_repetitions_is_due_not_screened(self):
+        """#2658: a cell holding layout repetitions but fewer than nine full ones stays due; the
+        layout job's l0 pairs must not pool with the screen's and pass it on the default links."""
+        records = screen(1.003) + layouts([10.0, 10.05, 9.97], [10.0, 10.05, 9.97], reps=8)
+        result = gate(records, floor_of(0.008))
+        cell = only(result)
+        self.assertEqual((cell.outcome, cell.stage), ("due", "layout"))
+        self.assertEqual(result.status, 2)
+        self.assertEqual(gp.due(result), [f"{ROW}:8"])
+
     def test_a_layout_read_without_a_floor_for_its_count_is_unreadable(self):
         """A layout read at a worker count the floor file does not hold cannot be decided."""
         with self.assertRaises(gp.Unreadable):
