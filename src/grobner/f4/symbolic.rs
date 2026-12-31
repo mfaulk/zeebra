@@ -1848,6 +1848,13 @@ pub(crate) fn interreduction_rows<const N: usize, F: FiniteField>(
     .map_err(ClosureHalt::rows)
 }
 
+#[cfg(test)]
+thread_local! {
+    /// #2726: full-width closures on this thread that read a spilled copy of a basis on keys:
+    /// the batch whose closure outgrew the keys (#2522).
+    pub(crate) static SPILLED_CLOSURES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 /// Close a seed row set under divisibility, adding a reducer multiple for every reducible monomial
 /// no row already leads with.
 ///
@@ -1897,6 +1904,8 @@ fn close_over_rows<const N: usize, F: FiniteField>(
     // closure outgrew them; it is spilled at the next batch, and this one reads a spilled copy.
     let spilled;
     let basis = if basis.stores_sparse() {
+        #[cfg(test)]
+        SPILLED_CLOSURES.set(SPILLED_CLOSURES.get() + 1);
         spilled = {
             let mut copy = basis.clone();
             copy.spill();

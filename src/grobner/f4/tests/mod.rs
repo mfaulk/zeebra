@@ -180,6 +180,7 @@ mod pair_multiples;
 mod reducers;
 mod schedule;
 mod shape_rules;
+mod sparse_spill;
 mod structured;
 mod symbolic;
 mod time_budget;
