@@ -6,6 +6,9 @@ over prime fields, in process and without writing Rust. It also has
 [polynomial rings as objects](#rings-as-objects), which also serve `GF(p^k)`. It lives in `bindings/python`, a separate crate built with
 PyO3, so the core crate gains no dependency.
 
+For a clean install and a runnable NumPy workflow, see the
+[prime-field preview](prime-field-preview.md).
+
 ## Installing
 
 ```sh
