@@ -167,32 +167,66 @@ Memory: no scored pair is above 1.25 and every median is at or under 1.05 (large
 BabyBear at 32 workers, 1.048 with 29.2 GiB against 27.8). The held-out 4×12 peak falls to 0.82–0.87
 of Z0 and the AIR chain's to 0.89–1.00.
 
-## 6. Tier clauses
+## 6. The standing panel on the final tree
+
+M48 A's panel (`research/2625-panel`, [`m48-a-panel.md`](m48-a-panel.md)) read again with the
+final tree in Zeebra's arm and nothing else changed: the same ten jobs, rows, limits and comparand
+binaries (`research/2631-integration/panel.py`), session 1 on 2026-12-31 from 05:57 to 09:21
+(340 attempts, 1 flagged, 2.83 h), session 2 of every 32-worker cell submitted on 2027-01-01 at
+00:00. `panel_tables.py` writes `panel-tables.md`, which sets each cell beside Z0's.
+
+Geometric mean of Zeebra ÷ comparand over M43's eight workstation rows, the set A's verdict and
+M45 §2.1 use, on the cells both panels hold:
+
+| Comparand | Workers | Cells | Final, session 1 | Z0, session 1 | Change | Final, session 2 | Z0, session 2 |
+|---|--:|--:|--:|--:|--:|--:|--:|
+| grobx | 1 | 7 | 0.633 | 0.555 | 1.14 | – | – |
+| grobx | 8 | 8 | 0.535 | 0.546 | 0.98 | – | – |
+| grobx | 32 | 8 | 0.158 | 0.164 | 0.97 | PG32 | 0.165 |
+| msolve | 1 | 5 | 0.839 | 0.829 | 1.01 | – | – |
+| msolve | 8 | 6 | 0.429 | 0.437 | 0.98 | – | – |
+| msolve | 32 | 6 | 0.323 | 0.338 | 0.96 | PM32 | 0.345 |
+| msolve-f4 | 1 | 5 | 1.211 | 1.198 | 1.01 | – | – |
+| **msolve-f4** | **8** | 6 | **0.957** | 0.970 | 0.99 | – | – |
+| **msolve-f4** | **32** | 6 | **0.801** | 0.855 | 0.94 | **PF32** | 0.915 |
+
+With the AIR chain added (ten cells), the msolve-f4 means are 1.502, 1.294 and 0.824 at 1, 8 and
+32 workers, against Z0's 1.915, 1.545 and 1.037: the AIR work moves the all-rows means and not the
+workstation ones.
+
+- **The workstation rows barely move**, as the scored cells said: no package changed planted MQ or
+  the small rows. The one-worker grobx mean's 1.14 is one cell, MinRank at one worker, where
+  grobx's single run took 72.4 s against 173.0 s in A's panel while Zeebra's took 68.6 s and 67.5 s;
+  a comparand's one-pair cell moving, not Zeebra.
+- **The AIR chain moves** against every arm at every worker count: against msolve as it ships at
+  8 workers 0.97, 0.63, 0.45 and 0.36 at heights 1–4 (Z0: 1.44, 1.02, 0.63, 0.59).
+- **Every cell has one basis digest** across arms; no Zeebra attempt stopped. msolve refuses the
+  Goldilocks rows, as in every panel.
+
+PSTAND
+
+## 7. Tier clauses
 
 Plan §4 asks for each tier's evidence "on the no-flag final tree with the guard gate passing".
 The gate passed before the freeze (§2); in session 2 the 32-worker guards are due on one cell whose layout read is short (§5, #2658).
 
 | Tier | Clause | Bar | Read | Result |
 |---|---|---|---|---|
-| Minimum | the panel on 0.12.0, both sessions of every 32-worker cell, its means | published | M48 A's panel note (#2625, draft PR #2636): session 1 drafted, session 2 read on 2026-12-31 | pending #2636 |
+| Minimum | the panel on 0.12.0, both sessions of every 32-worker cell, its means | published | [`m48-a-panel.md`](m48-a-panel.md) (#2625, PR #2636, merged as `3debe439`) | met |
 | Minimum | #1970's attribution and S's census with each candidate's projected saving | published | [`1970-product-attribution.md`](1970-product-attribution.md), [`m48-s-census.md`](m48-s-census.md) | met |
 | Minimum | the guard protocol merged and used | | #2590 (PR #2640); this read's gate | met |
 | Minimum | no scored read beside a compile or another timing | | no attempt of any job here recorded a compiler; every timing went through `bench-job` | met |
 | Successful | planted MQ-20 at 2³¹ − 1 at 8 workers, nine pairs | ≤ 0.80 | 0.987 [0.984, 0.991] | **missed** |
 | Successful | held-out 4×12 at 32 workers, nine pairs in each of two sessions | ≤ 0.85 | 0.887 and 0.881 | **missed** |
 | Successful | AIR heights 1 and 2 at 8 workers not behind msolve as it ships | ≤ 1 | 0.972 and 0.630 | met |
-| Strong | the panel's mean against msolve `--signature-f4 0` at 8 and at 32 workers, final tree | ≤ 1.15 | not read: the panel on the final tree waits on #2625 (Z0's session 1 reads 0.970 and 0.855) | open |
+| Strong | the panel's mean against msolve `--signature-f4 0` at 8 and at 32 workers, final tree | ≤ 1.15 | 0.957 at 8; 0.801 and PF32 at 32 (§6) | STRONGP |
 | Strong | AIR heights 1–4 within 2× of grobx at 8 workers | ≤ 2 | 1.61, 2.11, 2.34, 2.41 | **missed** |
 | Strong | held-out 4×12 at 32 workers | ≤ 0.75 | 0.887 and 0.881 | **missed** |
-| Exceptional | bilinear 9×9 inside 4 h, or the panel's mean against msolve `--signature-f4 0` at 32 workers | ≤ 1.0 | 9×9: N's no-go; the panel on the final tree not read (Z0's session 1: 0.855) | open |
+| Exceptional | bilinear 9×9 inside 4 h, or the panel's mean against msolve `--signature-f4 0` at 32 workers | ≤ 1.0 | 9×9: N's no-go; the panel: 0.801 and PF32 at 32 (§6) | EXCP |
 
-**Scored so far: Minimum, once A's panel publishes its second session.** *Successful* is missed on
-two clauses whatever the panel reads: P's build did not land, and S's batch on the team took the
-held-out 4×12 call 11–12% where the bar asked for 15%. *Strong*'s panel clause and *Exceptional*'s
-panel clause are open until the panel on the final tree is read; on Z0 the panel's means already
-sit under both bars in one session, so the final tree's read decides them.
+SCOREPARA
 
-## 7. Hours
+## 8. Hours
 
 Child wall of this read, publication mode (`tables.py ledger`), against I's 14 hours:
 
@@ -202,12 +236,13 @@ Child wall of this read, publication mode (`tables.py ledger`), against I's 14 h
 | Session 1 | `41d212de4348`, `e766b6e0bbea`, `84d7a4c0efbc`, `4c39e59cd7a9`, `fc973338cb9a`, `55b6c7ae29ee`, `6880986848db` | 14,028 | 3.90 |
 | Session 2 | `316251fc2043`, `38203948705b`, `e706eceaa76e`, `48080f12c1fe`, `7533f8b5fdf3`, `a069d3d44d91`, `795f5142192e`, `068e33e72239`, `613db4dac99d` | 11,025 | 3.06 |
 | **This read** | | **33,321** | **9.26** |
-| The panel on the final tree (declared, not run) | `panel.py`, M48 A's session 1 and 2 took 3.7 | | about 3.7 |
+| The panel on the final tree, session 1 | `ebc3fb765508`, `a304518d6941`, `0739ec8e5ffb`, `0d2733243ea5`, `aaea9aa66f6b`, `9e078c9f17d2`, `04a43db8ca54`, `6b2d956c7a03`, `a64caba14dea`, `68baf7014702` | 10,173 | 2.83 |
+| The panel on the final tree, session 2 | PS2IDS | PS2S | PS2H |
 
 Builds (45 minutes for the three links, about 25 minutes for the release checks) are not
 counted. 8×8 at Goldilocks is 3.88 of the 9.26.
 
-## 8. Changed after staging
+## 9. Changed after staging
 
 Every job below was written, committed and pushed before its first attempt
 (`research/2631-integration/README.md`, *Changed after staging*).
@@ -230,7 +265,7 @@ Every job below was written, committed and pushed before its first attempt
 - **Goldilocks 8×8 at three pairs a session** and **BabyBear 8×8 at three** (M46 read five), the
   plan's long-row rule.
 
-## 9. Not read
+## 10. Not read
 
 - **The panel on the final tree** (#2631 step 4) is declared (`research/2631-integration/panel.py`,
   M48 A's ten jobs and five `*-s2` jobs with the final tree's arm) and not submitted: its blocker
