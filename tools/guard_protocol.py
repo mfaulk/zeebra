@@ -162,6 +162,11 @@ def _decide(row, workers, cell, num, den, found, layouts):
         else:
             outcome = 'fail' if engine.median > limit else 'inside-floor'
         return make(outcome, 'layout', engine=engine, limit=limit, spread=spread)
+    # #2658: a cell holding layout repetitions but fewer than nine full ones stays due, and is
+    # not decided on the default links: the layout job's l0 pairs would pool with the screen's
+    # and can pass a cell the incomplete layout read left undecided.
+    if any(i > 0 for (_, i) in arms):
+        return make('due', 'layout', note=f'{len(reps)} of {LAYOUT_PAIRS} layout repetitions')
     if len(pairs) < SCREEN_PAIRS:
         return make('short', 'screen', note=f'{len(pairs)} clean pairs of the default links')
     if default.median <= SCREEN:
