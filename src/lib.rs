@@ -101,6 +101,7 @@ pub use poly::unstable::*;
 #[doc = include_str!("../docs/guide/benchmarking.md")]
 #[doc = include_str!("../docs/guide/cli.md")]
 #[doc = include_str!("../docs/guide/development.md")]
+#[doc = include_str!("../docs/guide/extension-field-encoding.md")]
 #[doc = include_str!("../docs/guide/external-engines.md")]
 #[doc = include_str!("../docs/guide/f4.md")]
 #[doc = include_str!("../docs/guide/f4-matrix-files.md")]
