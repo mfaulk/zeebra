@@ -11,6 +11,8 @@ is `docs/MILESTONE-EVERY-CELL.md` §3 D and §4.
   `python3 tools/guard_protocol.py build 5e911b81… --tree cand --dir /buildcache/cargo-target/zeebra-2772/layout-cand`
   (`build-cand.json`): `l0` `0e4d627c…caa6`, `l1` `a62c8696…301f`, `l2` `4d83d3d2…4f20`, all pinned.
   Both trees are `m34_matrix` built `--release --locked` with no feature, thin LTO, 16 codegen units.
+- **Ledger:** 1.90 P620 hours of attempts: `pairs` 0.66, `b8x8` 0.52, the screen and its re-reads
+  0.71. D's total is 2.34 of its 3 with #2756's 0.44 (`tools/bench-job hours D=2756,2772`).
 - **Machine and mode:** the bench host (Threadripper PRO 5995WX), `tools/bench-job` through the
   unattended drain, publication mode on CPUs 8–39, an attempt on the first *w* of them, no retries.
   No arm carries a flag: each tree's default route, `--engine adaptive`.
@@ -32,7 +34,7 @@ Every manifest is in `jobs/` as submitted, committed and pushed before its first
   `reread.py` (S's, #2757) reads those cells on two more repetitions. It was written, committed and
   pushed before its first attempt, and it selects no outcome: a short cell passes or fails only on
   pairs it does not yet have.
-- **`screen-reread2`** (`ID2`). In `screen-reread`, both `cand` attempts of `babybear/eco-12` at 32
+- **`screen-reread2`** (`40a27ae686af`). In `screen-reread`, both `cand` attempts of `babybear/eco-12` at 32
   workers (0.5 s a call) were flagged for the bench clock, 3.4% off the session median, leaving that
   cell at two clean pairs. `reread.py` reads it on three more repetitions, staged the same way.
 
@@ -45,7 +47,7 @@ Every manifest is in `jobs/` as submitted, committed and pushed before its first
 | `plan.py`, `reread.py` | the declared jobs and the screen re-read |
 | `jobs/` | every manifest as submitted |
 | `records.jsonl.gz` | the `pairs` and `b8x8` attempts (#2277's extract) |
-| `screen-records.jsonl.gz` | the `screen` and `screen-reread` attempts |
+| `screen-records.jsonl.gz` | the `screen`, `screen-reread` and `screen-reread2` attempts |
 | `tables.md` | the paired ratios and digests (#2277's `tables.py`) and the guard gate |
 
 ## Run
@@ -60,7 +62,8 @@ $G manifest screen --build $R/build-z0.json --build $R/build-cand.json --agent "
 tools/bench-job submit --unattended $R/jobs/<job>.json
 $T extract $B/36c285c9ae96 --out $R/screen-records.jsonl.gz
 python3 $R/reread.py --records $R/screen-records.jsonl.gz --agent "$ID" --job guard-screen-reread-z0-cand --repetitions 2 > $R/jobs/screen-reread.json
-$T extract $B/36c285c9ae96 $B/06b55b8d3212 --out $R/screen-records.jsonl.gz
+$T extract $B/36c285c9ae96 $B/06b55b8d3212 --out $R/screen-records.jsonl.gz   # then reread.py again, --repetitions 3, for screen-reread2
+$T extract $B/36c285c9ae96 $B/06b55b8d3212 $B/40a27ae686af --out $R/screen-records.jsonl.gz
 $T extract $B/40ebe55be1f3 $B/5329bdb280ac --out $R/records.jsonl.gz
 $G due $R/screen-records.jsonl.gz --num cand --den z0
 $G gate $R/screen-records.jsonl.gz --num cand --den z0 --floor $R/floor-z0.json
