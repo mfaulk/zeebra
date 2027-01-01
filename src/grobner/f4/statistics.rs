@@ -908,6 +908,11 @@ pub struct F4Statistics {
     /// option a measurement has to remember to set.
     pub step_degrees: Vec<u64>,
 
+    /// Columns summed over every batch: each batch's distinct monomials, counted once per batch.
+    ///
+    /// The denominator of a per-monomial cost for the stages that touch every column (#2749).
+    pub total_columns: usize,
+
     /// The largest number of nonzero entries live in any elimination.
     ///
     /// This is the memory question: how big did the biggest matrix get. It is deliberately not the
@@ -1259,6 +1264,7 @@ impl F4Statistics {
             self.worst_fill_in_peak = batch.elimination.peak_nonzeros;
             self.worst_fill_in_as_built = batch.elimination.initial_nonzeros;
         }
+        self.total_columns += batch.columns;
         self.total_initial_nonzeros += batch.elimination.initial_nonzeros;
         self.total_final_nonzeros += batch.elimination.final_nonzeros;
         self.row_operations += batch.elimination.row_operations;
@@ -1523,6 +1529,7 @@ mod tests {
             statistics.max_matrix_columns, 20,
             "the maximum, not the last"
         );
+        assert_eq!(statistics.total_columns, 12 + 20, "summed over batches");
         assert_eq!(statistics.max_live_nonzeros, 25);
         assert_eq!(
             statistics.max_live_nonzeros_as_built, 20,
