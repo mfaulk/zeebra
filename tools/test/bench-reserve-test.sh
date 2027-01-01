@@ -172,6 +172,8 @@ cat >"$WB/systemctl" <<'FAKE'
 #!/bin/sh
 # systemctl --user set-property --runtime <slice> AllowedCPUs=<list>
 echo "$4 $5" >>"$WB_LOG"
+# A unit named vanishing-* exits between discovery and the call: its cgroup goes, and the call fails.
+case "$4" in vanishing-*) rmdir "$ZEEBRA_BENCH_RESERVE_CGROUP/$4"; exit 1 ;; esac
 [ "$4" = app.slice ] || exit 0
 list="${5#AllowedCPUs=}"
 [ -n "$list" ] || list="$(cat "$ZEEBRA_BENCH_RESERVE_SYS/online")"
@@ -214,6 +216,63 @@ br_reserve --whole-box >/dev/null
 echo 0-11 >"$WB/cg/app.slice/cpuset.cpus.effective"
 br_status --quiet
 check_rc "whole box: an unenforced whole box is rc 2" 2 $?
+rm -f "$WB/state"
+
+# --- sibling units of the fenced slices (#2780) ----------------------------
+#
+# The tmux server and every agent it starts live in a transient tmux-spawn-*.scope beside the
+# slices, so the fence has to cover it. init.scope is the user manager itself, and the bench and
+# attempt slices are where the measured runs go: those three stay untouched.
+mkdir -p "$WB/cg/tmux-spawn-x.scope" "$WB/cg/init.scope" "$WB/cg/zbbench.slice" "$WB/cg/zbattempt.slice" \
+  "$WB/cg/user.slice"
+fenced_lines() { grep -E "^($1) " "$WB_LOG" | paste -sd' '; }
+: >"$WB_LOG"
+br_reserve 1 >/dev/null 2>&1
+# A reservation fences a tmux-spawned scope to the rest of the box.
+check "siblings: reserve fences a tmux scope" "tmux-spawn-x.scope AllowedCPUs=0-1,4-7,10-11" \
+  "$(fenced_lines 'tmux-spawn-x\.scope')"
+# It fences any other unit directly under the user manager, such as rootless podman's user.slice.
+check "siblings: reserve fences the nested user.slice" "user.slice AllowedCPUs=0-1,4-7,10-11" \
+  "$(fenced_lines 'user\.slice')"
+# The user manager itself and the attempt slice are never given a cpuset.
+check "siblings: init.scope and zbattempt.slice are untouched" "" "$(fenced_lines 'init\.scope|zbattempt\.slice')"
+# The bench slice is set once, to the bench, not fenced to the rest.
+check "siblings: zbbench.slice gets only the bench" "zbbench.slice AllowedCPUs=2-3,8-9" "$(fenced_lines 'zbbench\.slice')"
+# A release clears the same units, discovered again, and a scope that vanished before then is skipped.
+: >"$WB_LOG"
+rmdir "$WB/cg/user.slice"
+br_release >/dev/null 2>&1
+check_rc "siblings: release" 0 $?
+check "siblings: release clears the tmux scope" "tmux-spawn-x.scope AllowedCPUs=" "$(fenced_lines 'tmux-spawn-x\.scope')"
+check "siblings: release skips a vanished unit and leaves init.scope alone" "" \
+  "$(fenced_lines 'user\.slice|init\.scope|zbattempt\.slice')"
+# A scope that exits between discovery and the call fails neither reserve nor release.
+mkdir -p "$WB/cg/vanishing-a.scope"
+br_reserve 1 >/dev/null 2>&1
+check_rc "siblings: reserve survives a scope exiting mid-call" 0 $?
+mkdir -p "$WB/cg/vanishing-b.scope"
+br_release >/dev/null 2>&1
+check_rc "siblings: release survives a scope exiting mid-call" 0 $?
+# A scope started after the reservation is not fenced; status names it but still verifies the
+# reservation, since app.slice is what the verdict has always read.
+br_reserve 1 >/dev/null 2>&1
+mkdir -p "$WB/cg/late.scope"
+echo 0-11 >"$WB/cg/late.scope/cpuset.cpus.effective"
+echo 0-1,4-7,10-11 >"$WB/cg/tmux-spawn-x.scope/cpuset.cpus.effective"
+case "$(br_status)" in
+  "status=reserved "*" unfenced=late.scope") pass=$((pass + 1)) ;;
+  *) fail=$((fail + 1)); echo "FAIL  siblings: status does not name the unfenced scope: $(br_status)" >&2 ;;
+esac
+br_status --quiet
+check_rc "siblings: an unfenced scope leaves the verdict reserved" 0 $?
+br_release >/dev/null 2>&1
+rm -rf "$WB/cg/late.scope" "$WB/cg/tmux-spawn-x.scope/cpuset.cpus.effective"
+# The whole box parks a tmux scope with the slices.
+: >"$WB_LOG"
+br_reserve --whole-box >/dev/null 2>&1
+check "siblings: the whole box parks a tmux scope" "tmux-spawn-x.scope AllowedCPUs=11" "$(fenced_lines 'tmux-spawn-x\.scope')"
+br_release >/dev/null 2>&1
+rmdir "$WB/cg/tmux-spawn-x.scope" "$WB/cg/init.scope" "$WB/cg/zbbench.slice" "$WB/cg/zbattempt.slice"
 rm -f "$WB/state"
 
 # --- runners (#2225) -------------------------------------------------------

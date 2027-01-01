@@ -78,8 +78,13 @@ tools/bench-reserve.sh resume-runners   # restart the stopped runners without re
 ```
 
 `reserve` restricts the user manager's `app.slice`, `background.slice` and `session.slice` (where
-terminals, editors and every agent's `cargo` run) to the other CCDs, and `status` checks the
-kernel's `cpuset.cpus.effective` against the recorded plan rather than trusting the state file.
+terminals, editors and every agent's `cargo` run) to the other CCDs, together with every other unit
+directly under the user manager except `init.scope`, `zbbench.slice` and `zbattempt.slice`. The
+`tmux-spawn-*.scope` that holds the tmux server, and so every agent session started from it, is
+one of those units (#2780); `release` clears the same set, found again. A unit started after
+`reserve` stays unfenced until the next `reserve` with the same CCDs, and `status` lists it as
+`unfenced=<units>`. `status` checks the kernel's `cpuset.cpus.effective` of `app.slice` against
+the recorded plan rather than trusting the state file.
 `run` refuses unless `status` is `reserved` and the CPU list lies inside the reservation, then runs
 the command in `zbbench.slice`, pinned with `taskset`, under `benchlock` with
 `ZEEBRA_BENCHLOCK_CPUS` set. In that mode `benchlock` takes `benchlock.lock` **shared** plus an
@@ -99,12 +104,14 @@ anything else.
 **What the fence covers** ([#1104 audit](../research/bench-isolation-audit.md)). It covers every
 task in `app.slice`, `background.slice` and `session.slice`: terminals, agents, their `cargo`, and
 the self-hosted GitHub runners, which are user services. Under a 17-minute build loop, those slices
-put no time on a reserved CPU. It does not cover `system.slice` (docker, rootful containers),
-rootless podman (`user@.service/user.slice`), `systemd --user` itself, login `session-*.scope`s, or
-anything started with `systemd-run --user --slice=<new slice>`, which gets all 128 CPUs without
-root. Kernel threads, unbound workqueues and IRQs are not covered either. While reserved, a
-`taskset` that straddles the fence succeeds silently with only the CPUs outside it. Check a live
-reservation with
+put no time on a reserved CPU. Since #2780 it also covers the units beside them that exist when
+`reserve` runs: tmux-spawned scopes, rootless podman (`user@.service/user.slice`), and a slice
+made with `systemd-run --user --slice=<new slice>`. It does not cover `system.slice` (docker,
+rootful containers), `systemd --user` itself (`init.scope`), `zbattempt.slice`, login
+`session-*.scope`s, or a unit created after `reserve`, which gets all 128 CPUs without root.
+Kernel threads, unbound workqueues and IRQs are not covered either. While reserved, a `taskset`
+that straddles the fence succeeds silently with only the CPUs outside it. Check a live reservation
+with
 
 ```sh
 tools/bench-isolation-audit.sh inventory | jq '.escapes'   # user tasks that can still run on the bench
