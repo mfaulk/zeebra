@@ -64,6 +64,9 @@ JOBS = {
     'mq14': (3, 250, 630, [('mq14', LONG, [8], Z0, lambda: [MQ14])]),
     # Bilinear 8x8 at BabyBear at 32 workers, two attempts: S's must-not-regress row.
     'b8x8-bb': (2, 1100, 3630, [('b8', B8, [32], Z0, lambda: [C.B8])]),
+    # Added after `air` was read: one attempt at height 1 at 8 workers was flagged (bench clock 5.8%
+    # off), leaving two; that cell read once more.
+    'air-reread': (1, 60, 630, [('air', AIR, [8], Z0, lambda: ['babybear/poseidon2-air-chain-1'])]),
     # `main` beside Z0 on the same cells, development mode: three pairs, MQ-14 and 8x8 on one.
     'main-air': (3, 1300, 630, [('air', AIR, [1, 8, 32], PAIR, lambda: list(C.F4.AIR))]),
     'main-h412': (3, 300, 270, [('wide', C.WIDE, [8, 32], PAIR, lambda: [C.BB])]),
