@@ -4,12 +4,14 @@ use rand::{rngs::StdRng, SeedableRng};
 use zeebra::{
     acir::Acir,
     ccs::{Ccs, SparseMatrix, Term},
-    fields::{Bn254Fr, Zp7},
+    fields::{BabyBear, Bn254Fr, PrimeFieldElement32, Zp7},
     grobner::{F4Options, SolveOptions},
     r1cs::{Expansion, ImportLimits, R1cs},
-    uniqueness::{unique_at, unique_everywhere, Uniqueness, UniquenessError},
-    FiniteField, KnownOrder, MultivariatePolynomial, One, Zero,
+    uniqueness::{forced_wires, unique_at, unique_everywhere, Uniqueness, UniquenessError},
+    FiniteField, KnownOrder, Monomial, MultivariatePolynomial, One, Zero,
 };
+
+type Zp11 = PrimeFieldElement32<11>;
 
 const IS_ZERO: &str = include_str!("fixtures/acir/is_zero.acir");
 const IS_ZERO_BUG: &str = include_str!("fixtures/acir/is_zero_bug.acir");
@@ -234,4 +236,90 @@ fn test_bad_questions_are_refused() {
         unique_everywhere::<4, 8, _>(&sound, &[1], 2, &tight),
         Err(UniquenessError::F4(_))
     ));
+}
+
+/// `x = Σ 2^i b_i` in the variables `x, b_0, …, b_{N-2}`, with `b_i² = b_i` for every bit but those
+/// in `free`.
+fn bits<const N: usize, F: KnownOrder>(free: &[usize]) -> Expansion<N, F> {
+    let ccs = Ccs::<F>::new(0, N + 1, vec![], vec![]).unwrap();
+    let mut expansion = ccs.expand::<N>().unwrap();
+    let variable = |i, e| Monomial::univariate(i, e);
+    let mut polynomials: Vec<MultivariatePolynomial<N, F>> = (1..N)
+        .filter(|i| !free.contains(&(i - 1)))
+        .map(|i| {
+            MultivariatePolynomial::new(&[(variable(i, 2), F::one()), (variable(i, 1), -F::one())])
+        })
+        .collect();
+    let mut sum = vec![(variable(0, 1), -F::one())];
+    let mut power = F::one();
+    for i in 1..N {
+        sum.push((variable(i, 1), power));
+        power = power + power;
+    }
+    polynomials.push(MultivariatePolynomial::new(&sum));
+    expansion.polynomials = polynomials;
+    expansion
+}
+
+/// The witness of `x` in [`bits`].
+fn decomposed<const N: usize, F: KnownOrder>(x: u64) -> [F; N] {
+    std::array::from_fn(|i| F::new(if i == 0 { x } else { x >> (i - 1) & 1 }))
+}
+
+#[test]
+fn test_a_bit_sum_that_cannot_wrap_forces_its_bits() {
+    // 2^30 - 1 is below BabyBear's modulus: a single basis of this question stops on its budget.
+    let system = bits::<31, BabyBear>(&[]);
+    let witness = decomposed::<31, BabyBear>(46_005);
+    let mut rng = StdRng::seed_from_u64(2745);
+    let options = SolveOptions::default();
+    let found = unique_at::<31, 32, _, _>(&system, &[1], 2, &witness, &options, &mut rng);
+    assert_eq!(found, Ok(Uniqueness::Forced));
+    let everywhere = unique_everywhere::<31, 62, _>(&system, &[1], 31, &F4Options::default());
+    assert_eq!(everywhere, Ok(true));
+    assert_eq!(forced_wires(&system, &[1]), Ok((1..=31).collect()));
+}
+
+#[test]
+fn test_a_bit_sum_that_can_wrap_forces_nothing() {
+    // 2^2 - 1 < 11 and 2^3 - 1 < 11, but 2^3 - 1 = 7: over GF(7), x = 0 is 000 and 111.
+    let options = F4Options::default();
+    assert_eq!(
+        unique_everywhere::<4, 8, _>(&bits::<4, Zp11>(&[]), &[1], 2, &options),
+        Ok(true)
+    );
+    assert_eq!(
+        unique_everywhere::<3, 6, _>(&bits::<3, Zp7>(&[]), &[1], 2, &options),
+        Ok(true)
+    );
+    let wraps = bits::<4, Zp7>(&[]);
+    assert_eq!(
+        unique_everywhere::<4, 8, _>(&wraps, &[1], 2, &options),
+        Ok(false)
+    );
+    assert_eq!(forced_wires(&wraps, &[1]), Ok(vec![1]));
+    agrees_with_search::<4, 5>(&wraps, 1);
+    agrees_with_search::<3, 4>(&bits(&[]), 1);
+    // A variable without its own bit constraint is not a bit, and its neighbour can flip.
+    let free = bits::<4, Zp11>(&[1]);
+    assert_eq!(forced_wires(&free, &[1]), Ok(vec![1]));
+    assert_eq!(
+        unique_everywhere::<4, 8, _>(&free, &[1], 2, &options),
+        Ok(false)
+    );
+}
+
+#[test]
+fn test_forced_wires_follow_definitions() {
+    // x^3 = y: y follows from x and nothing follows from y.
+    let system = one_row("y-x^3", ["x", "y"]);
+    assert_eq!(forced_wires(&system, &[1]), Ok(vec![1, 2]));
+    assert_eq!(forced_wires(&system, &[2]), Ok(vec![2]));
+    // The hint of the sound is-zero circuit is free at x = 0, so only x is forced by propagation.
+    let sound = acir::<4, Bn254Fr>(IS_ZERO);
+    assert_eq!(forced_wires(&sound, &[1]), Ok(vec![1]));
+    assert_eq!(
+        forced_wires(&sound, &[9]),
+        Err(UniquenessError::UnknownWire(9))
+    );
 }
