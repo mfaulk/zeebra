@@ -1561,6 +1561,141 @@ fn test_lazily_deleted_pairs_are_purged() {
     }
 }
 
+/// `G_min` of `leads[..end]` by brute force: the leads no other lead divides, the oldest of equals.
+fn g_min<const N: usize>(leads: &[Monomial<N>], end: usize) -> Vec<usize> {
+    (0..end)
+        .filter(|&i| {
+            !(0..end)
+                .any(|j| j != i && divides(&leads[j], &leads[i]) && (leads[j] != leads[i] || j < i))
+        })
+        .collect()
+}
+
+/// Drive a minimal-pairs queue through `adds` and check each update: the older pending pairs less
+/// those criterion B removes, and new pairs one for each lcm minimal under divisibility among the
+/// new lead's non-coprime `G_min` partners, with the oldest partner of an equal-lcm class; the
+/// visits counted as `G_min`'s size.
+fn check_minimal_updates<const N: usize>(leads: &[Monomial<N>], adds: &[usize]) {
+    let mut queue = PairQueue::new()
+        .with_sparse_leads(true)
+        .with_minimal_pairs(true);
+    let mut counts = CriterionCounts::default();
+    let mut visited = 0;
+    for &added in adds {
+        let h = &leads[added];
+        let lcm = |a: usize, b: usize| Monomial::lcm(&leads[a], &leads[b]);
+        let mut kept: Vec<(usize, usize)> = (queue.snapshot().0.into_iter())
+            .filter(|&(a, b)| {
+                !(divides(h, &lcm(a, b))
+                    && Monomial::lcm(&leads[a], h) != lcm(a, b)
+                    && Monomial::lcm(h, &leads[b]) != lcm(a, b))
+            })
+            .collect();
+        queue.push_pairs_from_leads(leads, added, &PairCriteria::ALL, &mut counts);
+        let mut older: Vec<(usize, usize)> = (queue.snapshot().0.into_iter())
+            .filter(|&(_, right)| right != added)
+            .collect();
+        kept.sort_unstable();
+        older.sort_unstable();
+        assert_eq!(older, kept, "N {N}, element {added}: criterion B");
+        let members = g_min(leads, added);
+        visited += members.len();
+        let partners: Vec<(usize, Monomial<N>)> = (members.iter())
+            .filter(|&&g| !are_relatively_prime(h, &leads[g]))
+            .map(|&g| (g, Monomial::lcm(h, &leads[g])))
+            .collect();
+        let mut expected: Vec<(usize, usize)> = (partners.iter())
+            .filter(|(_, l)| !partners.iter().any(|(_, o)| o != l && divides(o, l)))
+            .filter(|(g, l)| partners.iter().all(|(o, m)| m != l || o >= g))
+            .map(|&(g, _)| (g, added))
+            .collect();
+        let mut got: Vec<(usize, usize)> = (queue.snapshot().0.into_iter())
+            .filter(|&(_, right)| right == added)
+            .collect();
+        expected.sort_unstable();
+        got.sort_unstable();
+        assert_eq!(got, expected, "N {N}, element {added}");
+    }
+    assert_eq!(queue.update_counts().candidates, visited, "N {N}");
+}
+
+/// #2754: a minimal-pairs queue pairs each new lead only with `G_min`, keeps one pair per minimal
+/// lcm with its class's oldest partner, applies criterion B to the older pairs as published, and
+/// counts `G_min`'s members as its visits, over random wide leads.
+#[test]
+fn test_minimal_pairs_pair_only_with_g_min() {
+    for seed in 0..10 {
+        let leads = random_leads::<40>(seed, 60, 3, 3);
+        check_minimal_updates(&leads, &(0..leads.len()).collect::<Vec<_>>());
+        let leads = random_leads::<314>(seed, 60, 3, 2);
+        check_minimal_updates(&leads, &(0..leads.len()).collect::<Vec<_>>());
+    }
+}
+
+/// #2754: a minimal-pairs queue restored from a snapshot rebuilds `G_min` and goes on as the
+/// queue it was taken from.
+#[test]
+fn test_a_restored_minimal_queue_continues_identically() {
+    let leads = random_leads::<40>(9, 50, 3, 3);
+    let fresh = || {
+        PairQueue::new()
+            .with_sparse_leads(true)
+            .with_minimal_pairs(true)
+    };
+    let mut whole = fresh();
+    let mut counts = CriterionCounts::default();
+    for added in 0..25 {
+        whole.push_pairs_from_leads(&leads, added, &PairCriteria::ALL, &mut counts);
+    }
+    let (pending, handled) = whole.snapshot();
+    let mut resumed = PairQueue::restored(
+        PairSchedule::default(),
+        MonomialOrder::GradedReverseLexicographic,
+        &leads[..25],
+        &[],
+        &pending,
+        &handled,
+        false,
+    )
+    .with_sparse_leads(true)
+    .with_minimal_pairs(true);
+    for added in 25..leads.len() {
+        whole.push_pairs_from_leads(&leads, added, &PairCriteria::ALL, &mut counts);
+        resumed.push_pairs_from_leads(&leads, added, &PairCriteria::ALL, &mut counts);
+        assert_eq!(resumed.snapshot(), whole.snapshot(), "element {added}");
+    }
+}
+
+/// #2754: without the product criterion, or without sparse leads, a minimal-pairs queue updates
+/// exactly as the queue without it.
+#[test]
+fn test_minimal_pairs_serve_only_sparse_gebauer_moller_with_the_product_criterion() {
+    let leads = random_leads::<40>(5, 48, 3, 3);
+    for bits in 0..8u8 {
+        let criteria = PairCriteria {
+            product: bits & 1 != 0,
+            chain: bits & 2 != 0,
+            gebauer_moller: bits & 4 != 0,
+        };
+        if criteria.product && criteria.gebauer_moller {
+            continue;
+        }
+        for sparse in [false, true] {
+            let run = |minimal: bool| {
+                let mut queue = PairQueue::new()
+                    .with_sparse_leads(sparse)
+                    .with_minimal_pairs(minimal);
+                let mut counts = CriterionCounts::default();
+                for added in 0..leads.len() {
+                    queue.push_pairs_from_leads(&leads, added, &criteria, &mut counts);
+                }
+                (queue.snapshot(), counts, queue.update_counts())
+            };
+            assert_eq!(run(true), run(false), "{criteria:?}, sparse {sparse}");
+        }
+    }
+}
+
 /// A stop that holds from the start leaves seeding with no queue.
 #[test]
 fn seeding_returns_none_once_stopped() {

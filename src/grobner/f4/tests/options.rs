@@ -607,6 +607,8 @@ fn test_sparse_pair_leads_keep_the_basis_and_the_pairs() {
             let options = F4Options {
                 pairs: F4Pairs {
                     sparse_leads,
+                    // #2754: the pair set is compared, which `G_min` can change.
+                    minimal_pairs: false,
                     ..F4Options::conventional().pairs
                 },
                 ..F4Options::conventional()
@@ -684,9 +686,11 @@ fn test_sparse_symbolic_keeps_the_basis_and_the_counters() {
 
     fn agree<const N: usize, G: FiniteField>(system: &[MultivariatePolynomial<N, G>], name: &str) {
         let order = MonomialOrder::GradedReverseLexicographic;
+        // #2754: the counters are compared, which a `G_min` reducer search can change.
         let with = |sparse_symbolic: bool| {
             let mut options = F4Options::conventional();
             options.reduction.sparse_symbolic = sparse_symbolic;
+            options.reduction.minimal_reducers = false;
             f4_with_options(system, order, &options).expect("within limits")
         };
         let ((on, on_stats), (off, off_stats)) = (with(true), with(false));
@@ -696,6 +700,7 @@ fn test_sparse_symbolic_keeps_the_basis_and_the_counters() {
         let mut options = F4Options::conventional();
         options.parallel.symbolic = crate::grobner::ParallelSymbolic::Auto { max_workers: 4 };
         options.reduction.sparse_symbolic = true;
+        options.reduction.minimal_reducers = false;
         let (team, team_stats) = f4_with_options(system, order, &options).expect("within limits");
         assert_eq!(team, off, "{name}, parallel closure");
         assert_eq!(
@@ -878,6 +883,93 @@ fn test_sparse_basis_terms_keeps_the_basis_and_the_counters() {
         &outgrown::<36, Zp541>(),
         "products past eight variables in 36",
     );
+}
+
+/// #2754: `F4Pairs::minimal_pairs` and `F4Reduction::minimal_reducers`, alone and together,
+/// return the same reduced basis; on narrow systems they are inert, and on wide chains over two
+/// fields the pair update visits fewer older leads and a reducer query scans fewer leads. The lex
+/// case is `ordered_insert::test_minimal_reducers_are_inert_under_lex`.
+#[test]
+fn test_minimal_basis_keeps_the_basis_and_shortens_the_scans() {
+    use crate::{
+        fields::Zp541,
+        grobner::benchmark_systems::{cyclic, katsura},
+    };
+
+    fn agree<const N: usize, G: FiniteField>(system: &[MultivariatePolynomial<N, G>], name: &str) {
+        let order = MonomialOrder::GradedReverseLexicographic;
+        let with = |pairs: bool, reducers: bool| {
+            let mut options = F4Options::conventional();
+            options.pairs.minimal_pairs = pairs;
+            options.reduction.minimal_reducers = reducers;
+            f4_with_options(system, order, &options).expect("within limits")
+        };
+        let (off, off_stats) = with(false, false);
+        for (pairs, reducers) in [(true, false), (false, true), (true, true)] {
+            let (on, on_stats) = with(pairs, reducers);
+            let arm = format!("{name}, pairs {pairs}, reducers {reducers}");
+            assert_eq!(on, off, "{arm}");
+            if N <= 32 {
+                assert_eq!(on_stats, off_stats, "{arm}");
+                continue;
+            }
+            if pairs {
+                assert!(
+                    on_stats.pair_update.candidates < off_stats.pair_update.candidates,
+                    "{arm}: {:?} against {:?}",
+                    on_stats.pair_update,
+                    off_stats.pair_update
+                );
+            }
+            if reducers {
+                assert!(
+                    on_stats.divisor_scan_steps_per_query()
+                        < off_stats.divisor_scan_steps_per_query(),
+                    "{arm}: {} against {} steps a query",
+                    on_stats.divisor_scan_steps_per_query(),
+                    off_stats.divisor_scan_steps_per_query()
+                );
+            }
+        }
+    }
+
+    fn monomial<const W: usize>(pairs: &[(usize, u32)]) -> Monomial<W> {
+        let mut exponents = [0u32; W];
+        for &(index, exponent) in pairs {
+            exponents[index] += exponent;
+        }
+        Monomial::<W>::new(&exponents)
+    }
+    fn c<G: FiniteField>(value: u64) -> G {
+        (0..value).fold(G::zero(), |sum, _| sum + G::one())
+    }
+    // x_j = x_{j-4} * x_{j-3} + j, with three-variable leads, as the sparse-symbolic test.
+    fn chain<const W: usize, G: FiniteField>() -> Vec<MultivariatePolynomial<W, G>> {
+        let mut system: Vec<MultivariatePolynomial<W, G>> = (0..4)
+            .map(|i| {
+                MultivariatePolynomial::new(&[
+                    (monomial(&[(i, 2)]), c(1)),
+                    (monomial(&[((i + 1) % 4, 1), ((i + 2) % 4, 1)]), c(1)),
+                    (Monomial::one(), c(i as u64 + 1)),
+                ])
+            })
+            .collect();
+        for j in 4..W {
+            system.push(MultivariatePolynomial::new(&[
+                (monomial(&[(j, 1), (j - 4, 1)]), c(1)),
+                (monomial(&[(j - 3, 1), (j - 1, 1)]), c(2)),
+                (monomial(&[(j, 1)]), c(1)),
+                (Monomial::one(), c(j as u64)),
+            ]));
+        }
+        system
+    }
+
+    agree(&katsura::<5, Zp2147483647>(), "katsura-5 mod 2^31-1");
+    agree(&cyclic::<5, Zp541>(), "cyclic-5 mod 541");
+    agree(&chain::<40, Zp2147483647>(), "chain-40 mod 2^31-1");
+    agree(&chain::<40, Zp541>(), "chain-40 mod 541");
+    agree(&chain::<140, Zp2147483647>(), "chain-140 mod 2^31-1");
 }
 
 /// #2244: the four package-D options are on at `recommended`, `conventional` and the default, and

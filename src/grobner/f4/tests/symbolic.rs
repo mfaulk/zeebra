@@ -1166,7 +1166,10 @@ fn test_the_sparse_closure_matches_the_full_width_closure() {
         system: &[MultivariatePolynomial<W, Zp2147483647>],
         orders: &[MonomialOrder],
     ) -> usize {
-        let options = F4Options::conventional();
+        // #2754: the traced basis keeps its index, which a `G_min` search would make choose
+        // other reducers than the full-width closure.
+        let mut options = F4Options::conventional();
+        options.reduction.minimal_reducers = false;
         let mut compared = 0;
         for &order in orders {
             let (_, _, trace) =

@@ -216,6 +216,9 @@ pub(crate) struct SparseTerms {
     leads: Vec<u128>,
     /// Set when an element or a product did not fit; the index then serves nothing.
     overflowed: AtomicBool,
+    /// #2754: when kept, `G_min`: the elements, ascending, whose lead no other lead divides (the
+    /// oldest of equal leads), the only ones the reducer search reads.
+    minimal: Option<Vec<usize>>,
 }
 
 impl Clone for SparseTerms {
@@ -225,6 +228,7 @@ impl Clone for SparseTerms {
             starts: self.starts.clone(),
             leads: self.leads.clone(),
             overflowed: AtomicBool::new(self.overflowed.load(Relaxed)),
+            minimal: self.minimal.clone(),
         }
     }
 }
@@ -273,6 +277,7 @@ impl SparseTerms {
         let lead = self.keys.get(start).map_or(0, SparseKey::folded);
         self.starts.push(self.keys.len());
         self.leads.push(lead);
+        self.admit_minimal(self.len() - 1);
     }
 
     /// #2522: append one element's keys whatever the closure's state, for a basis that stores its
@@ -283,6 +288,44 @@ impl SparseTerms {
         let lead = self.keys.get(start).map_or(0, SparseKey::folded);
         self.starts.push(self.keys.len());
         self.leads.push(lead);
+        self.admit_minimal(self.len() - 1);
+    }
+
+    /// #2754: from now on, search for reducers among `G_min` alone (`F4Reduction::minimal_reducers`).
+    pub(crate) fn keep_minimal(&mut self) {
+        if self.minimal.is_some() {
+            return;
+        }
+        self.minimal = Some(Vec::new());
+        for element in 0..self.len() {
+            self.admit_minimal(element);
+        }
+    }
+
+    /// Whether element `a`'s lead divides element `b`'s.
+    fn lead_divides(&self, a: usize, b: usize) -> bool {
+        if self.leads[a] & !self.leads[b] != 0 {
+            return false;
+        }
+        match (self.terms(a).first(), self.terms(b).first()) {
+            (Some(a), Some(b)) => b.checked_div(a).is_some(),
+            _ => false,
+        }
+    }
+
+    /// Bring `G_min` up to `element`, the newest: it joins unless a member's lead divides its own,
+    /// and then the members its lead divides leave. An overflowed index serves nothing, so it is
+    /// not kept.
+    fn admit_minimal(&mut self, element: usize) {
+        if self.minimal.is_none() || self.overflowed.load(Relaxed) {
+            return;
+        }
+        let mut members = self.minimal.take().expect("kept");
+        if !members.iter().any(|&m| self.lead_divides(m, element)) {
+            members.retain(|&m| !self.lead_divides(element, m));
+            members.push(element);
+        }
+        self.minimal = Some(members);
     }
 
     /// Whether the index can serve a closure.
@@ -305,7 +348,8 @@ impl SparseTerms {
     }
 
     /// The first element, in index order, whose lead divides `query`, with the quotient: the
-    /// first-applicable scan of `MonicBasis::find_divisor_with`, counted the same way.
+    /// first-applicable scan of `MonicBasis::find_divisor_with`, counted the same way. With
+    /// `G_min` kept, the first member.
     fn find_divisor(
         &self,
         query: &SparseKey,
@@ -313,16 +357,17 @@ impl SparseTerms {
     ) -> Option<(usize, SparseKey)> {
         counts.divisor_queries += 1;
         let mask = query.folded();
-        for (index, &lead) in self.leads.iter().enumerate() {
+        let mut test = |index: usize| {
             counts.divisor_scan_steps += 1;
-            if lead & !mask != 0 {
-                continue;
+            if self.leads[index] & !mask != 0 {
+                return None;
             }
-            if let Some(quotient) = query.checked_div(&self.terms(index)[0]) {
-                return Some((index, quotient));
-            }
+            query.checked_div(&self.terms(index)[0])
+        };
+        if let Some(members) = &self.minimal {
+            return (members.iter()).find_map(|&index| test(index).map(|q| (index, q)));
         }
-        None
+        (0..self.leads.len()).find_map(|index| test(index).map(|q| (index, q)))
     }
 }
 

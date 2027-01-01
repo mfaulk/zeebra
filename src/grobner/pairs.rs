@@ -386,6 +386,37 @@ impl SparseLeads {
         true
     }
 
+    /// Whether entry `a` divides entry `b`.
+    fn divides(&self, a: usize, b: usize) -> bool {
+        if self.degrees[a] > self.degrees[b] || self.masks[a] & !self.masks[b] != 0 {
+            return false;
+        }
+        let ((a_vars, a_exps), (b_vars, b_exps)) = (self.support(a), self.support(b));
+        support_divides(a_vars, a_exps, b_vars, b_exps)
+    }
+
+    /// `deg lcm(a, b)`.
+    fn lcm_degree(&self, a: usize, b: usize) -> u64 {
+        let sum = self.degrees[a] + self.degrees[b];
+        if self.masks[a] & self.masks[b] == 0 {
+            return sum;
+        }
+        let ((a_vars, a_exps), (b_vars, b_exps)) = (self.support(a), self.support(b));
+        let (mut i, mut j, mut overlap) = (0, 0, 0u64);
+        while i < a_vars.len() && j < b_vars.len() {
+            match a_vars[i].cmp(&b_vars[j]) {
+                std::cmp::Ordering::Less => i += 1,
+                std::cmp::Ordering::Greater => j += 1,
+                std::cmp::Ordering::Equal => {
+                    overlap += u64::from(a_exps[i].min(b_exps[j]));
+                    i += 1;
+                    j += 1;
+                }
+            }
+        }
+        sum - overlap
+    }
+
     /// Whether entry `index` divides the full-width `b`, whose degree is `b_degree`.
     fn divides_dense<const N: usize>(&self, index: usize, b: &Monomial<N>, b_degree: u64) -> bool {
         if self.degrees[index] > b_degree {
@@ -396,6 +427,40 @@ impl SparseLeads {
         vars.iter()
             .zip(exps)
             .all(|(&var, &exp)| exponents[var as usize] >= exp)
+    }
+}
+
+/// `G_min` over a prefix of the leads (#2754): the indices, ascending, of the leads no other lead
+/// of the prefix divides; of equal leads, the oldest.
+#[derive(Clone, Debug, Default)]
+struct MinimalLeads {
+    members: Vec<usize>,
+    /// The prefix length the members describe.
+    through: usize,
+}
+
+impl MinimalLeads {
+    /// Describe exactly `leads[..added]`, rebuilt from the start after a replay or a restore.
+    fn sync(&mut self, leads: &SparseLeads, added: usize) {
+        if self.through == added {
+            return;
+        }
+        self.members.clear();
+        self.through = 0;
+        for index in 0..added {
+            self.insert(leads, index);
+        }
+    }
+
+    /// Extend the prefix by the lead at `index`, which is `through`.
+    fn insert(&mut self, leads: &SparseLeads, index: usize) {
+        debug_assert_eq!(self.through, index);
+        self.through = index + 1;
+        if self.members.iter().any(|&m| leads.divides(m, index)) {
+            return;
+        }
+        self.members.retain(|&m| !leads.divides(index, m));
+        self.members.push(index);
     }
 }
 
@@ -587,6 +652,11 @@ struct ScheduledPair<const N: usize> {
     degree: u64,
     left: usize,
     right: usize,
+
+    /// #2754: the lcm's support folded onto 128 bits as [`SparseLeads`] folds a lead, or all ones
+    /// where the update that pushed the pair did not form it. A lead whose mask is not a subset
+    /// does not divide the lcm, so criterion B's walk skips the entry without its pointer.
+    lcm_mask: u128,
 
     pair: Box<CriticalPair<N>>,
 }
@@ -932,6 +1002,13 @@ pub struct PairQueue<const N: usize> {
 
     /// #1939: one sparse update's `lcm(LM h, LM g)` for each older `g`, laid out like the leads.
     scratch_sparse: SparseLeads,
+
+    /// #2754: `G_min`, when the queue was built
+    /// [`with_minimal_pairs`](PairQueue::with_minimal_pairs).
+    minimal: Option<MinimalLeads>,
+
+    /// #2754: the `G_min` members a minimal update merged an lcm with, in index order.
+    scratch_partners: Vec<usize>,
 }
 
 impl<const N: usize> Default for PairQueue<N> {
@@ -983,6 +1060,8 @@ impl<const N: usize> PairQueue<N> {
             scratch_coprime: Vec::new(),
             sparse: None,
             scratch_sparse: SparseLeads::default(),
+            minimal: None,
+            scratch_partners: Vec::new(),
         }
     }
 
@@ -997,6 +1076,25 @@ impl<const N: usize> PairQueue<N> {
     /// are: a lead is converted once, when an update first reaches it.
     pub fn with_sparse_leads(mut self, on: bool) -> Self {
         self.sparse = on.then(SparseLeads::default);
+        self
+    }
+
+    /// The same queue, whose sparse Gebauer–Möller update pairs a new element only with `G_min`,
+    /// the elements whose lead no other lead divides, when `on` (#2754).
+    ///
+    /// Becker, T., Weispfenning, V., *Gröbner Bases*, Algorithm 5.5 (`UPDATE`): an element whose
+    /// lead the new lead divides leaves `G_min` once its pair with the new element is formed, and
+    /// is never paired again. Its pending pairs stay pending, and criterion B still reads them.
+    /// Within `G_min` no lead coprime to the new one divides another member's lcm with it, so
+    /// coprime members are only criterion F's and are never merged. A new element whose lead a
+    /// member divides (possible within one batch) is paired as any other and does not join.
+    ///
+    /// Serves only with [`with_sparse_leads`](PairQueue::with_sparse_leads), under Gebauer–Möller
+    /// with the product criterion; otherwise the update is the sparse or full-width one. The
+    /// reduced basis is the same; the pair set differs where an equal-lcm class's oldest partner
+    /// has left `G_min`, or a class's coprime member has.
+    pub fn with_minimal_pairs(mut self, on: bool) -> Self {
+        self.minimal = on.then(MinimalLeads::default);
         self
     }
 
@@ -1257,7 +1355,11 @@ impl<const N: usize> PairQueue<N> {
         }
 
         if self.sparse.is_some() {
-            self.push_pairs_sparse(leads, added, criteria, counts);
+            if self.minimal.is_some() && criteria.product {
+                self.push_pairs_minimal(leads, added, counts);
+            } else {
+                self.push_pairs_sparse(leads, added, criteria, counts);
+            }
             return;
         }
 
@@ -1558,11 +1660,168 @@ impl<const N: usize> PairQueue<N> {
         self.scratch_coprime = coprime;
     }
 
+    /// [`PairQueue::push_pairs_sparse`] over `G_min` under the product criterion (#2754; see
+    /// [`PairQueue::with_minimal_pairs`]).
+    ///
+    /// Criterion B is unchanged, with a witness lcm's degree formed only for a pair `LM h`
+    /// divides. Criteria M and F read only the members: a coprime member is F's, and M runs over
+    /// the rest in index order as the sparse update does, with no coprime blocker to consult.
+    fn push_pairs_minimal(
+        &mut self,
+        leads: &[Monomial<N>],
+        added: usize,
+        counts: &mut CriterionCounts,
+    ) {
+        let mut sparse = self.sparse.take().expect("called on a sparse queue");
+        sparse.sync(leads, added);
+        let mut minimal = self.minimal.take().expect("called on a minimal queue");
+        minimal.sync(&sparse, added);
+        let mut lcms = std::mem::take(&mut self.scratch_sparse);
+        let mut partners = std::mem::take(&mut self.scratch_partners);
+        lcms.clear();
+        partners.clear();
+
+        let (h_vars, h_exps) = sparse.support(added);
+        let (degree_h, mask_h) = (sparse.degrees[added], sparse.masks[added]);
+        let mut coprime = 0usize;
+        for &g in &minimal.members {
+            let mask_g = sparse.masks[g];
+            if mask_h & mask_g == 0 {
+                coprime += 1;
+                continue;
+            }
+            let kept = lcms.len();
+            let (g_vars, g_exps) = sparse.support(g);
+            let shared = lcms.push_lcm(h_vars, h_exps, g_vars, g_exps);
+            if !shared.common {
+                lcms.truncate(kept);
+                coprime += 1;
+                continue;
+            }
+            lcms.degrees
+                .push(degree_h + sparse.degrees[g] - shared.overlap);
+            lcms.masks.push(mask_h | mask_g);
+            partners.push(g);
+        }
+
+        let (mut full, mut decided) = (0usize, 0usize);
+        let mut condition = |pair: &CriticalPair<N>| {
+            if degree_h > pair.degree {
+                decided += 1;
+                return false;
+            }
+            full += 1;
+            let exponents = pair.lcm.exponents();
+            h_vars
+                .iter()
+                .zip(h_exps)
+                .all(|(&var, &exp)| exponents[var as usize] >= exp)
+                && sparse.lcm_degree(added, pair.left) != pair.degree
+                && sparse.lcm_degree(added, pair.right) != pair.degree
+        };
+        // The entry's degree and mask decide most of the walk before the removed set or the
+        // pointer is read; a removed entry is skipped either way.
+        let (mut lower, mut masked) = (0usize, 0usize);
+        let stale: Vec<PairKey> = self
+            .pending
+            .iter()
+            .map(|Reverse(entry)| entry)
+            .filter(|entry| {
+                if degree_h > entry.degree {
+                    lower += 1;
+                    return false;
+                }
+                if mask_h & !entry.lcm_mask != 0 {
+                    masked += 1;
+                    return false;
+                }
+                true
+            })
+            .filter(|entry| !self.removed.contains(&(entry.left, entry.right)))
+            .filter(|entry| condition(&entry.pair))
+            .map(|entry| (entry.left, entry.right))
+            .collect();
+        for key in stale {
+            self.removed.insert(key);
+            self.live -= 1;
+            counts.gebauer_moller += 1;
+            counts.gebauer_moller_b += 1;
+        }
+        self.purge_removed();
+        let before = self.deferred.len();
+        self.deferred.retain(|pair| !condition(pair));
+        counts.gebauer_moller += before - self.deferred.len();
+        counts.gebauer_moller_b += before - self.deferred.len();
+
+        // Criterion M over the partners, whose positions index `lcms`.
+        let mut accepted: Vec<usize> = Vec::new();
+        let (mut tests, mut skipped) = (0usize, 0usize);
+        for k in 0..partners.len() {
+            let (degree, mask) = (lcms.degrees[k], lcms.masks[k]);
+            let (l_vars, l_exps) = lcms.support(k);
+            let mut blocks = |other: usize| {
+                if lcms.degrees[other] > degree || lcms.masks[other] & !mask != 0 {
+                    skipped += 1;
+                    return false;
+                }
+                tests += 1;
+                let (o_vars, o_exps) = lcms.support(other);
+                support_divides(o_vars, o_exps, l_vars, l_exps)
+            };
+            // #2511: a not-yet-examined partner blocks only with a smaller lcm.
+            let mut blocked = false;
+            for other in (k + 1)..partners.len() {
+                if blocks(other) && lcms.degrees[other] < degree {
+                    blocked = true;
+                    break;
+                }
+            }
+            if !blocked {
+                for &other in &accepted {
+                    if blocks(other) {
+                        blocked = true;
+                        break;
+                    }
+                }
+            }
+            if blocked {
+                counts.gebauer_moller += 1;
+                counts.gebauer_moller_m += 1;
+            } else {
+                accepted.push(k);
+            }
+        }
+        counts.gebauer_moller += coprime;
+        counts.gebauer_moller_f += coprime;
+        for &k in &accepted {
+            let pair = CriticalPair::from_leads(leads, partners[k], added);
+            self.push_masked(pair, lcms.masks[k]);
+        }
+
+        let work = &mut self.update_counts;
+        work.candidates += minimal.members.len();
+        work.pairs_inserted += accepted.len();
+        work.lcms += accepted.len();
+        work.divisibility_tests += tests + full;
+        work.prefiltered += skipped + decided + lower + masked;
+
+        minimal.insert(&sparse, added);
+        self.sparse = Some(sparse);
+        self.minimal = Some(minimal);
+        self.scratch_sparse = lcms;
+        self.scratch_partners = partners;
+    }
+
     /// Insert a pair into the pending set.
     ///
     /// The one place a heap entry is created, which is what makes "every entry carries the queue's
     /// schedule" an invariant rather than a convention.
     fn push(&mut self, pair: CriticalPair<N>) {
+        self.push_masked(pair, u128::MAX);
+    }
+
+    /// [`PairQueue::push`] with the lcm's folded support mask (#2754).
+    fn push_masked(&mut self, pair: CriticalPair<N>, lcm_mask: u128) {
         self.live += 1;
         let pair_length = self.pair_length(&pair);
         self.pending.push(Reverse(ScheduledPair {
@@ -1572,6 +1831,7 @@ impl<const N: usize> PairQueue<N> {
             degree: pair.degree,
             left: pair.left,
             right: pair.right,
+            lcm_mask,
             pair: Box::new(pair),
         }));
     }
