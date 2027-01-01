@@ -281,9 +281,10 @@ pub struct SignatureTuning {
     /// On by default since #1610 (`docs/research/m39-b-band.md`).
     pub band: bool,
     /// #1607: the share of a reducer block's entries, in percent, that must be in rows stored
-    /// sparse for [`band`](Self::band) to sweep the batch. A dense pivot read costs a band as
-    /// many vector steps a product as it costs one row, so a dense block has nothing to share.
-    /// `0` sweeps every lane batch.
+    /// sparse for [`band`](Self::band) to sweep the batch. `0`, the default since #2772, sweeps
+    /// every lane batch: the band reads each dense pivot entry once for four targets, which cut
+    /// elimination 1.6x on dense MQ-14 at BabyBear (`docs/research/m49-d-dense-band.md`). It was
+    /// 50 from #1607 to 0.13.0.
     pub band_min_sparse_percent: u32,
     /// #1641: carry [`band`](Self::band) into [`parallel_cascade`](SigF4Options::parallel_cascade). A
     /// worker's claim is then four adjacent targets, swept together in both of the cascade's
@@ -411,7 +412,7 @@ impl Default for SignatureTuning {
             band: true,
             band_cascade: true,
             band_width: 4,
-            band_min_sparse_percent: 50,
+            band_min_sparse_percent: 0,
             bilinear_conventional: true,
             sparse_bilinear_conventional: false,
             sparse_bilinear_parallel: true,

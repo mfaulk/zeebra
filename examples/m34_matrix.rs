@@ -4575,9 +4575,9 @@ mod tests {
             let s = sig_options(&on, Duration::from_secs(9));
             assert!(s.band && s.band_min_sparse_percent == 0);
             let s = sig_options(&off, Duration::from_secs(9));
-            assert!(!s.band && s.band_min_sparse_percent == 50);
+            assert!(!s.band && s.band_min_sparse_percent == 0);
             let s = sig_options(&default, Duration::from_secs(9));
-            assert!(s.band && s.band_min_sparse_percent == 50);
+            assert!(s.band && s.band_min_sparse_percent == 0);
         }
         let record = find_record(CATALOG, "x@p31").unwrap();
         let digest = |extra: &[&str]| {
