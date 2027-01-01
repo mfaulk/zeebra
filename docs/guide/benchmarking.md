@@ -1482,6 +1482,7 @@ tools/bench-job status [<job-id>] [--json]     # queued, running, done, cancelle
 tools/bench-job cancel <job-id>               # stops within 10 s (SIGINT to the child)
 tools/bench-job quiet-needed                  # rc 0 and the jobs when a build would hold a publication job
 tools/bench-job build-lock -- cargo build ... # a build under the shared build lock (#1696)
+tools/bench-job hours P=1970,2626 S=2627      # attempts' and builds' hours so far, by package (#2729)
 tools/bench-job resume <job-id> [--force-uncancel]
 tools/bench-job report <job-id> [--json] [--baseline ARM] [--bound 1.05] [--references refs.json]
 tools/bench-job scoreboard <job-id> [--scored ARM] [--references refs.json] [--attempt-digests d.json] \
@@ -1655,6 +1656,29 @@ exit status is an error, not an answer. `scripts/preflight` asks `quiet-needed` 
 cargo steps and compiles nothing while it lists anything (`--wait` waits instead; #2442). A process
 named `cargo`, `cargo-clippy`, `rustc`, `rustdoc`, `clippy-driver` or a C compiler or linker counts
 as a compiler in an attempt's contamination record (`CTX_COMPILERS` in `tools/cpu-context.sh`).
+
+**The hour model (#2729).** `hours` prints what a milestone has spent on the box, one row a
+package, each named with its issues (`--json` for the same data):
+
+```sh
+tools/bench-job hours 0+A=2590,2624,2625 P=1970,2626 S=2627,2628
+```
+
+- **Attempts (h)** is the sum of `process_wall_ns` over every attempt of every job whose manifest
+  names one of the issues: dev and publication, failed and contaminated attempts too. **This is
+  the column a milestone budget counts**: a plan's hours and its ceiling are child wall.
+- **Builds (h)** is the wall of those issues' builds under `build-lock`, without the wait for the
+  lock. It is not in the budget. It is shown because the box is not free for a publication job
+  while a build runs: the three links of a guard tree took about 45 minutes. Two builds side by
+  side count both walls.
+
+`build-lock` appends one record a build (`build-record-v1`: issue, command, directory, start,
+wait, wall, exit status) to `builds.jsonl` in the jobs root. The issue is `build-lock --issue N`,
+else the `zeebra-<issue>` directory `CARGO_TARGET_DIR` or the working directory lies in; a build
+with neither is counted on a line of its own. A build run without `build-lock`, killed by a signal
+it cannot catch together with its `build-lock`, or older than the first record is missing. Exit
+status: 0 data, 1 nothing recorded for the issues, 2 a journal or a build record cannot be read,
+which would otherwise undercount.
 
 A drain started before the build lock existed never asks for it. `quiet-needed` can tell (a drain
 that asks writes `build-lock` into `drain.lock`), and beside such a drain it lists the queued and

@@ -815,6 +815,82 @@ class BenchJobTest(unittest.TestCase):
         self.assertEqual(self.needing_quiet(), [])
         self.assertEqual(self.cli('build-lock').returncode, bj.EXIT_USAGE)
 
+    # A build leaves one record: its own wall without the wait for the lock, its status and its issue (#2729).
+    def test_a_build_is_recorded(self):
+        env = dict(self.env, CARGO_TARGET_DIR='/x/zeebra-2624/target')
+        run = lambda env, *args: subprocess.run([sys.executable, str(BENCH_JOB), 'build-lock', *args], env=env,
+                                                capture_output=True, text=True, timeout=60)
+        holder = bj.BuildLock(self.jobs)
+        self.assertTrue(holder.exclusive())
+        timer = threading.Timer(1.5, holder.release)
+        timer.start()
+        self.addCleanup(timer.join)
+        self.assertEqual(run(env, '--', 'sh', '-c', 'exit 7').returncode, 7)
+        self.assertEqual(run(env, '--issue', '5', '--', 'true').returncode, 0)
+        self.env.pop('CARGO_TARGET_DIR', None)
+        self.assertEqual(run(self.env, '--', 'true').returncode, 0)
+        rows = bj.read_builds()
+        self.assertEqual([(r['issue'], r['returncode']) for r in rows], [(2624, 7), (5, 0), (None, 0)])
+        self.assertEqual(rows[0]['command'], ['sh', '-c', 'exit 7'])
+        self.assertGreater(rows[0]['waited_seconds'], 1)
+        self.assertLess(rows[0]['wall_ns'], 1e9)
+
+    # A record that cannot be written is a warning: the build's own status stands (#2729).
+    def test_a_build_survives_an_unwritable_record(self):
+        (self.jobs / 'builds.jsonl').mkdir(parents=True)
+        r = self.cli('build-lock', '--', 'sh', '-c', 'exit 3')
+        self.assertEqual(r.returncode, 3)
+        self.assertIn('not recorded', r.stderr)
+
+    # The issue is --issue, else the `zeebra-<issue>` directory of the target directory or the source (#2729).
+    def test_a_build_names_its_issue(self):
+        cases = [((5, '/x/zeebra-7/target', '/src'), 5), ((None, '/x/zeebra-7/target', '/y/zeebra-8/src'), 7),
+                 ((None, None, '/x/zeebra-8/src-c0ffee'), 8), ((None, '/x/zeebra-12b', '/src'), None),
+                 ((None, '', '/home/zeebra'), None)]
+        for args, issue in cases:
+            self.assertEqual(bj.build_issue(*args), issue, args)
+
+    # The hour model: attempts and builds apart, per package, from the journals and the build records (#2729).
+    def test_hours_sums_attempts_and_builds_apart(self):
+        build = lambda issue, hours, rc=0: dict(
+            schema=bj.BUILD_SCHEMA, issue=issue, command=['cargo'], cwd='/s', started='2026-12-30T10:00:00+00:00',
+            waited_seconds=0.0, wall_ns=int(hours * 3600e9), returncode=rc)
+        self.jobs.mkdir()
+        (self.jobs / 'builds.jsonl').write_text(''.join(
+            json.dumps(b) + '\n' for b in (build(967, 0.75), build(968, 0.5, 1), build(1, 9), build(None, 0.25))))
+        job = self.job(self.manifest())  # issue 967
+        self.job(self.manifest(reps=1, context=dict(issue=1, agent='t')))
+        doc = bj.hours([('I', [967, 968]), ('P', [3])])
+        self.assertEqual([(r['package'], r['jobs'], r['attempts'], r['attempt_ns'], r['builds'], r['build_ns'])
+                          for r in doc['packages']],
+                         [('I', 1, 0, 0, 2, int(1.25 * 3600e9)), ('P', 0, 0, 0, 0, 0)])
+        self.assertEqual((doc['unattributed']['builds'], doc['unattributed']['build_ns']), (1, int(0.25 * 3600e9)))
+        self.cli('run', job, check=0)
+        wall = sum(a['metadata']['process_wall_ns'] for a in self.state(job)['attempts'])
+        row = bj.hours([('I', [967])])['packages'][0]
+        self.assertEqual((row['attempts'], row['attempt_ns']), (8, wall))
+        r = self.cli('hours', 'I=967,968', '3', check=0)
+        self.assertIn('| I | 1 | 8 | 0.00 | 2 | 1.25 |', r.stdout)
+        self.assertIn('| #3 | 0 | 0 | 0.00 | 0 | 0.00 |', r.stdout)
+        self.assertIn('name no issue: 1, 0.25 h', r.stdout)
+        self.assertEqual(json.loads(self.cli('hours', '--json', 'I=967', check=0).stdout)['packages'][0]['build_ns'],
+                         int(0.75 * 3600e9))
+
+    # Three outcomes: nothing recorded for the issues is 1, a record that cannot be read is 2, never an undercount.
+    def test_hours_statuses(self):
+        self.cli('hours', '967', check=1)
+        job = self.job(self.manifest())
+        self.cli('hours', '967', check=0)
+        for bad in (['x'], ['A='], ['A=1', 'B=1'], ['A=1', 'A=2']):
+            self.cli('hours', *bad, check=bj.EXIT_USAGE)
+        for line in ('{"torn', '[]', '{"schema":"other"}'):
+            (self.jobs / 'builds.jsonl').write_text(line + '\n')
+            self.assertIn('builds.jsonl:1', self.cli('hours', '967', check=2).stderr)
+        (self.jobs / 'builds.jsonl').unlink()
+        (self.jobs / job / 'journal' / aj.HEADER).write_text('{')
+        self.assertIn(job, self.cli('hours', '967', check=2).stderr)
+        self.cli('hours', '5', check=1)
+
     # Beside a drain started before the build lock, which never asks, the queue is listed as it was (#1623).
     def test_quiet_needed_keeps_the_queue_beside_a_drain_that_does_not_ask(self):
         self.drain_env()

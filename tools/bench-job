@@ -10,7 +10,8 @@
     tools/bench-job drain [--once] [--poll SECONDS] [--held-poll SECONDS]
                                                   run the unattended jobs, oldest first (#1563)
     tools/bench-job quiet-needed                  exit 0 and list the publication jobs a build would hold
-    tools/bench-job build-lock -- COMMAND...      run a build under the shared build lock (#1696)
+    tools/bench-job build-lock [--issue N] -- COMMAND...   run a build under the shared build lock (#1696)
+    tools/bench-job hours PACKAGE=N[,N...] ... [--json]   the hour model: attempts and builds by issue (#2729)
     tools/bench-job window declare --start T --end T --tracker N [--note TEXT]   a whole-box window (#1729)
     tools/bench-job window show                   rc 0 inside a window, 1 outside or none, 2 unreadable
     tools/bench-job window clear | sweep          withdraw it | release a whole box no session holds
@@ -76,6 +77,7 @@ MEMORY_HEADROOM = 8 << 30
 # docs/research/adaptive-selection-contracts.md §2 (#1004).
 TASK_CONTRACTS = ('T-GB', 'T-GB-conv', 'T-RAD', 'T-PT1', 'T-PTALL', 'T-ALG')
 EXIT_REFUSED, EXIT_CANCELLED, EXIT_BUSY, EXIT_USAGE = 3, 4, 75, 64
+EXIT_UNREADABLE = 2
 # Where the host's timers delete by age (#2272): a job may copy a file from here, never run one in place.
 DEFAULT_SWEPT_ROOT = '/buildcache/cargo-target'
 # What `src/util/build_profile.rs` embeds in every artifact linking zeebra (#1172, #1173).
@@ -2168,7 +2170,7 @@ def off_reservation(allowed, reserved):
 
 # A shell started over SSH lives in a login session's scope, which no reservation fences (#2225), and
 # agents poll these commands there every few seconds; `quiet-needed` alone costs seconds of CPU.
-READ_ONLY_COMMANDS = ('quiet-needed', 'status', 'report', 'scoreboard', 'window')
+READ_ONLY_COMMANDS = ('quiet-needed', 'status', 'report', 'scoreboard', 'window', 'hours')
 
 
 def keep_off_reservation():
@@ -2313,21 +2315,145 @@ def hold_build_lock(m):
     return lock
 
 
-def build_locked(command):
-    """`build-lock -- COMMAND...`: wait for the shared build lock, run the command, return its status."""
+BUILD_SCHEMA = 'build-record-v1'
+
+
+def builds_path():
+    return jobs_root() / 'builds.jsonl'
+
+
+def build_issue(issue, target, cwd):
+    """The issue a build is for: the one given, else the `zeebra-<issue>` directory that holds its
+    target directory or its source (CLAUDE.md §1), else None."""
+    if issue is not None:
+        return issue
+    for path in (target, cwd):
+        found = [m for part in Path(path or '').parts if (m := re.fullmatch(r'zeebra-(\d+)', part))]
+        if found:
+            return int(found[-1][1])
+    return None
+
+
+def record_build(row):
+    """Append one build to the jobs root (#2729). One write to an append-only descriptor, so builds
+    that end together do not mix. A failure is a warning: the build's own status stands."""
+    try:
+        with open(builds_path(), 'ab', buffering=0) as f:
+            f.write(canonical(row) + b'\n')
+    except OSError as e:
+        print(f'bench-job: build-lock: this build is not recorded: {e}', file=sys.stderr, flush=True)
+
+
+def read_builds():
+    """Every recorded build; none when no build was ever recorded."""
+    path = builds_path()
+    try:
+        lines = path.read_text().splitlines()
+    except FileNotFoundError:
+        return []
+    except (OSError, ValueError) as e:
+        raise JobError(f'{path}: {e}', EXIT_UNREADABLE) from None
+    rows = []
+    for n, line in enumerate(lines, 1):
+        try:
+            row = json.loads(line)
+            if row['schema'] != BUILD_SCHEMA or not isinstance(row['wall_ns'], int):
+                raise ValueError(f'not a {BUILD_SCHEMA} record')
+            row['issue'], row['started']
+        except (ValueError, KeyError, TypeError) as e:
+            raise JobError(f'{path}:{n}: {e!r}', EXIT_UNREADABLE) from None
+        rows.append(row)
+    return rows
+
+
+def _packages(words):
+    """[(name, [issue, ...])] from `NAME=N,N` and bare `N` words. An issue counts in one package."""
+    out = []
+    for word in words:
+        name, eq, issues = word.rpartition('=')
+        if not re.fullmatch(r'\d+(,\d+)*', issues) or (eq and not name):
+            raise JobError(f'hours: {word!r} is not PACKAGE=N[,N...] or an issue number')
+        out.append((name or f'#{issues}', [int(i) for i in issues.split(',')]))
+    names, seen = [name for name, _ in out], [i for _, issues in out for i in issues]
+    if len(set(names)) < len(names) or len(set(seen)) < len(seen):
+        raise JobError('hours: a package or an issue is named twice')
+    return out
+
+
+def hours(packages):
+    """A milestone's hours so far (#2729), per package: the child wall of every attempt of every job
+    whose manifest names the package's issues, and beside it the wall of those issues' builds. The
+    two are never added here: a milestone budget counts the attempts. A record that cannot be read
+    is an error, because skipping it would undercount."""
+    rows = {name: dict(package=name, issues=issues, jobs=0, attempts=0, attempt_ns=0, builds=0, build_ns=0)
+            for name, issues in packages}
+    owner = {issue: rows[name] for name, issues in packages for issue in issues}
+    root = jobs_root()
+    for directory in sorted(p.parent for p in root.glob('[0-9a-f]*/manifest.json')):
+        try:
+            row = owner.get(load_manifest(directory)['context']['issue'])
+            if row is None:
+                continue
+            header, header_sha = aj._read_header(directory / 'journal')
+            entries, _ = aj._entries(directory / 'journal', header_sha)
+            attempts = aj._replay(directory / 'journal', header, entries)[0]
+            walls = [a['metadata'].get('process_wall_ns') or 0 for a in attempts]
+        except (OSError, ValueError, KeyError, TypeError) as e:
+            raise JobError(f'hours: job {directory.name}: {e!r}', EXIT_UNREADABLE) from None
+        row['jobs'] += 1
+        row['attempts'] += len(walls)
+        row['attempt_ns'] += sum(walls)
+    builds = read_builds()
+    loose = dict(builds=0, build_ns=0)
+    for build in builds:
+        row = loose if build['issue'] is None else owner.get(build['issue'])
+        if row is not None:
+            row['builds'] += 1
+            row['build_ns'] += build['wall_ns']
+    return dict(packages=list(rows.values()), unattributed=loose,
+                builds_recorded_since=min((b['started'] for b in builds), default=None))
+
+
+def render_hours(doc):
+    h = lambda ns: f'{ns / 3600e9:.2f}'  # noqa: E731
+    row = lambda name, r: (f"| {name} | {r['jobs']} | {r['attempts']} | {h(r['attempt_ns'])} | {r['builds']} "  # noqa: E731
+                           f"| {h(r['build_ns'])} |")
+    total = {k: sum(r[k] for r in doc['packages']) for k in ('jobs', 'attempts', 'attempt_ns', 'builds', 'build_ns')}
+    since, loose = doc['builds_recorded_since'], doc['unattributed']
+    out = ['| Package | Jobs | Attempts | Attempts (h) | Builds | Builds (h) |', '|---|--:|--:|--:|--:|--:|',
+           *(row(r['package'], r) for r in doc['packages']), row('**All**', total), '',
+           'A milestone budget counts Attempts (h). Builds (h) is beside it and not in it.',
+           f'Builds are recorded since {since}; earlier ones are missing.' if since else 'No build is recorded.']
+    if loose['builds']:
+        out.append(f"Builds that name no issue: {loose['builds']}, {h(loose['build_ns'])} h (in no row).")
+    return '\n'.join(out)
+
+
+def build_locked(command, issue=None):
+    """`build-lock -- COMMAND...`: wait for the shared build lock, run the command, return its status.
+    The build's wall, without the wait, goes in `builds.jsonl` for the hour model (#2729)."""
     if not command:
         raise JobError('build-lock: no command; write `build-lock -- COMMAND...`', EXIT_USAGE)
     lock = BuildLock(jobs_root())
     if lock.asked():
         print('bench-job: build-lock: waiting for a publication job to start and finish',
               file=sys.stderr, flush=True)
+    cwd, asked = os.getcwd(), time.perf_counter_ns()  # before the build, which may remove its directory
     lock.shared()
+    at, began, returncode, ran = now(), time.perf_counter_ns(), None, True
     try:
-        return subprocess.run(command).returncode
+        returncode = subprocess.run(command).returncode
+        return returncode
     except FileNotFoundError:
+        ran = False
         raise JobError(f'build-lock: {command[0]}: not found', EXIT_USAGE) from None
     finally:
+        wall = time.perf_counter_ns() - began
         lock.release()
+        if ran:
+            record_build(dict(schema=BUILD_SCHEMA, issue=build_issue(issue, os.environ.get('CARGO_TARGET_DIR'), cwd),
+                              command=command, cwd=cwd, started=at, waited_seconds=round((began - asked) / 1e9, 3),
+                              wall_ns=wall, returncode=returncode))
 
 
 def quiet_needed():
@@ -2574,7 +2700,13 @@ def main(args=None):
                     help='seconds between passes while a job waits on its start conditions (default 30)')
     sub.add_parser('quiet-needed', help='exit 0 and list the publication jobs a build would hold, else exit 1')
     bl = sub.add_parser('build-lock', help='run a build under the shared build lock; its status is the command\'s')
+    bl.add_argument('--issue', type=int, help='the issue the build is for (default: the `zeebra-<issue>` '
+                                              'directory of CARGO_TARGET_DIR or of the working directory)')
     bl.add_argument('build', nargs=argparse.REMAINDER, metavar='-- COMMAND...')
+    hr = sub.add_parser('hours', help='child wall of attempts, and build wall beside it, by issue (#2729); '
+                                      'rc 0 data, 1 nothing recorded for the issues, 2 a record cannot be read')
+    hr.add_argument('packages', nargs='+', metavar='PACKAGE=N[,N...]', help='or a bare issue number')
+    hr.add_argument('--json', action='store_true')
     wn = sub.add_parser('window', help='the declared whole-box window (#1729)')
     wsub = wn.add_subparsers(dest='window_command', required=True)
     wd = wsub.add_parser('declare')
@@ -2623,7 +2755,11 @@ def main(args=None):
         elif a.command == 'drain':
             return drain(a.once, a.poll, a.held_poll)
         elif a.command == 'build-lock':
-            return build_locked(a.build[1:] if a.build[:1] == ['--'] else a.build)
+            return build_locked(a.build[1:] if a.build[:1] == ['--'] else a.build, a.issue)
+        elif a.command == 'hours':
+            doc = hours(_packages(a.packages))
+            print(json.dumps(doc, indent=1, sort_keys=True) if a.json else render_hours(doc))
+            return 0 if any(r['jobs'] or r['builds'] for r in doc['packages']) else 1
         elif a.command == 'quiet-needed':
             jobs = quiet_needed()
             for job_id, why in jobs:
