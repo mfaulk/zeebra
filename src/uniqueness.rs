@@ -3,7 +3,8 @@
 //!
 //! Both questions take an [`Expansion`], so they serve R1CS, CCS and ACIR alike. Both rest on one
 //! certificate: for a system `S` and a difference `d`, `1 ∈ ⟨S, 1 − t·d⟩` exactly when `d` vanishes
-//! on every solution of `S` over the algebraic closure.
+//! on every solution of `S` over the algebraic closure. Before it, [`forced_wires`] propagates what
+//! the inputs force by two rules that need no basis (#2745).
 
 use std::fmt;
 
@@ -113,13 +114,17 @@ pub fn unique_at<const N: usize, const M: usize, F: KnownOrder, R: RngCore + Cry
         return Err(UniquenessError::NotASolution { polynomial });
     }
     let output = variable_of(expansion, wire)?;
+    let known = propagate(expansion, &known_variables(expansion, inputs)?);
+    if known[output] {
+        return Ok(Uniqueness::Forced);
+    }
     let mut system: Vec<MultivariatePolynomial<M, F>> = expansion
         .polynomials
         .iter()
         .map(|p| rename(p, |i| i))
         .collect();
-    for &input in inputs {
-        let i = variable_of(expansion, input)?;
+    // A forced variable takes its witness value in every solution that shares the inputs.
+    for i in (0..N).filter(|&i| known[i]) {
         system.push(pinned(i, witness[i]));
     }
     system.push(differs(pinned(output, witness[output]), N));
@@ -167,11 +172,20 @@ pub fn unique_everywhere<const N: usize, const M: usize, F: KnownOrder>(
     options: &F4Options,
 ) -> Result<bool, UniquenessError> {
     let variables = expansion.variable_to_wire.len();
-    let mut shared = vec![false; variables];
-    for &input in inputs {
-        shared[variable_of(expansion, input)?] = true;
-    }
+    let inputs = known_variables(expansion, inputs)?;
     let output = variable_of(expansion, wire)?;
+    let needed = 2 * variables - inputs.iter().filter(|k| **k).count() + 1;
+    if needed > M {
+        return Err(UniquenessError::Arity {
+            needed,
+            capacity: M,
+        });
+    }
+    // Two solutions that agree on the inputs agree on everything the inputs force.
+    let shared = propagate(expansion, &inputs);
+    if shared[output] {
+        return Ok(true);
+    }
     // Where each variable of the second copy goes.
     let mut next = variables;
     let second: Vec<usize> = (0..variables)
@@ -184,12 +198,6 @@ pub fn unique_everywhere<const N: usize, const M: usize, F: KnownOrder>(
             }
         })
         .collect();
-    if next >= M {
-        return Err(UniquenessError::Arity {
-            needed: next + 1,
-            capacity: M,
-        });
-    }
     let polynomials = &expansion.polynomials;
     let mut system: Vec<MultivariatePolynomial<M, F>> =
         polynomials.iter().map(|p| rename(p, |i| i)).collect();
@@ -198,6 +206,154 @@ pub fn unique_everywhere<const N: usize, const M: usize, F: KnownOrder>(
     system.push(differs(difference, next));
     let (basis, _) = f4_with_options(&system, ORDER, options)?;
     Ok(classify_ideal(&basis, ORDER) == IdealClass::Unit)
+}
+
+/// The wires that `inputs` force by two rules that need no Gröbner basis, the inputs included, in
+/// increasing order. Each rule is a proof over every extension of the field:
+///
+/// - a polynomial `c·w + g` with `c` a nonzero constant, `w` not in `g` and every variable of `g`
+///   forced, forces `w`;
+/// - a polynomial whose unforced terms are `c·2^(e_i)·b_i`, with distinct `e_i`, each `b_i` with
+///   its own `b_i² − b_i`, and `Σ 2^(e_i)` below the characteristic, forces every `b_i`: the bits
+///   are 0 or 1, and that sum of distinct bit patterns cannot wrap.
+///
+/// A wire left out may still be forced; [`unique_at`] and [`unique_everywhere`] decide that.
+///
+/// # Errors
+/// [`UniquenessError::UnknownWire`] for an input that is not a variable of the expansion.
+pub fn forced_wires<const N: usize, F: KnownOrder>(
+    expansion: &Expansion<N, F>,
+    inputs: &[u32],
+) -> Result<Vec<u32>, UniquenessError> {
+    let known = propagate(expansion, &known_variables(expansion, inputs)?);
+    // The zip leaves the padding out.
+    let wires = expansion.variable_to_wire.iter().zip(known);
+    let mut forced: Vec<u32> = wires.filter(|(_, k)| *k).map(|(w, _)| *w).collect();
+    forced.sort_unstable();
+    Ok(forced)
+}
+
+fn known_variables<const N: usize, F: KnownOrder>(
+    expansion: &Expansion<N, F>,
+    inputs: &[u32],
+) -> Result<Vec<bool>, UniquenessError> {
+    // An entry for every variable of the capacity: a polynomial that reads padding indexes here.
+    let mut known = vec![false; N];
+    for &input in inputs {
+        known[variable_of(expansion, input)?] = true;
+    }
+    Ok(known)
+}
+
+/// [`forced_wires`] on variables: `known` grown to a fixed point.
+fn propagate<const N: usize, F: KnownOrder>(
+    expansion: &Expansion<N, F>,
+    known: &[bool],
+) -> Vec<bool> {
+    let mut known = known.to_vec();
+    let bits: Vec<bool> = (0..known.len())
+        .map(|i| {
+            expansion
+                .polynomials
+                .iter()
+                .any(|p| is_bit_constraint(p, i))
+        })
+        .collect();
+    let powers = powers_of_two::<F>();
+    let mut changed = true;
+    while changed {
+        changed = false;
+        for p in &expansion.polynomials {
+            for i in newly_forced(p, &known, &bits, &powers) {
+                known[i] = true;
+                changed = true;
+            }
+        }
+    }
+    known
+}
+
+/// Whether `p` is a nonzero multiple of `x_i² − x_i`.
+fn is_bit_constraint<const N: usize, F: FiniteField>(
+    p: &MultivariatePolynomial<N, F>,
+    i: usize,
+) -> bool {
+    let terms = p.terms();
+    let square = terms.get(&Monomial::univariate(i, 2));
+    let linear = terms.get(&Monomial::univariate(i, 1));
+    terms.len() == 2 && matches!((square, linear), (Some(a), Some(b)) if *a == -*b)
+}
+
+/// `2^e` for every `e` below the characteristic's bit length: no larger power fits a sum that
+/// cannot wrap.
+fn powers_of_two<F: KnownOrder>() -> Vec<F> {
+    let limbs = F::characteristic_limbs();
+    let top = limbs.last().map_or(0, |l| 64 - l.leading_zeros() as usize);
+    let length = 64 * limbs.len().saturating_sub(1) + top;
+    std::iter::successors(Some(F::one()), |x| Some(*x + *x))
+        .take(length)
+        .collect()
+}
+
+/// The unforced variables one polynomial forces, by either rule of [`forced_wires`].
+fn newly_forced<const N: usize, F: KnownOrder>(
+    p: &MultivariatePolynomial<N, F>,
+    known: &[bool],
+    bits: &[bool],
+    powers: &[F],
+) -> Vec<usize> {
+    // The unforced terms, each of which must be one unforced variable to the first power.
+    let mut linear: Vec<(usize, F)> = vec![];
+    for (monomial, coefficient) in p.terms().iter() {
+        let mut unknown = monomial
+            .exponents()
+            .iter()
+            .enumerate()
+            .filter(|(i, e)| **e > 0 && !known[*i]);
+        let Some((i, &e)) = unknown.next() else {
+            continue;
+        };
+        if e != 1 || monomial.degree() != 1 || unknown.next().is_some() {
+            return vec![];
+        }
+        linear.push((i, *coefficient));
+    }
+    match linear[..] {
+        [] => vec![],
+        [(i, _)] => vec![i],
+        _ if linear.iter().all(|(i, _)| bits[*i]) && cannot_wrap(&linear, powers) => {
+            linear.iter().map(|(i, _)| *i).collect()
+        }
+        _ => vec![],
+    }
+}
+
+/// Whether the coefficients are `c·2^(e_i)` with distinct `e_i` and `Σ 2^(e_i)` below the
+/// characteristic.
+fn cannot_wrap<F: KnownOrder>(linear: &[(usize, F)], powers: &[F]) -> bool {
+    // Whichever coefficient is `c` itself has `e = 0`; try each.
+    linear.iter().any(|(_, base)| {
+        let inverse = base.inverse();
+        let exponents: Option<Vec<usize>> = linear
+            .iter()
+            .map(|(_, a)| powers.iter().position(|p| *p == *a * inverse))
+            .collect();
+        let Some(mut exponents) = exponents else {
+            return false;
+        };
+        exponents.sort_unstable();
+        exponents.dedup();
+        if exponents.len() != linear.len() {
+            return false;
+        }
+        // The sum of distinct powers is the bit mask of its exponents.
+        let limbs = F::characteristic_limbs();
+        let mut mask = vec![0u64; limbs.len()];
+        for e in exponents {
+            mask[e / 64] |= 1 << (e % 64);
+        }
+        mask.iter().rev().cmp(limbs.iter().rev()).is_lt()
+    })
 }
 
 fn variable_of<const N: usize, F: KnownOrder>(

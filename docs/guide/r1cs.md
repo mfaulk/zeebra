@@ -395,6 +395,7 @@ assert!(matches!(found, Uniqueness::Another([a, out, _]) if a == x && !out.is_ze
 |---|---|---|
 | `unique_at` | At one known witness, with the inputs held at its values: can the wire take another value? | `N + 1`, and `N` exactly the variable count |
 | `unique_everywhere` | For every input at once | At least `2·variables − inputs + 1` |
+| `forced_wires` | Which wires do the inputs force by propagation alone? | — |
 
 Both answers are about solutions, so a double root counts as one value. `unique_at` returns one of
 four answers:
@@ -409,6 +410,11 @@ four answers:
 agree on the inputs and differ on the wire, and they need not lie in the field. For a concrete
 counterexample, use `unique_at`. A crossed budget is an error from either function, never an answer.
 
-Bit decompositions are the known limit. Each question is one Gröbner basis, and at the default budgets
-`unique_everywhere` refuses a 16-bit decomposition, and `unique_at` a 30-bit one
-([#2742's comparison with cvc5](../research/2742-cvc5-finite-fields.md)). #2745 tracks it.
+Before any Gröbner basis, both functions propagate what the inputs force (#2745), and
+`forced_wires` returns that set. A wire is forced when a polynomial defines it as a constant
+multiple of itself plus terms in forced wires. The bits of a sum `Σ c·2^(e_i)·b_i` are forced when
+each has its own `b_i² − b_i` constraint and `Σ 2^(e_i)` is below the characteristic. That bound is
+what makes them unique: 31 bits over BabyBear can wrap, and there the question goes to the basis.
+Range checks and bit decompositions, which stopped a single basis at 8 to 16 bits
+([#2742's comparison with cvc5](../research/2742-cvc5-finite-fields.md)), are usually decided
+this way. A wire that propagation leaves out may still be forced, and the basis decides.
