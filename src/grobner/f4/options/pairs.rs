@@ -82,6 +82,15 @@ pub struct F4Pairs {
     /// change. On at [`recommended`](Self::recommended) since #2244's guard read; off at
     /// [`baseline`](Self::baseline).
     pub sparse_leads: bool,
+
+    /// #2754: where [`sparse_leads`](Self::sparse_leads) serves under Gebauer–Möller and the
+    /// product criterion, pair a new element only with the elements whose lead no other lead
+    /// divides (`G_min`), as Becker–Weispfenning's `UPDATE` does. See
+    /// [`PairQueue::with_minimal_pairs`](crate::grobner::PairQueue::with_minimal_pairs).
+    ///
+    /// The same reduced basis; the pair set can differ in which partner an equal-lcm class keeps.
+    /// On at [`recommended`](Self::recommended); off at [`baseline`](Self::baseline).
+    pub minimal_pairs: bool,
 }
 
 impl F4Pairs {
@@ -97,6 +106,7 @@ impl F4Pairs {
             homogeneous_stop: false,
             max_pairs_per_batch: None,
             sparse_leads: false,
+            minimal_pairs: false,
         }
     }
 
@@ -109,6 +119,7 @@ impl F4Pairs {
             pair_multiples: PairMultiples::Distinct,
             homogeneous_stop: true,
             sparse_leads: true,
+            minimal_pairs: true,
             ..Self::baseline()
         }
     }

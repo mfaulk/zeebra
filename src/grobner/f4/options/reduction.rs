@@ -651,6 +651,15 @@ pub struct F4Reduction {
     /// [`recommended`](Self::recommended); off at [`baseline`](Self::baseline).
     pub sparse_basis_terms: bool,
 
+    /// #2754: where [`sparse_symbolic`](Self::sparse_symbolic) serves under a graded order
+    /// (grevlex or graded lex), search for a reducer only
+    /// among the elements whose lead no other lead divides (`G_min`), first applicable in index
+    /// order among them. Every monomial a lead divides has a `G_min` divisor, so the closure
+    /// covers the same monomials; a reducer row can be a different element's, so rows, counters
+    /// and the batches that follow can differ, and the reduced basis cannot. On at
+    /// [`recommended`](Self::recommended); off at [`baseline`](Self::baseline).
+    pub minimal_reducers: bool,
+
     /// #997: on input [`admits_dense_quadratic`](Self::admits_dense_quadratic) admits, run
     /// [`ReducerSelection::FewestTerms`] with [`BatchOrder::FaugereLachartre`] in place of this
     /// group's reducer selection and batch order. Every other input keeps them. The basis is the
@@ -692,6 +701,7 @@ impl F4Reduction {
             support_term_sort: false,
             sparse_symbolic: false,
             sparse_basis_terms: false,
+            minimal_reducers: false,
             dense_quadratic_fewest_fl: false,
         }
     }
@@ -716,6 +726,7 @@ impl F4Reduction {
             support_term_sort: true,
             sparse_symbolic: true,
             sparse_basis_terms: true,
+            minimal_reducers: true,
             promote_first_on_quadratic: true,
             uncounted_forward: true,
             ..Self::baseline()
