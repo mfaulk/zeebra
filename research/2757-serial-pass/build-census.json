@@ -1,0 +1,1 @@
+{"arm": "census", "commit": "2b87c3b9a826ff0065e6c417714a77b77ddcb7bf", "instrument": "651f608f..measured/2627-census (code), patch sha256 1a656bb7852c960eac9fa410b012535220f08a050fd9e9e8eff3022b10a1d91b", "sha256": "5803edd3b36ec95dde46e69b43e65a68b7d67bca8383e9499f144abcd607e962", "features": "--features research-one-thread"}
