@@ -22,10 +22,13 @@
 # declared window and releases on every exit (docs/guide/benchmarking.md, *Whole-box sessions*).
 #
 # The 5995WX's L3 is per CCD (8 x 32 MB), so a reserved CCD shares no cache with the rest of the
-# box. `reserve` restricts the user manager's app/background/session slices to the other CCDs;
-# `run` launches the command in `zbbench.slice` pinned to <cpulist>, under a CCD-scoped
-# `tools/benchlock.sh` (ZEEBRA_BENCHLOCK_CPUS), so runs on disjoint reserved CCDs may overlap while
-# an unscoped benchlock run still excludes them all.
+# box. `reserve` restricts the user manager's app/background/session slices to the other CCDs, and
+# every other unit directly under the user manager but init.scope, zbbench.slice, zbattempt.slice:
+# the tmux-spawn-*.scope every agent session runs in is one (#2780). A unit started after `reserve`
+# is fenced by the next `reserve`; `status` names it as `unfenced=`. `run` launches the command in
+# `zbbench.slice` pinned to <cpulist>, under a CCD-scoped `tools/benchlock.sh`
+# (ZEEBRA_BENCHLOCK_CPUS), so runs on disjoint reserved CCDs may overlap while an unscoped benchlock
+# run still excludes them all.
 #
 # Lanes (#1338). With ZEEBRA_BENCH_RESERVE_LANES=1, `run` treats <cpulist> as a shape and not a
 # place: it offers benchlock every lane of the list (`br_lanes`) and pins the command to whichever
@@ -35,9 +38,10 @@
 # benchmarks side by side share DRAM bandwidth, and #1107 has not cleared that for any figure.
 #
 # What a reservation does NOT fence: DRAM bandwidth and the Infinity Fabric, the package power
-# budget (boost clock, #827), system.slice (daemons and every Docker container), and login
-# sessions (`session-N.scope`, where an SSH shell and all it starts live), which belong to the
-# system manager and which this unprivileged script cannot move (#2225).
+# budget (boost clock, #827), system.slice (daemons and every Docker container), login sessions
+# (`session-N.scope`, where an SSH shell and all it starts live), which belong to the system
+# manager and which this unprivileged script cannot move (#2225), the user manager's own
+# init.scope, and zbattempt.slice, where a capped attempt from outside the bench slice runs.
 #
 # Runners (#2225). Self-hosted Actions runners are user services in app.slice, so they are fenced,
 # but a job's `container:` runs under docker.service and is not. So `reserve` also stops every idle
@@ -70,6 +74,7 @@ set -uo pipefail
 
 BR_FENCED_SLICES="app.slice background.slice session.slice"
 BR_BENCH_SLICE="zbbench.slice"
+BR_ATTEMPT_SLICE="zbattempt.slice"
 BR_RUNNER_UNITS="github-runner-*"
 
 br_sys() { printf '%s' "${ZEEBRA_BENCH_RESERVE_SYS:-/sys/devices/system/cpu}"; }
@@ -331,9 +336,19 @@ br_status() { # [--quiet]
     mode="$(br_state_get mode 2>/dev/null || true)"
     local paused
     paused="$(grep -c . "$(br_paused_file)" 2>/dev/null)" || paused=0
-    printf 'status=%s%s ccds=%s bench=%s rest=%s app.slice=%s%s\n' \
+    # A unit started after `reserve` is not fenced until the next `reserve`. It is reported, not
+    # judged: the verdict reads app.slice, so a new tmux server cannot void a live reservation.
+    local u ueff unfenced=()
+    if [ "$verdict" = reserved ]; then
+      for u in $(br_sibling_units); do
+        ueff="$(ctx_read "$cg/$u/cpuset.cpus.effective")" || ueff="$online"
+        br_same_set "$ueff" "$rest" || unfenced+=("$u")
+      done
+    fi
+    printf 'status=%s%s ccds=%s bench=%s rest=%s app.slice=%s%s%s\n' \
       "$verdict" "${mode:+ mode=$mode}" "$(br_state_get ccds 2>/dev/null || true)" "${bench:--}" "${rest:--}" "$eff" \
-      "$([ "$paused" -gt 0 ] && printf ' runners_paused=%s' "$paused")"
+      "$([ "$paused" -gt 0 ] && printf ' runners_paused=%s' "$paused")" \
+      "$([ "${#unfenced[@]}" -gt 0 ] && printf ' unfenced=%s' "$(IFS=,; echo "${unfenced[*]}")")"
   fi
   case "$verdict" in
     reserved) return 0 ;;
@@ -342,12 +357,36 @@ br_status() { # [--quiet]
   esac
 }
 
-br_apply() { # <bench> <rest>  -- the two cpusets of a plan
-  local s
-  br_systemctl --user set-property --runtime "$BR_BENCH_SLICE" AllowedCPUs="$1" || return 2
-  for s in $BR_FENCED_SLICES; do
-    br_systemctl --user set-property --runtime "$s" AllowedCPUs="$2" || return 2
+# The other units directly under the user manager, found afresh on every call (#2780): the
+# tmux-spawn-*.scope that holds every agent session, rootless podman's user.slice, a slice some
+# `systemd-run --user --slice=` made. Not init.scope (the manager itself), the bench slice, or
+# zbattempt.slice, where tools/attempt_cgroup.py puts capped attempts.
+br_sibling_units() { # -> one unit name per line
+  local d u
+  for d in "$(br_cgroup)"/*.scope "$(br_cgroup)"/*.slice "$(br_cgroup)"/*.service; do
+    [ -d "$d" ] || continue
+    u="${d##*/}"
+    case " init.scope $BR_BENCH_SLICE $BR_ATTEMPT_SLICE $BR_FENCED_SLICES " in *" $u "*) continue ;; esac
+    printf '%s\n' "$u"
   done
+}
+
+# Give every fenced unit AllowedCPUs=<cpulist>, an empty list clearing the fence. A sibling unit
+# that is gone by the time it fails was a scope exiting mid-call, not a failed fence.
+br_fence() { # <cpulist-or-empty>
+  local s
+  for s in $BR_FENCED_SLICES; do
+    br_systemctl --user set-property --runtime "$s" AllowedCPUs="$1" || return 2
+  done
+  for s in $(br_sibling_units); do
+    br_systemctl --user set-property --runtime "$s" AllowedCPUs="$1" 2>/dev/null ||
+      [ ! -d "$(br_cgroup)/$s" ] || { printf 'bench-reserve: cannot set AllowedCPUs on %s\n' "$s" >&2; return 2; }
+  done
+}
+
+br_apply() { # <bench> <rest>  -- the two cpusets of a plan
+  br_systemctl --user set-property --runtime "$BR_BENCH_SLICE" AllowedCPUs="$1" || return 2
+  br_fence "$2"
 }
 
 br_reserve_whole_box() {
@@ -412,7 +451,7 @@ br_reserve() { # [ccds | --whole-box]
 }
 
 br_release() { # [--force]
-  local cg procs s prior plan
+  local cg procs prior plan
   cg="$(br_cgroup)"
   # Ending a whole-box session puts back the reservation it replaced; the runs that were on it are
   # on CPUs that stay reserved, so there is nothing to wait for.
@@ -429,9 +468,7 @@ br_release() { # [--force]
     printf 'bench-reserve: %s process(es) still running in %s; wait, or --force\n' "$procs" "$BR_BENCH_SLICE" >&2
     return 1
   fi
-  for s in $BR_FENCED_SLICES; do
-    br_systemctl --user set-property --runtime "$s" AllowedCPUs= || return 2
-  done
+  br_fence "" || return 2
   rm -f "$(br_state)"
   br_resume_runners || return 2
   br_status
