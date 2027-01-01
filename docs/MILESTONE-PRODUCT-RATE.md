@@ -1,6 +1,6 @@
 # M48 — Product Rate
 
-**Status:** planned 2026-12-29; integration read on the final tree 2026-12-30 and 31 (§6), the panel on the final tree pending. Tracker [#2632](https://github.com/mfaulk/zeebra/issues/2632).
+**Status:** planned 2026-12-29; integration read on the final tree 2026-12-30 to 2027-01-01 (§6); released as 0.13.0. Tracker [#2632](https://github.com/mfaulk/zeebra/issues/2632).
 
 **Measured at:** `fdc3dc22` (M46's final tree, released as 0.12.0) beside Z0 `4d6333ae`
 (`v0.11.0`) for the [M46 integration read](MILESTONE-WORKING-CORES.md#6-integration-report-2460),
@@ -170,9 +170,9 @@ the measured commits and releases 0.13.0.
 
 ## 6. Integration report (#2631)
 
-**Measured at:** the final tree `f68e790b2cbbabfb5a6973754d007cd1541f469e` (tag `measured/m48-final-tree`, `m34_matrix` SHA-256 `07956ecfaa07ba7179c2c79282842b90f63f242760ec35f7ebbc27c5e062f083`) beside Z0 `8c8b6836a0e582c626f75b365193806cadbd0fe6` (tag `v0.12.0`, `a4b53f90…e387`); the bench host, `tools/bench-job` publication mode on CCDs 1–4, `--release` builds from a `git archive` of each commit. The figures are [`m48-i-integration.md`](research/m48-i-integration.md)'s. The panel on Z0 is M48 A's (#2625, draft PR #2636); the panel on the final tree is not read yet (§6.10).
+**Measured at:** the final tree `f68e790b2cbbabfb5a6973754d007cd1541f469e` (tag `measured/m48-final-tree`, `m34_matrix` SHA-256 `07956ecfaa07ba7179c2c79282842b90f63f242760ec35f7ebbc27c5e062f083`) beside Z0 `8c8b6836a0e582c626f75b365193806cadbd0fe6` (tag `v0.12.0`, `a4b53f90…e387`); the bench host, `tools/bench-job` publication mode on CCDs 1–4, `--release` builds from a `git archive` of each commit. The figures are [`m48-i-integration.md`](research/m48-i-integration.md)'s. The panel on Z0 is M48 A's ([`m48-a-panel.md`](research/m48-a-panel.md)); the panel on the final tree is the same jobs with the final tree's arm (note §6).
 
-**M48 scores Minimum on the evidence in hand, pending the panel.** The pre-freeze check passed the guard gate on its first read and the tree was frozen once. On the no-flag final tree against Z0, held-out bilinear 4×12 at 32 workers reads **0.887** and **0.881** on nine pairs in each of two sessions, against *Successful*'s 0.85: missed. Planted MQ-20 at 2³¹ − 1 at 8 workers reads **0.987**, against 0.80: missed, because P's one build was a measured rejection. The AIR chain's basis is 1.43–1.64 times faster at 8 workers and now **ahead of msolve as it ships at every height** (0.972 at height 1, 0.630 at height 2): met. grobx is within 2× at height 1 only, so that *Strong* clause is missed. Bilinear 8×8 reads 0.941 at BabyBear and 0.989 at Goldilocks in both sessions, so it does not regress. *Minimum* holds once M48 A's panel publishes its second session (#2636). The panel on the final tree, which decides *Strong*'s and *Exceptional*'s panel clauses, waits on that merge; on Z0 the panel's mean against msolve `--signature-f4 0` is already 0.970 at 8 workers and 0.855 at 32 in one session.
+**M48 scores Minimum, with the *Exceptional* panel clause met.** The pre-freeze check passed the guard gate on its first read and the tree was frozen once. On the no-flag final tree against Z0, held-out bilinear 4×12 at 32 workers reads **0.887** and **0.881** on nine pairs in each of two sessions, against *Successful*'s 0.85: missed. Planted MQ-20 at 2³¹ − 1 at 8 workers reads **0.987**, against 0.80: missed, because P's one build was a measured rejection. The AIR chain's basis is 1.43–1.64 times faster at 8 workers and now **ahead of msolve as it ships at every height** (0.972 at height 1, 0.630 at height 2): met. grobx is within 2× at height 1 only, so that *Strong* clause is missed. Bilinear 8×8 reads 0.941 at BabyBear and 0.989 at Goldilocks in both sessions, so it does not regress. On M48 A's standing panel the final tree's geometric mean against msolve `--signature-f4 0` over M43's workstation rows is **0.957** at 8 workers and **0.801** and **0.808** at 32 in two sessions (Z0: 0.970; 0.855 and 0.915), which meets *Strong*'s panel clause and *Exceptional*'s.
 
 ### 6.1 Frozen revisions and pins
 
@@ -243,27 +243,34 @@ Final ÷ Z0, session 1 on 2026-12-30 and session 2 on 2026-12-31:
 | the 24 guard rows | 3 | `gate` pass | 23 decided, 1 due (§6.10) | protocol §7.6 | yes, on the 23 |
 
 At 8 workers (one session): planted MQ-20 0.987, held-out 4×12 0.941. T32 ÷ T8 on the held-out row
-is 0.590 on the final tree and 0.626 on Z0. The panel's 32-worker cells on Z0 are M48 A's, in two
-sessions; on the final tree they are not read (§6.10).
+is 0.590 on the final tree and 0.626 on Z0. The standing panel on the final tree, 32 workers, workstation rows:
+
+| Comparand | Cells | Session 1 | Session 2 | Z0, sessions 1 / 2 | Cells ahead / behind / unstable, two sessions |
+|---|--:|--:|--:|--:|---|
+| grobx | 8 | 0.158 | 0.157 | 0.164 / 0.165 | 8 / 4 / 0 of 12 |
+| msolve as it ships | 6 | 0.323 | 0.326 | 0.338 / 0.345 | 9 / 1 / 0 of 10 |
+| msolve `--signature-f4 0` | 6 | 0.801 | 0.808 | 0.855 / 0.915 | 5 / 4 / 1 of 10 |
+
+The standing counts are over every 32-worker cell including the AIR chain (note §6).
 
 ### 6.8 Tier clauses
 
 | Tier | Clause | Result |
 |---|---|---|
-| Minimum | the panel on 0.12.0 with both sessions of every 32-worker cell and its means | pending #2636: session 2 read on 2026-12-31 |
+| Minimum | the panel on 0.12.0 with both sessions of every 32-worker cell and its means | met ([`m48-a-panel.md`](research/m48-a-panel.md)) |
 | Minimum | #1970's attribution and S's census with each candidate's projected saving | met |
 | Minimum | the guard protocol merged and used | met |
 | Minimum | no scored read beside a compile or another timing | met |
 | Successful | planted MQ-20 at 2³¹ − 1 at 8 workers ≤ 0.80, nine pairs | **missed**: 0.987 |
 | Successful | held-out 4×12 at 32 workers ≤ 0.85, nine pairs in each of two sessions | **missed**: 0.887 and 0.881 |
 | Successful | AIR heights 1 and 2 at 8 workers not behind msolve as it ships | met: 0.972 and 0.630 |
-| Strong | the panel's mean against msolve `--signature-f4 0` ≤ 1.15 at 8 and at 32 workers | open: the panel on the final tree is not read (Z0, session 1: 0.970 and 0.855) |
+| Strong | the panel's mean against msolve `--signature-f4 0` ≤ 1.15 at 8 and at 32 workers | met: 0.957 at 8; 0.801 and 0.808 at 32 |
 | Strong | AIR heights 1–4 within 2× of grobx at 8 workers | **missed**: 1.61, 2.11, 2.34, 2.41 |
 | Strong | held-out 4×12 at 32 workers ≤ 0.75 | **missed** |
-| Exceptional | 9×9 inside 4 h at 32 workers, or the panel's mean against msolve `--signature-f4 0` ≤ 1.0 at 32 workers | 9×9: N's no-go; the panel clause open (Z0, session 1: 0.855) |
+| Exceptional | 9×9 inside 4 h at 32 workers, or the panel's mean against msolve `--signature-f4 0` ≤ 1.0 at 32 workers | met on the panel clause: 0.801 and 0.808 (9×9: N's no-go) |
 | every tier | the guard gate passing | met: the freeze's gate passes; the second session's 32-worker set is due on one cell |
 
-**Scored: Minimum, pending the panel's publication.** *Successful* is missed on two clauses that the panel cannot change. *Strong* and *Exceptional* have one panel clause each that is open, and are missed or not attempted on every other clause.
+**Scored: Minimum**, the highest tier with every clause met. The targets are reported independently (§4): *Successful* misses two of three clauses, *Strong* meets one of three (the panel's), and *Exceptional*'s panel clause is met. That last is mostly the standing M48 started from: on Z0 the 32-worker mean already read 0.855 and 0.915, and this milestone's work moved it 6–12% further.
 
 ### 6.9 Budget ledger
 
@@ -279,13 +286,12 @@ Child wall on the bench host, each attempt counted once, against a ceiling of 60
 | I: the pre-freeze check | | 2.30 |
 | I: scored session 1 | | 3.90 |
 | I: scored session 2 and the 32-worker guards again | | 3.06 |
-| I: the panel on the final tree | | not run (about 3.7 when it is) |
-| **M48 so far** | 52 of 60 | **about 19.5** |
+| I: the panel on the final tree, two sessions | | 3.69 |
+| **M48** | 52 of 60 | **about 23.2** |
 
 ### 6.10 Deviations
 
-- **The panel on the final tree is not read.** #2631's step 4 is natively blocked by #2625, whose PR (#2636) was still a draft with its second session running when everything else here finished. `research/2631-integration/panel.py` declares its jobs (M48 A's, with the final tree's arm). *Strong*'s and *Exceptional*'s panel clauses wait on it.
-- **0.13.0 is prepared and not published**: branch `release/0.13.0` from `f68e790b` (version, lockfiles, CITATION, the changelog folded; `cargo nextest run --profile ci` 5,506 passed, `cargo publish --dry-run` clean), not tagged, so that the release carries the finished report.
+- **The panel on the final tree ran a day after the rest of I**, once #2625 merged: session 1 on 2026-12-31, its 32-worker cells again on 2027-01-01, the same jobs as M48 A's with the final tree's arm. I's child wall is 12.95 h of its 14.
 - **The pre-freeze check was four jobs and their re-reads, not one** (`bench-job` takes one repetition count a job).
 - **`air-comparands` stopped on its aggregate wall** at 95 of 108 attempts; its last two repetitions were read in a second job (`air-comparands-rest`).
 - **One layout cell of the guards' second session holds eight of nine repetitions** after its one re-read (`w59/mq-full-12-s0`, *E* 1.003 on eight). This is #2658's case, which A filed when `gate` passed `eco-13@w59` on its default links with a short layout read: `gate` before #2662 passed it on its default links (1.006); as fixed it is `due`, so the second session's 32-worker guard set is reported due on this one cell. The freeze's gate is unchanged under the fixed tool.
@@ -295,4 +301,4 @@ Child wall on the bench host, each attempt counted once, against a ceiling of 60
 
 ### 6.11 Release
 
-0.13.0 is to be cut from the measured tree `f68e790b` per [`guide/development.md`](guide/development.md#releasing); the branch is prepared (§6.10) and is tagged and published with this report once the panel on the final tree is in. The standing paragraph of [`guide/status.md`](guide/status.md) is rewritten and the research index regenerated.
+0.13.0 is cut from the measured tree `f68e790b` per [`guide/development.md`](guide/development.md#releasing), on `release/0.13.0` with this report's documents and no other change (#2656 stays out), tagged `v0.13.0`. The standing paragraph of [`guide/status.md`](guide/status.md) is rewritten and the research index regenerated.

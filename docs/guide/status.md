@@ -18,7 +18,7 @@ the panel's 32-worker cells on a second day and every cell ranks the same. msolv
 conventional F4 leads Zeebra on planted MQ and bilinear rows by doing each coefficient product
 faster: Zeebra's band kernel spends 1.16–1.19 cycles a product at 2³¹ − 1 against msolve's
 0.64–0.67, and a 32-bit band cell (M48) did not close it. M48's final tree (measured at
-`f68e790b` beside 0.12.0, to be released as 0.13.0) takes the Poseidon2 AIR chain's basis
+`f68e790b` beside 0.12.0, released as 0.13.0) takes the Poseidon2 AIR chain's basis
 1.43–1.64 times faster again at 8 workers, which puts Zeebra ahead of msolve as it ships at every
 height (0.97 at height 1, 0.36 at height 4) and 1.6–2.4× behind grobx. It takes held-out bilinear
 4×12 at 32 workers to 0.88 of 0.12.0 by running the signature batch's serial maps on the worker
@@ -49,8 +49,8 @@ twenty cells on another day and each ranks the same in both
   [integration report](../MILESTONE-GENERALIZABLE-SELECTION.md#18-integration-report-m34-i-1046)
   found no selection headroom robust enough to build a selector on
   ([findings](../research/m34-selection-findings.md)), and no confirmed competitive class.
-- **M48**, [product rate](../MILESTONE-PRODUCT-RATE.md#6-integration-report-2631), scores
-  *Minimum* on the evidence in hand, pending the panel on the final tree (measured at `f68e790b`
+- **M48**, [product rate](../MILESTONE-PRODUCT-RATE.md#6-integration-report-2631), scored
+  *Minimum*, with the *Exceptional* panel clause met (measured at `f68e790b`, released as 0.13.0,
   beside the frozen baseline `8c8b6836`, 0.12.0; bench host, `--release`, publication mode on
   reserved cores; two sessions on different days for every 32-worker cell; guards under #2590's
   layout protocol; grobx 0.202.2 and msolve 0.12.0):
@@ -60,6 +60,8 @@ twenty cells on another day and each ranks the same in both
   - Sparse basis terms on wide rings make the AIR chain's basis 1.47, 1.60, 1.43 and 1.64 times
     faster at heights 1–4 at 8 workers; against msolve as it ships it reads 0.97, 0.63, 0.44 and
     0.36, against grobx 1.61–2.41.
+  - On the standing panel the mean against msolve `--signature-f4 0` over the workstation rows
+    is 0.957 at 8 workers and 0.801 and 0.808 at 32 in two sessions (0.12.0: 0.970; 0.855, 0.915).
   - Bilinear 9×9 projects at 7.7 h at 32 workers: no attempt. Every guard cell passes under the
     protocol before the freeze; on a second day one 32-worker cell's layout read was short and
     stays due.

@@ -94,13 +94,28 @@ attempts' `process_wall_ns` (`tables.py ledger`).
 | `guards-s2-layout-reread` | `795f5142192e` | 2 | 6 | 1 | 12 |
 | `b8bb-s2` | `068e33e72239` | 2 | 6 | 0 | 2,960 |
 | `b8gl-s2` | `613db4dac99d` | 2 | 6 | 0 | 6,987 |
+| `panel-w32` | `ebc3fb765508` | panel 1 | | | |
+| `panel-w32-held` | `a304518d6941` | panel 1 | | | |
+| `panel-w32-long` | `0739ec8e5ffb` | panel 1 | | | |
+| `panel-w8` | `0d2733243ea5` | panel 1 | | | |
+| `panel-w8-held` | `aaea9aa66f6b` | panel 1 | | | |
+| `panel-w8-long` | `9e078c9f17d2` | panel 1 | | | |
+| `panel-air` | `04a43db8ca54` | panel 1 | | | |
+| `panel-air-tall` | `6b2d956c7a03` | panel 1 | | | |
+| `panel-w1` | `a64caba14dea` | panel 1 | | | |
+| `panel-w1-held` | `68baf7014702` | panel 1 | 340 in all | 1 | 10,173 in all |
+| `panel-w32-s2` | `db3fb3c4de6d` | panel 2 | | | |
+| `panel-w32-held-s2` | `251afdc80994` | panel 2 | | | |
+| `panel-w32-long-s2` | `d704b5a9f682` | panel 2 | | | |
+| `panel-air-s2` | `d1b3c7af0ac7` | panel 2 | | | |
+| `panel-air-tall-s2` | `a95388ed8fc4` | panel 2 | 137 in all | 1 | 3,108 in all |
 
 The pre-freeze check ran 2026-12-30 from 13:40 to 16:45 local (EST). `gate.md` is
 `guard_protocol.py gate prefreeze-records.jsonl.gz reread-records.jsonl.gz layout-records.jsonl.gz
 --num final --den z0 --floor floor-z0.json`, which exits 0. The candidate was then frozen: tag
 `measured/m48-final-tree`. Session 1 ran 2026-12-30 from 16:46 to 21:05 local; session 2 was
 submitted by a timed loop at 00:00 on 2026-12-31, a later local day than every session-1 attempt,
-and ran to 05:05 beside M48 A's panel jobs. 9.26 hours of child wall in all.
+and ran to 05:05 beside M48 A's panel jobs. The panel on the final tree ran on 2026-12-31 from 05:57 to 09:21, once #2625 had merged, and its 32-worker jobs again from a timed submission at 00:00 on 2027-01-01. 12.95 hours of child wall in all.
 
 ## Changed after staging
 
@@ -142,6 +157,7 @@ Every job below was written, committed and pushed before its first attempt.
 | `tables.py` | `extract`, `tables`, `scored`, `comparands`, `flagged`, `ledger` |
 | `prefreeze-records.jsonl.gz`, `reread-records.jsonl.gz`, `layout-records.jsonl.gz`, `prefreeze-b8-records.jsonl.gz` | one line an attempt of the pre-freeze jobs |
 | `gate.md` | the guard gate's table over the pre-freeze records |
+| `panel.py`, `panel_tables.py`, `panel-records-s1.jsonl.gz`, `panel-records-s2.jsonl.gz`, `panel-tables.md` | the standing panel on the final tree: its jobs, its tables beside M48 A's on Z0, and its records (`research/2279-panel/tables.py extract`) |
 | `records-s1.jsonl.gz`, `records-s2.jsonl.gz`, `guards-s2-records.jsonl.gz` | one line an attempt of each session's Zeebra jobs |
 | `comparands.jsonl.gz`, `comparands.md` | the AIR comparand jobs, by #2279's extraction, and their table |
 | `scored-s1.md`, `scored-s2.md`, `tables-s1.md`, `tables-s2.md`, `gate-s2.md` | the scored cells, each session's tables, the second session's guard gate |
