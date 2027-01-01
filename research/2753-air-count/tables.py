@@ -294,8 +294,12 @@ def work(c):
     for k in keys:
         print(f'| {k} | ' + ' | '.join(f'{c.counters(h).get(k, "–"):,}' if isinstance(c.counters(h).get(k), int)
                                        else '–' for h in HEIGHTS) + ' |')
-    same = all(c.counters(h, w) == c.counters(h, 1) for h in HEIGHTS for w in WORKERS if c.staged(h, w))
-    print(f'\nCounters identical at 1, 8 and 32 workers: {same}.\n')
+    same = all(all(c.counters(h, w).get(k) == c.counters(h, 1).get(k) for k in keys)
+               for h in HEIGHTS for w in WORKERS if c.staged(h, w))
+    moved = sorted({k for h in HEIGHTS for w in WORKERS if c.staged(h, w)
+                    for k, v in c.counters(h, w).items() if v != c.counters(h, 1).get(k)})
+    print(f'\nThe counters above are identical at 1, 8 and 32 workers: {same}. Counters that move with the '
+          f"team (not work): {', '.join(f'`{k}`' for k in moved) or 'none'}.\n")
     print('| grobx | ' + ' | '.join(f'h{h}' for h in HEIGHTS) + ' |\n|---|' + '--:|' * len(HEIGHTS))
     plain = {h: plain_report(h) for h in HEIGHTS}
     gd = {h: c.grobx(h, 1)[0]['report'] for h in HEIGHTS}
@@ -502,6 +506,8 @@ def fits_table(c):
 
 # #2749 section 4: `minimize_grobner_basis` is two thirds of the interreduction at height 4 (a laptop profile).
 MINIMIZE_SHARE = 2 / 3
+FIT_OK = 0.10  # a two-term fit is used when its worst relative residual is at most this
+MODEL_USED = {}
 
 
 def candidates(c):
@@ -520,43 +526,58 @@ def candidates(c):
     plain_entries = {h: sum(r['entries'] for r in plain_report(h)['runs']) for h in HEIGHTS}
     out = collections.OrderedDict()
     # Each model is (projected, ceiling): the ceiling is every stage the candidate acts on removed.
+    # Where a candidate removes one term of a two-term fit (5c) and that fit holds to FIT_OK at the
+    # worker count, the projection removes that term; otherwise it holds the stage's cost a unit at
+    # its height-1 figure, which saves nothing at height 1 (the low side).
+    def choose(name, fit, h, w, stage, den, after):
+        (ka, kb), worst = FITS[fit](c, w)
+        use_fit = worst <= FIT_OK
+        MODEL_USED[(name, w)] = f'fit ({100 * worst:.0f}%)' if use_fit else f'held (fit {100 * worst:.0f}%)'
+        return max(0.0, z(h, w, stage) - after(h, ka, kb)) if use_fit else held(h, w, stage, den)
+
     # #2750 rank 1 (#1936 and #1938 folded in): a G_min list with a support index for the pair update,
-    # criterion B as a mask scan, flat pair records. Projected: the pair stage falls to its height-1
-    # cost an update, so its growth is linear (grobx's is). It keeps height 1's 996,166 visits'
-    # worth of cost, which the index would also cut, so this is the low side. The two-term fit
-    # (5c) fits badly here and is not used.
-    out['#2750 r1: pairs over G_min'] = lambda h, w: (
-        held(h, w, 'pairs_ns', lambda g: cnt(g, 'pair_updates')), z(h, w, 'pairs_ns', 'criteria_ns', 'selection_ns'))
-    # The same G_min list serving the reducer search. Projected: symbolic fitted as a cost a column
-    # plus a cost a scan step; the steps fall to half of G_min a query (grobx's `tails` members).
-    def symbolic_after(h, w):
-        (ka, kb), _ = FITS['symbolic'](c, w)
-        return ka * cnt(h, 'total_columns') + kb * cnt(h, 'divisor_queries') * gmin(h) / 2
-    out['#2750 r1: reducer search over G_min'] = lambda h, w: (
-        max(0.0, z(h, w, 'symbolic_ns') - symbolic_after(h, w)), z(h, w, 'symbolic_ns'))
+    # criterion B as a mask scan, flat pair records. Fit: a cost an update plus a cost a candidate,
+    # the candidates falling to the older leads that share a variable (`pair_lcms`). Held: the stage at
+    # height 1's cost an update, so it grows linearly as grobx's does.
+    n1 = '#2750 r1: pairs over G_min'
+    out[n1] = lambda h, w: (
+        choose(n1, 'pairs', h, w, 'pairs_ns', lambda g: cnt(g, 'pair_updates'),
+               lambda g, ka, kb: ka * cnt(g, 'pair_updates') + kb * cnt(g, 'pair_lcms')),
+        z(h, w, 'pairs_ns', 'criteria_ns', 'selection_ns'))
+    # The same G_min list serving the reducer search. Fit: a cost a column plus a cost a scan step,
+    # the steps falling to half of G_min a query (grobx's `tails` members). Held: a cost a column.
+    n2 = '#2750 r1: reducer search over G_min'
+    out[n2] = lambda h, w: (
+        choose(n2, 'symbolic', h, w, 'symbolic_ns', lambda g: cnt(g, 'total_columns'),
+               lambda g, ka, kb: ka * cnt(g, 'total_columns') + kb * cnt(g, 'divisor_queries') * gmin(g) / 2),
+        z(h, w, 'symbolic_ns'))
     # #2769: minimization. The stage's split reads zero on this route (the matrix interreduction does
     # not fill the report), so minimization is taken as #2749's share of the stage at height 4,
     # two thirds, at every height. Projected: its n^2 lead tests fall to n x survivors.
     out['#2769: minimization'] = lambda h, w: (
         MINIMIZE_SHARE * z(h, w, 'interreduction_ns') * (1 - c.staged(h, 1)[0]['basis_elements'] / cnt(h, 'pair_updates')),
         MINIMIZE_SHARE * z(h, w, 'interreduction_ns'))
-    # #2750 rank 2: the batch on sparse keys through extraction. Projected: construction fitted as a
-    # cost a nonzero plus a cost a column and variable, extraction as a cost an inserted term plus a
-    # cost a term and variable; the width terms go.
-    out['#2750 r2: columns on sparse keys'] = lambda h, w: (
-        max(0.0, z(h, w, 'construction_ns') - FITS['construction'](c, w)[0][0] * cnt(h, 'initial_nonzeros'))
-        + max(0.0, z(h, w, 'extraction_ns') - FITS['extraction'](c, w)[0][0] * cnt(h, 'inserted_terms')),
+    # #2750 rank 2: the batch on sparse keys through extraction. Fits: construction as a cost a
+    # nonzero plus a cost a column and variable, extraction as a cost an inserted term plus a cost a
+    # term and variable; the width terms go. Held: a cost a nonzero, a cost an inserted term.
+    n4, n4c, n4e = '#2750 r2: columns on sparse keys', 'r2 construction', 'r2 extraction'
+    out[n4] = lambda h, w: (
+        choose(n4c, 'construction', h, w, 'construction_ns', lambda g: cnt(g, 'initial_nonzeros'),
+               lambda g, ka, kb: ka * cnt(g, 'initial_nonzeros'))
+        + choose(n4e, 'extraction', h, w, 'extraction_ns', lambda g: cnt(g, 'inserted_terms'),
+                 lambda g, ka, kb: ka * cnt(g, 'inserted_terms')),
         z(h, w, 'construction_ns', 'extraction_ns'))
     # #2750 rank 3: grobx's reducer rule and tails. Projected: construction and elimination scaled
     # by grobx plain's entries over Zeebra's initial nonzeros; the ceiling adds extraction.
     out['#2750 r3: fewest terms and tails'] = lambda h, w: (
         z(h, w, 'construction_ns', 'elimination_ns') * (1 - plain_entries[h] / cnt(h, 'initial_nonzeros')),
         z(h, w, 'construction_ns', 'elimination_ns', 'extraction_ns') * (1 - plain_entries[h] / cnt(h, 'initial_nonzeros')))
-    # The dispatcher's scan over the import's sparse form (not a grobx structure). Projected: at height
-    # 1's cost a term (the low side; at N = 314 most of that cost is already the width walk). The fit
-    # is poor here and is not used.
-    out["dispatcher's scan on sparse input"] = lambda h, w: (
-        held(h, w, 'dispatch', lambda g: terms[g]), z(h, w, 'dispatch'))
+    # The dispatcher's scan over the import's sparse form (not a grobx structure). Fit: a cost a term
+    # plus a cost a term and variable; the width term goes. Held: a cost a term.
+    n6 = "dispatcher's scan on sparse input"
+    out[n6] = lambda h, w: (
+        choose(n6, 'dispatch', h, w, 'dispatch', lambda g: terms[g], lambda g, ka, kb: ka * terms[g]),
+        z(h, w, 'dispatch'))
     # #1936 alone: masks and one lcm an update, the candidates unchanged. Projected: the pair stage's
     # cost a candidate at height 1's.
     out['#1936 alone: cheaper pair tests'] = lambda h, w: (
@@ -567,9 +588,41 @@ def candidates(c):
     return out
 
 
-# The ranked set: candidates that act on disjoint stages (the two #1936/#1938 rows are inside r1).
+# The ranked set: candidates that act on disjoint stages (#1936 and #1938 are inside r1's pair row;
+# r3 changes the rows, so it is ranked but kept out of the set). Builds group the rows one build
+# makes: #2750 rank 1's G_min list serves both the pair update and the reducer search.
 RANKED_SET = ['#2750 r1: pairs over G_min', '#2750 r1: reducer search over G_min', '#2769: minimization',
               '#2750 r2: columns on sparse keys', "dispatcher's scan on sparse input"]
+BUILDS = {'#2750 rank 1 (G_min: pairs and reducer search)': RANKED_SET[:2], '#2769 minimization': [RANKED_SET[2]],
+          '#2750 rank 2 (sparse columns)': [RANKED_SET[3]], "the dispatcher's scan": [RANKED_SET[4]]}
+
+
+def ranked_builds(c):
+    print("\n## 7. Builds ranked, and what the first k of them reach (projected)\n\nRanked by the projected "
+          'saving at height 4 with 8 workers. *Gate* is plan §3 C\'s: 1.15× or more on the call at 8 workers '
+          'at some height from 2 to 4, no height slower. Cumulative rows add the builds in rank order.\n')
+    cands = candidates(c)
+
+    def saved(names, h, w):
+        return sum(cands[n](h, w)[0] for n in names)
+    order = sorted(BUILDS, key=lambda b: -saved(BUILDS[b], 4, 8))
+    print('| Build | ' + ' | '.join(f'{w}w h{h}' for w in (8, 32) for h in HEIGHTS) + ' | Gate |\n|---|'
+          + '--:|' * (2 * len(HEIGHTS)) + '---|')
+    for b in order:
+        sp = {(w, h): c.clock(h, w, 'z0') / (c.clock(h, w, 'z0') - saved(BUILDS[b], h, w)) for w in (8, 32) for h in HEIGHTS}
+        gate = any(sp[(8, h)] >= 1.15 for h in (2, 3, 4)) and all(sp[(8, h)] >= 1.0 for h in HEIGHTS)
+        print(f'| {b} | ' + ' | '.join(f'{sp[(w, h)]:.3f}' for w in (8, 32) for h in HEIGHTS)
+              + f" | {'clears' if gate else 'does not clear'} |")
+    print('\n| First k builds: Zeebra ÷ grobx after | ' + ' | '.join(f'{w}w h{h}' for w in (8, 32) for h in HEIGHTS)
+          + ' |\n|---|' + '--:|' * (2 * len(HEIGHTS)))
+    print('| now (Z0) | ' + ' | '.join(f"{c.clock(h, w, 'z0') / c.clock(h, w, 'grobx'):.2f}"
+                                      for w in (8, 32) for h in HEIGHTS) + ' |')
+    names = []
+    for k, b in enumerate(order, 1):
+        names += BUILDS[b]
+        print(f'| k = {k} (+ {b}) | ' + ' | '.join(
+            f"{(c.clock(h, w, 'z0') - saved(names, h, w)) / c.clock(h, w, 'grobx'):.2f}"
+            for w in (8, 32) for h in HEIGHTS) + ' |')
 
 
 def projections(c):
@@ -594,6 +647,8 @@ def projections(c):
                   ' | '.join(f'{100 * s / (z - g):.0f}%' for s, z, g in zip(saved, zc, gc)) + ' |')
             print(f'| ranked set, {label}: Zeebra ÷ grobx after | ' + ' | '.join(
                 f'{(z - s) / g:.2f}' for s, z, g in zip(saved, zc, gc)) + ' |' + ' |' * (2 * len(HEIGHTS)))
+        print('| Model used (projected) | ' + '; '.join(f'{n}: {m}' for (n, ww), m in sorted(MODEL_USED.items())
+                                                     if ww == w) + ' |' + ' |' * (3 * len(HEIGHTS) - 1))
         print('| **Z0 ÷ grobx now** | ' + ' | '.join(f'{z / g:.2f}' for z, g in zip(zc, gc)) + ' |'
               + ' |' * (2 * len(HEIGHTS)))
         print('| Speed-up for the 2× line | ' + ' | '.join(f'{max(1.0, z / (2 * g)):.3f}' for z, g in zip(zc, gc))
@@ -616,6 +671,7 @@ def tables():
     gap_by_stage(c)
     fits_table(c)
     projections(c)
+    ranked_builds(c)
 
 
 def main():
