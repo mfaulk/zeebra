@@ -408,3 +408,7 @@ four answers:
 `unique_everywhere` returns `true` as a proof. `false` means two solutions over the algebraic closure
 agree on the inputs and differ on the wire, and they need not lie in the field. For a concrete
 counterexample, use `unique_at`. A crossed budget is an error from either function, never an answer.
+
+Bit decompositions are the known limit. Each question is one Gröbner basis, and at the default budgets
+`unique_everywhere` refuses a 16-bit decomposition, and `unique_at` a 30-bit one
+([#2742's comparison with cvc5](../research/2742-cvc5-finite-fields.md)). #2745 tracks it.
