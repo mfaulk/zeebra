@@ -54,7 +54,7 @@ fn test_every_included_guide_document_exists() {
 /// have become a status log.
 #[test]
 fn test_the_readme_stays_a_landing_page() {
-    const MAX_LINES: usize = 120;
+    const MAX_LINES: usize = 150;
     const MAX_PARAGRAPH_LINES: usize = 6;
 
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));

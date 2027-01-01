@@ -21,8 +21,8 @@ ROOT = Path(__file__).resolve().parent.parent
 RECORDS = ROOT / 'research/1657-m40-integration/records.jsonl.gz'
 OUT = ROOT / 'docs/charts'
 COMMIT = '420b39ee'
-SOURCE = (f'Measured at {COMMIT} (M40), grobx 0.202.1, both built --release. '
-          'Threadripper PRO 5995WX, median of 3 runs.')
+SOURCE = f'M40 · December 6–7, 2026 · commit {COMMIT} · grobx 0.202.1'
+METHOD = 'Threadripper PRO 5995WX · 1 and 8 threads each · release builds · median of 3 runs'
 COUNTS = (1, 8)
 PANELS = (
     {'title': 'BabyBear (p = 15·2²⁷ + 1, 31-bit)', 'read': 'm40-i-confirm', 'field': 'babybear',
@@ -191,6 +191,8 @@ def render(records, theme):
         y += 22
     y += 12
     body.append(f'<text x="0" y="{y}" class="m">{esc(SOURCE)}</text>')
+    y += 14
+    body.append(f'<text x="0" y="{y}" class="m">{esc(METHOD)}</text>')
     height = y + 10
     style = (f'.h{{font:600 14px sans-serif;fill:{t["ink"]}}}'
              f'.p{{font:600 13px sans-serif;fill:{t["ink"]}}}'
