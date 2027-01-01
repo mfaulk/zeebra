@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="760" height="710" viewBox="-12 -4 784 718" role="img" aria-label="Zeebra against grobx: ratio of call times per benchmark row">
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="724" viewBox="-12 -4 784 732" role="img" aria-label="Zeebra against grobx: ratio of call times per benchmark row">
 <style>.h{font:600 14px sans-serif;fill:#0b0b0b}.p{font:600 13px sans-serif;fill:#0b0b0b}.s{font:12px sans-serif;fill:#52514e}.m{font:11px sans-serif;fill:#898781}</style>
-<rect x="-12" y="-4" width="784" height="718" rx="6" fill="#fcfcfb"/>
+<rect x="-12" y="-4" width="784" height="732" rx="6" fill="#fcfcfb"/>
 <text x="0" y="16" class="h">Zeebra time ÷ grobx time, exact against exact. Below 1, Zeebra is faster.</text>
 <rect x="190" y="29" width="12" height="10" rx="2" fill="#2a78d6"/>
 <text x="208" y="38" class="s">1 thread each</text>
@@ -100,5 +100,6 @@
 <text x="182" y="659.0" text-anchor="end" class="s">noon-9</text>
 <rect x="599.5" y="647" width="64.4" height="7" rx="2" fill="#2a78d6"><title>noon-9, 1 thread: 1.39</title></rect>
 <rect x="599.5" y="656" width="75.2" height="7" rx="2" fill="#eb6834"><title>noon-9, 8 threads: 1.46</title></rect>
-<text x="0" y="700" class="m">Measured at 420b39ee (M40), grobx 0.202.1, both built --release. Threadripper PRO 5995WX, median of 3 runs.</text>
+<text x="0" y="700" class="m">M40 · December 6–7, 2026 · commit 420b39ee · grobx 0.202.1</text>
+<text x="0" y="714" class="m">Threadripper PRO 5995WX · 1 and 8 threads each · release builds · median of 3 runs</text>
 </svg>

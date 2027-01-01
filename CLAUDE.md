@@ -40,7 +40,7 @@ ripgrep out of record payloads under `research/`; to search them on purpose use
 ## Where a change is documented
 
 **Do not edit the root `README.md` in a feature, fix, perf or research PR** (this overrides the
-global README policy). It is a landing page; `tests/documentation.rs` fails CI if it passes 120
+global README policy). It is a landing page; `tests/documentation.rs` fails CI if it passes 150
 lines or grows a paragraph longer than 6 lines, and those limits are not raised to fit a change.
 A change to the landing page itself gets its own `docs(readme)` PR. Every other README is kept up.
 
