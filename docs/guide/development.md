@@ -692,8 +692,8 @@ Four things to take from it:
   501–519 s cold before #1462 narrowed the list from 265 shapes to 201, and 585–595 s in a shell
   that exports `CARGO_INCREMENTAL=1`. Add a shape for a row that needs it and not otherwise
   (`docs/guide/benchmarking.md`, *Catalog records for generated rows*).
-- **For a development read on M38's kernel rows, `--features m34-narrow-shapes`** builds 12 shapes
-  instead of 201: 4.3× less CPU and 4× less wall from cold on the laptop
+- **For a development read on M38's kernel rows, `--features m34-narrow-shapes`** builds 14 shapes
+  instead of 201: with 12, 4.3× less CPU and 4× less wall from cold on the laptop
   ([`narrow-shape-set.md`](../research/narrow-shape-set.md)). Never for a milestone or publication
   read; `tools/bench-job` refuses it there (`docs/guide/benchmarking.md`, *Catalog records for
   generated rows*).

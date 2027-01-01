@@ -3140,14 +3140,17 @@ macro_rules! full_shapes {
 /// The shapes of M38's kernel rows (`docs/MILESTONE-SPARSE-LANE.md` §5), which a build with the
 /// `m34-narrow-shapes` feature compiles in place of `full_shapes!` (#1574): Noon-9 (9 variables),
 /// dense MQ-11 (11), Katsura-12, Chandrasekhar-H 12 and dense MQ-12 (12), and Eco-13 (13), at the
-/// two scored 31-bit fields and the 64-bit guard. For development reads only: `tools/bench-job`
-/// refuses a narrow binary in publication mode, by its build stamp.
+/// two scored 31-bit fields and the 64-bit guard. Goldilocks at 11 and 12 variables completes the
+/// shapes of the nightly seed-agreement set (`research/1334-seed-agreement`), which runs this build
+/// (#2386). For development reads only: `tools/bench-job` refuses a narrow binary in publication
+/// mode, by its build stamp.
 macro_rules! kernel_shapes {
     ($callback:ident) => {
         $callback! {
             "2147483647" => Zp2147483647: [9, 11, 12, 13],
             "2013265921" => BabyBear: [9, 11, 12, 13],
-            "18446744073709551557" => Zp18446744073709551557: [9, 11, 12, 13]
+            "18446744073709551557" => Zp18446744073709551557: [9, 11, 12, 13],
+            "18446744069414584321" => PrimeFieldElement64<18446744069414584321>: [11, 12]
         }
     };
 }

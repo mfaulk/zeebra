@@ -782,17 +782,19 @@ release build. A test in the example fails if a record checked in under `researc
 list lacks ([`build-time.md`](../research/build-time.md) §3).
 
 **A narrow build for development reads (#1574).** `--features m34-narrow-shapes` compiles only the
-shapes of M38's kernel rows (`docs/MILESTONE-SPARSE-LANE.md` §5), listed in `kernel_shapes!`:
+shapes of M38's kernel rows (`docs/MILESTONE-SPARSE-LANE.md` §5) and of the nightly seed-agreement
+set, listed in `kernel_shapes!`:
 
 | Field | Variables | Rows |
 |---|---|---|
 | 2³¹ − 1, BabyBear, 2⁶⁴ − 59 | 9, 11, 12, 13 | Noon-9; dense MQ-11; Katsura-12, Chandrasekhar-H 12, dense MQ-12; Eco-13 |
+| Goldilocks | 11, 12 | seed agreement's (`research/1334-seed-agreement`): Chandrasekhar-H 11, MQ-11, Eco-12 |
 
-That is 12 shapes of 201. The scored 31-bit fields and the 64-bit guard are there; KoalaBear,
+That is 14 shapes of 201. The scored 31-bit fields and the 64-bit guard are there; KoalaBear,
 2⁶⁴ − 353 and the wider rungs (Katsura-13, Eco-12 and Eco-14, Chandrasekhar-H 11, 13 and 14,
 Noon-10) are not, so a stage or kernel experiment reads its two families on the kernel rows and
-takes the rest from a full build. The build is about 4× faster in CPU
-([`narrow-shape-set.md`](../research/narrow-shape-set.md)).
+takes the rest from a full build. With the 12 kernel shapes alone the build was about 4× faster in
+CPU ([`narrow-shape-set.md`](../research/narrow-shape-set.md)).
 
 ```sh
 cargo build --release --features research-sigf4,m34-narrow-shapes --example m34_matrix
@@ -808,8 +810,9 @@ cargo build --release --features research-sigf4,m34-narrow-shapes --example m34_
 - Development reads only, and both arms of an A/B are built the same way: the narrow set changes how
   the example's functions fall into codegen units, the kind of change that moved figures by about
   1% in #1171.
-- CI builds and tests the default, full set. The example's full test module compiles only without
-  the feature; with it, a small module checks the narrow set and the failure.
+- CI's seed-agreement set runs the narrow build; its other jobs build and test the full set. The
+  example's full test module compiles only without the feature; with it, a small module checks the
+  narrow set and the failure.
 
 **Stage clocks above one worker (#1609).** (Read at 1, 4 and 8 workers against grobx in
 [`m39-t-scaling-attribution.md`](../research/m39-t-scaling-attribution.md).) A forced `sig` attempt with `--stages` reports the
