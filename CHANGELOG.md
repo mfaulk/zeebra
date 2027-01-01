@@ -10,6 +10,76 @@ the release folds them in below.
 
 ## [Unreleased]
 
+## [0.13.0] - 2027-01-01
+
+Provenance: library code identical to the measured tree `f68e790b` (tag `measured/m48-final-tree`,
+`docs/MILESTONE-PRODUCT-RATE.md` §6).
+
+### Added
+
+- `F4Reduction::sparse_basis_terms` (#2522): above 32 variables, conventional F4's basis keeps
+  each element's terms as support keys and coefficients, and writes full-width monomials only
+  where an element leaves the engine. On in `F4Options::recommended()` and `conventional()`,
+  off in `baseline()`. The basis and the counters are unchanged. Breaking: none.
+- `BatchObserver::reads_basis` (#2522): defaulted to true, so an observer still gets every
+  element at full width. An observer that ignores the basis can return false and keep the sparse
+  form. Breaking: none.
+- `F4Pairs::homogeneous_stop` (#2497): on a homogeneous input, conventional F4 ends the run once
+  the leading ideal of the basis in hand covers every monomial of some degree, instead of
+  building the one batch above it that yields nothing. On in `F4Options::recommended()` and
+  `conventional()`, off in `baseline()`. The basis is unchanged. Breaking: none.
+- `FactorizeBudget::with_sparse_lifting` (#2409): multivariate factors found by sparse
+  interpolation from bivariate images, verified and falling back to the dense lift; the default.
+  Up to 1,000 times faster where the dense lift filled the polynomial in. Breaking: none.
+- `OpenF4Solver::unverified()` (#2010): return OpenF4's basis as `RunStatus::Complete` without
+  solving with Zeebra inside the attempt, for a harness that checks bases itself. Breaking: none.
+- `FglmOptions::wiedemann_block_width` and `with_wiedemann_block_width` (#1964): an opt-in block
+  Wiedemann conversion route, `ConversionRoute::BlockWiedemann`, with `BlockWiedemannFallback`,
+  two `FglmStatistics` fields and four `block_*` stage timings. Off (0) in every preset.
+- `benchmark_systems::dense_random` (#1964): seeded dense systems of a given degree. Breaking:
+  none, except for exhaustive matches on `ConversionRoute`, which gain a variant.
+- `SignatureTuning::keep_unreached` (#1918), off by default: a batch the parallel cascade gives
+  up at a promotion keeps the rows no promotion reaches and redoes only the others. Bases are
+  unchanged. `SigF4Statistics::claim_unreached_kept` and `claim_unreached_redone` count the
+  targets kept and redone. Breaking: none.
+
+### Changed
+
+- `lagrange_interpolate` over a transform-friendly field no longer loses just past each power of
+  two (#2616): a tree product whose shorter operand is under half the transform threshold stays on
+  Karatsuba, and on aarch64 the wide tier takes the transform tree from 208 points instead of 336.
+  Up to 1.13x faster at 2^k + 1 points, same results. Breaking: none.
+- On aarch64, `lagrange_interpolate` over a field wider than 8 bytes (BN254, BLS12-381, Pallas
+  `Fr`) takes the transform tree from 336 points instead of 129, and `multipoint_evaluate` stays
+  on the flat tree (#2598): up to 1.33× faster from 129 to 320 points, same results. Breaking: none.
+- The transform tree behind `lagrange_interpolate` and `multipoint_evaluate` now divides through
+  the library's Newton division (#2595). On aarch64, Goldilocks interpolation takes it from 384
+  points and evaluation stays on the flat tree: 1.2–1.5× faster from 2048 points, same results.
+  Breaking: none.
+- On aarch64, `lagrange_interpolate`, `multipoint_evaluate` and `DensePolynomial::from_zeros`
+  switch to the subproduct tree at fewer points, and 4-byte fields stay on it instead of the
+  transform tree (#2583): 1.3–2.9× faster in the moved ranges, same results. x86 is unchanged.
+  Breaking: none.
+- `multimodular_multiplication_crossover` is 1024 (8-byte fields) and 4096 (4-byte) where the
+  31-bit primes run (aarch64, #2578), down from 4096 and 32768; a product barely past a power of
+  two keeps Karatsuba. Mersenne-31 `divrem` at `2^14` is about 2.5× faster
+  (`docs/research/2578-multimodular-crossovers.md`). x86-64 is unchanged. Breaking: none.
+
+### Removed
+
+- `util::Shake128` (#2610). It derived round constants for a permutation model that has left the
+  crate, and nothing in the crate calls it. Breaking: a caller of `zeebra::util::Shake128` needs
+  another SHAKE128 implementation, such as the `sha3` crate.
+
+### Fixed
+
+- `F4Limits::max_wall_time` now stops conventional F4 inside a batch (#2603): its serial closure,
+  serial forward kernels and candidate finishing read the wall's watchdog between rows, so
+  `--engine f4` returns close to the wall instead of up to one batch later. Breaking: none.
+- `F4Limits::max_wall_time` now stops the signature engine inside a batch (#2600): the symbolic
+  closure, phase A and the serial pass poll it, so a graded run under the default engine returns
+  within a fraction of a second of the wall instead of up to one batch later. Breaking: none.
+
 ## [0.12.0] - 2026-12-29
 
 Provenance: library code identical to the measured tree `fdc3dc22`
@@ -1389,6 +1459,7 @@ breaking changes below matter only to anyone who built against a git revision.
 - **Breaking:** `grobner::research` — the cryptanalysis research moved out of the crate into a
   separate repository (#671).
 
+[0.13.0]: https://github.com/mfaulk/zeebra/releases/tag/v0.13.0
 [0.12.0]: https://github.com/mfaulk/zeebra/releases/tag/v0.12.0
 [0.11.0]: https://github.com/mfaulk/zeebra/releases/tag/v0.11.0
 [0.10.0]: https://github.com/mfaulk/zeebra/releases/tag/v0.10.0
