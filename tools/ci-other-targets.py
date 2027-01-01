@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Prints the cargo flags for every target `cargo test --tests` builds except the library.
 
-Cargo cannot leave the library out of `--tests`, and its test harness is the nightly's largest
-compile, in a job of its own (#2386). Exits 2 when the manifest cannot be read or names no target.
+Cargo cannot leave the library out of `--tests`, and CI builds its test harness in jobs of its own
+(#2386, #2167). Exits 2 when the manifest cannot be read or names no target.
 """
 import json
 import subprocess
