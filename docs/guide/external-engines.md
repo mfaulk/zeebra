@@ -215,6 +215,12 @@ small CMS XOR driver in
 `examples/sat_algebra.rs` runs them; the decision they informed is
 [`sat-and-algebra.md`](../research/sat-and-algebra.md).
 
+**cvc5** is an oracle for constraint-system questions (#2742): satisfiability, a witness, and whether
+a circuit's inputs force its output. Only its GPL release build solves over finite fields, and it is
+run by hand from
+[`research/2742-cvc5-finite-fields/`](../../research/2742-cvc5-finite-fields/README.md). The results are
+in [`2742-cvc5-finite-fields.md`](../research/2742-cvc5-finite-fields.md).
+
 **Magma remains outside the provisioned roster** (#430). Magma is the fastest engine in
 every column of the published comparisons and it cannot be provisioned: it is commercial and there
 is no licence here, so every Magma figure in this repository is read from a page or a paper and
