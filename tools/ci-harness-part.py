@@ -23,13 +23,14 @@ NAMED = ('corpus_contracts', 'equality_corpus', 'extraction_cost_509', 'singular
 MODULE = re.compile(
     r'#\[cfg\((?:test|all\(test, [^\n]*\))\)\]'
     r'(\n(?:[ \t]*(?:#\[[^\n]*\]|//[^\n]*)\n)*'
-    r'[ \t]*(?:pub(?:\([a-z]+\))? )?mod (?:tests?|\w+_tests?|' + '|'.join(NAMED) + r')\b)')
+    r'[ \t]*(?:pub(?:\([a-z]+\))? )?mod (?P<name>tests?|\w+_tests?|' + '|'.join(NAMED) + r')\b)([ \t]*;)?')
+PATH = re.compile(r'#\[path = "([^"]+)"\]')
 
 SOLVE = ('differential', 'resultant', 'solve_zero', 'benchmark_systems', 'weight')
 
 
 def part_of(path):
-    """The part that builds the test modules declared in `path`, relative to `src/`."""
+    """The part that builds the test modules written in `path`, relative to `src/`."""
     if not path.startswith('grobner/'):
         return 'poly' if path.startswith('poly/') else 'base'
     inner = path[len('grobner/'):]
@@ -40,19 +41,37 @@ def part_of(path):
     return 'solve' if inner.startswith(SOLVE) else 'poly'
 
 
+def child_file(match, path):
+    """The file that holds a module declared in `path`, or None for one written inline."""
+    if not match.group(3):
+        return None
+    given = PATH.search(match.group(1))
+    if given:
+        return path.parent / given.group(1)
+    home = path.parent if path.name in ('mod.rs', 'lib.rs') else path.with_suffix('')
+    nested = home / match.group('name') / 'mod.rs'
+    return nested if nested.is_file() else home / (match.group('name') + '.rs')
+
+
+def owner(match, path, src):
+    """The module's part. A declaration goes with the file it names: were the two in different
+    parts, each would turn the other off and the tests would run in none."""
+    return part_of((child_file(match, path) or path).relative_to(src).as_posix())
+
+
 def keep_only(part, src):
     """Edits the tree and returns how many modules were kept and how many turned off."""
     kept = off = 0
     for path in sorted(src.rglob('*.rs')):
         text = path.read_text(encoding='utf-8')
-        if part_of(path.relative_to(src).as_posix()) == part:
-            kept += len(MODULE.findall(text))
-            continue
+        others = [m for m in MODULE.finditer(text) if owner(m, path, src) != part]
+        kept += len(MODULE.findall(text)) - len(others)
+        off += len(others)
         # Same number of lines, so a compiler error still points at the committed line.
-        text, count = MODULE.subn(r'#[cfg(any())]\1', text)
-        if count:
+        for match in reversed(others):
+            text = text[:match.start()] + '#[cfg(any())]' + text[match.start(1):]
+        if others:
             path.write_text(text, encoding='utf-8')
-            off += count
     return kept, off
 
 

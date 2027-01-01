@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Tests for tools/ci-harness-part.py over a synthetic tree, and over this one without editing it."""
+import importlib.util
 import os
 import re
 import subprocess
@@ -18,10 +19,14 @@ TREE = {
     'grobner/external/mod.rs': '#[cfg(all(test, feature = "external-runners"))]\nmod coprime_tests;\n',
     'grobner/resultant.rs': '#[cfg(test)]\nuse a::b;\n\n#[cfg(test)]\nmod tests {\n}\n',
     'grobner/fglm/mod.rs': '#[cfg(test)]\nmod reference_bases;\n#[cfg(test)]\nmod tests;\n',
+    'grobner/mod.rs': '#[cfg(test)]\nmod weighted_reference_bases;\n',
+    'grobner/weighted_reference_bases.rs': '#[cfg(test)]\nmod tests {\n}\n',
     'poly/gcd.rs': '#[cfg(test)]\npub(crate) mod tests {\n}\n',
     'grobner/sigf4/mod.rs': '#[cfg(test)]\nmod equality_corpus;\n#[cfg(test)]\nmod cascade_tests;\n',
 }
 OWNER = {'fields/gf.rs': 'base', 'grobner/external/mod.rs': 'base', 'grobner/resultant.rs': 'solve',
+         # The declaration goes with the file it names, or each part would turn one of them off.
+         'grobner/mod.rs': 'solve', 'grobner/weighted_reference_bases.rs': 'solve',
          'grobner/fglm/mod.rs': 'poly', 'poly/gcd.rs': 'poly', 'grobner/sigf4/mod.rs': 'f4'}
 
 
@@ -46,6 +51,26 @@ class CiHarnessPartTest(unittest.TestCase):
             self.assertEqual(run.returncode, 0, run.stderr)
             for name, owner in OWNER.items():
                 self.assertEqual(after[name] == TREE[name], part == owner, (part, name))
+
+    def test_a_module_and_those_inside_its_file_are_in_one_part_in_this_tree(self):
+        spec = importlib.util.spec_from_file_location('ci_harness_part', SCRIPT)
+        tool = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(tool)
+        src, files = ROOT / 'src', 0
+        for path in src.rglob('*.rs'):
+            for match in tool.MODULE.finditer(path.read_text(encoding='utf-8')):
+                part, child = tool.owner(match, path, src), tool.child_file(match, path)
+                if child is None:
+                    self.assertEqual(part, tool.part_of(path.relative_to(src).as_posix()))
+                    continue
+                files += 1
+                self.assertTrue(child.is_file(), child)
+                inside = [child, *child.parent.joinpath(child.stem).rglob('*.rs')]
+                if child.name == 'mod.rs':
+                    inside = child.parent.rglob('*.rs')
+                for file in inside:
+                    self.assertEqual(tool.part_of(file.relative_to(src).as_posix()), part, file)
+        self.assertGreater(files, 10)
 
     def test_helpers_and_imports_stay_in_every_part(self):
         _, after = self.split('base')
