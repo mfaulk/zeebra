@@ -239,8 +239,9 @@ case "$1" in
         ;;
     seed-agreement)
         # #1334: every probabilistic route at three seeds, digest-equal to the exact basis.
-        cargo build --release --example m34_matrix
-        python3 research/1334-seed-agreement/agreement.py run --binary "${CARGO_TARGET_DIR:-target}/release/examples/m34_matrix"
+        # It compares digests and times nothing, and the `--release` build took over two hours (#2386).
+        cargo build --profile ci-release --example m34_matrix
+        python3 research/1334-seed-agreement/agreement.py run --binary "${CARGO_TARGET_DIR:-target}/ci-release/examples/m34_matrix"
         ;;
     *)
         set +x
