@@ -73,7 +73,7 @@ fn main() {
         });
 
         let mut shipped = ShippedBand::new(p, FUSED_ROWS, span).expect("a band");
-        let mut run_shipped = |shipped: &mut ShippedBand| {
+        let run_shipped = |shipped: &mut ShippedBand| {
             for (x, &s) in shipped.cells().iter_mut().zip(&start) {
                 *x = u64::from(s);
             }
@@ -82,7 +82,7 @@ fn main() {
             }
         };
         let mut cells = start.clone();
-        let mut run_fused4 = |cells: &mut Vec<u32>| {
+        let run_fused4 = |cells: &mut Vec<u32>| {
             cells.copy_from_slice(&start);
             apply_fused::<FUSED_ROWS, 4>(
                 &prime,
@@ -95,7 +95,7 @@ fn main() {
             [multipliers[0], multipliers[1]],
             [multipliers[2], multipliers[3]],
         ];
-        let mut run_fused2 = |cells: &mut Vec<u32>| {
+        let run_fused2 = |cells: &mut Vec<u32>| {
             cells.copy_from_slice(&start);
             apply_fused::<FUSED_ROWS, 2>(
                 &prime,
