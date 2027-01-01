@@ -229,8 +229,8 @@ STAGES = [('setup_ns', 'Setup'), ('dispatch', "Dispatcher's scan"), ('symbolic_n
           ('construction_ns', 'Matrix construction'), ('elimination_ns', 'Elimination'),
           ('extraction_ns', 'Extraction'), ('update_ns', 'Basis insert'), ('interreduction_ns', 'Interreduction'),
           ('other_ns', 'Other (output, between stages)')]
-REFINE = [('interreduction_minimize_ns', 'of which minimization'), ('interreduction_reduce_ns', 'of which reduction'),
-          ('construction_collect_ns', 'construction: collect'), ('construction_sort_ns', 'construction: sort'),
+# The interreduction split reads zero on this route (the matrix interreduction does not fill it).
+REFINE = [('construction_collect_ns', 'construction: collect'), ('construction_sort_ns', 'construction: sort'),
           ('construction_map_ns', 'construction: map'), ('construction_scatter_ns', 'construction: scatter')]
 
 
@@ -500,6 +500,10 @@ def fits_table(c):
             print(f'| {name} | {w} | {1e6 * a:.3f} per {u1} | {1e6 * b:.4f} per {u2} | {100 * worst:.1f}% |')
 
 
+# #2749 section 4: `minimize_grobner_basis` is two thirds of the interreduction at height 4 (a laptop profile).
+MINIMIZE_SHARE = 2 / 3
+
+
 def candidates(c):
     """name -> (h, w) -> (projected, ceiling) ms saved on Z0's call. Models in the note, section 5."""
     def z(h, w, *keys):
@@ -530,10 +534,12 @@ def candidates(c):
         return ka * cnt(h, 'total_columns') + kb * cnt(h, 'divisor_queries') * gmin(h) / 2
     out['#2750 r1: reducer search over G_min'] = lambda h, w: (
         max(0.0, z(h, w, 'symbolic_ns') - symbolic_after(h, w)), z(h, w, 'symbolic_ns'))
-    # #2769: minimization. Projected: the n^2 lead tests fall to n x survivors.
+    # #2769: minimization. The stage's split reads zero on this route (the matrix interreduction does
+    # not fill the report), so minimization is taken as #2749's share of the stage at height 4,
+    # two thirds, at every height. Projected: its n^2 lead tests fall to n x survivors.
     out['#2769: minimization'] = lambda h, w: (
-        z(h, w, 'interreduction_minimize_ns') * (1 - c.staged(h, 1)[0]['basis_elements'] / cnt(h, 'pair_updates')),
-        z(h, w, 'interreduction_minimize_ns'))
+        MINIMIZE_SHARE * z(h, w, 'interreduction_ns') * (1 - c.staged(h, 1)[0]['basis_elements'] / cnt(h, 'pair_updates')),
+        MINIMIZE_SHARE * z(h, w, 'interreduction_ns'))
     # #2750 rank 2: the batch on sparse keys through extraction. Projected: construction fitted as a
     # cost a nonzero plus a cost a column and variable, extraction as a cost an inserted term plus a
     # cost a term and variable; the width terms go.

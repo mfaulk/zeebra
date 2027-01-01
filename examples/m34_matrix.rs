@@ -242,7 +242,9 @@
 //! calling thread's two parts of `elimination_ns`; and `setup_sort_ns`, the generators' term sorts
 //! inside `setup_ns` (#1941). Conventional F4's `stages` also carries two refinements outside
 //! `total_ns` (#2753): `interreduction_minimize_ns` and `interreduction_reduce_ns`, which sum to
-//! `interreduction_ns`, and `construction_collect_ns`, `_sort_ns`, `_map_ns` and `_scatter_ns`.
+//! `interreduction_ns` on the division route and read zero when the matrix interreduction runs
+//! (it does not fill the split), and `construction_collect_ns`, `_sort_ns`, `_map_ns` and
+//! `_scatter_ns`.
 //!
 //! `--divmask` (#1937) sets `F4Diagnostics::measure_divmask` and adds `divmask` on conventional F4:
 //! the divisor queries and scan steps, the negative tests, and how many of those the calibrated
