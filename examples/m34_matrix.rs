@@ -240,7 +240,11 @@
 //! first batch, and `counters` carries the pair update's counts; `pairs_team_ns`, the part
 //! of the pair loop that ran on a team; `elimination_setup_ns` and `elimination_settle_ns`, the
 //! calling thread's two parts of `elimination_ns`; and `setup_sort_ns`, the generators' term sorts
-//! inside `setup_ns` (#1941).
+//! inside `setup_ns` (#1941). Conventional F4's `stages` also carries two refinements outside
+//! `total_ns` (#2753): `interreduction_minimize_ns` and `interreduction_reduce_ns`, which sum to
+//! `interreduction_ns` on the division route and read zero when the matrix interreduction runs
+//! (it does not fill the split), and `construction_collect_ns`, `_sort_ns`, `_map_ns` and
+//! `_scatter_ns`.
 //!
 //! `--divmask` (#1937) sets `F4Diagnostics::measure_divmask` and adds `divmask` on conventional F4:
 //! the divisor queries and scan steps, the negative tests, and how many of those the calibrated
@@ -2847,6 +2851,32 @@ fn f4_stages(s: &F4Statistics) -> Json {
         ("backward_ns", Json::nanos(st.backward)),
         ("extraction_ns", Json::nanos(st.extraction)),
         ("interreduction_ns", Json::nanos(st.interreduction)),
+        // #2753: refinements, not in `total_ns`. Minimization against the reduction loop (#2769),
+        // and construction's collect, sort, map and scatter.
+        (
+            "interreduction_minimize_ns",
+            Json::nanos(st.interreduction_minimize),
+        ),
+        (
+            "interreduction_reduce_ns",
+            Json::nanos(st.interreduction_reduce),
+        ),
+        (
+            "construction_collect_ns",
+            Json::nanos(st.construction_split.collect),
+        ),
+        (
+            "construction_sort_ns",
+            Json::nanos(st.construction_split.sort),
+        ),
+        (
+            "construction_map_ns",
+            Json::nanos(st.construction_split.map),
+        ),
+        (
+            "construction_scatter_ns",
+            Json::nanos(st.construction_split.scatter),
+        ),
         ("total_ns", Json::nanos(s.total)),
     ])
 }
