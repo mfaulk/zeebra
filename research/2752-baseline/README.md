@@ -49,8 +49,9 @@ Each re-read was written, committed and pushed before its first attempt.
   one more repetition of the three links. The floor has no pass or fail, so reading it again
   selects no outcome.
 - **`floor-reread2`.** In `floor-reread`, `babybear/eco-12` at 32 workers was flagged on two links
-  for a busy SMT sibling (CPU 96, 15–16%), leaving it at two full repetitions; `reread.py floor`
-  reads that cell once more.
+  for a busy SMT sibling (CPU 96, 15–16%), leaving it at two full repetitions, and
+  `babybear/katsura-12` at 32, whose flags had broken two of its three first repetitions, held
+  two after one re-read. `reread.py floor` reads those two cells once more.
 - **`air-reread`.** One `air` attempt (height 1 at 8 workers) was flagged for the bench clock, 5.8%
   off; that cell was read once more (`plan.py air-reread`).
 
