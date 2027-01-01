@@ -2246,6 +2246,42 @@ fn test_the_cascade_band_is_on_by_default() {
     assert!(statistics.band_rows > 0);
 }
 
+/// #2772: the default share admits a dense lane batch, so dense MQ at BabyBear with every batch
+/// in the lane sweeps, serially and in the parallel cascade, every row it sweeps with no share
+/// asked, and keeps the batches and basis.
+#[test]
+fn test_the_default_band_admits_dense_lane_batches() {
+    use crate::fields::BabyBear;
+    let lane = SigF4Options {
+        tuning: crate::grobner::sigf4::SignatureTuning {
+            prime31_lane_min_reuse: 0,
+            ..(SigF4Options::default()).tuning
+        },
+        lane_min_entries: 0,
+        ..SigF4Options::default()
+    };
+    let every = SigF4Options {
+        tuning: crate::grobner::sigf4::SignatureTuning {
+            band_min_sparse_percent: 0,
+            ..(lane.clone()).tuning
+        },
+        ..lane.clone()
+    };
+    for seed in 0..3 {
+        let dense = dense_quadratics::<7, BabyBear>(seed);
+        let all = band_agrees(&dense, &every);
+        assert!(all > 0);
+        assert_eq!(band_agrees(&dense, &lane), all, "serial, seed {seed}");
+        let all = cascade_band_agrees(&dense, &every, 4).0;
+        assert_eq!(
+            cascade_band_agrees(&dense, &lane, 4).0,
+            all,
+            "cascade, seed {seed}"
+        );
+    }
+    assert_eq!(SigF4Options::default().band_min_sparse_percent, 0);
+}
+
 /// #1649: the parallel cascade with `keep_cascade` against the same cascade without it and
 /// against the serial pass, under `options` at `workers`. Against the cascade without, whose
 /// abandoned batches the serial pass makes: the same pairs, batches (rows and outcomes, term for
