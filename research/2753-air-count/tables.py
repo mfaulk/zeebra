@@ -197,8 +197,8 @@ class Cells:
         rs = [a[k] / b[k] for k in keys]
         if not rs:
             return float('nan'), (float('nan'), float('nan')), 0
-        lo, hi = PT.interval(rs, 2753) if len(rs) > 1 else (rs[0], rs[0])
-        return statistics.median(rs), (lo, hi), len(rs)
+        mid, lo, hi, n = PT.interval(rs, 2753)
+        return mid, (lo, hi), n
 
     def staged(self, h, w):
         return [r for r in self.good(h, w, 'main-staged')]
@@ -211,7 +211,7 @@ class Cells:
             return med([x['call_ns'] for x in xs]) / 1e6
         if key in xs[0]['stages']:
             return med([x['stages'][key] for x in xs]) / 1e6
-        return med([x['remainder_stages'][key] for x in xs]) / 1e6
+        return med([x['remainder_stages'].get(key, 0) for x in xs]) / 1e6
 
     def on_z0(self, h, w, key):
         """A staged stage in ms, scaled to Z0's call in the same cell."""
@@ -393,79 +393,205 @@ def grobx_split(c):
                     for h in HEIGHTS) + ' |')
 
 
-# Candidate models, each a saving in ms on Z0's call at (h, w): (conservative, upper).
+# Zeebra's stages against grobx's phases: the stages a candidate acts on, and grobx's clocks for the
+# same work (sums over the scored driver's report). grobx does no separate dispatch or minimization.
+GROBX_PHASE = {
+    'setup': (['setup_ns', 'dispatch'], lambda g: g['phases'].get('inputs', 0.0)),
+    'symbolic': (['symbolic_ns'], lambda g: sum(r['t_symbolic'] for r in g['runs'])),
+    'pairs': (['pairs_ns', 'criteria_ns', 'selection_ns'],
+              lambda g: sum(r['t_update'] + r['t_select'] for r in g['runs']) + g['phases'].get('enter', 0.0)),
+    'matrix': (['construction_ns', 'elimination_ns', 'extraction_ns'],
+               lambda g: sum(r['t_encode'] + r['t_reduce'] + r['t_backsub'] + r['t_decode'] + r['t_record']
+                             for r in g['runs'])),
+    'basis': (['update_ns', 'interreduction_ns'],
+              lambda g: g['phases'].get('tails', 0.0) + g['phases'].get('inter', 0.0)),
+}
+
+
+def gap_by_stage(c):
+    print("\n## 5b. The gap by stage group (ms on Z0's call, grobx's phase clocks beside them)\n")
+    print('grobx\'s *rest* is its solve less the phases named here: substitution, echelon, the signature run\'s '
+          'bookkeeping, text and everything between round clocks. Zeebra\'s *rest* is `other_ns`.\n')
+    for w in WORKERS:
+        print(f'\n### {w} workers\n\n| Group | ' + ' | '.join(f'Zeebra h{h} | grobx h{h}' for h in HEIGHTS)
+              + ' |\n|---|' + '--:|' * (2 * len(HEIGHTS)))
+        rest_z, rest_g = [], []
+        for group, (keys, gfun) in GROBX_PHASE.items():
+            cells = []
+            for h in HEIGHTS:
+                zv = sum(c.on_z0(h, w, k) for k in keys)
+                gv = 1e3 * med([gfun(g['report']) for g in c.grobx(h, w)])
+                cells.append(f'{zv:.0f} | {gv:.0f}')
+            print(f'| {group} | ' + ' | '.join(cells) + ' |')
+        cells = []
+        for h in HEIGHTS:
+            zn = sum(c.on_z0(h, w, k) for keys, _ in GROBX_PHASE.values() for k in keys)
+            gn = 1e3 * med([sum(f(g['report']) for _, f in GROBX_PHASE.values()) for g in c.grobx(h, w)])
+            cells.append(f"{c.clock(h, w, 'z0') - zn:.0f} | {c.clock(h, w, 'grobx') - gn:.0f}")
+        print('| rest | ' + ' | '.join(cells) + ' |')
+        print('| **call** | ' + ' | '.join(f"{c.clock(h, w, 'z0'):.0f} | {c.clock(h, w, 'grobx'):.0f}" for h in HEIGHTS)
+              + ' |')
+
+
+def width(h):
+    """Variables of the chain at height h."""
+    return 16 + 298 * h
+
+
+def gmin(h):
+    """grobx plain's G_min, the mean of its `tails` lines' members (#2749's reports)."""
+    return statistics.mean(plain_report(h).get('tails_members') or [0])
+
+
+def input_terms(c, h):
+    return c.grobx(h, 1)[0]['report']['input_terms']
+
+
+def fit2(y, x1, x2):
+    """Least squares y = a x1 + b x2 with a, b >= 0 (a coefficient that fits negative is dropped)."""
+    s11, s22 = sum(a * a for a in x1), sum(b * b for b in x2)
+    s12 = sum(a * b for a, b in zip(x1, x2))
+    y1, y2 = sum(a * b for a, b in zip(x1, y)), sum(a * b for a, b in zip(x2, y))
+    det = s11 * s22 - s12 * s12
+    a, b = (y1 * s22 - y2 * s12) / det, (y2 * s11 - y1 * s12) / det
+    if a < 0:
+        a, b = 0.0, y2 / s22
+    elif b < 0:
+        a, b = y1 / s11, 0.0
+    worst = max(abs(a * p + b * q - v) / v for p, q, v in zip(x1, x2, y) if v)
+    return (a, b), worst
+
+
+def _fit(stage, x1, x2):
+    def f(c, w):
+        key = (stage, w, id(c))
+        if key not in _FIT_CACHE:
+            ys = [c.on_z0(h, w, stage) for h in HEIGHTS]
+            _FIT_CACHE[key] = fit2(ys, [x1(c, h) for h in HEIGHTS], [x2(c, h) for h in HEIGHTS])
+        return _FIT_CACHE[key]
+    return f
+
+
+_FIT_CACHE = {}
+# stage (ms on Z0) = a * x1 + b * x2 over heights 1-4, a worker count at a time.
+FITS = {
+    'pairs': _fit('pairs_ns', lambda c, h: c.counters(h)['pair_updates'], lambda c, h: c.counters(h)['pair_candidates']),
+    'symbolic': _fit('symbolic_ns', lambda c, h: c.counters(h)['total_columns'],
+                     lambda c, h: c.counters(h)['divisor_scan_steps']),
+    'dispatch': _fit('dispatch', lambda c, h: input_terms(c, h), lambda c, h: input_terms(c, h) * width(h)),
+    'construction': _fit('construction_ns', lambda c, h: c.counters(h)['initial_nonzeros'],
+                         lambda c, h: c.counters(h)['total_columns'] * width(h)),
+    'extraction': _fit('extraction_ns', lambda c, h: c.counters(h)['inserted_terms'],
+                       lambda c, h: c.counters(h)['inserted_terms'] * width(h)),
+}
+FIT_UNITS = {'pairs': ('update', 'candidate'), 'symbolic': ('column', 'scan step'),
+             'dispatch': ('input term', 'term × variable'), 'construction': ('nonzero', 'column × variable'),
+             'extraction': ('inserted term', 'term × variable')}
+
+
+def fits_table(c):
+    print('\n## 5c. Two-term fits over heights 1–4 (ns a unit, on Z0)\n\nEach stage as a cost a unit that grows '
+          'with the height plus one that grows with its square; *worst* is the largest relative residual.\n')
+    print('| Stage | Workers | ns / first unit | ns / second unit | worst |\n|---|--:|--:|--:|--:|')
+    for name, f in FITS.items():
+        for w in WORKERS:
+            (a, b), worst = f(c, w)
+            u1, u2 = FIT_UNITS[name]
+            print(f'| {name} | {w} | {1e6 * a:.3f} per {u1} | {1e6 * b:.4f} per {u2} | {100 * worst:.1f}% |')
+
+
 def candidates(c):
-    def z(h, w, k):
-        return c.on_z0(h, w, k)
+    """name -> (h, w) -> (projected, ceiling) ms saved on Z0's call. Models in the note, section 5."""
+    def z(h, w, *keys):
+        return sum(c.on_z0(h, w, k) for k in keys)
 
     def cnt(h, k):
         return c.counters(h)[k]
 
-    def gmin(h):
-        return statistics.mean(plain_report(h).get('tails_members') or [0])
+    def held(h, w, key, den):
+        """What holding the stage's cost a unit at height 1's would save at height h."""
+        return max(0.0, z(h, w, key) - z(1, w, key) * den(h) / den(1))
 
-    def unit_fixed(h, w, key, den):
-        """The stage at height h with its cost a unit held at height 1's."""
-        return z(h, w, key) - z(1, w, key) * den(h) / den(1)
-
-    terms = {h: c.grobx(h, 1)[0]['report']['input_terms'] for h in HEIGHTS}
-    plain = {h: plain_report(h) for h in HEIGHTS}
-
-    def pair_visits_ratio(h):
-        return min(1.0, cnt(h, 'pair_updates') * gmin(h) / cnt(h, 'pair_candidates'))
-
+    terms = {h: input_terms(c, h) for h in HEIGHTS}
+    plain_entries = {h: sum(r['entries'] for r in plain_report(h)['runs']) for h in HEIGHTS}
     out = collections.OrderedDict()
-    # #2750 rank 1: a G_min list and a support index for the pair update (criterion B as a mask scan).
-    out['r1-pairs'] = lambda h, w: (z(h, w, 'pairs_ns') * (1 - pair_visits_ratio(h)),
-                                    z(h, w, 'pairs_ns') + z(h, w, 'criteria_ns'))
-    # The same G_min list serving the reducer search: symbolic at height 1's cost a column.
-    out['r1-reducer'] = lambda h, w: (max(0.0, unit_fixed(h, w, 'symbolic_ns', lambda g: cnt(g, 'total_columns'))),
-                                      z(h, w, 'symbolic_ns') * (1 - gmin(h) / max(1, cnt(h, 'divisor_scan_steps') / cnt(h, 'divisor_queries')) if False else z(h, w, 'symbolic_ns') * 0.5))
-    # #2769: minimization from n^2 divisibility tests to n x survivors (conservative), or gone (upper).
-    out['2769-minimize'] = lambda h, w: (
-        z(h, w, 'interreduction_minimize_ns') * (1 - c.staged(h, 1)[0]['basis_elements'] / cnt(h, 'elements_added')),
+    # Each model is (projected, ceiling): the ceiling is every stage the candidate acts on removed.
+    # #2750 rank 1 (#1936 and #1938 folded in): a G_min list with a support index for the pair update,
+    # criterion B as a mask scan, flat pair records. Projected: the pair stage falls to its height-1
+    # cost an update, so its growth is linear (grobx's is). It keeps height 1's 996,166 visits'
+    # worth of cost, which the index would also cut, so this is the low side. The two-term fit
+    # (5c) fits badly here and is not used.
+    out['#2750 r1: pairs over G_min'] = lambda h, w: (
+        held(h, w, 'pairs_ns', lambda g: cnt(g, 'pair_updates')), z(h, w, 'pairs_ns', 'criteria_ns', 'selection_ns'))
+    # The same G_min list serving the reducer search. Projected: symbolic fitted as a cost a column
+    # plus a cost a scan step; the steps fall to half of G_min a query (grobx's `tails` members).
+    def symbolic_after(h, w):
+        (ka, kb), _ = FITS['symbolic'](c, w)
+        return ka * cnt(h, 'total_columns') + kb * cnt(h, 'divisor_queries') * gmin(h) / 2
+    out['#2750 r1: reducer search over G_min'] = lambda h, w: (
+        max(0.0, z(h, w, 'symbolic_ns') - symbolic_after(h, w)), z(h, w, 'symbolic_ns'))
+    # #2769: minimization. Projected: the n^2 lead tests fall to n x survivors.
+    out['#2769: minimization'] = lambda h, w: (
+        z(h, w, 'interreduction_minimize_ns') * (1 - c.staged(h, 1)[0]['basis_elements'] / cnt(h, 'pair_updates')),
         z(h, w, 'interreduction_minimize_ns'))
-    # #2750 rank 2: the batch on sparse keys: construction and extraction at height 1's cost a unit
-    # (conservative); and the collect and map phases and half of extraction gone at every height (upper).
-    out['r2-sparse-columns'] = lambda h, w: (
-        max(0.0, unit_fixed(h, w, 'construction_ns', lambda g: cnt(g, 'initial_nonzeros')))
-        + max(0.0, unit_fixed(h, w, 'extraction_ns', lambda g: cnt(g, 'inserted_terms'))),
-        z(h, w, 'construction_collect_ns') + z(h, w, 'construction_map_ns') + z(h, w, 'construction_sort_ns')
-        + z(h, w, 'extraction_ns'))
-    # #2750 rank 3: grobx's entries; construction and elimination scaled by the entry ratio.
-    out['r3-fewest-terms'] = lambda h, w: (
-        (z(h, w, 'construction_ns') + z(h, w, 'elimination_ns'))
-        * (1 - sum(r['entries'] for r in plain[h]['runs']) / cnt(h, 'initial_nonzeros')),
-        (z(h, w, 'construction_ns') + z(h, w, 'elimination_ns') + z(h, w, 'extraction_ns'))
-        * (1 - sum(r['entries'] for r in plain[h]['runs']) / cnt(h, 'initial_nonzeros')))
-    # The dispatcher's scan on the import's sparse form: at height 1's cost a term, or gone.
-    out['dispatch-sparse'] = lambda h, w: (max(0.0, unit_fixed(h, w, 'dispatch', lambda g: terms[g])),
-                                           z(h, w, 'dispatch'))
-    # #1936: masks and one lcm an update: the pair stage's cost a candidate held at height 1's.
-    out['1936-pair-cost'] = lambda h, w: (max(0.0, unit_fixed(h, w, 'pairs_ns', lambda g: cnt(g, 'pair_candidates'))),
-                                          z(h, w, 'pairs_ns') * 0.5)
-    # #1938: slim pair records: selection at height 1's cost a reduced pair.
-    out['1938-slim-pairs'] = lambda h, w: (max(0.0, unit_fixed(h, w, 'selection_ns', lambda g: cnt(g, 'pairs_reduced'))),
-                                           z(h, w, 'selection_ns'))
+    # #2750 rank 2: the batch on sparse keys through extraction. Projected: construction fitted as a
+    # cost a nonzero plus a cost a column and variable, extraction as a cost an inserted term plus a
+    # cost a term and variable; the width terms go.
+    out['#2750 r2: columns on sparse keys'] = lambda h, w: (
+        max(0.0, z(h, w, 'construction_ns') - FITS['construction'](c, w)[0][0] * cnt(h, 'initial_nonzeros'))
+        + max(0.0, z(h, w, 'extraction_ns') - FITS['extraction'](c, w)[0][0] * cnt(h, 'inserted_terms')),
+        z(h, w, 'construction_ns', 'extraction_ns'))
+    # #2750 rank 3: grobx's reducer rule and tails. Projected: construction and elimination scaled
+    # by grobx plain's entries over Zeebra's initial nonzeros; the ceiling adds extraction.
+    out['#2750 r3: fewest terms and tails'] = lambda h, w: (
+        z(h, w, 'construction_ns', 'elimination_ns') * (1 - plain_entries[h] / cnt(h, 'initial_nonzeros')),
+        z(h, w, 'construction_ns', 'elimination_ns', 'extraction_ns') * (1 - plain_entries[h] / cnt(h, 'initial_nonzeros')))
+    # The dispatcher's scan over the import's sparse form (not a grobx structure). Projected: at height
+    # 1's cost a term (the low side; at N = 314 most of that cost is already the width walk). The fit
+    # is poor here and is not used.
+    out["dispatcher's scan on sparse input"] = lambda h, w: (
+        held(h, w, 'dispatch', lambda g: terms[g]), z(h, w, 'dispatch'))
+    # #1936 alone: masks and one lcm an update, the candidates unchanged. Projected: the pair stage's
+    # cost a candidate at height 1's.
+    out['#1936 alone: cheaper pair tests'] = lambda h, w: (
+        held(h, w, 'pairs_ns', lambda g: cnt(g, 'pair_candidates')), z(h, w, 'pairs_ns'))
+    # #1938 alone: slim pair records. Projected: selection at height 1's cost a reduced pair.
+    out['#1938 alone: slim pairs'] = lambda h, w: (
+        held(h, w, 'selection_ns', lambda g: cnt(g, 'pairs_reduced')), z(h, w, 'selection_ns'))
     return out
 
 
+# The ranked set: candidates that act on disjoint stages (the two #1936/#1938 rows are inside r1).
+RANKED_SET = ['#2750 r1: pairs over G_min', '#2750 r1: reducer search over G_min', '#2769: minimization',
+              '#2750 r2: columns on sparse keys', "dispatcher's scan on sparse input"]
+
+
 def projections(c):
-    print('\n## 6. Projections on Z0\'s call (ms saved, conservative / upper; models in the note)\n')
+    print("\n## 6. Projections on Z0's call\n\nms saved, projected / ceiling; the speed-up and the share of "
+          'the gap to grobx are the projection\'s.\n')
     cands = candidates(c)
     for w in (8, 32):
-        print(f'\n### {w} workers\n\n| Candidate | ' + ' | '.join(f'h{h}' for h in HEIGHTS) +
-              ' | ' + ' | '.join(f'speed-up h{h}' for h in HEIGHTS) + ' | ' + ' | '.join(f'gap closed h{h}' for h in HEIGHTS)
+        zc = [c.clock(h, w, 'z0') for h in HEIGHTS]
+        gc = [c.clock(h, w, 'grobx') for h in HEIGHTS]
+        print(f'\n### {w} workers\n\n| Candidate | ' + ' | '.join(f'saved h{h}' for h in HEIGHTS) + ' | ' +
+              ' | '.join(f'speed-up h{h}' for h in HEIGHTS) + ' | ' + ' | '.join(f'gap closed h{h}' for h in HEIGHTS)
               + ' |\n|---|' + '--:|' * (3 * len(HEIGHTS)))
         for name, f in cands.items():
             sv = [f(h, w) for h in HEIGHTS]
-            zc = [c.clock(h, w, 'z0') for h in HEIGHTS]
-            gc = [c.clock(h, w, 'grobx') for h in HEIGHTS]
             print(f'| {name} | ' + ' | '.join(f'{a:.0f} / {b:.0f}' for a, b in sv) + ' | ' +
                   ' | '.join(f'{z / (z - a):.3f}' for (a, _), z in zip(sv, zc)) + ' | ' +
                   ' | '.join(f'{100 * a / (z - g):.0f}%' for (a, _), z, g in zip(sv, zc, gc)) + ' |')
-        print('| **Z0 call / grobx** | ' + ' | '.join(
-            f"{c.clock(h, w, 'z0'):.0f} / {c.clock(h, w, 'grobx'):.0f}" for h in HEIGHTS) + ' | | | | | | | | |')
+        for label, pick in (('projected', 0), ('ceiling', 1)):
+            saved = [sum(cands[n](h, w)[pick] for n in RANKED_SET) for h in HEIGHTS]
+            print(f'| **ranked set, {label}** | ' + ' | '.join(f'{s:.0f}' for s in saved) + ' | ' +
+                  ' | '.join(f'{z / (z - s):.3f}' for s, z in zip(saved, zc)) + ' | ' +
+                  ' | '.join(f'{100 * s / (z - g):.0f}%' for s, z, g in zip(saved, zc, gc)) + ' |')
+            print(f'| ranked set, {label}: Zeebra ÷ grobx after | ' + ' | '.join(
+                f'{(z - s) / g:.2f}' for s, z, g in zip(saved, zc, gc)) + ' |' + ' |' * (2 * len(HEIGHTS)))
+        print('| **Z0 ÷ grobx now** | ' + ' | '.join(f'{z / g:.2f}' for z, g in zip(zc, gc)) + ' |'
+              + ' |' * (2 * len(HEIGHTS)))
+        print('| Speed-up for the 2× line | ' + ' | '.join(f'{max(1.0, z / (2 * g)):.3f}' for z, g in zip(zc, gc))
+              + ' |' + ' |' * (2 * len(HEIGHTS)))
 
 
 def tables():
@@ -481,6 +607,8 @@ def tables():
     split(c)
     percost(c)
     grobx_split(c)
+    gap_by_stage(c)
+    fits_table(c)
     projections(c)
 
 
