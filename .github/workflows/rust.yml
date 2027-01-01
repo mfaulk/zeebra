@@ -255,9 +255,10 @@ jobs:
         run: bash tools/ci-swap.sh
       - name: Keep this part's test modules
         run: python3 tools/ci-harness-part.py ${{ matrix.part }}
-      # Separate build/execution so the logs distinguish compiler time from test time.
+      # Separate build/execution so the logs distinguish compiler time from test time. On one job:
+      # on four the `f4` part took 14.6 GiB and 1.9 of swap (#2167).
       - name: Build the release library test harness
-        run: bash tools/ci-harness-memory.sh -- cargo test --profile ci-release --lib --no-run --timings
+        run: bash tools/ci-harness-memory.sh -- cargo test --profile ci-release --lib --no-run --timings -j1
       - name: Test (release)
         run: cargo nextest run --profile nightly --cargo-profile ci-release --lib
       # This workload regressed when reduced batch rows raised the live-entry demand; the debug
@@ -300,8 +301,9 @@ jobs:
           cargo nextest run --profile ci --cargo-profile ci-release --lib --run-ignored=only \
             -E 'test(=grobner::sigf4::equality_corpus::test_adaptive_equals_conventional_on_the_nightly_corpus)'
       # The opt-in large corpus is excluded; its capture gate is run explicitly off CI.
+      # `f4::matrix_corpus` is mounted from `grobner/external/`, so it is in that part.
       - name: The F4 matrix corpus is as pinned
-        if: matrix.part == 'f4'
+        if: matrix.part == 'base'
         run: |
           cargo nextest run --profile ci --cargo-profile ci-release --lib --run-ignored=only \
             -E 'test(=grobner::f4::matrix_corpus::tests::test_every_entry_is_pinned_and_in_its_regime)'

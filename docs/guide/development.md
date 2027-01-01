@@ -318,7 +318,8 @@ builds the whole harness. A part leaves helpers of the others unused, so its job
 CI also sets `CARGO_PROFILE_DEV_CODEGEN_UNITS=64`, which took about 1.5 GiB off the whole harness at
 no compile-time cost (#2065). Every job that compiles the harness or the runtime ring first runs
 `tools/ci-swap.sh`, 8 GiB of swap with zswap, which keeps swapped pages compressed in memory (#2526).
-The parts do not use it today. The research-artifact jobs do: most of their sets compile the whole
+The debug parts do not use it. The optimized ones build on one job, since on four the
+`f4` part took 14.6 GiB and 1.9 of swap (`156c8374`, run 53071029202). The research-artifact jobs do: most of their sets compile the whole
 harness with a research feature, on one build job (`CARGO_BUILD_JOBS=1`).
 
 `ZeebraSolver::dispatch` matches on the characteristic and the variable count, and each of its 47
