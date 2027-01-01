@@ -761,7 +761,7 @@ class BenchJobTest(unittest.TestCase):
             if done():
                 return
             time.sleep(0.05)
-        self.fail(why)
+        self.fail(why() if callable(why) else why)
 
     # A job submitted while the drain sleeps on a 300 s poll starts within seconds (#1698).
     def test_drain_wakes_for_a_job_submitted_while_it_sleeps(self):
@@ -786,8 +786,14 @@ class BenchJobTest(unittest.TestCase):
         self.busy_context(snapshots=3)
         job = self.marked(self.manifest(mode='publication', reps=1))
         self.sleeping_drain('--poll', '300', '--held-poll', '0.2')
-        self.until(lambda: bj.job_status(self.jobs / job)['state'] == 'done', 'the held job waited for the poll')
-        self.assertEqual((self.tmp / 'drain.out').read_text().count('held: 1 compiler process(es)'), 1)
+        output = lambda: (self.tmp / 'drain.out').read_text()
+        status = lambda: bj.job_status(self.jobs / job)
+        self.until(
+            lambda: f'{job} run rc=' in output(),
+            lambda: (f'the held job waited for the poll; job status: '
+                     f'{status()}\ndrain output:\n{output()}'),
+        )
+        self.assertEqual(output().count('held: 1 compiler process(es)'), 1)
 
     def needing_quiet(self):
         r = self.cli('quiet-needed')
