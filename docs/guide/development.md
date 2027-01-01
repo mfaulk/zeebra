@@ -444,7 +444,7 @@ Other CI commands:
 ```sh
 cargo test --profile ci-release $(python3 tools/ci-other-targets.py) --no-run --timings -j2
 cargo test --profile ci-release --doc -- --test-threads=4
-cargo build --lib --bins --examples --test '*' --bench '*' --timings
+cargo build --lib --bins --examples --benches --timings
 bash scripts/agent-checks.sh
 ```
 

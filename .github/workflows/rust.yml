@@ -139,10 +139,10 @@ jobs:
       - name: Build the other test targets
         if: needs.changes.outputs.rust == 'true'
         run: cargo test $TARGETS --no-run --timings
-      # Not `--all-targets`, which builds the whole lib harness.
-      - name: Build all standalone targets
+      # With the step above this is `--all-targets` less the whole lib harness.
+      - name: Build the remaining standalone targets
         if: needs.changes.outputs.nightly == 'true'
-        run: cargo build --lib --bins --examples --test '*' --bench '*' --timings
+        run: cargo build --lib --bins --examples --benches --timings
       - name: Test
         if: needs.changes.outputs.rust == 'true'
         run: cargo nextest run --profile ${{ needs.changes.outputs.nightly == 'true' && 'nightly' || 'pr' }} $TARGETS
