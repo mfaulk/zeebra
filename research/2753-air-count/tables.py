@@ -526,11 +526,12 @@ def candidates(c):
     plain_entries = {h: sum(r['entries'] for r in plain_report(h)['runs']) for h in HEIGHTS}
     out = collections.OrderedDict()
     # Each model is (projected, ceiling): the ceiling is every stage the candidate acts on removed.
-    # Where a candidate removes one term of a two-term fit (5c) and that fit holds to FIT_OK at the
+    # Where a candidate removes one term of a two-term fit (5c) and that fit holds to FIT_OK at every
     # worker count, the projection removes that term; otherwise it holds the stage's cost a unit at
     # its height-1 figure, which saves nothing at height 1 (the low side).
     def choose(name, fit, h, w, stage, den, after):
-        (ka, kb), worst = FITS[fit](c, w)
+        (ka, kb), _ = FITS[fit](c, w)
+        worst = max(FITS[fit](c, ww)[1] for ww in WORKERS)  # one model at every worker count
         use_fit = worst <= FIT_OK
         MODEL_USED[(name, w)] = f'fit ({100 * worst:.0f}%)' if use_fit else f'held (fit {100 * worst:.0f}%)'
         return max(0.0, z(h, w, stage) - after(h, ka, kb)) if use_fit else held(h, w, stage, den)

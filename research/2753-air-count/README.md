@@ -31,7 +31,11 @@ before its first attempt.
 
 ## Changed after staging
 
-Nothing yet.
+Nothing in the job: 144 attempts, none flagged, no re-read. One finding about the instrument: the
+interreduction split it adds reads zero on this route, because the matrix interreduction does not
+fill `F4Statistics`' split (only the division route does). `tables.py` therefore takes
+minimization's share of the stage from #2749's profile, and leaves the two keys out of its tables.
+The construction split is filled and is used.
 
 ## Files
 
@@ -40,7 +44,7 @@ Nothing yet.
 | `build-main.json` | `guard_protocol.py build`'s record for `main` |
 | `plan.py` | the declared job |
 | `jobs/` | every manifest as submitted |
-| `records.jsonl.gz` | one line an attempt: the cell, flags, Z0's and `main`'s replies (stages, remainder stages, counters) and grobx's parsed report |
+| `records.jsonl.gz` | job `9f011051e8aa`, one line an attempt: the cell, flags, Z0's and `main`'s replies (stages, remainder stages, counters) and grobx's parsed report |
 | `tables.py`, `tables.md` | ledger, calls, peaks, work, the stage split, costs a unit, grobx by phase, projections |
 
 ## Run
@@ -52,7 +56,7 @@ python3 tools/guard_protocol.py build e710e287e --tree main --layouts 1 \
   --dir /buildcache/cargo-target/zeebra-2753/layout-main --out $R/build-main.json
 python3 $R/plan.py count --agent "$ID" > $R/jobs/count.json
 tools/bench-job submit --unattended $R/jobs/count.json
-python3 $R/tables.py extract <job id> --out $R/records.jsonl.gz
+python3 $R/tables.py extract 9f011051e8aa --out $R/records.jsonl.gz
 python3 $R/tables.py tables > $R/tables.md
 ```
 
