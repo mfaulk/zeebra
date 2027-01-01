@@ -29,6 +29,8 @@ while read -r set; do
     used="$(grep -oE -- '--features [a-z0-9-]+' <<<"$body" | sort -u | cut -d' ' -f2 || true)"
     case "$set" in
         research-*) [[ "$used" == "$set" ]] || fail "set $set builds features: $(echo $used)" ;;
+        # Its one build is the example with only the shapes its rows need (#2386).
+        seed-agreement) [[ "$used" == m34-narrow-shapes ]] || fail "set $set builds features: $(echo $used)" ;;
         *) [[ -z "$used" ]] || fail "set $set builds non-default features: $(echo $used)" ;;
     esac
     checks=$((checks + 1))

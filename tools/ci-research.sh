@@ -239,7 +239,9 @@ case "$1" in
         ;;
     seed-agreement)
         # #1334: every probabilistic route at three seeds, digest-equal to the exact basis.
-        cargo build --release --example m34_matrix
+        # The full example's 201 shapes took over two hours to build on a runner, and swapped; this set
+        # has 6 of them. The narrow build fits four jobs: 12 minutes and 11.5 GiB (#2386).
+        cargo build --release -j4 --features m34-narrow-shapes --example m34_matrix
         python3 research/1334-seed-agreement/agreement.py run --binary "${CARGO_TARGET_DIR:-target}/release/examples/m34_matrix"
         ;;
     *)
