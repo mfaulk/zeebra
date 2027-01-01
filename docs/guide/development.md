@@ -191,10 +191,10 @@ the nightly scheduled run (`17 9 * * *`, UTC) and on manual dispatch instead.
 
 | Run | Checks |
 |---|---|
-| PR or push to `main`, code change | Debug tests (`--tests`, nextest profile `pr`), debug doctests in their own job, Clippy, Rustdoc, package, MSRV and shell/provenance checks |
+| PR or push to `main`, code change | Debug unit tests in four parts, the other debug tests (nextest profile `pr`), debug doctests in their own job, Clippy, Rustdoc, package, MSRV and shell/provenance checks |
 | PR or push to `main`, only `README.md` or guide Markdown | Debug doctests, guide-inclusion test, formatting, Rustdoc, shell/provenance checks |
 | PR or push to `main`, only other prose (`docs/` outside the guides, `research/` Markdown, `CHANGELOG.md`, `changelog.d/` fragments, a `CLAUDE.md` in any directory) | Shell/provenance checks and merge-staleness notice |
-| Nightly and manual dispatch | Everything above, plus `cargo build --all-targets`, the optimized tests, the research-artifact checks, the comparand replay, the benchmark smoke run and the 2-attempt `bench-job` smoke (`tools/bench-job-smoke.sh`, timing ignored) |
+| Nightly and manual dispatch | Everything above, plus a debug build of every standalone target, the optimized tests, the research-artifact checks, the comparand replay, the benchmark smoke run and the 2-attempt `bench-job` smoke (`tools/bench-job-smoke.sh`, timing ignored) |
 | Manual, local only | Performance campaigns and gates (`tools/bench-job` under a reservation). No GitHub job times anything: there is no self-hosted runner, and shared-runner timing is meaningless |
 
 PR and push runs use the nextest profile `pr`, which leaves out the 42 tests that took 10 s or
@@ -225,8 +225,8 @@ arithmetic, a research feature or a benchmark — dispatch the workflow on it:
 
 A scheduled run with a failed or cancelled job opens an issue titled `Nightly CI failed`, or
 comments on the open one, so the failure reaches `orient` rather than only the owner's email. Close
-it when main is green again. A hosted job is stopped at six hours, so the optimized unit tests, the
-other test programs and the doctests are three jobs (#2386).
+it when main is green again. A hosted job is stopped at six hours, so the optimized unit tests,
+the other test programs and the doctests are separate jobs (#2386).
 
 `CI complete` always runs and fails if any dependency failed or was cancelled. Intentionally
 skipped jobs are accepted.
@@ -285,9 +285,8 @@ written 15 of the 19 features were past their issue; #1303 retired 14 of them (l
 
 The suite runs under Nextest in debug on every code change and under `ci-release` nightly. Both
 matter: release arithmetic has `debug-assertions` and `overflow-checks` disabled. `ci-release` is
-opt-level 2 without LTO, chosen for build time (#2386). Only the nightly unit tests are built as
-`--release` is, with `CARGO_PROFILE_CI_RELEASE_OPT_LEVEL=3` and `CARGO_PROFILE_CI_RELEASE_LTO=thin`:
-without LTO that harness loses the hosted runner. In debug, F4 additionally recomputes basis
+opt-level 2 without LTO, chosen for build time (#2386), so no CI job runs the unit tests as
+`--release` builds them. In debug, F4 additionally recomputes basis
 leaders, monicity and ordering and validates the critical-pair queue each batch; optimized tests do
 not run those checks.
 
@@ -296,34 +295,31 @@ that compiles the library's debug test harness peaks above that with the manifes
 the runner is shut down mid-compile and the job ends with exit code 143 and no test output (#1547).
 A panic message keeps its `file:line`; only backtrace frames lose theirs.
 
-The nightly optimized harness (opt 3, thin LTO) is larger still: 17.3 GiB for the one rustc on two
-jobs and 14.9 GiB on one (#2065; bench host, December 2026). The peak is the front end, about five
-minutes in, so 64 or 256 codegen units (16.8 GiB) and `lto = off` (16.5 GiB) do not bring it under
-16. `release-tests` therefore adds 8 GiB of swap and builds the harness alone with
-`cargo test --profile ci-release --lib --no-run -j1`. `release-other-tests` builds the remaining
-test targets, which `tools/ci-other-targets.py` lists, on two jobs.
+The library's unit tests are one crate, so one rustc compiles all of them, and by December 2026 that
+took more memory than the runner has: 16.1 GiB on one build job with 14.7 available (`f3f15702`),
+and more when optimized. Builds lost their runner, or paged against its one disk until they stopped
+answering (#2065, #2413, #2526). So CI builds the harness in four parts, each in a job of its own, in
+debug (`unit-tests`) and optimized (`release-tests`) alike (#2167):
 
-Without debuginfo the debug harness still peaks near the runner's limit (#2065; bench host,
-December 2026): 12.2 GiB on one job, 13.8 on two and 15.7 on four. CI therefore sets
-`CARGO_PROFILE_DEV_CODEGEN_UNITS=64`, which takes it to 13.0 GiB on two jobs and 14.1 on four at no
-compile-time cost (128 and 256 units are no better; fewer units are worse). `Build and test`
-builds the harness alone with `cargo test --lib --no-run -j1` before anything else, on pull
-requests and nightly alike: together with the library and the `m34_matrix` example (8 GiB) it
-summed to 21 GiB on four jobs. The research-artifact jobs set `CARGO_BUILD_JOBS=1`, since most of
-their sets compile the harness with a research feature.
+| Part | Unit tests of |
+|---|---|
+| `base` | `src/grobner/external/`, and everything outside `src/grobner/` and `src/poly/` |
+| `solve` | `src/grobner/`: `differential`, `resultant`, `solve_zero*`, `benchmark_systems`, `weight*` |
+| `poly` | `src/poly/`, and the rest of `src/grobner/`, FGLM included |
+| `f4` | `src/grobner/f4/` and `src/grobner/sigf4/` |
 
-The harness has since outgrown the runner's memory (#2167; hosted runner, `f3f15702`, 2026-12-27,
-the build's cgroup peak plus its swap peak): 16.8 GiB on two jobs and 16.1 on one, with 14.7
-available. `Build and test` adds 8 GiB of swap, and the build puts 2 to 3 GiB in it. The swap file
-is on the runner's only disk, and a build that pages against it can stop answering: 6 of 18 builds
-on two jobs sat in the step for 48 minutes until the runner was declared lost, with no log, and
-none of 9 on one job did. So the job also turns on zswap, which keeps swapped pages compressed in
-memory (2 GiB in 0.6): on one job no page reaches the disk, and all 18 builds with it finished (12
-on two jobs, 6 on one). One job costs about two minutes of the build. This is margin, not a fix:
-the next gigabyte of tests spends it.
-`tools/ci-swap.sh` is that swap and zswap, and every job that compiles the harness or the runtime
-ring runs it. The research-artifact jobs had neither until #2386, and lost 20 runners in the six
-nights to 2026-12-30.
+`tools/ci-harness-part.py` decides the part from a test module's path and turns the other parts'
+modules off in the runner's checkout before the build, so a new test module needs no entry
+anywhere. It expects a test module to be named `tests` or `*_tests`; one that is not is built and run
+in every part unless the script names it. Locally nothing is split: `cargo nextest run --lib`
+builds the whole harness. A part leaves helpers of the others unused, so its job allows `unused`, and
+`Other tests` type-checks the whole harness under `-D warnings`.
+
+CI also sets `CARGO_PROFILE_DEV_CODEGEN_UNITS=64`, which took about 1.5 GiB off the whole harness at
+no compile-time cost (#2065). Every job that compiles the harness or the runtime ring first runs
+`tools/ci-swap.sh`, 8 GiB of swap with zswap, which keeps swapped pages compressed in memory (#2526).
+The parts do not use it today. The research-artifact jobs do: most of their sets compile the whole
+harness with a research feature, on one build job (`CARGO_BUILD_JOBS=1`).
 
 `ZeebraSolver::dispatch` matches on the characteristic and the variable count, and each of its 47
 arms compiles F4 and FGLM again; every lib test that runs the adapter reached all of them. Under
@@ -334,12 +330,11 @@ That took the harness from 15.99 GiB to 14.99 on one job (bench host, `d9fdab76`
 `/usr/bin/time -v cargo test --lib --no-run -j1` after `touch src/lib.rs`). A test that needs
 another width adds it after `harness`, or goes in an integration test.
 
-`Build and test` runs the harness build under `tools/ci-harness-memory.sh`, which writes the
-build's peak RSS and its peak swap to the step summary and warns when the swap passes 3 GiB.
-Once the build swaps, its resident peak stops growing with it, so the swap is the figure that
-grows, but it is noisy: with the dispatch change two hosted runs read 14.40 and 14.37 GiB RSS with
-0.36 and 2.23 GiB of swap (`3cd00f0b`, run 52700825584; `e9447e61`, run 52704904567).
-#2526's probe read 1.5 to 2.2 GiB of swap on one job before it (a cgroup figure, not this one).
+Each part is built under `tools/ci-harness-memory.sh`, which writes the build's peak RSS and its peak
+swap to the step summary and warns when the swap passes 3 GiB. Once a build swaps, its resident peak
+stops growing with it, so the swap is the figure that grows. When a part nears the runner's memory,
+move some of its paths to another part in `part_of`, or add a part there and to both matrices in
+`rust.yml`.
 
 A job that ends with exit code 143, loses its runner, or sits in its build step past an hour is
 the harness having grown, not a flaky runner. Measure the compile before retrying it:
@@ -353,11 +348,11 @@ and it follows the number of (field, variable count) pairs they run an engine on
 compiled functions a pair. A test whose field or variable count is incidental should use a pair
 another test already compiles.
 
-Both test jobs select `--tests`: the library, binary, integration tests and the examples marked
-`test = true`. A bare `cargo test` also compiles every `test = false` example, which runs nothing
+The test jobs cover what `--tests` selects: the library in its parts, and the binary, integration
+tests and examples marked `test = true` that `tools/ci-other-targets.py` lists. A bare `cargo test` also compiles every `test = false` example, which runs nothing
 and was 60% of the optimized job's compile time (#921). Clippy checks all targets with all features
 and again without default features, so those examples still compile-check on every code change;
-the nightly `cargo build --all-targets --timings` catches example-only linker errors.
+the nightly debug build of every standalone target catches example-only linker errors.
 
 ### Before opening a PR
 
@@ -447,18 +442,14 @@ route 1.0–4.6%.
 Other CI commands:
 
 ```sh
-CARGO_PROFILE_CI_RELEASE_OPT_LEVEL=3 CARGO_PROFILE_CI_RELEASE_LTO=thin \
-  cargo test --profile ci-release --lib --no-run --timings -j1
 cargo test --profile ci-release $(python3 tools/ci-other-targets.py) --no-run --timings -j2
 cargo test --profile ci-release --doc -- --test-threads=4
-cargo test --lib --no-run --timings -j1
-cargo build --all-targets --timings
+cargo build --lib --bins --examples --test '*' --bench '*' --timings
 bash scripts/agent-checks.sh
 ```
 
 Release compilation and execution are separate steps. Cargo's HTML build-timing reports are
-uploaded as `release-build-timings`, `release-other-build-timings` and `debug-build-timings` from
-nightly runs. Compare compiler
+uploaded as the `*-build-timings*` artifacts of nightly runs. Compare compiler
 time plus test time when tuning a CI profile. Shared runners provide CI latency evidence, not
 publishable algebra benchmark measurements. Local `cargo bench` and `cargo test --release` use
 `release` (ThinLTO, 16 codegen units), and so does a figure for publication: everything is built

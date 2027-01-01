@@ -25,7 +25,8 @@ a new script: most needs already have one.
 | A planted MinRank pencil: Kipnis–Shamir, minors or support-minors equations, or checking a point | `minrank_corpus.py` (catalog, msolve input, planted assignment), `minrank_pencil.py verify` |
 | Install or drive another engine | `external/provision*.sh`, `external/env.sh`, the `external/*-driver` crates |
 | What a diff makes CI run | `ci-scope.sh`; research feature sets are in `ci-research.sh` |
-| The cargo flags for every tested target but the library | `ci-other-targets.py`: the nightly builds the lib harness in another job (#2386) |
+| The cargo flags for every tested target but the library | `ci-other-targets.py`: CI builds the lib harness in other jobs (#2386) |
+| Build the lib's unit tests in four parts on CI | `ci-harness-part.py PART`: turns the other parts' test modules off in the runner's checkout (#2167) |
 | What the lib test harness build took in memory on CI | `ci-harness-memory.sh -- COMMAND…`: peak RSS and peak swap to the step summary, a warning past 3 GiB of swap (#2167) |
 | Repository checks | `check-agent-authorship.sh`, `check-measurement-provenance.sh`, `check-driver-profiles.py`, `check-research-features.py`, `check-research-imports.py`, `changelog.py check`, `research-index.py --check` |
 | Size and readers of `research/` | `records-inventory.py` |

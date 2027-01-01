@@ -438,10 +438,8 @@ codegen-units = 1
 debug = "line-tables-only"
 
 # The nightly optimized checks keep release arithmetic semantics but skip link-time optimization and
-# drop to opt-level 2, for build time (#2386). The lib's unit tests alone restore opt-level 3 and
-# Thin LTO through `CARGO_PROFILE_CI_RELEASE_*`: without LTO their harness loses the hosted runner.
-# `codegen-units` is restated so the profile does not move if `release` does. CI takes no algebra
-# measurements.
+# drop to opt-level 2, for build time (#2386). `codegen-units` is restated so the profile does not
+# move if `release` does. CI takes no algebra measurements.
 [profile.ci-release]
 inherits = "release"
 opt-level = 2

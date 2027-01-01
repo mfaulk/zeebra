@@ -66,8 +66,50 @@ jobs:
             *) echo "Invalid CI scope outputs" >&2; exit 1 ;;
           esac
 
+  # The lib's unit tests, in four builds side by side. The whole harness is one rustc that outgrew
+  # this runner's 16 GB and lost it mid-compile (#1547, #2065, #2413, #2526); each part is a little
+  # over half of it (#2167). A part leaves the other parts' helpers unused, which is no finding:
+  # `Other tests` checks the whole library's warnings.
+  unit-tests:
+    name: Unit tests (${{ matrix.part }})
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [base, solve, poly, f4]
+    env:
+      RUSTFLAGS: -D warnings -A unused -C target-cpu=x86-64-v3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: taiki-e/install-action@nextest
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      # Headroom for the harness's growth: a part needs none of it today.
+      - name: Add swap
+        run: bash tools/ci-swap.sh
+      - name: Keep this part's test modules
+        run: python3 tools/ci-harness-part.py ${{ matrix.part }}
+      # Reports the build's peak RSS and peak swap, and warns past 3 GiB of swap.
+      - name: Build the library test harness
+        run: bash tools/ci-harness-memory.sh -- cargo test --lib --no-run --timings
+      # `pr` leaves out the tests that take 10 s or more unoptimized on this runner; the nightly
+      # run and the local pre-PR command cover them (#1283, `.config/nextest.toml`).
+      - name: Test
+        run: cargo nextest run --profile ${{ needs.changes.outputs.nightly == 'true' && 'nightly' || 'pr' }} --lib
+      - name: Upload build timings
+        if: always() && needs.changes.outputs.nightly == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: debug-unit-build-timings-${{ matrix.part }}
+          path: target/cargo-timings/
+          if-no-files-found: ignore
+
   test:
-    name: Build and test
+    name: Other tests
     needs: changes
     if: needs.changes.outputs.rust == 'true' || needs.changes.outputs.docs == 'true'
     runs-on: ubuntu-latest
@@ -79,36 +121,31 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      # `--tests` builds only targets that run tests; Clippy checks that the rest compile, and the
-      # nightly run links every standalone target. Built together, the lib test harness, the lib
-      # and the m34_matrix example passed the runner's 16 GB and the runner was shut down (#2065),
-      # so the harness compiles first and alone, on one job (the rest then 12.0 GiB).
-      # A pull request does the same. Its one build, `nextest --tests` on four jobs, fitted until
-      # the harness grew: by 2026-12-25 it lost the runner on most runs, five minutes into the
-      # compile or after 45 minutes of swapping (#2413). The swap is headroom for the harness's
-      # further growth, as in `Unit tests (release)`; #2167 is the issue for its size.
-      # By 2026-12-27 the harness needed 16.8 GiB on two jobs and 16.1 on one, against 14.7
-      # available, so every build swapped 2 to 3 GiB to the runner's one disk, and one in
-      # three on two jobs stopped answering for 48 minutes and was lost (none of nine on one job).
-      # zswap compresses the swapped pages in memory, 2 GiB into 0.6, and on one job nothing
-      # reaches the disk; eighteen builds with it all finished (#2526).
       - name: Add swap
         if: needs.changes.outputs.rust == 'true'
         run: bash tools/ci-swap.sh
-      # The script reports the build's peak RSS and peak swap, and warns past 3 GiB of swap. After
-      # #2167's dispatch change two runs swapped 0.36 and 2.23 GiB here (14.4 GiB RSS both), so
-      # the swap is noisy and the warning is for growth well past that, not for any swap at all.
-      - name: Build the library test harness
+      # Type-checks the whole lib harness with the default features under `-D warnings`, which the
+      # parts cannot do. It generates no code, so it has none of the harness's memory.
+      - name: Check the whole library with its unit tests
         if: needs.changes.outputs.rust == 'true'
-        run: bash tools/ci-harness-memory.sh -- cargo test --lib --no-run --timings -j1
-      - name: Build all targets
+        run: cargo check --profile test --lib
+      # Builds only the targets that run tests; Clippy checks that the rest compile, and the
+      # nightly run links every standalone target.
+      - name: List the test targets
+        if: needs.changes.outputs.rust == 'true'
+        run: |
+          targets="$(python3 tools/ci-other-targets.py)"
+          echo "TARGETS=$targets" >> "$GITHUB_ENV"
+      - name: Build the other test targets
+        if: needs.changes.outputs.rust == 'true'
+        run: cargo test $TARGETS --no-run --timings
+      # Not `--all-targets`, which builds the whole lib harness.
+      - name: Build all standalone targets
         if: needs.changes.outputs.nightly == 'true'
-        run: cargo build --all-targets --timings
-      # `pr` leaves out the tests that take 10 s or more unoptimized on this runner; the nightly
-      # run and the local pre-PR command cover them (#1283, `.config/nextest.toml`).
+        run: cargo build --lib --bins --examples --test '*' --bench '*' --timings
       - name: Test
         if: needs.changes.outputs.rust == 'true'
-        run: cargo nextest run --profile ${{ needs.changes.outputs.nightly == 'true' && 'nightly' || 'pr' }} --tests
+        run: cargo nextest run --profile ${{ needs.changes.outputs.nightly == 'true' && 'nightly' || 'pr' }} $TARGETS
       - name: Check guide inclusion
         if: needs.changes.outputs.rust != 'true'
         run: cargo test --test documentation
@@ -176,7 +213,7 @@ jobs:
       # Most sets compile the lib test harness with their feature. On four jobs it peaked at
       # 15.5 GiB and the runner swapped for 40 minutes and was lost (#2065). On two jobs without
       # swap the harness outgrew it again: 20 sets lost in six nights to 2026-12-30 (#2386). So
-      # one job, and swap, as in `Build and test`.
+      # one job, and swap, as the one-piece unit-test build had (#2526).
       CARGO_BUILD_JOBS: '1'
     steps:
       - uses: actions/checkout@v4
@@ -195,15 +232,16 @@ jobs:
         run: bash tools/ci-research.sh ${{ matrix.set }}
 
   release-tests:
-    name: Unit tests (release)
+    name: Unit tests (release, ${{ matrix.part }})
     needs: changes
     if: needs.changes.outputs.nightly == 'true'
     runs-on: ubuntu-latest
-    # Slower to build than `ci-release` as written, but without LTO this harness loses the runner,
-    # at opt-level 1 and 2 (#2386). Split into parts it would not (#2167).
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [base, solve, poly, f4]
     env:
-      CARGO_PROFILE_CI_RELEASE_LTO: thin
-      CARGO_PROFILE_CI_RELEASE_OPT_LEVEL: '3'
+      RUSTFLAGS: -D warnings -A unused -C target-cpu=x86-64-v3
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -211,20 +249,21 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      # Separate build/execution so the logs distinguish compiler time from test time.
-      # The optimized lib test harness alone peaks at 17.3 GiB on two jobs and 14.9 GiB on one
-      # (front end, five minutes in; 64 or 256 codegen units and `lto = off` all stay above 16.5),
-      # so on two jobs it lost the runner every night (#2065, #1547). It compiles on one job, with
-      # 8 GiB of extra swap as headroom.
+      # In parts, as `unit-tests` is: optimized, the whole harness loses the runner without LTO
+      # (#2386) and takes two hours with it.
       - name: Add swap
         run: bash tools/ci-swap.sh
+      - name: Keep this part's test modules
+        run: python3 tools/ci-harness-part.py ${{ matrix.part }}
+      # Separate build/execution so the logs distinguish compiler time from test time.
       - name: Build the release library test harness
-        run: cargo test --profile ci-release --lib --no-run --timings -j1
+        run: bash tools/ci-harness-memory.sh -- cargo test --profile ci-release --lib --no-run --timings
       - name: Test (release)
         run: cargo nextest run --profile nightly --cargo-profile ci-release --lib
       # This workload regressed when reduced batch rows raised the live-entry demand; the debug
       # build keeps it ignored for cost.
       - name: Reduced batch live-budget regression
+        if: matrix.part == 'f4'
         run: |
           cargo nextest run --profile ci --cargo-profile ci-release --lib --run-ignored=only \
             -E 'test(=grobner::f4::tests::live_budget::test_reduced_batches_complete_the_measured_live_budget_regression)'
@@ -233,26 +272,36 @@ jobs:
       # on 16 workers of the bench host and peaks at 6.1 GB, so on this four-core runner it would be
       # the job's longest step by far.
       - name: MQ10 live-entry peak is as pinned
+        if: matrix.part == 'base'
         run: |
           cargo nextest run --profile ci --cargo-profile ci-release --lib --run-ignored=only \
             -E 'test(=grobner::external::corpus_contracts::test_mq_random_10_no_longer_approaches_the_live_entry_cap)'
       # #1887: a wall-clock coverage ratio, too noisy for a few-ms debug run on a busy PR runner.
       - name: F4 stage timings cover the bulk of a run
+        if: matrix.part == 'f4'
         run: |
           cargo nextest run --profile ci --cargo-profile ci-release --lib --run-ignored=only \
             -E 'test(=grobner::f4::tests::options::test_stages_cover_the_bulk_of_an_f4_run)'
-      - name: Gröbner engines agree on the slow systems
+      - name: Buchberger agrees with the reference on the slow systems
+        if: matrix.part == 'poly'
         run: |
           cargo nextest run --profile ci --cargo-profile ci-release --lib --run-ignored=only \
-            -E 'test(=grobner::buchberger::tests::test_optimized_agrees_with_reference_on_slow_systems) + test(=grobner::f4::tests::agreement::test_f4_on_larger_systems)'
+            -E 'test(=grobner::buchberger::tests::test_optimized_agrees_with_reference_on_slow_systems)'
+      - name: F4 agrees with Buchberger on the larger systems
+        if: matrix.part == 'f4'
+        run: |
+          cargo nextest run --profile ci --cargo-profile ci-release --lib --run-ignored=only \
+            -E 'test(=grobner::f4::tests::agreement::test_f4_on_larger_systems)'
       # #1656: `GradedEngine::Adaptive` returns conventional F4's basis over the corpus, so the
       # equality holds after the default engine changes (#1354).
       - name: Adaptive equals conventional F4 on the nightly corpus
+        if: matrix.part == 'f4'
         run: |
           cargo nextest run --profile ci --cargo-profile ci-release --lib --run-ignored=only \
             -E 'test(=grobner::sigf4::equality_corpus::test_adaptive_equals_conventional_on_the_nightly_corpus)'
       # The opt-in large corpus is excluded; its capture gate is run explicitly off CI.
       - name: The F4 matrix corpus is as pinned
+        if: matrix.part == 'f4'
         run: |
           cargo nextest run --profile ci --cargo-profile ci-release --lib --run-ignored=only \
             -E 'test(=grobner::f4::matrix_corpus::tests::test_every_entry_is_pinned_and_in_its_regime)'
@@ -260,7 +309,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: release-build-timings
+          name: release-build-timings-${{ matrix.part }}
           path: target/cargo-timings/
           if-no-files-found: ignore
 
@@ -570,7 +619,7 @@ jobs:
   # A scheduled failure would otherwise reach only the owner's email; an open issue reaches `orient`.
   nightly-report:
     name: Report nightly failure
-    needs: [changes, test, doctest, runtime-ring, research, release-tests, release-other-tests, release-doctests, bench-smoke, python, sage, julia, lint, msrv, agent-scripts]
+    needs: [changes, unit-tests, test, doctest, runtime-ring, research, release-tests, release-other-tests, release-doctests, bench-smoke, python, sage, julia, lint, msrv, agent-scripts]
     # A job stopped at the six-hour limit ends `cancelled`, not `failure`.
     if: always() && github.event_name == 'schedule' && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
     runs-on: ubuntu-latest
@@ -596,7 +645,7 @@ jobs:
 
   complete:
     name: CI complete
-    needs: [changes, test, doctest, runtime-ring, research, release-tests, release-other-tests, release-doctests, bench-smoke, python, sage, julia, lint, msrv, agent-scripts, merge-staleness]
+    needs: [changes, unit-tests, test, doctest, runtime-ring, research, release-tests, release-other-tests, release-doctests, bench-smoke, python, sage, julia, lint, msrv, agent-scripts, merge-staleness]
     if: always()
     runs-on: ubuntu-latest
     steps:
