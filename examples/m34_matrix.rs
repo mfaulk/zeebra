@@ -2988,6 +2988,17 @@ fn f4_counters(s: &F4Statistics) -> Json {
         ("pair_prefiltered", Json::size(s.pair_update.prefiltered)),
         ("pairs_considered", Json::size(s.pairs_considered)),
         ("inserted_terms", Json::size(s.inserted_terms)),
+        // #2749: the per-monomial denominators of the symbolic, pair and construction stages.
+        ("total_columns", Json::size(s.total_columns)),
+        ("divisor_queries", Json::size(s.divisor_queries)),
+        ("divisor_scan_steps", Json::size(s.divisor_scan_steps)),
+        ("monomials_enqueued", Json::size(s.monomials_enqueued)),
+        ("pair_candidates", Json::size(s.pair_update.candidates)),
+        ("gebauer_moller", Json::size(s.criteria.gebauer_moller)),
+        (
+            "coefficient_products",
+            Json::size(s.candidate_reduction.coefficient_products),
+        ),
         // #2155: where forward elimination ran on workers, and where the workspace cap cut or
         // refused a team.
         ("parallel_batches", Json::size(s.parallel_forward.batches)),
@@ -3116,9 +3127,10 @@ macro_rules! full_shapes {
             "32003" => Zp32003: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 23],
             "2147483647" => Zp2147483647: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16,
                                            18, 20, 21, 22, 23, 24, 25, 34],
-            // 18 is #1449's bilinear 9 + 9; 314 to 1208 are the Poseidon2 AIR chain at heights 1 to 4.
+            // 18 is #1449's bilinear 9 + 9; 314 to 1506 are the Poseidon2 AIR chain at heights 1 to 5
+            // (height 5 is #2751's probe).
             "2013265921" => BabyBear: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 18,
-                                       314, 612, 910, 1208],
+                                       314, 612, 910, 1208, 1506],
             // 18 to 22 are #1731's Poseidon2 rows at t = 16: 18 + R_P unknowns.
             "2130706433" => KoalaBear: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16,
                                         18, 20, 21, 22],

@@ -56,6 +56,11 @@ fn main() {
         Some("2") => export::<{ PUBLIC + 2 * WIDTH }>(directory, 2, measure),
         Some("3") => export::<{ PUBLIC + 3 * WIDTH }>(directory, 3, measure),
         Some("4") => export::<{ PUBLIC + 4 * WIDTH }>(directory, 4, measure),
-        _ => panic!("height must be 1, 2, 3 or 4"),
+        // Heights 5 to 8 (#2751) need the trace `export.rs --chain-rows 8` writes.
+        Some("5") => export::<{ PUBLIC + 5 * WIDTH }>(directory, 5, measure),
+        Some("6") => export::<{ PUBLIC + 6 * WIDTH }>(directory, 6, measure),
+        Some("7") => export::<{ PUBLIC + 7 * WIDTH }>(directory, 7, measure),
+        Some("8") => export::<{ PUBLIC + 8 * WIDTH }>(directory, 8, measure),
+        _ => panic!("height must be 1 to 8"),
     }
 }

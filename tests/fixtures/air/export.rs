@@ -1,6 +1,6 @@
 //! Writes each AIR's base-field constraints as Plonky3 serializes them.
 //!
-//!     cargo run --release -- <output directory> [--poseidon2]
+//!     cargo run --release -- <output directory> [--poseidon2 [--chain-rows N]]
 
 use std::{env, fs, path::PathBuf};
 
@@ -74,8 +74,14 @@ fn rounds<F: Field>(builder: &mut SymbolicAirBuilder<F, F>) {
 }
 
 /// Plonky3's own Poseidon2 AIR, width 16 over BabyBear with its published constants, and the trace of
-/// one permutation of 0, 1, ..., 15.
+/// one permutation of 0, 1, ..., 15. The chain's trace has four rows unless `--chain-rows N` asks for
+/// more (a power of two): the first four are the same either way.
 fn poseidon2() {
+    let args: Vec<_> = env::args().collect();
+    let rows = args
+        .iter()
+        .position(|a| a == "--chain-rows")
+        .map_or(4, |i| args[i + 1].parse().expect("--chain-rows N"));
     let constants = RoundConstants::new(
         BABYBEAR_POSEIDON2_RC_16_EXTERNAL_INITIAL,
         BABYBEAR_POSEIDON2_RC_16_INTERNAL,
@@ -86,7 +92,7 @@ fn poseidon2() {
     let input = std::array::from_fn(|i| BabyBear::from_u64(i as u64));
     let inputs: Vec<_> =
         std::iter::successors(Some(input), |state| Some(permutation.permute(*state)))
-            .take(4)
+            .take(rows)
             .collect();
     let trace = generate_trace_rows::<_, Layers, 16, 7, 1, 4, 13>(inputs.clone(), &constants, 0);
 
