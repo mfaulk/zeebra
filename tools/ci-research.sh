@@ -6,7 +6,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 SETS=(default delayed-reduction comparand-replay research-work research-team-idle research-blocked research-sigf4 research-adjacent
     research-run-test research-cell-depth research-promotion-reach research-symbolic-rounds research-zdd
-    seed-agreement)
+    research-fused-band seed-agreement)
 
 usage() {
     printf 'usage: %s --sets | <set>\nsets: %s\n' "$0" "${SETS[*]}" >&2
@@ -232,6 +232,10 @@ case "$1" in
     research-zdd)
         cargo test --features research-zdd --lib boolean
         cargo test --features research-zdd --example zdd_normal_forms
+        ;;
+    research-fused-band)
+        cargo test --features research-fused-band --lib linalg::lane::fused
+        cargo build --features research-fused-band --example fused_band_screen
         ;;
     seed-agreement)
         # #1334: every probabilistic route at three seeds, digest-equal to the exact basis.
