@@ -14,6 +14,7 @@ pending | superseded by <note> | reference`, and the index is regenerated with
 
 | | Document | Status |
 |---|---|---|
+| M49 | [Every Cell](../MILESTONE-EVERY-CELL.md) | planned 2027-01-01. |
 | M48 | [Product Rate](../MILESTONE-PRODUCT-RATE.md) | planned 2026-12-29; integration read on the final tree 2026-12-30 to 2027-01-01 (§6); released as 0.13.0. |
 | M46 | [Working Cores](../MILESTONE-WORKING-CORES.md) | complete; scored Minimum with one guard cell over its bar (§6). |
 | M45 | [Defaults and Leads](../MILESTONE-DEFAULTS-AND-LEADS.md) | integrated 2026-12-26 at `5eb4e3a7`; scored Minimum (§6). |
