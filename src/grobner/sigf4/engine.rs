@@ -2163,8 +2163,12 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         let settling = Instant::now();
         let _settling = team_idle::stage(team_idle::Stage::Settle);
         let mut results = Vec::new();
-        for ((t, kind, row, products), lane_row) in finals.into_iter().zip(final_lanes) {
-            let row = block.field_row(row, lane_row);
+        // #2725: the rows' conversions on the team, the settlement in order here.
+        let (heads, items): (Vec<_>, Vec<_>) = (finals.into_iter().zip(final_lanes))
+            .map(|((t, kind, row, products), lane_row)| ((t, kind, products), (row, lane_row)))
+            .unzip();
+        let rows = block.field_rows(items, self.team);
+        for ((t, kind, products), row) in heads.into_iter().zip(rows) {
             self.settle(t, kind, &row, products, columns);
             if kind == Kind::Element {
                 results.push((t, row));
@@ -2172,7 +2176,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         }
         self.stats.elimination_settle += settling.elapsed();
         self.stats.elimination += clock.elapsed();
-        Ok(finish_batch(results, columns, self.batch_ids()))
+        Ok(finish_batch(results, columns, self.batch_ids(), self.team))
     }
 
     /// Records a serial batch abandoned on its live budget, whole and before any settlement.
@@ -2404,13 +2408,18 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         let _settling = team_idle::stage(team_idle::Stage::Settle);
         let mut results = Vec::new();
         let mut kept = kept.into_iter().peekable();
-        for (k, ((t, _), outcome)) in targets.iter().zip(report.outcomes).enumerate() {
+        let (heads, items): (Vec<_>, Vec<_>) = (report.outcomes.into_iter())
+            .map(|o| ((o.kind, o.products), (o.row, o.lane)))
+            .unzip();
+        let rows = block.field_rows(items, self.team);
+        for (k, (((t, _), (kind, products)), row)) in
+            targets.iter().zip(heads).zip(rows).enumerate()
+        {
             while let Some(p) = kept.next_if(|p| p.before == k) {
                 self.settle(p.sig, p.kind, &p.row, p.products, columns);
             }
-            let row = block.field_row(outcome.row, outcome.lane);
-            self.settle(*t, outcome.kind, &row, outcome.products, columns);
-            if outcome.kind == Kind::Element {
+            self.settle(*t, kind, &row, products, columns);
+            if kind == Kind::Element {
                 results.push((*t, row));
             }
         }
@@ -2423,6 +2432,7 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
             results,
             columns,
             self.batch_ids(),
+            self.team,
         )))
     }
 
@@ -2444,12 +2454,18 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
         }
         let settling = Instant::now();
         let mut results = Vec::new();
-        let mut promoted = report.promoted.into_iter().peekable();
-        let mut rows = targets
-            .iter()
-            .map(|(t, _)| *t)
-            .zip(report.outcomes)
-            .peekable();
+        // #2725: every row's conversion on the team, the targets' then the promoted rows', and
+        // the merge in signature order here.
+        let targets_len = report.outcomes.len();
+        let promoted_at: Vec<u32> = report.promoted.iter().map(|&(r, _)| r).collect();
+        let (heads, items): (Vec<_>, Vec<_>) = (report.outcomes.into_iter())
+            .chain(report.promoted.into_iter().map(|(_, o)| o))
+            .map(|o| ((o.kind, o.products), (o.row, o.lane)))
+            .unzip();
+        let mut converted = heads.into_iter().zip(block.field_rows(items, self.team));
+        let target_rows: Vec<_> = converted.by_ref().take(targets_len).collect();
+        let mut promoted = promoted_at.into_iter().zip(converted).peekable();
+        let mut rows = targets.iter().map(|(t, _)| *t).zip(target_rows).peekable();
         loop {
             let from_targets = match (rows.peek(), promoted.peek()) {
                 (None, None) => break,
@@ -2458,21 +2474,20 @@ impl<const N: usize, F: FiniteField> Engine<'_, N, F> {
                 }
                 (target, _) => target.is_some(),
             };
-            let (t, outcome) = if from_targets {
+            let (t, ((kind, products), row)) = if from_targets {
                 rows.next().expect("peeked")
             } else {
-                let (r, outcome) = promoted.next().expect("peeked");
-                (block.sigs[r as usize], outcome)
+                let (r, settled) = promoted.next().expect("peeked");
+                (block.sigs[r as usize], settled)
             };
-            let row = block.field_row(outcome.row, outcome.lane);
-            self.settle(t, outcome.kind, &row, outcome.products, columns);
-            if outcome.kind == Kind::Element {
+            self.settle(t, kind, &row, products, columns);
+            if kind == Kind::Element {
                 results.push((t, row));
             }
         }
         self.stats.elimination_settle += settling.elapsed();
         self.stats.elimination += clock.elapsed();
-        finish_batch(results, columns, self.batch_ids())
+        finish_batch(results, columns, self.batch_ids(), self.team)
     }
 
     /// Whether a batch's rows may be kept at a promotion (#1649): not where the serial pass
@@ -2933,26 +2948,31 @@ fn finish_batch<const N: usize, F: FiniteField>(
     results: Vec<(Signature<N>, Vec<(u32, F)>)>,
     columns: &[Monomial<N>],
     ids: Option<&[u32]>,
+    team: usize,
 ) -> Vec<(Signature<N>, Terms<N, F>)> {
-    results
-        .into_iter()
-        .map(|(sig, entries)| {
-            let terms = match ids {
-                None => Terms::Full {
-                    terms: entries
-                        .into_iter()
-                        .map(|(c, v)| (columns[c as usize], v))
-                        .collect(),
-                    hashes: Vec::new(),
-                },
-                Some(ids) => Terms::Ids {
-                    ids: entries.iter().map(|&(c, _)| ids[c as usize]).collect(),
-                    coeffs: entries.iter().map(|&(_, v)| v).collect(),
-                },
-            };
-            (sig, terms)
-        })
-        .collect()
+    let workers = batch_team::team_for(results.len(), batch_team::TEAM_FINALS, team);
+    batch_team::finish_rows(results, columns, ids, workers)
+}
+
+/// A new element's terms from its field row: by monomial, or by interned id.
+fn finish_row<const N: usize, F: FiniteField>(
+    entries: Vec<(u32, F)>,
+    columns: &[Monomial<N>],
+    ids: Option<&[u32]>,
+) -> Terms<N, F> {
+    match ids {
+        None => Terms::Full {
+            terms: entries
+                .into_iter()
+                .map(|(c, v)| (columns[c as usize], v))
+                .collect(),
+            hashes: Vec::new(),
+        },
+        Some(ids) => Terms::Ids {
+            ids: entries.iter().map(|&(c, _)| ids[c as usize]).collect(),
+            coeffs: entries.iter().map(|&(_, v)| v).collect(),
+        },
+    }
 }
 
 /// #1415: a reducer multiple as its columns, lead first, beside its basis element's own
@@ -3042,10 +3062,21 @@ impl<const N: usize, F> ReducerBlock<'_, N, F> {
     where
         F: FiniteField,
     {
-        match (&self.lane, lane_row) {
-            (Some((lane, _)), Some(lane_row)) if row.is_empty() => lane_row.to_field(lane),
-            _ => row,
-        }
+        batch_team::field_row(self.lane.as_ref().map(|(lane, _)| lane), row, lane_row)
+    }
+
+    /// #2725: [`Self::field_row`] of each finished row, in order; on the team when there are
+    /// enough of them.
+    pub(super) fn field_rows(
+        &self,
+        items: Vec<batch_team::FinalRow<F>>,
+        team: usize,
+    ) -> Vec<Vec<(u32, F)>>
+    where
+        F: FiniteField,
+    {
+        let workers = batch_team::team_for(items.len(), batch_team::TEAM_FINALS, team);
+        batch_team::field_rows(self.lane.as_ref().map(|(lane, _)| lane), items, workers)
     }
 
     /// Reducer `k`'s row in field form, from its lane form when no field copy was kept.
