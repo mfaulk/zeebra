@@ -1,0 +1,92 @@
+{
+ "schema": "bench-job-manifest-v1",
+ "mode": "publication",
+ "context": {
+  "issue": 2752,
+  "agent": "gleaming-riding-toucan@m49-a-baseline",
+  "job": "m49-a-air-reread"
+ },
+ "arms": [
+  {
+   "name": "air-z0",
+   "library": "zeebra",
+   "contract": "T-GB",
+   "configuration": "dispatcher",
+   "commit": "8e34a8d0542903af8c7d6d39fb2be3ebd24477b1",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/59cf4c56f4f019332539923a232a00023bf90320bca80916dc01a953cee3e2f4/m34_matrix",
+   "sha256": "59cf4c56f4f019332539923a232a00023bf90320bca80916dc01a953cee3e2f4",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 8e34a8d0542903af8c7d6d39fb2be3ebd24477b1 | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix (tools/guard_protocol.py build, link l0)"
+   },
+   "workers": [
+    8
+   ],
+   "instances": [
+    "babybear/poseidon2-air-chain-1"
+   ],
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--task",
+    "gb",
+    "--engine",
+    "adaptive",
+    "--wall-s",
+    "600",
+    "--live-budget-mb",
+    "68720",
+    "--matrix-side",
+    "100000000",
+    "--conversion-mb",
+    "68720",
+    "--conversion-dimension",
+    "40000",
+    "--memory-ceiling",
+    "{rss_bytes}"
+   ]
+  }
+ ],
+ "instances": [
+  {
+   "name": "babybear/poseidon2-air-chain-1",
+   "params": {
+    "id": "poseidon2-air-chain-1@babybear"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/eb421da82beeb02b4dad399b06780084c0331201345abb2c8c3bfdbbca48426c/babybear__poseidon2-air-chain-1.record.json",
+     "sha256": "eb421da82beeb02b4dad399b06780084c0331201345abb2c8c3bfdbbca48426c"
+    }
+   }
+  }
+ ],
+ "run": {
+  "workers": [
+   8
+  ],
+  "cpus": "8-39",
+  "placement": "whole-ccd",
+  "repetitions": 1,
+  "interleave": "rotate",
+  "seeds": [
+   0
+  ],
+  "retries": 0,
+  "mode_wait_seconds": 1800,
+  "limits": {
+   "wall_seconds": 630,
+   "kill_after_seconds": 30,
+   "rss_bytes": 68719476736,
+   "memory_max_bytes": 73014444032,
+   "live_bytes": null,
+   "output_bytes": 1073741824,
+   "aggregate_wall_seconds": 720
+  }
+ }
+}
