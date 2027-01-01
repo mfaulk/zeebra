@@ -203,6 +203,7 @@ missing.
 | `run.workers` | list of worker counts; an attempt pins to the first *w* CPUs of `run.cpus` |
 | `run.cpus` | cpulist handed to `bench-reserve run`; must lie inside the reservation. A publication job runs on exactly these CPUs. A dev job runs on any lane of them, the list moved by whole CCDs onto other reserved CCDs (#1338); the job's `lane` file and each attempt's `cpus` record which |
 | `run.repetitions`, `run.interleave`, `run.seeds` | *n* ≥ 1; `"rotate"` (the only rule); integer seeds, default `[0]` |
+| `run.cell_repetitions` | optional (#2728). A list of `{"instances": [...], "workers": [...], "repetitions": n}`, with `instances`, `workers` or both: the matching cells run *n* repetitions in place of `run.repetitions`, every arm of a cell alike. Submit refuses an entry that names something the plan does not run, and two entries that cover one cell |
 | `run.retries` | extra tries for a `failed`, `timeout` or `rss-limit` attempt, default 0 |
 | `run.limits.wall_seconds`, `.kill_after_seconds` | the `timeout --signal=INT` cap and its `--kill-after` (default 60) |
 | `run.limits.rss_bytes`, `.live_bytes` | `rss-guard` ceiling (null: unguarded), also `{rss_bytes}` in argv templates (#1729); the live-bytes limit for argv templates |

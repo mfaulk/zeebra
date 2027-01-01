@@ -388,6 +388,41 @@ fn apply_rows<const W: usize>(
     }
 }
 
+/// #2724: a band's aligned cells and its shipped step, for the fused band's comparison.
+#[cfg(feature = "research-fused-band")]
+pub(super) struct Cells {
+    lines: Vec<Line>,
+    rows: usize,
+    columns: usize,
+    kernel: Kernel,
+}
+
+#[cfg(feature = "research-fused-band")]
+impl Cells {
+    /// Zero cells of `rows` rows, [`BAND_ROWS`] or [`MAX_BAND_ROWS`], over `columns` columns.
+    pub(super) fn new(rows: usize, columns: usize) -> Self {
+        assert!(rows == BAND_ROWS || rows == MAX_BAND_ROWS);
+        Self {
+            lines: vec![Line::default(); (columns * rows).div_ceil(MAX_BAND_ROWS)],
+            rows,
+            columns,
+            kernel: Kernel::detect(),
+        }
+    }
+
+    /// Column `c`'s row `r` at `c * rows + r`.
+    pub(super) fn cells(&mut self) -> &mut [u64] {
+        let len = self.columns * self.rows;
+        &mut flat(&mut self.lines)[..len]
+    }
+
+    /// The shipped sweep's application of `pivot`, every cell kept below `bound`.
+    pub(super) fn apply(&mut self, pivot: &Pivot<u32>, negated: [u32; MAX_BAND_ROWS], bound: u64) {
+        let (kernel, rows) = (self.kernel, self.rows);
+        apply_band(kernel, rows, flat(&mut self.lines), pivot, negated, bound);
+    }
+}
+
 /// The cells of `len` columns from `start` in a band `W` rows wide.
 fn dense_target<const W: usize>(cells: &mut [u64], start: u32, len: usize) -> &mut [u64] {
     let start = start as usize;

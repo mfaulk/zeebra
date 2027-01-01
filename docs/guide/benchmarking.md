@@ -1697,6 +1697,24 @@ tarball, a pinned grobx driver) records `build.comparand`, its provenance, in pl
 `{inputs[ms]}`, and an arm with its own `workers` list runs only at those counts, and one with an `instances` list only on those instances.
 `research/m33-baseline/campaign.py manifest` writes both M33-0 baseline jobs this way.
 
+**A repetition count per cell (#2728).** `run.repetitions` is the job's count. A row that needs
+another one, a long row's single pair or a layout read's nine, goes in `run.cell_repetitions`, so
+one job holds a check that used to take a job per count:
+
+```json
+"repetitions": 3,
+"cell_repetitions": [{"instances": ["bilinear-8x8"], "repetitions": 1},
+                     {"instances": ["katsura-13"], "workers": [8, 32], "repetitions": 9}]
+```
+
+An entry names `instances`, `workers` or both. It applies to every arm of the cells it covers:
+the arms are what a ratio pairs, so an entry cannot name one. Repetition *r* of every row that has
+one runs in the same pass, arms rotated as before, and a row past its count drops out of the later
+passes. `status` counts against the whole plan, and the default `aggregate_wall_seconds` covers it.
+`campaign_manifest.py arms` and `comparand-arms` write the key from `--repetitions N` and
+`--cell-repetitions ROW[:WORKERS,...]=N`. A `bench-job` from before #2728 ignores the key and runs
+every cell `run.repetitions` times: pull the drain's checkout before the first such job.
+
 **Where jobs live.** `$ZEEBRA_BENCH_JOBS`, default `/buildcache/bench-jobs`. A root under `$HOME`
 or this repository is refused (CLAUDE.md §1). `/buildcache` is root-owned, so the default needs a
 one-time `sudo install -d -o "$USER" /buildcache/bench-jobs`.

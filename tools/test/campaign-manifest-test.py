@@ -416,6 +416,36 @@ class ForcedRouteArms(unittest.TestCase):
             self.comparands(rows=('nope',))
 
     # #1795: a park makes the job a whole-box session that leaves those CPUs to every other process.
+    def test_rows_carry_their_own_repetitions(self):
+        """`arms` and `comparand-arms` write `run.cell_repetitions` by row id, and refuse a bad one (#2728)."""
+        jobs = (lambda **kw: self.job(**kw), lambda **kw: self.comparands(**kw))
+        for job in jobs:
+            plain = job()['run']
+            self.assertEqual(plain['repetitions'], 1)
+            self.assertNotIn('cell_repetitions', plain)
+            rows = [i['params']['id'] for i in job()['instances']]
+            names = [i['name'] for i in job()['instances']]
+            count = plain['workers'][0]
+            run = job(repetitions=3, cell_repetitions=[(rows[0], [count], 9)])['run']
+            self.assertEqual(run['repetitions'], 3)
+            self.assertEqual(run['cell_repetitions'],
+                             [dict(instances=[names[0]], workers=[count], repetitions=9)])
+            run = job(cell_repetitions=[(rows[0], None, 2)])['run']
+            self.assertEqual(run['cell_repetitions'], [dict(instances=[names[0]], repetitions=2)])
+            for bad in ([('no-such-row', None, 2)], [(rows[0], [31], 2)], [(rows[0], None, 0)],
+                        [(rows[0], None, 2), (rows[0], [count], 3)]):
+                with self.assertRaisesRegex(ValueError, 'cell_repetitions'):
+                    job(cell_repetitions=bad)
+            with self.assertRaisesRegex(ValueError, 'repetitions'):
+                job(repetitions=0)
+
+    def test_the_cell_repetitions_flag(self):
+        self.assertEqual(cm._cell_repetitions('a@m31=3'), ('a@m31', None, 3))
+        self.assertEqual(cm._cell_repetitions('a@m31:8,32=9'), ('a@m31', [8, 32], 9))
+        for bad in ('a@m31', 'a=x', '=3', 'a:=3', 'a:x=3', 'a=0'):
+            with self.assertRaises(cm.argparse.ArgumentTypeError, msg=bad):
+                cm._cell_repetitions(bad)
+
     def test_a_park_makes_the_job_a_whole_box_session(self):
         run = self.job(workers=[32, 56], workers_reason='#1795: the seven-CCD arm', cpus='0-63,120-127',
                        park='56-63,120-127')['run']

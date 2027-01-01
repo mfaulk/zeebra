@@ -1659,6 +1659,47 @@ class BenchJobTest(unittest.TestCase):
             with self.assertRaisesRegex(bj.JobError, 'instances'):
                 bj.validate(m)
 
+    # A row named in run.cell_repetitions runs its own count, every arm of it alike, so pairs stay whole (#2728).
+    def test_cell_repetitions_set_a_rows_count(self):
+        m = self.manifest(reps=1)
+        m['run'].update(workers=[1, 2], cpus='0-1',
+                        cell_repetitions=[dict(instances=['i1'], workers=[2], repetitions=3),
+                                          dict(instances=['i2'], repetitions=2)])
+        bj.validate(m)
+        cells = bj.expand(m)
+        runs = lambda inst, w: [(c['rep'], c['arm']) for c in cells if (c['instance'], c['workers']) == (inst, w)]
+        self.assertEqual(runs('i1', 1), [(0, 'a'), (0, 'b')])
+        self.assertEqual(runs('i1', 2), [(0, 'a'), (0, 'b'), (1, 'b'), (1, 'a'), (2, 'a'), (2, 'b')])
+        self.assertEqual(runs('i2', 1), runs('i2', 2))
+        self.assertEqual(len(runs('i2', 1)), 4)
+        self.assertEqual([c['rep'] for c in cells], sorted(c['rep'] for c in cells))  # rows interleave by repetition
+        self.assertEqual(bj.journal_limits(m)['aggregate_wall_seconds'], len(cells) * 32)
+
+    # An entry that is malformed, names nothing in the plan, or overlaps another is refused at submit (#2728).
+    def test_bad_cell_repetitions_are_refused(self):
+        m = self.manifest(reps=1)
+        one = dict(instances=['i1'], repetitions=3)
+        for bad in ({}, [], [3], [dict(instances=['i1'])], [dict(one, repetitions=0)], [dict(one, repetitions=True)],
+                    [dict(repetitions=3)], [dict(one, instances=['i9'])], [dict(one, instances=[])],
+                    [dict(one, instances='i1')], [dict(one, instances=[['i1']])], [dict(one, workers=[2])],
+                    [dict(one, arms=['a'])], [one, dict(workers=[1], repetitions=2)]):
+            m['run']['cell_repetitions'] = bad
+            with self.assertRaisesRegex(bj.JobError, 'cell_repetitions', msg=repr(bad)):
+                bj.validate(m)
+
+    # Status counts a job of mixed counts against its whole plan, and the report pairs each row on its own (#2728).
+    def test_mixed_counts_run_to_done(self):
+        m = self.manifest(reps=1)
+        m['run']['cell_repetitions'] = [dict(instances=['i2'], repetitions=3)]
+        job = self.job(m)
+        self.assertIn('of 8 cells', bj._status_line(bj.job_status(self.jobs / job)))
+        self.cli('run', job, check=0)
+        status = bj.job_status(self.jobs / job)
+        self.assertEqual((status['state'], status['plan'], status['outcomes']), ('done', 8, {'ok': 8}))
+        self.assertIn('attempts ok=8 of 8 cells', bj._status_line(status))
+        doc = bj.summarize(self.state(job), m)
+        self.assertEqual({r['instance']: r['n'] for r in doc['ratios']}, {'i1': 1, 'i2': 3})
+
     # The manifest's output budget reaches the journal's limits; a non-positive or non-integer one is refused (#1020).
     def test_output_budget_is_read_and_validated(self):
         m = self.manifest(reps=1)

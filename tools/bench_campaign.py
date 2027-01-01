@@ -63,13 +63,64 @@ def summarize_freq(samples):
 
 def plan(rows, reps):
     """(rep, row, arm) in run order: rows in turn, arms rotated one place per repetition, so each
-    arm's repetition r sits beside every other arm's repetition r (the pairing the ratios use)."""
+    arm's repetition r sits beside every other arm's repetition r (the pairing the ratios use).
+    `reps` is one count, or a count per row: a row past its own count drops out of the later
+    repetitions with every one of its arms, so its pairs stay whole (#2728)."""
+    counts = [reps] * len(rows) if isinstance(reps, int) else reps
     order = []
-    for rep in range(reps):
-        for row, arms in rows:
+    for rep in range(max(counts, default=0)):
+        for (row, arms), count in zip(rows, counts, strict=True):
+            if rep >= count:
+                continue
             shift = rep % len(arms)
             order += [(rep, row, arm) for arm in arms[shift:] + arms[:shift]]
     return order
+
+
+def _positive(value):
+    return isinstance(value, int) and not isinstance(value, bool) and value > 0
+
+
+def row_counts(run, rows):
+    """The repetition count of each `(instance, workers)` of `rows`: `run.repetitions`, or the count
+    of the `run.cell_repetitions` entry that names the row (#2728). An entry names `instances`,
+    `workers` or both, and covers the rows that match; it cannot name an arm, because the arms of a
+    row are what the ratios pair. ValueError for an entry that is malformed, names something the
+    plan does not hold, or covers a row another entry covers."""
+    if not _positive(run.get('repetitions')):
+        raise ValueError('run.repetitions must be >= 1')
+    counts = [run['repetitions']] * len(rows)
+    entries = run.get('cell_repetitions')
+    if entries is None:
+        return counts
+    if not isinstance(entries, list) or not entries:
+        raise ValueError('run.cell_repetitions must be a non-empty list')
+    taken = {}
+    for n, entry in enumerate(entries):
+        where = f'run.cell_repetitions[{n}]'
+        if not isinstance(entry, dict) or not _positive(entry.get('repetitions')):
+            raise ValueError(f'{where}: repetitions must be >= 1')
+        unknown = sorted(set(entry) - {'instances', 'workers', 'repetitions'})
+        if unknown:
+            raise ValueError(f'{where}: unknown key {", ".join(unknown)}; it takes instances, workers and repetitions')
+        if len(entry) == 1:
+            raise ValueError(f'{where}: name instances, workers or both; run.repetitions is the default')
+        covered = range(len(rows))
+        for key, at in (('instances', 0), ('workers', 1)):
+            if key not in entry:
+                continue
+            known, named = [row[at] for row in rows], entry[key]
+            if not isinstance(named, list) or not named or not all(v in known for v in named):
+                raise ValueError(f'{where}: {key} must be a non-empty list of {key} the plan runs')
+            covered = [i for i in covered if rows[i][at] in named]
+        if not covered:
+            raise ValueError(f'{where}: covers no cell of the plan')
+        for i in covered:
+            if i in taken:
+                raise ValueError(f'{where}: {rows[i][0]} at {rows[i][1]} workers is already in '
+                                 f'run.cell_repetitions[{taken[i]}]')
+            taken[i], counts[i] = n, entry['repetitions']
+    return counts
 
 
 def _die_with_parent():
