@@ -4,7 +4,7 @@
 
 **Status:** laptop stage, 2027-01-01: **development figures**. Counts are machine-independent; shares are the result and seconds are context. The pinned attribution against grobx stays on the bench host (M49).
 
-**Measured at:** Zeebra `b288d196`: `main` at `1370c32f` plus this study's counters (`F4Statistics::total_columns`, and the existing symbolic and pair counters printed by `m34_matrix`). That is 0.13.0's engine (`v0.13.0` is M48's final tree `f68e790b`) plus #2642's one-pass dispatcher scan, so 0.13.0's own dispatch is slower than reported here. `m34_matrix` built `--release --locked`, thin LTO, 16 codegen units, rustc 1.95.0. grobx 0.202.2 at `4062aef6` through #1909's probe. Apple M4 Pro (48 GiB), macOS 15.7.3, unpinned; three interleaved repetitions a cell.
+**Measured at:** Zeebra `b288d196` (tag `measured/2749-air-stage-attribution`): `main` at `1370c32f` plus this study's counters (`F4Statistics::total_columns`, and the existing symbolic and pair counters printed by `m34_matrix`). That is 0.13.0's engine (`v0.13.0` is M48's final tree `f68e790b`) plus #2642's one-pass dispatcher scan, so 0.13.0's own dispatch is slower than reported here. `m34_matrix` built `--release --locked`, thin LTO, 16 codegen units, rustc 1.95.0. grobx 0.202.2 at `4062aef6` through #1909's probe. Apple M4 Pro (48 GiB), macOS 15.7.3, unpinned; three interleaved repetitions a cell.
 
 **Records:** [`research/2749-air-stage-attribution/`](../../research/2749-air-stage-attribution/README.md).
 

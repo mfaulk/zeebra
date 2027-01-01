@@ -2,7 +2,7 @@
 
 Reported in [`docs/research/2749-air-stage-attribution.md`](../../docs/research/2749-air-stage-attribution.md).
 
-- **Commit:** Zeebra `b288d196` (`main` at `1370c32f` plus this study's counters). `m34_matrix`
+- **Commit:** Zeebra `b288d196`, tag `measured/2749-air-stage-attribution` (`main` at `1370c32f` plus this study's counters). `m34_matrix`
   and `air_chain` were built `cargo build --release --locked` (thin LTO, 16 codegen units),
   `RUSTC_WRAPPER="" CARGO_INCREMENTAL=0`, rustc 1.95.0, from that tree before a rustfmt-only
   change. `m34_matrix` SHA-256 `03a9b64dd1c8f83a…`, `air_chain` `eb3b843b26e65aaf…`.
