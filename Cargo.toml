@@ -155,6 +155,12 @@ research-promotion-reach = ["research-sigf4"]
 # Owner: #1960
 research-symbolic-rounds = ["research-sigf4"]
 
+# #2724's fused band step (`linalg::lane::fused`): 32-bit cells, `K` pivots a column summed in
+# `u64` and reduced once, with its headroom proved at the lane's edge primes, and the shipped step
+# beside it for a comparison. Nothing in the engines calls it yet.
+# Owner: #2724
+research-fused-band = []
+
 # #1168's bounded ZDD normal-form prototype (`boolean`): Boolean polynomials in GF(2)[x]/<x_i^2+x_i>
 # under verified triangular rules. Research only; nothing else in the crate reads it.
 # Owner: #1168
@@ -630,6 +636,10 @@ test = true
 
 # #1607's standalone screen of a four-lane band step on #1606's traces. Its tests hold every band
 # kernel to the shipped loop, lane by lane.
+[[example]]
+name = "fused_band_screen"
+required-features = ["research-fused-band"]
+
 [[example]]
 name = "band_screen"
 test = true

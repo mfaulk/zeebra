@@ -74,6 +74,8 @@ pub enum ByteCells {
 
 pub(crate) mod annihilator;
 mod band;
+#[cfg(feature = "research-fused-band")]
+pub mod fused;
 pub mod wide;
 
 #[cfg(test)]
