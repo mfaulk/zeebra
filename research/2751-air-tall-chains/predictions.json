@@ -1,0 +1,171 @@
+{
+ "fit_heights": [
+  1,
+  2,
+  3,
+  4
+ ],
+ "predict_heights": [
+  5,
+  6,
+  7,
+  8
+ ],
+ "call_ms_w1": {
+  "5": 3269.2,
+  "6": 4739.1,
+  "7": 6508.8,
+  "8": 8590.3
+ },
+ "call_ms_w1_single_power": {
+  "5": 3236.1,
+  "6": 4632.1,
+  "7": 6272.9,
+  "8": 8157.3
+ },
+ "stage_exponents_w1": {
+  "pairs_ns": 2.201,
+  "symbolic_ns": 1.859,
+  "interreduction_ns": 2.717,
+  "dispatch": 1.682,
+  "elimination_ns": 1.708,
+  "construction_ns": 2.01,
+  "extraction_ns": 1.839,
+  "setup_ns": 1.703,
+  "other_ns": 2.208,
+  "criteria_ns": 2.072,
+  "selection_ns": 2.109,
+  "update_ns": 1.407
+ },
+ "call_ms_w8": {
+  "5": 2852.1,
+  "6": 4172.1,
+  "7": 5771.1,
+  "8": 7660.4
+ },
+ "call_ms_w8_single_power": {
+  "5": 2828.0,
+  "6": 4090.3,
+  "7": 5588.1,
+  "8": 7322.2
+ },
+ "stage_exponents_w8": {
+  "pairs_ns": 2.206,
+  "symbolic_ns": 1.869,
+  "interreduction_ns": 2.678,
+  "dispatch": 1.8,
+  "elimination_ns": 1.774,
+  "construction_ns": 1.967,
+  "extraction_ns": 1.837,
+  "setup_ns": 1.584,
+  "other_ns": 2.009,
+  "criteria_ns": 2.033,
+  "selection_ns": 2.121,
+  "update_ns": 1.563
+ },
+ "batches": {
+  "fit": [
+   1.0,
+   48.0
+  ],
+  "max_residual_on_fit": 0.0,
+  "pred": {
+   "5": 241,
+   "6": 289,
+   "7": 337,
+   "8": 385
+  }
+ },
+ "total_columns": {
+  "fit": [
+   -1240.0,
+   26267.0
+  ],
+  "max_residual_on_fit": 0.0,
+  "pred": {
+   "5": 130095,
+   "6": 156362,
+   "7": 182629,
+   "8": 208896
+  }
+ },
+ "initial_nonzeros": {
+  "fit": [
+   -12675.0,
+   561482.0
+  ],
+  "max_residual_on_fit": 0.0,
+  "pred": {
+   "5": 2794735,
+   "6": 3356217,
+   "7": 3917699,
+   "8": 4479181
+  }
+ },
+ "pair_candidates": {
+  "fit": [
+   1.0,
+   2115.0,
+   994050.0
+  ],
+  "max_residual_on_fit": 0.0,
+  "pred": {
+   "5": 24861826,
+   "6": 35798491,
+   "7": 48723256,
+   "8": 63636121
+  }
+ },
+ "divisor_scan_steps": {
+  "fit": [
+   -2235.25,
+   -1799754.25,
+   19402783.75
+  ],
+  "max_residual_on_fit": 20.2,
+  "pred": {
+   "5": 476068587,
+   "6": 687699454,
+   "7": 938135889,
+   "8": 1227377891
+  }
+ },
+ "max_matrix_columns": {
+  "fit": [
+   1.0,
+   6546.0
+  ],
+  "max_residual_on_fit": 0.0,
+  "pred": {
+   "5": 32731,
+   "6": 39277,
+   "7": 45823,
+   "8": 52369
+  }
+ },
+ "input_footprint_gb": {
+  "5": 6.45,
+  "6": 9.15,
+  "7": 12.31,
+  "8": 15.94
+ },
+ "call_increment_mb": {
+  "5": 596,
+  "6": 826,
+  "7": 1088,
+  "8": 1381
+ },
+ "call_increment_exponent": 1.786,
+ "harness_peak_gb": {
+  "5": 49.5,
+  "6": 71.9,
+  "7": 98.6,
+  "8": 129.6
+ },
+ "harness_peak_gb_power": {
+  "5": 44.8,
+  "6": 61.5,
+  "7": 80.5,
+  "8": 101.7
+ }
+}
