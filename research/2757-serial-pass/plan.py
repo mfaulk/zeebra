@@ -57,10 +57,15 @@ JOBS = {
                          ('seed', C.WIDE, [32], PAIR, lambda: [S1])]),
     # Bilinear 8x8 at BabyBear at 32 workers, two pairs, for its clock and peak (451 s an arm on Z0).
     'b8': (2, 2000, 3630, [('b8', B8, [32], PAIR, lambda: [C.B8])]),
+    # Re-read, staged after `ab`: busy SMT siblings flagged 12 of its 20 attempts at 32 workers.
+    'ab32-reread': (4, 300, 270, [('wide', C.WIDE, [32], PAIR, lambda: [C.BB]),
+                                  ('seed', C.WIDE, [32], PAIR, lambda: [S1])]),
 }
 # #2627's census jobs on top of #2725: the held-out row at 32 workers under its four arms.
 CENSUS_JOBS = {
     'l412': (3, 400, 240, [('bb', [32], ['z0', 'base', 'idle', 'levels'], [CENSUS.HELD])]),
+    # Re-read, staged after `l412`: busy SMT siblings flagged 11 of its 12 attempts.
+    'l412-reread': (3, 400, 240, [('bb', [32], ['z0', 'base', 'idle', 'levels'], [CENSUS.HELD])]),
 }
 ORDER = list(JOBS) + list(CENSUS_JOBS)
 
