@@ -11,6 +11,7 @@ a new script: most needs already have one.
 | Keep a binary, driver or input a later job must run again | `pinned_store.py put`, then name the path `get` prints in the manifest; never a path under `/buildcache/cargo-target`, which two timers empty (#2272) |
 | Know whether a build would disturb a measurement | `bench-job quiet-needed`: exit 0 lists the jobs and any open whole-box window |
 | Build on the bench host without holding the queue, or being held by it | `bench-job build-lock -- cargo build …`: shared with other builds; a publication job, drained or attended, takes it exclusive for its life (#1696, #2492) |
+| Say what a milestone has spent on the box | `bench-job hours PACKAGE=N,N …`: attempts (what a budget counts) and builds under `build-lock`, apart (#2729) |
 | Run unattended jobs on current tooling | `git pull --ff-only` in the checkout the `zeebra-bench-drain` unit runs from: the drain execs changed code between passes and leaves queued a manifest it cannot run (#2421) |
 | Bound a run's memory | `rss-guard.sh`. Never find the measured process with `pgrep -f` (#328) |
 | Bound an attempt and all its children | `attempt_cgroup.py`: one capped cgroup for the solver, its children and the verifier |
