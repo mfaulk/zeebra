@@ -46,6 +46,8 @@ use crate::{
 mod band;
 mod ranked;
 
+#[cfg(test)]
+pub(super) use ranked::Behind;
 pub(super) use ranked::Promote;
 use ranked::Ranked;
 
@@ -155,13 +157,11 @@ struct Shared<const N: usize, F> {
     /// published. Nothing of it reaches the basis.
     ///
     /// The head and the final row differ by the pivots the row's own tail meets. A later row
-    /// gets the same remainder from either only if it would meet the same pivot at each of those
-    /// columns, and it does not where a reducer row is admissible to it and not to the head's
-    /// row. So a head carries the least reducer signature not below its row's, and serves rows
-    /// up to that signature only.
+    /// gets the same remainder from either unless, at a column after the head's lead that an
+    /// earlier row leads, a reducer row is admissible to it and not to the head's row (#2758,
+    /// `docs/research/m49-s-column-guard.md`). So a head carries the least such reducer
+    /// signature ([`ranked::Behind::bound`]) and serves rows up to that signature only.
     heads: Vec<OnceLock<(Outcome<F>, Option<Signature<N>>)>>,
-    /// The reducer rows' signatures, ascending; empty unless the pass is ranked.
-    reducer_sigs: Vec<Signature<N>>,
     head_pivots: AtomicU64,
     owner: Vec<AtomicU32>,
     announced: Vec<AtomicBool>,
@@ -208,14 +208,6 @@ impl<const N: usize, F> Shared<N, F> {
             self.head_pivots.fetch_add(1, Relaxed);
             Some(head)
         })
-    }
-
-    /// The least reducer signature not below `t`.
-    fn reducer_from(&self, t: &Signature<N>, order: crate::MonomialOrder) -> Option<Signature<N>> {
-        let at = self
-            .reducer_sigs
-            .partition_point(|s| s.cmp_in(t, order) == Ordering::Less);
-        self.reducer_sigs.get(at).copied()
     }
 
     fn charge(&self, bytes: usize, limit: Option<usize>) {
@@ -289,14 +281,6 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
             pre: (0..slots).map(|_| Mutex::new(None)).collect(),
             finals: (0..slots).map(|_| Padded(OnceLock::new())).collect(),
             heads: (0..slots).map(|_| OnceLock::new()).collect(),
-            reducer_sigs: if ranked.is_some() {
-                let order = self.block.order;
-                let mut sigs = self.block.sigs.to_vec();
-                sigs.sort_unstable_by(|a, b| a.cmp_in(b, order));
-                sigs
-            } else {
-                Vec::new()
-            },
             head_pivots: AtomicU64::new(0),
             owner: (0..ncols).map(|_| AtomicU32::new(NONE)).collect(),
             announced: (0..slots).map(|_| AtomicBool::new(false)).collect(),
@@ -657,6 +641,9 @@ pub(crate) struct Adversary {
     pub(crate) slow_publication: u64,
     /// Stop as on a crossed wall budget after this many safe points.
     pub(crate) cancel_after: Option<u64>,
+    /// Yields between publishing a ranked row's head and reducing its tail: later rows meet the
+    /// head and not the final row.
+    pub(crate) slow_tail: u64,
 }
 
 #[cfg(test)]

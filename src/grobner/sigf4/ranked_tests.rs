@@ -4,7 +4,7 @@
 use std::collections::HashSet;
 
 use super::{
-    claim::{Adversary, Claim, Kind, Promote},
+    claim::{Adversary, Behind, Claim, Kind, Promote},
     engine::{ReducerBlock, Workspace, NONE},
     sig_f4_reported,
     signature::Signature,
@@ -442,6 +442,19 @@ impl<F: FiniteField> Synthetic<F> {
     where
         F: Send + Sync,
     {
+        self.ranked_with_heads(workers, adversary, lane).0
+    }
+
+    /// [`Self::ranked`], with the number of reductions by an announced row's head.
+    fn ranked_with_heads(
+        &self,
+        workers: usize,
+        adversary: Option<Adversary>,
+        lane: Option<bool>,
+    ) -> ((Rows<F>, Rows<F>), u64)
+    where
+        F: Send + Sync,
+    {
         let lane_rows: Vec<LaneRow<F>>;
         let mut block = self.block();
         if lane.is_some() {
@@ -473,6 +486,7 @@ impl<F: FiniteField> Synthetic<F> {
             adversary,
         };
         let report = ConcurrentJob::run(job).expect("no budget is set");
+        let head_pivots = report.head_pivots;
         let targets = self
             .targets
             .iter()
@@ -490,7 +504,7 @@ impl<F: FiniteField> Synthetic<F> {
                 )
             })
             .collect();
-        (targets, promoted)
+        ((targets, promoted), head_pivots)
     }
 }
 
@@ -525,6 +539,7 @@ fn test_synthetic_ranked_claims_match_the_serial_pass_with_promotions() {
                         slow_announcement: seed % 3,
                         slow_publication: 4 * (seed % 4),
                         cancel_after: None,
+                        slow_tail: seed % 5,
                     };
                     for lane in [None, Some(false), Some(true)] {
                         for adversary in [None, Some(adversary)] {
@@ -545,4 +560,81 @@ fn test_synthetic_ranked_claims_match_the_serial_pass_with_promotions() {
     }
     check::<Mersenne31>();
     check::<BabyBear>();
+}
+
+/// A head's bound is the least reducer signature, not below the head's row's, at a column after
+/// the head's lead that an earlier row leads; a reducer at any other column does not bound it.
+#[test]
+fn test_head_bound_reads_only_reducers_at_columns_earlier_rows_lead_after_the_head() {
+    let sig = |i: u32| Signature::<1>::new(Monomial::one(), i);
+    let mut behind = Behind::default();
+    assert_eq!(behind.bound(&sig(4), 10, GREVLEX), None);
+    behind.insert(sig(7), 20, GREVLEX);
+    behind.insert(sig(3), 30, GREVLEX);
+    behind.insert(sig(5), 5, GREVLEX);
+    behind.insert(sig(9), 40, GREVLEX);
+    assert_eq!(behind.bound(&sig(4), 10, GREVLEX), Some(sig(7)));
+    assert_eq!(behind.bound(&sig(4), 4, GREVLEX), Some(sig(5)));
+    assert_eq!(behind.bound(&sig(4), 25, GREVLEX), Some(sig(9)));
+    assert_eq!(behind.bound(&sig(4), 40, GREVLEX), None);
+    assert_eq!(behind.bound(&sig(7), 10, GREVLEX), Some(sig(7)));
+    assert_eq!(behind.bound(&sig(8), 10, GREVLEX), Some(sig(9)));
+}
+
+/// Targets leading at columns 0..m, each reducing by every earlier target's row, with a reducer
+/// row of signature between each two targets' at tail columns no target leads: the rows
+/// are the serial pass's, and a later row reduces by an earlier row's head, which a guard on
+/// every reducer signature between the two would refuse.
+#[test]
+fn test_heads_serve_past_reducer_signatures_at_columns_no_batch_row_leads() {
+    let (m, ncols) = (8usize, 64usize);
+    let mut state = 0x2758u64;
+    let mut next = move || {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        1 + state % 1_000
+    };
+    let sig = |i: u32| Signature::<1>::new(Monomial::one(), i);
+    let mut reducer_rows = Vec::new();
+    let mut reducer_sigs = Vec::new();
+    let mut reducer_at = vec![NONE; ncols];
+    for (k, c) in (m + 4..ncols).step_by(6).take(m).enumerate() {
+        let mut row = vec![(c as u32, BabyBear::new(1))];
+        row.extend(
+            (c + 1..ncols)
+                .step_by(3)
+                .map(|d| (d as u32, BabyBear::new(next()))),
+        );
+        reducer_at[c] = reducer_rows.len() as u32;
+        reducer_rows.push(row);
+        reducer_sigs.push(sig(2 * k as u32 + 1));
+    }
+    let targets = (0..m)
+        .map(|k| {
+            let mut row: Vec<_> = (0..=k).map(|c| (c as u32, BabyBear::new(next()))).collect();
+            row.extend((m..ncols).map(|c| (c as u32, BabyBear::new(next()))));
+            (sig(2 * k as u32), row)
+        })
+        .collect();
+    let batch = Synthetic {
+        ncols,
+        reducer_rows,
+        reducer_sigs,
+        reducer_at,
+        targets,
+    };
+    let expected = batch.serial();
+    let mut heads = 0;
+    for seed in 0..16 {
+        let adversary = Adversary {
+            seed,
+            slow_tail: 400,
+            ..Adversary::default()
+        };
+        let (got, served) = batch.ranked_with_heads(2, Some(adversary), None);
+        assert!(got == expected, "seed {seed}");
+        heads += served;
+    }
+    assert!(heads > 0, "no row was reduced by an announced row's head");
 }
