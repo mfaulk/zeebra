@@ -1,0 +1,122 @@
+{
+ "schema": "bench-job-manifest-v1",
+ "mode": "dev",
+ "context": {
+  "issue": 2756,
+  "agent": "agent-a347d8bf33e264526@m49-d-mq14",
+  "job": "m49-d-mq14-band"
+ },
+ "arms": [
+  {
+   "name": "sig-staged",
+   "commit": "70e1ff9838802d863913c84243a2d366a7273314",
+   "binary": "/buildcache/cargo-target/zeebra-2756/target/release/examples/m34_matrix",
+   "sha256": "ebd3fb4734332af1ef3388c26976abbaa6c07dc79edfe5a4cf6818626f99f5f3",
+   "library": "zeebra",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 70e1ff9838802d863913c84243a2d366a7273314 | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --features research-sigf4 --example m34_matrix"
+   },
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--task",
+    "gb",
+    "--engine",
+    "sig",
+    "--stages",
+    "--wall-s",
+    "1740",
+    "--live-budget-mb",
+    "68720",
+    "--matrix-side",
+    "100000000",
+    "--conversion-mb",
+    "68720",
+    "--conversion-dimension",
+    "40000",
+    "--memory-ceiling",
+    "{rss_bytes}"
+   ]
+  },
+  {
+   "name": "sig-band0",
+   "commit": "70e1ff9838802d863913c84243a2d366a7273314",
+   "binary": "/buildcache/cargo-target/zeebra-2756/target/release/examples/m34_matrix",
+   "sha256": "ebd3fb4734332af1ef3388c26976abbaa6c07dc79edfe5a4cf6818626f99f5f3",
+   "library": "zeebra",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 70e1ff9838802d863913c84243a2d366a7273314 | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --features research-sigf4 --example m34_matrix"
+   },
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--task",
+    "gb",
+    "--engine",
+    "sig",
+    "--stages",
+    "--band-min-sparse",
+    "0",
+    "--wall-s",
+    "1740",
+    "--live-budget-mb",
+    "68720",
+    "--matrix-side",
+    "100000000",
+    "--conversion-mb",
+    "68720",
+    "--conversion-dimension",
+    "40000",
+    "--memory-ceiling",
+    "{rss_bytes}"
+   ]
+  }
+ ],
+ "instances": [
+  {
+   "name": "babybear/mq-full-14-s0",
+   "params": {
+    "id": "mq-full-14-s0@babybear"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/d6d716668f7f0af5e3d3484fba7545977c89f1cb74b4af4501127ccc1a8900d6/babybear__mq-full-14-s0.record.json",
+     "sha256": "d6d716668f7f0af5e3d3484fba7545977c89f1cb74b4af4501127ccc1a8900d6"
+    }
+   }
+  }
+ ],
+ "run": {
+  "workers": [
+   1,
+   8
+  ],
+  "cpus": "8-23",
+  "placement": "whole-ccd",
+  "repetitions": 1,
+  "interleave": "rotate",
+  "seeds": [
+   0
+  ],
+  "retries": 0,
+  "limits": {
+   "wall_seconds": 2070,
+   "kill_after_seconds": 60,
+   "rss_bytes": 68719476736,
+   "live_bytes": null,
+   "aggregate_wall_seconds": 3600
+  }
+ }
+}
