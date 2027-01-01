@@ -57,7 +57,7 @@ Tests first (`src/grobner/sigf4/ranked_tests.rs`):
 
 ## 5. The count and the gate
 
-Not read here. The census's figure is the ceiling: 33.77 of the 34.21 thread-s of finished-row waiting beside the one computing tail sit behind a refused head, and the tail-alone wall is 1.30 s of the 0.12.0 call, 0.87 of Z0 if all of it went. How much of that the column-local guard returns, and whether held-out 4×12 at 32 workers then reads at or below 0.85 of Z0 (`v0.13.0`) together with #2725, is read on top of #2757's pinned A/B. The build gate is not decided on development figures.
+Not read yet. A development A/B of the guard against `main` at `70e1ff98` (#2725 in), held-out 4×12 at 8 and 32 workers plus a staged arm at 32, is declared in [`research/2758-column-guard/`](../../research/2758-column-guard/) and submitted as `tools/bench-job` dev job `feadd35e4c1d`. When this note was written it was queued behind another session's publication work and had no attempts. Without the retired one-thread instrument (M48 S census, `04571a22`) it reads the call and elimination walls, not thread-seconds directly. The census's figure is the ceiling: 33.77 of the 34.21 thread-s of finished-row waiting beside the one computing tail sit behind a refused head, and the tail-alone wall is 1.30 s of the 0.12.0 call, 0.87 of Z0 if all of it went. How much of that the column-local guard returns, and whether held-out 4×12 at 32 workers then reads at or below 0.85 of Z0 (`v0.13.0`) together with #2725, is read on top of #2757's pinned A/B. The build gate is not decided on development figures.
 
 ## Limits
 
