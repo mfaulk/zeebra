@@ -7,7 +7,7 @@
     tools/campaign_manifest.py arms --row ID ... --matrix BIN --commit C --inputs DIR --agent ID
         --issue N --budget-s S [--tier discovery] [--workers 1,8,16,32 [--workers-reason TEXT]]
         [--cpus LIST] [--park LIST] [--bin DIR] [--gamba DIR] [--air DIR] [--stages] [--conversion-team]
-        [--heartbeat] > manifest.json
+        [--heartbeat] [--repetitions N] [--cell-repetitions ROW[:WORKERS]=N ...] > manifest.json
     tools/campaign_manifest.py comparand-arms --row ID --comparand grobx=8 --comparand msolve=32 \
         --runner BIN --commit SHA --inputs DIR --agent ID --issue N --budget-s S [--tier selected]
         > manifest.json
@@ -48,6 +48,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
 import air_chain_corpus  # noqa: E402
+import bench_campaign  # noqa: E402
 import bench_placement  # noqa: E402
 import campaign_record  # noqa: E402
 import corpus_lineage  # noqa: E402
@@ -358,18 +359,34 @@ def instance(row, record, inputs):
                 inputs=dict(record=dict(path=str(out / 'record.json'), sha256=_sha(out / 'record.json'))))
 
 
+def repeat(run, arms, names, repetitions, cells):
+    """Put the job's count in `run`, and the rows with their own in `run.cell_repetitions` (#2728).
+    `cells` is [(row id, worker counts or None for all, count)]; `names` maps a row id to its
+    instance. ValueError for what `bench-job submit` would refuse."""
+    run['repetitions'] = repetitions
+    if cells:
+        unknown = sorted({rid for rid, _, _ in cells} - set(names))
+        if unknown:
+            raise ValueError(f'cell_repetitions: the job reads no row {", ".join(unknown)}')
+        run['cell_repetitions'] = [dict(instances=[names[rid]], **({'workers': workers} if workers else {}),
+                                        repetitions=count) for rid, workers, count in cells]
+    bench_campaign.row_counts(run, sorted({(i, w) for arm in arms for i in arm['instances'] for w in arm['workers']}))
+
+
 NEEDS = {'gamba': '--gamba', 'air-chain': '--air and --bin'}
 
 
 def forced_job(m, rows, matrix, commit, inputs, agent, issue, budget_s, tier='discovery',
                workers=TEAM_SIZES, workers_reason=None, binaries=None, gamba=None, air=None,
-               stages=False, conversion_team=False, cpus=FORCED_CPUS, park=None, heartbeat=False):
+               stages=False, conversion_team=False, cpus=FORCED_CPUS, park=None, heartbeat=False, repetitions=1,
+               cell_repetitions=None):
     """A `bench-job` manifest reading `rows` on every forced arm (#1803). Every arm states the
     tier's limits (plan §5). `stages` adds the stage clocks, which cost 4-12%, so a staged job
     attributes time and is not a timing record. `conversion_team` gives the Wiedemann sequence
     the attempt's workers (`--wiedemann-workers`, #1779) on the converting tasks. `park` makes it a
     whole-box session that leaves those CPUs to every other process (`run.park`, #1795).
-    `heartbeat` has every attempt write its stage heartbeat to the file `bench-job` names (#1907)."""
+    `heartbeat` has every attempt write its stage heartbeat to the file `bench-job` names (#1907).
+    `repetitions` and `cell_repetitions` are `repeat`'s."""
     by_id = {r['id']: r for r in m['rows']}
     unknown = [r for r in rows if r not in by_id]
     if unknown:
@@ -404,8 +421,8 @@ def forced_job(m, rows, matrix, commit, inputs, agent, issue, budget_s, tier='di
                              argv=argv))
     limits = dict(run.pop('limits'), kill_after_seconds=60, live_bytes=None,
                   aggregate_wall_seconds=budget_s, output_bytes=1 << 30)
-    run.update(cpus=cpus, placement='whole-ccd', repetitions=1, interleave='rotate', seeds=[0], retries=0,
-               limits=limits)
+    run.update(cpus=cpus, placement='whole-ccd', interleave='rotate', seeds=[0], retries=0, limits=limits)
+    repeat(run, arms, {rid: name(by_id[rid]) for rid in rows}, repetitions, cell_repetitions)
     if park:
         run.update(session='whole-box', park=park)
     return dict(schema='bench-job-manifest-v1', mode='dev',
@@ -443,13 +460,13 @@ def comparand_flags(m, tier, comparand, output_grace_s=None):
 
 def comparand_job(m, rows, runner, commit, inputs, agent, issue, budget_s, comparands, tier='selected',
                   binaries=None, workers_reason=None, generators=None, gamba=None, air=None,
-                  cpus=FORCED_CPUS, output_grace_s=None):
+                  cpus=FORCED_CPUS, output_grace_s=None, repetitions=1, cell_repetitions=None):
     """A `bench-job` manifest of the comparands' attempts at `rows` (#1907). `comparands` maps
     `grobx` or `msolve` to the worker count it runs at, the one it was fastest at on the rung
     below (plan §5). `runner` is the built `comparand_arm` example; `binaries` names a
     comparand's own binary, looked up on PATH otherwise. Only `T-GB` rows: a converting task's
     comparand route is `tools/external/point_pipeline.py`'s. `output_grace_s` is
-    `comparand_grace`'s."""
+    `comparand_grace`'s, `repetitions` and `cell_repetitions` are `repeat`'s."""
     by_id = {r['id']: r for r in m['rows']}
     unknown = [r for r in rows if r not in by_id]
     if unknown:
@@ -490,8 +507,8 @@ def comparand_job(m, rows, runner, commit, inputs, agent, issue, budget_s, compa
                   + comparand_flags(m, tier, comparand, grace) + ['--binary', f'{{pinned[{comparand}]}}'])))
     limits = dict(run.pop('limits'), wall_seconds=job_wall, kill_after_seconds=60, live_bytes=None,
                   aggregate_wall_seconds=budget_s, output_bytes=1 << 30)
-    run.update(cpus=cpus, placement='whole-ccd', repetitions=1, interleave='rotate', seeds=[0], retries=0,
-               limits=limits)
+    run.update(cpus=cpus, placement='whole-ccd', interleave='rotate', seeds=[0], retries=0, limits=limits)
+    repeat(run, arms, {rid: name(by_id[rid]) for rid in rows}, repetitions, cell_repetitions)
     return dict(schema='bench-job-manifest-v1', mode='dev',
                 context=dict(issue=issue, agent=agent, job=f'comparand-arms-{tier}'),
                 arms=arms, instances=instances, run=run)
@@ -499,6 +516,14 @@ def comparand_job(m, rows, runner, commit, inputs, agent, issue, budget_s, compa
 
 def _counts(text):
     return [int(w) for w in text.split(',') if w]
+
+
+def _cell_repetitions(text):
+    """`ROW[:WORKERS,...]=N` as (row id, [workers] or None, N)."""
+    found = re.fullmatch(r'([^:=]+)(?::(\d+(?:,\d+)*))?=([1-9]\d*)', text)
+    if found is None:
+        raise argparse.ArgumentTypeError(f'{text!r}: ROW=N or ROW:WORKERS,...=N with N at least 1')
+    return found[1], _counts(found[2]) if found[2] else None, int(found[3])
 
 
 def _comparand(text):
@@ -563,6 +588,10 @@ def main():
     others.add_argument('--bin', help='directory holding the built generator examples')
     others.add_argument('--gamba', help='directory holding the gamba fixtures')
     others.add_argument('--air', help='directory holding the pinned Poseidon2 chain AIR export')
+    for job in (arms, others):
+        job.add_argument('--repetitions', type=int, default=1, help='repetitions of every cell (default 1)')
+        job.add_argument('--cell-repetitions', action='append', type=_cell_repetitions, metavar='ROW[:WORKERS]=N',
+                         help="a row's own count, at the worker counts named or at all; repeat for more (#2728)")
     args = parser.parse_args()
     if args.command == 'comparand-arms':
         try:
@@ -571,7 +600,8 @@ def main():
                                 args.budget_s, dict(args.comparand), args.tier,
                                 {'grobx': args.grobx, 'msolve': args.msolve, 'msolve-f4': args.msolve},
                                 args.workers_reason, args.bin,
-                                args.gamba, args.air, args.cpus, args.output_grace_s)
+                                args.gamba, args.air, args.cpus, args.output_grace_s, args.repetitions,
+                                args.cell_repetitions)
         except (ValueError, OSError) as e:
             print(f'campaign_manifest comparand-arms: {e}', file=sys.stderr)
             return 2
@@ -582,7 +612,8 @@ def main():
             job = forced_job(json.loads(MANIFEST.read_text()), args.row, Path(args.matrix).resolve(),
                              args.commit, Path(args.inputs).resolve(), args.agent, args.issue, args.budget_s,
                              args.tier, args.workers, args.workers_reason, args.bin, args.gamba, args.air,
-                             args.stages, args.conversion_team, args.cpus, args.park, args.heartbeat)
+                             args.stages, args.conversion_team, args.cpus, args.park, args.heartbeat,
+                             args.repetitions, args.cell_repetitions)
         except (ValueError, OSError) as e:
             print(f'campaign_manifest arms: {e}', file=sys.stderr)
             return 2
