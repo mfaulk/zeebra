@@ -476,6 +476,7 @@ fn test_synthetic_batches_with_singular_rows_match_design_1() {
                     slow_announcement: seed % 3,
                     slow_publication: 4 * (seed % 4),
                     cancel_after: None,
+                    slow_tail: 0,
                 };
                 for adversary in [None, Some(adversary)] {
                     assert!(
@@ -569,6 +570,7 @@ fn test_banded_claims_match_design_1_on_synthetic_lane_batches() {
                         slow_announcement: seed % 3,
                         slow_publication: 4 * (seed % 4),
                         cancel_after: None,
+                        slow_tail: 0,
                     };
                     for adversary in [None, Some(adversary)] {
                         let banded = batch
