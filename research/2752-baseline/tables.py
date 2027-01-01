@@ -112,6 +112,7 @@ def main_table(path):
         print('Not read yet.')
         return
     records = T.load(path)
+    T.TITLES = dict(TITLES)
     for group, _ in TITLES:
         T.block(records, group)
 
