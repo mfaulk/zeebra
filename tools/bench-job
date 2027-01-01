@@ -439,13 +439,18 @@ def validate(m):
 
 
 def expand(m):
-    """The plan: instances x workers x seeds in turn, arms rotated one place per repetition."""
+    """The plan: instances x workers x seeds in turn, arms rotated one place per repetition. A
+    row runs `run.repetitions` times, or its `run.cell_repetitions` count (#2728)."""
     run = m['run']
     rows = [(dict(instance=i['name'], workers=w, seed=s), arms)
             for i in m['instances'] for w in run['workers'] for s in run.get('seeds', [0])
             if (arms := [a['name'] for a in m['arms'] if w in a.get('workers', run['workers'])
                          and i['name'] in a.get('instances', [i['name']])])]
-    return [dict(row, rep=rep, arm=arm) for rep, row, arm in campaign.plan(rows, run['repetitions'])]
+    try:
+        per_cell = campaign.row_counts(run, [(row['instance'], row['workers']) for row, _ in rows])
+    except ValueError as e:
+        raise JobError(f'manifest: {e}') from None
+    return [dict(row, rep=rep, arm=arm) for rep, row, arm in campaign.plan(rows, per_cell)]
 
 
 def attempt_id(job_id, index, try_):
