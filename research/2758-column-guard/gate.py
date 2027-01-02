@@ -56,6 +56,9 @@ JOBS = {
                          ('seed', C.WIDE, [32], PAIR, lambda: [S1])]),
     # Bilinear 8x8 at BabyBear at 32 workers, two pairs, for its clock and peak (451 s an arm on Z0).
     'b8': (2, 2000, 3630, [('b8', B8, [32], PAIR, lambda: [C.B8])]),
+    # Re-read, staged after `ab`: busy SMT siblings flagged all ten of its attempts at 32 workers.
+    'ab32-reread': (5, 300, 270, [('wide', C.WIDE, [32], PAIR, lambda: [C.BB]),
+                                  ('seed', C.WIDE, [32], PAIR, lambda: [S1])]),
 }
 ORDER = list(JOBS)
 
