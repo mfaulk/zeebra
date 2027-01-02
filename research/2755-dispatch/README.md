@@ -38,6 +38,8 @@ committed and pushed before its first attempt.
 - The screen left six 32-worker cells short of three clean pairs (8 of 432 attempts flagged).
   `reread.py` (#2754's, with this study's paths) wrote `screen-reread` from the screen's records,
   committed before it ran. No attempt of the re-projection, the A/B or the staged read was flagged.
+- `cand` was measured at `484ba8196` (tag `measured/2755-dispatch`). The branch was then rebased onto
+  #2768, which touches only the signature engine's ranked pass, so the rebased code commit has a new hash.
 
 ## Files
 
