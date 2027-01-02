@@ -6,14 +6,14 @@
 
 **Measured at:** candidate `5e911b818d4034e98be2628b8055cc2fcba6af27` (`l0` SHA-256 `0e4d627c…caa6`) against Z0 = tag `v0.13.0`, `8e34a8d0542903af8c7d6d39fb2be3ebd24477b1` (`l0` `59cf4c56…e2f4`, package A's build). Both `m34_matrix --release --locked`, no feature (thin LTO, 16 codegen units), through `tools/guard_protocol.py build`. Bench host (Threadripper PRO 5995WX), publication mode, CPUs 8–39, 2027-01-01, jobs `40ebe55be1f3` (pairs), `5329bdb280ac` (8×8), `36c285c9ae96`, `06b55b8d3212` and `40a27ae686af` (guard screen and its re-reads), 1.90 P620 hours of attempts (D's ledger 2.34 of 3 with #2756's 0.44, `tools/bench-job hours D=2756,2772`). Records: [`research/2772-dense-band/`](../../research/2772-dense-band/README.md), tables in [`tables.md`](../../research/2772-dense-band/tables.md).
 
-**Issue:** #2772, from #2756 (`m49-d-mq14.md`, PR #2775), under the M49 tracker #2760. Plan: [`MILESTONE-EVERY-CELL.md`](../MILESTONE-EVERY-CELL.md) §3 D, adoption by §4.
+**Issue:** #2772, from #2756 ([`m49-d-mq14.md`](m49-d-mq14.md)), under the M49 tracker #2760. Plan: [`MILESTONE-EVERY-CELL.md`](../MILESTONE-EVERY-CELL.md) §3 D, adoption by §4.
 
 ## 1. The change
 
 `SigF4Options::band_min_sparse_percent` (a `SignatureTuning` field, so the default route reads
 it) set the share of a reducer block's entries that must sit in rows stored sparse before the
 four-row band (#1607) sweeps a lane batch. At 50 it refused every dense MQ-14 batch: the band swept
-127 of 96,535 rows at one worker (`m49-d-mq14.md` §1, PR #2775). The rule rested on the
+127 of 96,535 rows at one worker ([`m49-d-mq14.md`](m49-d-mq14.md) §1). The rule rested on the
 premise that a dense pivot read costs a band as many vector steps a product as one row. On this
 host the one-row pass over dense pivots is bound by memory, and the band reads each pivot entry
 once for four targets, so it cut elimination 1.65× and 1.78× in #2756's development pair.

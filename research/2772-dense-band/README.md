@@ -4,7 +4,7 @@ Records for [`docs/research/m49-d-dense-band.md`](../../docs/research/m49-d-dens
 is `docs/MILESTONE-EVERY-CELL.md` §3 D and §4.
 
 - **Z0:** tag `v0.13.0`, `8e34a8d0542903af8c7d6d39fb2be3ebd24477b1`, package A's three links
-  (`build-z0.json`, copied from `research/2752-baseline/` on PR #2764): `l0` `59cf4c56…e2f4`. Not
+  (`build-z0.json`, copied from `research/2752-baseline/`): `l0` `59cf4c56…e2f4`. Not
   rebuilt here. Its layout floor is A's (`floor-z0.json`, copied from the same place).
 - **cand:** `5e911b818d4034e98be2628b8055cc2fcba6af27`, this branch's change alone
   (`band_min_sparse_percent` 50 → 0), in three links from
