@@ -50,6 +50,9 @@ def binary(which):
 JOBS = {
     # The AIR chain's basis at heights 1-4 at 1, 8 and 32 workers, three pairs.
     'ab': (3, 1300, 630, [('air', AIR, [1, 8, 32], PAIR, lambda: list(C.F4.AIR))]),
+    # Re-read, staged after `ab`: busy SMT siblings and off-median bench clocks flagged 17 of its
+    # 72 attempts, leaving six of the eight 8- and 32-worker cells short of three clean pairs.
+    'ab-reread': (2, 600, 630, [('air', AIR, [8, 32], PAIR, lambda: list(C.F4.AIR))]),
 }
 ORDER = list(JOBS)
 
