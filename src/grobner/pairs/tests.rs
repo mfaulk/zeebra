@@ -1,6 +1,6 @@
 use super::{
-    are_relatively_prime, divides, leading_monomials, CriterionCounts, CriticalPair, PairCriteria,
-    PairQueue, PairSchedule,
+    are_relatively_prime, blocks_pair, divides, leading_monomials, CriterionCounts, CriticalPair,
+    PairCriteria, PairQueue, PairSchedule,
 };
 use crate::{fields::Zp13, poly::MonomialOrder, Monomial, MultivariatePolynomial};
 
@@ -1218,18 +1218,18 @@ fn test_the_default_schedule_is_the_baseline() {
 
 /// #1935: the pair update counts its own work, each figure derived by hand from the published
 /// steps on `x^2, y^2, x*y, x*y^2`. Since #2201 an update forms an lcm only for a lead that shares
-/// a variable with the new one; in few variables (here three) a blocking test also forms the
-/// blocker's lcm with the new lead, as before #1936, and in many it does not.
+/// a variable with the new one; since #2767 a blocking test forms none at any width, as it tests
+/// the blocker's lead against the candidate's lcm directly.
 ///
 /// - `y^2`: coprime to `x^2`, so no lcm; F discards the pair. Two coprimality tests.
-/// - `x*y`: two lcms and two blocking lcms; M tests `y^2` against `x^2*y` and `x^2` against `x*y^2`, both survive.
+/// - `x*y`: two lcms; M tests `y^2` against `x^2*y` and `x^2` against `x*y^2`, both survive.
 ///   Four coprimality tests.
 /// - `x*y^2`: B tests both pending lcms in full and keeps the pair whose lcm `x*y^2` divides,
 ///   since `lcm(y^2, x*y^2)` equals it (one witness lcm); M forms three lcms. It blocks the pair
-///   with `x^2` after one test (a blocking lcm, and one more to see the block is strict). The pair
-///   with `y^2` meets `x*y`'s equal lcm (a blocking lcm, one more to find the tie, and a
-///   coprimality test), which leaves the class to the older `y^2` (#2511), so the pair with `x*y`
-///   is blocked by it after one test (a blocking lcm). Five coprimality tests.
+///   with `x^2` after one test (and one lcm to see the block is strict). The pair with `y^2`
+///   meets `x*y`'s equal lcm (one lcm to find the tie, and a coprimality test), which leaves the
+///   class to the older `y^2` (#2511), so the pair with `x*y` is blocked by it after one test.
+///   Five coprimality tests.
 #[test]
 fn test_the_pair_update_counts_its_work() {
     let leads = vec![
@@ -1246,7 +1246,7 @@ fn test_the_pair_update_counts_its_work() {
     let work = queue.update_counts();
     assert_eq!(work.updates, 3);
     assert_eq!(work.pairs_inserted, 3);
-    assert_eq!(work.lcms, 13);
+    assert_eq!(work.lcms, 8);
     assert_eq!(work.divisibility_tests, 7);
     assert_eq!(work.coprimality_tests, 11);
     assert_eq!(work.prefiltered, 0);
@@ -1279,6 +1279,39 @@ fn test_a_relatively_prime_update_forms_no_lcm() {
     assert_eq!(work.pairs_inserted, 0);
     assert_eq!(work.lcms, 0);
     assert_eq!(work.divisibility_tests, 0);
+}
+
+/// #2767: criterion M's blocking test answers as `divides` at every width class, with the one
+/// exceeding exponent placed at each position (the overlapped tail group included) and with none.
+#[test]
+fn test_the_blocking_test_agrees_with_divides_at_every_width() {
+    fn check<const N: usize>() {
+        let lcm = Monomial::<N>::new(&[2; N]);
+        assert!(blocks_pair(&lcm, &lcm), "N = {N}, equal");
+        for position in 0..N {
+            for exponent in [0, 1, 2, 3] {
+                let mut exponents = [1u32; N];
+                exponents[position] = exponent;
+                let other = Monomial::<N>::new(&exponents);
+                assert_eq!(
+                    blocks_pair(&other, &lcm),
+                    divides(&other, &lcm),
+                    "N = {N}, exponent {exponent} at {position}"
+                );
+            }
+        }
+    }
+    check::<1>();
+    check::<3>();
+    check::<4>();
+    check::<5>();
+    check::<7>();
+    check::<16>();
+    check::<17>();
+    check::<31>();
+    check::<32>();
+    check::<33>();
+    check::<130>();
 }
 
 /// The published Gebauer–Möller update as it stood before #1936, forming every lcm where the
@@ -1332,7 +1365,8 @@ fn reference_update<const N: usize>(
 }
 
 /// #1936: the update holds the same pending pairs and discards the same number as the published
-/// one after every element, over random leads in four and in 130 variables (the second folds
+/// one after every element, over random leads at every width class of the blocking test (below
+/// four, four-lane up to 32 with and without a partial tail, and the wide form, whose 130 folds
 /// the support mask), with and without the product criterion.
 #[test]
 fn test_the_pair_update_matches_the_published_one() {
@@ -1381,7 +1415,14 @@ fn test_the_pair_update_matches_the_published_one() {
     }
     let mut prefiltered = 0;
     for seed in 0..12 {
+        prefiltered += check::<3>(seed, 2);
         prefiltered += check::<4>(seed, 2);
+        prefiltered += check::<7>(seed, 2);
+        prefiltered += check::<16>(seed, 2);
+        prefiltered += check::<17>(seed, 3);
+        prefiltered += check::<31>(seed, 3);
+        prefiltered += check::<32>(seed, 3);
+        prefiltered += check::<33>(seed, 3);
         prefiltered += check::<130>(seed, 3);
     }
     assert!(prefiltered > 0, "no test was decided by a prefilter");

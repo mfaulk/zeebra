@@ -260,12 +260,29 @@ fn divides_blocked<const N: usize>(a: &Monomial<N>, b: &Monomial<N>) -> bool {
     a[split..].iter().zip(&b[split..]).all(|(x, y)| x <= y)
 }
 
-/// Up to this many variables, criterion M blocks with `lcm(LM h, LM o) | lcm(LM h, LM g)` formed in
-/// full, as before #1936; above it, with `LM o | lcm(LM h, LM g)` (#2201). The two are the same
-/// test. With a handful of variables the compiler turns the first into straight-line vector code
-/// that beats the second on the bench host (Cyclic-7: 15 ms of pair update against 18); with
-/// hundreds it is the second that wins (AIR chain 1: 430 ms against 380).
-const FORMED_LCM_BLOCKING_MAX_VARIABLES: usize = 16;
+/// Up to this many variables, criterion M's blocking test compares four exponents at a time with no
+/// early exit ([`divides_four_lane`], #2767); above it, 16 at a time ([`divides_blocked`], #2201).
+/// Both test `LM o | lcm(LM h, LM g)`, which is the same test as `lcm(LM h, LM o) | lcm(LM h, LM g)`
+/// and forms no lcm. Until #2767, up to 16 variables formed that lcm in full (Cyclic-7 on the bench
+/// host: 15 ms of pair update against 18 for an earlier direct test).
+const FOUR_LANE_BLOCKING_MAX_VARIABLES: usize = 32;
+
+/// [`divides`] over groups of four `u32` exponents, with no early exit; the last group overlaps the
+/// one before it for a partial tail, since testing an exponent twice leaves the conjunction
+/// unchanged. Needs `N >= 4` (#2205, #2767).
+#[inline]
+fn divides_four_lane<const N: usize>(a: &Monomial<N>, b: &Monomial<N>) -> bool {
+    const LANES: usize = 4;
+    let (a, b) = (a.exponents(), b.exponents());
+    let mut ok = [true; LANES];
+    for group in 0..N.div_ceil(LANES) {
+        let start = (LANES * group).min(N - LANES);
+        for lane in 0..LANES {
+            ok[lane] &= a[start + lane] <= b[start + lane];
+        }
+    }
+    ok.into_iter().fold(true, |x, y| x & y)
+}
 
 /// #2511: whether `other`, which blocks the pair with lcm `lcm` under criterion M, does so only by
 /// an equal lcm with a lead not coprime to `lead_h`. Such a pair, not yet examined, leaves the
@@ -287,15 +304,13 @@ fn ties_without_coprimality<const N: usize>(
     !are_relatively_prime(lead_h, other)
 }
 
-/// Whether the lead `other` blocks the pair with lcm `lcm`, for the new lead `lead_h` (criterion M).
+/// Whether the lead `other` blocks the pair with lcm `lcm` (criterion M): whether it divides it.
 #[inline(always)]
-fn blocks_pair<const N: usize>(
-    lead_h: &Monomial<N>,
-    other: &Monomial<N>,
-    lcm: &Monomial<N>,
-) -> bool {
-    if N <= FORMED_LCM_BLOCKING_MAX_VARIABLES {
-        divides(&Monomial::lcm(lead_h, other), lcm)
+fn blocks_pair<const N: usize>(other: &Monomial<N>, lcm: &Monomial<N>) -> bool {
+    if N < 4 {
+        divides(other, lcm)
+    } else if N <= FOUR_LANE_BLOCKING_MAX_VARIABLES {
+        divides_four_lane(other, lcm)
     } else {
         divides_blocked(other, lcm)
     }
@@ -1414,7 +1429,7 @@ impl<const N: usize> PairQueue<N> {
             let mut blocked = false;
             for other in (existing + 1)..added {
                 tests += 1;
-                if blocks_pair(&lead_h, &leads[other], &lcm)
+                if blocks_pair(&leads[other], &lcm)
                     && !ties_without_coprimality(
                         &lead_h,
                         &leads[other],
@@ -1430,7 +1445,7 @@ impl<const N: usize> PairQueue<N> {
             if !blocked {
                 for &other in &accepted {
                     tests += 1;
-                    if blocks_pair(&lead_h, &leads[other], &lcm) {
+                    if blocks_pair(&leads[other], &lcm) {
                         blocked = true;
                         break;
                     }
@@ -1463,13 +1478,8 @@ impl<const N: usize> PairQueue<N> {
         let work = &mut self.update_counts;
         work.candidates += added;
         work.pairs_inserted += inserted;
-        // A formed-lcm blocking test forms one lcm per test.
-        let blocking_lcms = if N <= FORMED_LCM_BLOCKING_MAX_VARIABLES {
-            tests
-        } else {
-            0
-        };
-        work.lcms += lcms + blocking_lcms + b_lcms.get();
+        // A blocking test forms no lcm (#2767).
+        work.lcms += lcms + b_lcms.get();
         work.divisibility_tests += tests + full.get();
         work.coprimality_tests += coprimality;
         work.prefiltered += decided.get();
