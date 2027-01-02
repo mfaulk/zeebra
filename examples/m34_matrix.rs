@@ -1055,8 +1055,71 @@ struct Record {
     /// Decimal, so the 254- and 255-bit pairing scalar fields (#1189) are records too.
     characteristic: String,
     variables: Vec<String>,
-    /// Coefficients as decimal residues, read into the field by [`from_decimal`].
-    equations: Vec<Vec<(String, Vec<u32>)>>,
+    /// Coefficients as decimal residues, read into the field by [`from_decimal`], and each
+    /// monomial's nonzero exponents as (variable, exponent): a record's dense vectors would be
+    /// held twice beside the system, once here and once in it (#2773).
+    equations: Vec<Vec<(String, Vec<(u32, u32)>)>>,
+}
+
+/// The nonzero entries of a dense exponent vector.
+#[cfg(test)]
+fn sparse_exponents(dense: &[u32]) -> Vec<(u32, u32)> {
+    (0u32..)
+        .zip(dense)
+        .filter(|&(_, &e)| e != 0)
+        .map(|(v, &e)| (v, e))
+        .collect()
+}
+
+/// A record's `exponents` text, `[e, e, ...]` already checked as JSON, as its nonzero entries.
+/// Read byte by byte: it is most of a dense record's text.
+fn read_exponents(text: &str, width: usize) -> Result<Vec<(u32, u32)>, &'static str> {
+    let inner = text.strip_prefix('[').and_then(|t| t.strip_suffix(']'));
+    let inner = inner.ok_or("bad exponent")?.trim_ascii().as_bytes();
+    let mut sparse = Vec::new();
+    let mut count = 0u32;
+    let mut at = 0;
+    while at < inner.len() {
+        if count > 0 {
+            // Checked JSON: whitespace, then the comma, then whitespace.
+            at += inner[at..]
+                .iter()
+                .take_while(|b| b.is_ascii_whitespace())
+                .count()
+                + 1;
+            at += inner[at..]
+                .iter()
+                .take_while(|b| b.is_ascii_whitespace())
+                .count();
+        }
+        let digits = inner[at..]
+            .iter()
+            .take_while(|b| b.is_ascii_digit())
+            .count();
+        let mut e = 0u32;
+        for &d in &inner[at..at + digits] {
+            e = e
+                .checked_mul(10)
+                .and_then(|e| e.checked_add(u32::from(d - b'0')))
+                .ok_or("bad exponent")?;
+        }
+        if digits == 0
+            || inner
+                .get(at + digits)
+                .is_some_and(|b| !b",\t\n\r ".contains(b))
+        {
+            return Err("bad exponent");
+        }
+        if e != 0 {
+            sparse.push((count, e));
+        }
+        count += 1;
+        at += digits;
+    }
+    if count as usize != width {
+        return Err("exponent vector of the wrong length");
+    }
+    Ok(sparse)
 }
 
 /// The element of `F` congruent to the non-negative decimal `digits`, of any width.
@@ -1074,8 +1137,18 @@ fn from_decimal<F: FiniteField>(digits: &str) -> Result<F, String> {
     Ok(value)
 }
 
+/// The record `id` in a catalog's text.
+///
+/// Every record's `equations` is checked and stepped over rather than built as a tree, and only
+/// `id`'s is read, term by term, into [`Record::equations`]. A tree of the AIR chain's dense
+/// exponent vectors took about 12 bytes per byte of text, 30 GB at height 4 (#2773).
 fn find_record(catalog: &str, id: &str) -> Result<Record, String> {
-    let records = Json::parse(catalog).map_err(|e| format!("catalog is not JSON: {e:?}"))?;
+    let mut diverted = Vec::new();
+    let records = Json::parse_diverting(catalog, "equations", |text| {
+        diverted.push(text);
+        Json::size(diverted.len() - 1)
+    })
+    .map_err(|e| format!("catalog is not JSON: {e:?}"))?;
     let record = records
         .items()
         .iter()
@@ -1106,8 +1179,18 @@ fn find_record(catalog: &str, id: &str) -> Result<Record, String> {
         .iter()
         .map(|v| v.as_str().map(str::to_string).ok_or("non-string variable"))
         .collect::<Result<Vec<_>, _>>()?;
+    let equations_text = record
+        .get("equations")
+        .and_then(Json::as_int)
+        .map_or("[]", |i| diverted[i as usize]);
+    let mut exponent_texts = Vec::new();
+    let equations_json = Json::parse_diverting(equations_text, "exponents", |text| {
+        exponent_texts.push(text);
+        Json::size(exponent_texts.len() - 1)
+    })
+    .map_err(|e| format!("{id}: equations are not JSON: {e:?}"))?;
     let mut equations = Vec::new();
-    for equation in record.get("equations").map_or(&[][..], Json::items) {
+    for equation in equations_json.items() {
         let mut terms = Vec::new();
         for term in equation.items() {
             let coefficient = match term.get("coefficient").map(Json::items) {
@@ -1120,16 +1203,12 @@ fn find_record(catalog: &str, id: &str) -> Result<Record, String> {
                 }
                 _ => return Err(format!("{id}: a prime-field coefficient is one integer")),
             };
-            let exponents = term
+            let text = term
                 .get("exponents")
-                .map_or(&[][..], Json::items)
-                .iter()
-                .map(|e| e.as_int().and_then(|e| u32::try_from(e).ok()))
-                .collect::<Option<Vec<u32>>>()
-                .ok_or(format!("{id}: bad exponent"))?;
-            if exponents.len() != variables.len() {
-                return Err(format!("{id}: exponent vector of the wrong length"));
-            }
+                .and_then(Json::as_int)
+                .map_or("[]", |i| exponent_texts[i as usize]);
+            let exponents =
+                read_exponents(text, variables.len()).map_err(|e| format!("{id}: {e}"))?;
             terms.push((coefficient, exponents));
         }
         equations.push(terms);
@@ -1149,13 +1228,20 @@ fn find_record(catalog: &str, id: &str) -> Result<Record, String> {
 fn polynomials<const N: usize, F: FiniteField>(
     record: &Record,
 ) -> Vec<MultivariatePolynomial<N, F>> {
+    let mut dense = vec![0u32; record.variables.len()];
     record
         .equations
         .iter()
         .map(|terms| {
             let terms: Vec<(F, Monomial<N>)> = terms
                 .iter()
-                .map(|(c, e)| (from_decimal(c).expect("validated"), Monomial::new(e)))
+                .map(|(c, e)| {
+                    dense.fill(0);
+                    for &(v, x) in e {
+                        dense[v as usize] = x;
+                    }
+                    (from_decimal(c).expect("validated"), Monomial::new(&dense))
+                })
                 .collect();
             MultivariatePolynomial::new(&terms)
         })
@@ -3439,8 +3525,11 @@ fn main() {
     {
         panic!("{problem}");
     }
-    let catalog = std::fs::read_to_string(&args.catalog).unwrap_or_else(|e| panic!("{e}"));
-    let record = find_record(&catalog, &args.id).unwrap_or_else(|e| panic!("{e}"));
+    // The catalog's text is dropped before the system is built beside the record (#2773).
+    let record = {
+        let catalog = std::fs::read_to_string(&args.catalog).unwrap_or_else(|e| panic!("{e}"));
+        find_record(&catalog, &args.id).unwrap_or_else(|e| panic!("{e}"))
+    };
     if let Some(path) = &args.heartbeat {
         zeebra::grobner::stage_heartbeat::start(path, args.heartbeat_interval)
             .unwrap_or_else(|e| panic!("--heartbeat {path}: {e}"));
@@ -3565,7 +3654,7 @@ fn team_idle_preserves_the_digest_and_accounts_for_both_engines() {
         .map(|p| {
             p.terms()
                 .iter()
-                .map(|(m, c)| (c.to_string(), m.exponents().to_vec()))
+                .map(|(m, c)| (c.to_string(), sparse_exponents(m.exponents())))
                 .collect()
         })
         .collect();
@@ -4318,7 +4407,7 @@ mod tests {
             .map(|p| {
                 p.terms()
                     .iter()
-                    .map(|(m, c)| (c.to_string(), m.exponents().to_vec()))
+                    .map(|(m, c)| (c.to_string(), sparse_exponents(m.exponents())))
                     .collect()
             })
             .collect();
@@ -5351,7 +5440,7 @@ mod tests {
             .map(|i| {
                 let mut exponents = vec![0; 26];
                 exponents[i] = 1;
-                vec![("1".to_string(), exponents)]
+                vec![("1".to_string(), sparse_exponents(&exponents))]
             })
             .collect();
         let record = Record {
@@ -6656,5 +6745,106 @@ mod narrow_tests {
             .collect();
         let error = solve(&record, &parse_args(&raw).unwrap()).unwrap_err();
         assert!(error.contains("--features m34-narrow-shapes"), "{error}");
+    }
+}
+
+/// #2773: the streamed catalog read against the whole-tree read it replaced.
+#[cfg(test)]
+mod catalog_read_tests {
+    use super::*;
+
+    /// The read before #2773: the whole catalog as one `Json` tree, every exponent a value.
+    fn tree_read(catalog: &str, id: &str) -> (String, Vec<Vec<(String, Vec<u32>)>>) {
+        let records = Json::parse(catalog).unwrap();
+        let record = records
+            .items()
+            .iter()
+            .find(|r| r.get("id").and_then(Json::as_str) == Some(id))
+            .unwrap();
+        let equations = record
+            .get("equations")
+            .unwrap()
+            .items()
+            .iter()
+            .map(|equation| {
+                equation
+                    .items()
+                    .iter()
+                    .map(|term| {
+                        let c = term.get("coefficient").unwrap().items()[0]
+                            .as_str()
+                            .unwrap();
+                        let e = term.get("exponents").unwrap().items();
+                        let e = e.iter().map(|e| e.as_int().unwrap() as u32).collect();
+                        (c.to_string(), e)
+                    })
+                    .collect()
+            })
+            .collect();
+        let digest = record
+            .get("normalized_input_digest")
+            .unwrap()
+            .as_str()
+            .unwrap();
+        (digest.to_string(), equations)
+    }
+
+    fn system(equations: &[Vec<(String, Vec<u32>)>]) -> Vec<MultivariatePolynomial<3, BabyBear>> {
+        equations
+            .iter()
+            .map(|terms| {
+                let terms: Vec<_> = terms
+                    .iter()
+                    .map(|(c, e)| (from_decimal(c).unwrap(), Monomial::new(e)))
+                    .collect();
+                MultivariatePolynomial::new(&terms)
+            })
+            .collect()
+    }
+
+    /// Python's `json.dump` spacing, a neighbour record first, and the two term keys in either
+    /// order: the same system and digest as the tree read.
+    const CATALOG: &str = r#"[{"schema": "corpus-instance-v1", "id": "other@babybear",
+        "order": "grevlex", "variables": ["y"], "normalized_input_digest": "ffff",
+        "field": {"characteristic": "2013265921", "extension_degree": 1},
+        "equations": [[{"exponents": [9], "coefficient": ["5"]}]]},
+      {"schema": "corpus-instance-v1", "id": "chain@babybear",
+        "field": {"characteristic": "2013265921", "extension_degree": 1, "defining_polynomial": []},
+        "variables": ["x_0", "x_1", "x_2"], "order": "grevlex", "task": "T-GB",
+        "equations": [[{"exponents": [2, 0, 0], "coefficient": ["3"]},
+                       {"coefficient": ["2013265920"], "exponents": [ 0 , 1 , 0 ]}],
+                      [{"exponents": [0, 7, 1], "coefficient": ["1"]},
+                       {"exponents": [0, 0, 0], "coefficient": ["123456789012345678901234567890"]}],
+                      []],
+        "normalized_input_digest": "a41378d9a1cba6ac"}]"#;
+
+    #[test]
+    fn the_streamed_read_gives_the_tree_reads_system_and_digest() {
+        let record = find_record(CATALOG, "chain@babybear").unwrap();
+        let (digest, equations) = tree_read(CATALOG, "chain@babybear");
+        assert_eq!(record.digest, digest);
+        assert_eq!(record.variables, ["x_0", "x_1", "x_2"]);
+        assert_eq!(record.characteristic, "2013265921");
+        assert_eq!(polynomials::<3, BabyBear>(&record), system(&equations));
+        assert_eq!(polynomials::<3, BabyBear>(&record).len(), 3);
+    }
+
+    #[test]
+    fn the_streamed_read_refuses_what_the_tree_read_refused() {
+        let wrong = |from: &str, to: &str| {
+            let catalog = CATALOG.replacen(from, to, 1);
+            find_record(&catalog, "chain@babybear").unwrap_err()
+        };
+        assert!(wrong("[2, 0, 0]", "[2, 0]").contains("wrong length"));
+        assert!(wrong("[2, 0, 0]", "[2, 0, -1]").contains("bad exponent"));
+        assert!(wrong("[2, 0, 0]", "[2, 0, 4294967296]").contains("bad exponent"));
+        assert!(wrong("[2, 0, 0]", "[2, 0, \"0\"]").contains("bad exponent"));
+        assert!(wrong("[2, 0, 0]", "[2, 0, 0.5]").contains("not JSON"));
+        assert!(wrong(r#"["3"]"#, r#"["3", "1"]"#).contains("one integer"));
+        assert!(wrong(r#"["3"]"#, r#"["-3"]"#).contains("decimal residue"));
+        assert!(wrong("[[{", "[[,{").contains("not JSON"));
+        assert!(find_record(CATALOG, "absent@babybear")
+            .unwrap_err()
+            .contains("no record"));
     }
 }
