@@ -9,7 +9,7 @@ is `docs/MILESTONE-EVERY-CELL.md` §3 D and §4.
 - **cand:** `5e911b818d4034e98be2628b8055cc2fcba6af27`, this branch's change alone
   (`band_min_sparse_percent` 50 → 0), in three links from
   `python3 tools/guard_protocol.py build 5e911b81… --tree cand --dir /buildcache/cargo-target/zeebra-2772/layout-cand`
-  (`build-cand.json`): `l0` `0e4d627c…caa6`, `l1` `a62c8696…301f`, `l2` `4d83d3d2…4f20`, all pinned.
+  (`build-cand.json`, tag `measured/2772-dense-band`, since the branch was rebased after the build): `l0` `0e4d627c…caa6`, `l1` `a62c8696…301f`, `l2` `4d83d3d2…4f20`, all pinned.
   Both trees are `m34_matrix` built `--release --locked` with no feature, thin LTO, 16 codegen units.
 - **Ledger:** 1.90 P620 hours of attempts: `pairs` 0.66, `b8x8` 0.52, the screen and its re-reads
   0.71. D's total is 2.34 of its 3 with #2756's 0.44 (`tools/bench-job hours D=2756,2772`).
