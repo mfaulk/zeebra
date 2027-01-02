@@ -484,20 +484,57 @@ pub fn signature_route<const N: usize, F: FiniteField>(
     })
 }
 
-/// #2642: the input's features, in one pass over each monomial's nonzero exponents
-/// ([`Monomial::support`], which skips zeros sixteen at a time). A top-degree term pays a second
-/// nonzero pass for the top variables, which the first cannot mark before it knows the term's
-/// total degree. Bit-identical to the three full-width walks this replaced; the reference is
-/// kept as [`scan_features_reference`] in the tests.
+/// #2755: under this many exponents in all (terms × `N`) the scan runs on the calling thread. It
+/// reads about one exponent a tenth of a nanosecond, so this is about half a millisecond of scan,
+/// several times a team's start.
+const SCAN_TEAM_MIN_EXPONENTS: usize = 1 << 22;
+
+/// The input's features. Bit-identical to the three full-width walks #2642 replaced; the
+/// reference is kept as `reference_scan` in the tests.
 fn scan_features<const N: usize, F: FiniteField>(
     generators: &[MultivariatePolynomial<N, F>],
     workers: usize,
     field_bits: u32,
 ) -> DispatchFeatures {
+    scan_features_on(generators, workers, field_bits, SCAN_TEAM_MIN_EXPONENTS)
+}
+
+/// [`scan_features`], on a team of `workers` once the input holds `team_min_exponents`
+/// exponents. On a wide ring the scan is a read of every exponent from memory (#2753 §4: 0.6 ns a
+/// term and variable on the AIR chain), so each generator is read once ([`GeneratorScan::of`]),
+/// a team reads generators side by side, and the merge in generator order sees only each
+/// generator's variables and products.
+fn scan_features_on<const N: usize, F: FiniteField>(
+    generators: &[MultivariatePolynomial<N, F>],
+    workers: usize,
+    field_bits: u32,
+    team_min_exponents: usize,
+) -> DispatchFeatures {
+    let nonzero: Vec<&MultivariatePolynomial<N, F>> =
+        generators.iter().filter(|p| !p.is_zero()).collect();
+    let exponents = nonzero
+        .iter()
+        .map(|p| p.terms().len())
+        .sum::<usize>()
+        .saturating_mul(N);
+    let scans = if workers > 1 && nonzero.len() > 1 && exponents >= team_min_exponents {
+        F::run_concurrent(ScanJob {
+            generators: &nonzero,
+            workers,
+        })
+        .unwrap_or_else(|job| {
+            job.generators
+                .iter()
+                .map(|&p| GeneratorScan::of(p))
+                .collect()
+        })
+    } else {
+        nonzero.iter().map(|&p| GeneratorScan::of(p)).collect()
+    };
     let mut used = [false; N];
     // Variables with a pure power in some top form; a nonzero constant covers them all.
     let mut covered = [false; N];
-    let mut degrees = Vec::with_capacity(generators.len());
+    let mut degrees = Vec::with_capacity(scans.len());
     let mut unit = (F::ONE + F::ONE).is_zero();
     let mut blocks = Blocks::<N>::new();
     let mut features = DispatchFeatures {
@@ -505,49 +542,25 @@ fn scan_features<const N: usize, F: FiniteField>(
         field_bits,
         ..DispatchFeatures::default()
     };
-    for p in generators.iter().filter(|p| !p.is_zero()) {
+    for scan in scans {
+        let degree = scan.degree;
         features.generators += 1;
-        features.terms += p.terms().len();
-        let degree = p.degree();
+        features.terms += scan.terms;
         if degree == 0 {
             covered = [true; N];
         }
-        unit = unit && p.terms().values().all(|c| *c == F::ONE);
-        let mut holds = [false; N];
-        let mut top = [false; N];
-        for m in p.terms().keys() {
-            let mut total = 0u64;
-            let mut nonzeros = 0u32;
-            let mut first = None;
-            let mut second = None;
-            for (k, e) in m.support() {
-                total += u64::from(e);
-                holds[k] = true;
-                nonzeros += 1;
-                match nonzeros {
-                    1 => first = Some((k, e)),
-                    2 => second = Some((k, e)),
-                    _ => {}
-                }
-            }
-            match (first, second, nonzeros > 2) {
-                (Some((k, e)), None, _) => {
-                    covered[k] |= u64::from(e) == degree;
-                    blocks.split &= e != 2;
-                }
-                (Some((a, 1)), Some((b, 1)), false) => blocks.apart(a, b),
-                _ => {}
-            }
-            if total == degree {
-                for (k, _) in m.support() {
-                    top[k] = true;
-                }
-            }
+        unit = unit && scan.unit;
+        for &k in &scan.covers {
+            covered[k as usize] = true;
         }
-        features.generator_variables += holds.iter().filter(|&&h| h).count();
-        features.top_variables += top.iter().filter(|&&h| h).count();
-        for (seen, held) in used.iter_mut().zip(holds) {
-            *seen |= held;
+        blocks.split &= !scan.square;
+        for &(a, b) in &scan.products {
+            blocks.apart(a as usize, b as usize);
+        }
+        features.generator_variables += scan.holds.len();
+        features.top_variables += scan.top_variables;
+        for &k in &scan.holds {
+            used[k as usize] = true;
         }
         features.linear_generators += usize::from(degree == 1);
         degrees.push(degree);
@@ -567,6 +580,112 @@ fn scan_features<const N: usize, F: FiniteField>(
         .map(|&d| monomials_up_to_degree(features.variables, d))
         .fold(0, u64::saturating_add);
     features
+}
+
+/// What the merge in [`scan_features_on`] needs of one nonzero generator.
+struct GeneratorScan {
+    terms: usize,
+    degree: u64,
+    /// Every coefficient is one.
+    unit: bool,
+    /// The variables it holds, ascending.
+    holds: Vec<u32>,
+    /// Variables its top-degree form holds.
+    top_variables: usize,
+    /// Variables with a pure power of the generator's degree.
+    covers: Vec<u32>,
+    /// Some term is the square of one variable.
+    square: bool,
+    /// `(a, b)` for each term `x_a x_b`, `a < b`, in term order.
+    products: Vec<(u32, u32)>,
+}
+
+impl GeneratorScan {
+    /// One pass over each monomial's nonzero exponents (`Monomial::support`, which skips zeros
+    /// sixteen at a time). The degree is known only at the end, so each term's variables are kept
+    /// and the top form and pure powers are read from them, not from the monomials again.
+    fn of<const N: usize, F: FiniteField>(p: &MultivariatePolynomial<N, F>) -> Self {
+        let mut holds = [false; N];
+        // Each term's variables, term after term; `ends` holds each term's total and its end.
+        let mut support: Vec<u32> = Vec::new();
+        let mut ends: Vec<(u64, usize)> = Vec::with_capacity(p.terms().len());
+        let mut pure: Vec<(u32, u64)> = Vec::new();
+        let mut scan = Self {
+            terms: p.terms().len(),
+            degree: 0,
+            unit: true,
+            holds: Vec::new(),
+            top_variables: 0,
+            covers: Vec::new(),
+            square: false,
+            products: Vec::new(),
+        };
+        for (m, c) in p.terms() {
+            scan.unit &= *c == F::ONE;
+            let mut total = 0u64;
+            let mut nonzeros = 0u32;
+            let mut first = (0, 0);
+            let mut second = (0, 0);
+            for (k, e) in m.support() {
+                total += u64::from(e);
+                holds[k] = true;
+                support.push(k as u32);
+                nonzeros += 1;
+                match nonzeros {
+                    1 => first = (k as u32, e),
+                    2 => second = (k as u32, e),
+                    _ => {}
+                }
+            }
+            match nonzeros {
+                1 => {
+                    pure.push((first.0, u64::from(first.1)));
+                    scan.square |= first.1 == 2;
+                }
+                2 if first.1 == 1 && second.1 == 1 => scan.products.push((first.0, second.0)),
+                _ => {}
+            }
+            scan.degree = scan.degree.max(total);
+            ends.push((total, support.len()));
+        }
+        let mut top = [false; N];
+        let mut start = 0;
+        for &(total, end) in &ends {
+            if total == scan.degree {
+                for &k in &support[start..end] {
+                    top[k as usize] = true;
+                }
+            }
+            start = end;
+        }
+        scan.top_variables = top.iter().filter(|&&t| t).count();
+        scan.holds = (0..N).filter(|&k| holds[k]).map(|k| k as u32).collect();
+        scan.covers = pure
+            .into_iter()
+            .filter(|&(_, e)| e == scan.degree)
+            .map(|(k, _)| k)
+            .collect();
+        scan
+    }
+}
+
+/// [`GeneratorScan::of`] over the generators on a team, for a field that can cross threads.
+struct ScanJob<'a, const N: usize, F: FiniteField> {
+    generators: &'a [&'a MultivariatePolynomial<N, F>],
+    workers: usize,
+}
+
+impl<const N: usize, F: FiniteField> crate::fields::ConcurrentJob<F> for ScanJob<'_, N, F> {
+    type Output = Vec<GeneratorScan>;
+
+    fn run(self) -> Self::Output
+    where
+        F: Send + Sync,
+    {
+        crate::util::team::map(self.workers, self.generators.len(), |index| {
+            GeneratorScan::of(self.generators[index])
+        })
+    }
 }
 
 /// The signature engine's team for an input with these features: the caller's count, held to
