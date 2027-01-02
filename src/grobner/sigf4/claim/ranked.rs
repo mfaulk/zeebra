@@ -43,6 +43,45 @@ pub(in crate::grobner::sigf4) type Promote<'a, const N: usize> =
 /// The frontier once every row has announced.
 const DONE: u32 = u32::MAX;
 
+/// #2758: each announced lead's column, with the signature of the reducer row there, ascending by
+/// signature. Only such a reducer can make a head and its final row differ for a later row
+/// (`docs/research/m49-s-column-guard.md`).
+#[derive(Default)]
+pub(in crate::grobner::sigf4) struct Behind<const N: usize> {
+    leads: Vec<(Signature<N>, u32)>,
+}
+
+impl<const N: usize> Behind<N> {
+    pub(in crate::grobner::sigf4) fn insert(
+        &mut self,
+        sig: Signature<N>,
+        column: u32,
+        order: MonomialOrder,
+    ) {
+        let at = self
+            .leads
+            .partition_point(|(s, _)| s.cmp_in(&sig, order) == Ordering::Less);
+        self.leads.insert(at, (sig, column));
+    }
+
+    /// The bound of the head of a row of signature `t` leading at `lead`: the least recorded
+    /// signature not below `t` at a column after `lead`. The head serves rows up to it.
+    pub(in crate::grobner::sigf4) fn bound(
+        &self,
+        t: &Signature<N>,
+        lead: u32,
+        order: MonomialOrder,
+    ) -> Option<Signature<N>> {
+        let at = self
+            .leads
+            .partition_point(|(s, _)| s.cmp_in(t, order) == Ordering::Less);
+        self.leads[at..]
+            .iter()
+            .find(|&&(_, c)| c > lead)
+            .map(|&(s, _)| s)
+    }
+}
+
 /// A promoted row waiting for a worker.
 struct Item<const N: usize> {
     sig: Signature<N>,
@@ -62,6 +101,7 @@ struct Order<const N: usize> {
     pool: Vec<Item<N>>,
     /// Promoted slots in use.
     used: usize,
+    behind: Behind<N>,
 }
 
 pub(super) struct Ranked<const N: usize> {
@@ -93,6 +133,7 @@ impl<const N: usize> Ranked<N> {
                 all: Vec::new(),
                 pool: Vec::new(),
                 used: 0,
+                behind: Behind::default(),
             }),
             frontier: AtomicU32::new(if targets == 0 { DONE } else { 0 }),
             promoted: (0..capacity).map(|_| OnceLock::new()).collect(),
@@ -131,20 +172,36 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
         f == DONE || self.sig_of(ranked, f as usize).cmp_in(t, ranked.order) != Ordering::Less
     }
 
-    /// Row `slot` has its lead (or ended zero). Its promotion, if any, joins the rank order
-    /// before the frontier can pass it, unless a row of that signature was already promoted:
-    /// one-row claims announce elements in rank order, so that is the serial pass's `taken` rule.
+    /// Row `slot` has its lead at `lead` (or ended zero). Its promotion, if any, joins the rank
+    /// order before the frontier can pass it, unless a row of that signature was already
+    /// promoted: one-row claims announce elements in rank order, so that is the serial pass's
+    /// `taken` rule. Returns the bound of the row's head ([`Behind::bound`]).
     fn ranked_announce(
         &self,
         shared: &Shared<N, F>,
         ranked: &Ranked<N>,
         slot: usize,
+        lead: Option<usize>,
         promotion: Option<(Signature<N>, u32)>,
-    ) {
+    ) -> Option<Signature<N>> {
         let order = ranked.order;
         let m = ranked.targets;
         let entries = promotion.map(|(_, r)| self.block.reducer_entries(r as usize));
         let mut state = ranked.state.lock().expect("never poisoned");
+        // A row leads only once every smaller row has announced, so every lead an earlier row
+        // holds is recorded here.
+        let bound = lead.and_then(|c| {
+            let bound = state
+                .behind
+                .bound(&self.sig_of(ranked, slot), c as u32, order);
+            let r = self.block.at[c];
+            if r != NONE {
+                state
+                    .behind
+                    .insert(self.block.sigs[r as usize], c as u32, order);
+            }
+            bound
+        });
         if let (Some((s, r)), Some(entries)) = (promotion, entries) {
             let at = state
                 .all
@@ -199,6 +256,7 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
             (None, None) => DONE,
         };
         ranked.frontier.store(frontier, Release);
+        bound
     }
 
     /// The least available row.
@@ -280,6 +338,7 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
         };
         let mut known = false;
         let lead = Cell::new(false);
+        let bound = Cell::new(None);
         let mut polls = 0;
         let mut resolve = |c: usize| {
             if self.safe_point(shared, &mut polls, slot) {
@@ -350,7 +409,7 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
                 let promotion = (self.block.classify(&t, &[(c as u32, F::one())]) == Kind::Element)
                     .then(|| self.promote.and_then(|promote| promote(&t, c as u32)))
                     .flatten();
-                self.ranked_announce(shared, ranked, slot, promotion);
+                bound.set(self.ranked_announce(shared, ranked, slot, Some(c), promotion));
                 #[cfg(test)]
                 if let Some(adversary) = &self.adversary {
                     adversary.pause(slot, u64::from(polls), adversary.slow_publication);
@@ -387,7 +446,11 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
                         lane,
                         applied: Vec::new(),
                     };
-                    let _ = shared.heads[slot].set((outcome, shared.reducer_from(&t, order)));
+                    let _ = shared.heads[slot].set((outcome, bound.get()));
+                }
+                #[cfg(test)]
+                if let Some(adversary) = &self.adversary {
+                    adversary.pause(slot, 0, adversary.slow_tail);
                 }
                 let (tail, more) = workspace.reduce_pivots(&row, &mut resolve);
                 row = tail;
@@ -395,7 +458,7 @@ impl<const N: usize, F: FiniteField> Claim<'_, N, F> {
             }
         }
         if !lead.get() {
-            self.ranked_announce(shared, ranked, slot, None);
+            self.ranked_announce(shared, ranked, slot, None, None);
         }
         if shared.stopped() {
             return;
