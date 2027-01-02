@@ -49,8 +49,8 @@ not run beside this build, so the ratios 0.87 and 0.85 are not a paired cell und
 in one job is package I's. The margin is 22 s and 4.4 s, far outside the 1–2% this host's pairs
 vary by, so the cell is expected to read *not behind* there.
 
-**Elsewhere.** MinRank does not move: its lane batches are already mostly stored sparse, or it
-spends its time outside elimination. Held-out bilinear 4×12 gains 1.4% at 8 workers and 0.9% at
+**Elsewhere.** MinRank does not move; why was not examined (its batches may already band, or its
+time may lie outside elimination). Held-out bilinear 4×12 gains 1.4% at 8 workers and 0.9% at
 32, from its dense degrees. The 8-worker peak reads 1.038, inside the 1.10 median and 1.25 pair
 bounds. Bilinear 8×8 at BabyBear, S's must-not-regress row, gains 3.9% at 32 workers on two pairs.
 
@@ -59,14 +59,17 @@ bounds. Bilinear 8×8 at BabyBear, S's must-not-regress row, gains 3.9% at 32 wo
 The screen reads Z0's and the candidate's default links on M40's 24 guard rows at 1, 8 and 32
 workers, three pairs, decided by `tools/guard_protocol.py gate` against package A's Z0 floor.
 Twelve flagged attempts (eleven for the bench clock 3% or more off the session median, one for
-three compilers running) left nine cells at two clean pairs; a staged re-read of those cells, and a second of the one it left short, completed them
-(`research/2772-dense-band/README.md`, *Changed after staging*). No cell was due a layout read.
+three compilers running) left nine cells at two clean pairs. A staged re-read of those cells, and
+a second of the one cell it left short, completed them (`research/2772-dense-band/README.md`,
+*Changed after staging*). No cell was due a layout read.
 
-`gate` exits 0: all 72 cells pass on the default links, none due, one basis digest a cell, and the worker-count sets read a geometric mean of 0.972 at one worker, 0.980 at eight and 0.992 at 32 against the 1.01 bar. The rows that move are the ones the change predicts: dense MQ-11 and
+`gate` exits 0: all 72 cells pass on the default links, none is due, each has one basis digest,
+and the worker-count sets read geometric means of 0.972 at one worker, 0.980 at eight and 0.992
+at 32 against the 1.01 bar. The rows that move are the ones the change predicts. Dense MQ-11 and
 MQ-12 at BabyBear, whose lane batches the old rule refused, read 0.884 and 0.703 at one worker,
-0.971 and 0.782 at eight and 0.989 and 0.926 at 32. The same rows at 2^59 − 55 (`w59/`), outside
-the 31-bit lane, and the BabyBear rows whose batches already banded stay within about 3% either
-way, inside the screen's bar.
+0.971 and 0.782 at eight, and 0.989 and 0.926 at 32. Every other cell reads between 0.969 and
+1.012, below the screen's 1.015. That includes the same MQ rows at 2^59 − 55 (`w59/`), outside the
+31-bit lane. The highest is `babybear/katsura-13` at one worker, 1.012 [0.992, 1.117].
 
 ## 4. What is left and what is uncertain
 
