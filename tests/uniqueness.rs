@@ -323,3 +323,55 @@ fn test_forced_wires_follow_definitions() {
         Err(UniquenessError::UnknownWire(9))
     );
 }
+
+/// The system `rows = 0` in `N` variables, as an expansion.
+fn rows<const N: usize>(texts: &[&str], names: [&str; N]) -> Expansion<N, Zp7> {
+    let ccs = Ccs::<Zp7>::new(0, N + 1, vec![], vec![]).unwrap();
+    let mut expansion = ccs.expand::<N>().unwrap();
+    let parse = |text: &&str| MultivariatePolynomial::parse(text, names).unwrap();
+    expansion.polynomials = texts.iter().map(parse).collect();
+    expansion
+}
+
+#[test]
+fn test_linear_rows_solved_together_force_their_wires() {
+    // Neither row has one unknown, the two together fix y and z.
+    let system = rows(&["y+z-x^2", "y-z-x"], ["x", "y", "z"]);
+    assert_eq!(forced_wires(&system, &[1]), Ok(vec![1, 2, 3]));
+    assert_eq!(
+        unique_everywhere::<3, 6, _>(&system, &[1], 3, &F4Options::default()),
+        Ok(true)
+    );
+    agrees_with_search::<3, 4>(&system, 1);
+    // What the block forces feeds the single-row rules.
+    let chain = rows(&["y+z-x^2", "y-z-x", "w-y*z"], ["x", "y", "z", "w"]);
+    assert_eq!(forced_wires(&chain, &[1]), Ok(vec![1, 2, 3, 4]));
+}
+
+#[test]
+fn test_rank_deficient_linear_rows_force_only_what_they_fix() {
+    // One relation between y and z, twice: neither is forced, x is held to 0 or 1.
+    let deficient = rows(&["y+z-x", "2*y+2*z-2*x^2"], ["x", "y", "z"]);
+    assert_eq!(forced_wires(&deficient, &[1]), Ok(vec![1]));
+    assert_eq!(
+        unique_everywhere::<3, 6, _>(&deficient, &[1], 2, &F4Options::default()),
+        Ok(false)
+    );
+    agrees_with_search::<3, 4>(&deficient, 1);
+    // w is fixed, y and z only in their sum.
+    let partial = rows(&["y+z+w-x", "y+z-x^2"], ["x", "y", "z", "w"]);
+    assert_eq!(forced_wires(&partial, &[1]), Ok(vec![1, 4]));
+    agrees_with_search::<4, 5>(&partial, 1);
+}
+
+#[test]
+fn test_a_forced_coefficient_is_not_a_constant() {
+    // At x = 1 the rows are one relation, so y and z are free there.
+    let system = rows(&["x*y+z", "y+z"], ["x", "y", "z"]);
+    assert_eq!(forced_wires(&system, &[1]), Ok(vec![1]));
+    assert_eq!(
+        unique_everywhere::<3, 6, _>(&system, &[1], 2, &F4Options::default()),
+        Ok(false)
+    );
+    agrees_with_search::<3, 4>(&system, 1);
+}
