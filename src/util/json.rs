@@ -125,9 +125,38 @@ impl Json {
     /// # Errors
     /// [`JsonError`], naming the byte offset.
     pub fn parse(text: &str) -> Result<Self, JsonError> {
+        Self::parse_all(text, None)
+    }
+
+    /// [`Json::parse`], except that the value of every object field named `key`, at any depth, is
+    /// checked, except for an integer's range, but not built: `visit` receives its exact text and returns the value stored in its
+    /// place. A caller can then read one large field in a compact form of its own, rather than as
+    /// a tree of 32-byte values (#2773).
+    ///
+    /// # Errors
+    /// [`JsonError`], as for [`Json::parse`], including within a diverted value.
+    pub fn parse_diverting<'t>(
+        text: &'t str,
+        key: &str,
+        mut visit: impl FnMut(&'t str) -> Json,
+    ) -> Result<Self, JsonError> {
+        Self::parse_all(
+            text,
+            Some(&mut Divert {
+                text,
+                key,
+                visit: &mut visit,
+            }),
+        )
+    }
+
+    fn parse_all<'t>(
+        text: &'t str,
+        divert: Option<&mut Divert<'t, '_>>,
+    ) -> Result<Self, JsonError> {
         let bytes = text.as_bytes();
         let mut at = 0usize;
-        let value = Self::parse_value(bytes, &mut at)?;
+        let value = Self::parse_value(bytes, &mut at, divert)?;
         Self::skip_whitespace(bytes, &mut at);
         if at != bytes.len() {
             return Err(JsonError {
@@ -138,13 +167,56 @@ impl Json {
         Ok(value)
     }
 
+    /// Steps over one value, with the checks [`Json::parse`] makes except an integer's range,
+    /// building only its strings.
+    fn skip_value(bytes: &[u8], at: &mut usize) -> Result<(), JsonError> {
+        Self::skip_whitespace(bytes, at);
+        let open = bytes.get(*at).copied();
+        if matches!(open, Some(b'-' | b'0'..=b'9')) {
+            return Self::scan_integer(bytes, at).map(drop);
+        }
+        if !matches!(open, Some(b'[') | Some(b'{')) {
+            return Self::parse_value(bytes, at, None).map(drop);
+        }
+        let close = if open == Some(b'[') { b']' } else { b'}' };
+        *at += 1;
+        let mut first = true;
+        loop {
+            Self::skip_whitespace(bytes, at);
+            if bytes.get(*at) == Some(&close) {
+                *at += 1;
+                return Ok(());
+            }
+            if !first {
+                Self::expect_byte(bytes, at, b',')?;
+                Self::skip_whitespace(bytes, at);
+                if close == b']' && bytes.get(*at) == Some(&b']') {
+                    return Err(JsonError {
+                        at: *at,
+                        reason: "trailing comma in array",
+                    });
+                }
+            }
+            first = false;
+            if close == b'}' {
+                Self::parse_string(bytes, at)?;
+                Self::expect_byte(bytes, at, b':')?;
+            }
+            Self::skip_value(bytes, at)?;
+        }
+    }
+
     fn skip_whitespace(bytes: &[u8], at: &mut usize) {
         while *at < bytes.len() && matches!(bytes[*at], b' ' | b'\t' | b'\n' | b'\r') {
             *at += 1;
         }
     }
 
-    fn parse_value(bytes: &[u8], at: &mut usize) -> Result<Self, JsonError> {
+    fn parse_value<'t>(
+        bytes: &[u8],
+        at: &mut usize,
+        mut divert: Option<&mut Divert<'t, '_>>,
+    ) -> Result<Self, JsonError> {
         Self::skip_whitespace(bytes, at);
         let start = *at;
         match bytes.get(start) {
@@ -177,7 +249,7 @@ impl Json {
                             reason: "trailing comma in array",
                         });
                     }
-                    items.push(Self::parse_value(bytes, at)?);
+                    items.push(Self::parse_value(bytes, at, divert.as_deref_mut())?);
                 }
             }
             Some(b'{') => {
@@ -196,7 +268,16 @@ impl Json {
                     let key = Self::parse_string(bytes, at)?;
                     Self::skip_whitespace(bytes, at);
                     Self::expect_byte(bytes, at, b':')?;
-                    fields.push((key, Self::parse_value(bytes, at)?));
+                    let value = match divert.as_deref_mut() {
+                        Some(d) if d.key == key => {
+                            Self::skip_whitespace(bytes, at);
+                            let start = *at;
+                            Self::skip_value(bytes, at)?;
+                            (d.visit)(&d.text[start..*at])
+                        }
+                        d => Self::parse_value(bytes, at, d)?,
+                    };
+                    fields.push((key, value));
                 }
             }
             Some(_) => Self::parse_integer(bytes, at),
@@ -234,6 +315,19 @@ impl Json {
     }
 
     fn parse_integer(bytes: &[u8], at: &mut usize) -> Result<Json, JsonError> {
+        let start = Self::scan_integer(bytes, at)?;
+        std::str::from_utf8(&bytes[start..*at])
+            .expect("ASCII digits")
+            .parse::<i128>()
+            .map(Json::Int)
+            .map_err(|_| JsonError {
+                at: start,
+                reason: "integer out of range",
+            })
+    }
+
+    /// Steps over an integer's text, returning where it began.
+    fn scan_integer(bytes: &[u8], at: &mut usize) -> Result<usize, JsonError> {
         let start = *at;
         if bytes.get(*at) == Some(&b'-') {
             *at += 1;
@@ -256,14 +350,7 @@ impl Json {
                 reason: "floats are not part of this subset",
             });
         }
-        std::str::from_utf8(&bytes[start..*at])
-            .expect("ASCII digits")
-            .parse::<i128>()
-            .map(Json::Int)
-            .map_err(|_| JsonError {
-                at: start,
-                reason: "integer out of range",
-            })
+        Ok(start)
     }
 
     fn parse_string(bytes: &[u8], at: &mut usize) -> Result<String, JsonError> {
@@ -445,6 +532,13 @@ impl Json {
     }
 }
 
+/// The field [`Json::parse_diverting`] hands to its visitor instead of building.
+struct Divert<'t, 'v> {
+    text: &'t str,
+    key: &'v str,
+    visit: &'v mut dyn FnMut(&'t str) -> Json,
+}
+
 /// Why a JSON text could not be read.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct JsonError {
@@ -608,6 +702,36 @@ mod tests {
             Json::parse("\"a\nb\"").expect_err("control").reason,
             "unescaped control character"
         );
+    }
+
+    /// #2773: a diverted field reaches the visitor as its exact text, at any depth, and the tree
+    /// holds what the visitor returned in its place; everything else parses as `parse` would.
+    #[test]
+    fn test_parse_diverting_hands_over_the_field_text() {
+        let text = r#"[ {"id": "a", "big" : [ [1, 2], {"s": "]\"}"} ], "n": 3},
+                     {"big": "x", "inner": {"big": 7}} ]"#;
+        let mut seen = Vec::new();
+        let parsed = Json::parse_diverting(text, "big", |raw| {
+            seen.push(raw);
+            Json::size(seen.len() - 1)
+        })
+        .expect("valid");
+        assert_eq!(seen, [r#"[ [1, 2], {"s": "]\"}"} ]"#, r#""x""#, "7"]);
+        let expected =
+            Json::parse(r#"[{"id": "a", "big": 0, "n": 3}, {"big": 1, "inner": {"big": 2}}]"#)
+                .expect("valid");
+        assert_eq!(parsed, expected);
+        // A diverted value is still checked: malformed JSON there is an error, not a slice.
+        for (bad, reason) in [
+            (r#"{"big": [1,]}"#, "trailing comma in array"),
+            (r#"{"big": [1, 0.5]}"#, "floats are not part of this subset"),
+            (r#"{"big": {"a" 1}}"#, "expected a delimiter"),
+            (r#"{"big": "open}"#, "unterminated string"),
+            (r#"{"big": [1] 2}"#, "expected a delimiter"),
+        ] {
+            let error = Json::parse_diverting(bad, "big", |_| Json::Null).expect_err(bad);
+            assert_eq!(error.reason, reason, "{bad}");
+        }
     }
 
     /// Escapes another producer might emit are accepted.
