@@ -1648,7 +1648,7 @@ fn minimal_materialized<const N: usize, F: FiniteField>(
     monic: &MonicBasis<N, F>,
 ) -> Vec<MultivariatePolynomial<N, F>> {
     let leads: Vec<Monomial<N>> = monic.leading_monomials().collect();
-    let keep = undivided_leads(&leads);
+    let keep = crate::grobner::pairs::undivided_leads(&leads);
     let prefix = basis.len();
     let mut basis = basis.into_iter();
     keep.iter()
@@ -1661,28 +1661,6 @@ fn minimal_materialized<const N: usize, F: FiniteField>(
                 return None;
             }
             Some(monic.polynomial(index))
-        })
-        .collect()
-}
-
-/// Which of `leads` to keep so that none divides another: a lead no other lead properly divides,
-/// and of equal leads the last. A lead's degree and folded support decide most of the tests
-/// before any exponent is read (#1916).
-fn undivided_leads<const N: usize>(leads: &[Monomial<N>]) -> Vec<bool> {
-    let keys: Vec<(u64, u128)> = leads
-        .iter()
-        .map(|lead| (lead.degree(), symbolic::folded_support(lead)))
-        .collect();
-    (0..leads.len())
-        .map(|i| {
-            let (degree, support) = keys[i];
-            !keys.iter().enumerate().any(|(j, &(d, s))| {
-                if j == i || d > degree || s & !support != 0 {
-                    return false;
-                }
-                // A divisor of equal degree is the same lead, and the later copy stays.
-                (d < degree || j > i) && crate::grobner::pairs::divides(&leads[j], &leads[i])
-            })
         })
         .collect()
 }

@@ -18,7 +18,7 @@ use std::{
 
 use crate::{
     grobner::{
-        pairs::{divides, CriterionCounts, PairCriteria, PairQueue},
+        pairs::{lead_key, undivided_leads_keyed, CriterionCounts, PairCriteria, PairQueue},
         s_polynomial::s_polynomial,
     },
     poly::{CrossCallRepeats, DivisionRoute, MonomialOrder, NormalFormCounts},
@@ -225,7 +225,10 @@ fn minimize_grobner_basis<const N: usize, F: FiniteField>(
     // candidate is compared against the elements that share both and not against every element
     // kept so far. The full scan was a polynomial equality per element per element.
     let mut monic: Vec<(Monomial<N>, MultivariatePolynomial<N, F>)> = Vec::with_capacity(g.len());
-    let mut by_shape: HashMap<(Monomial<N>, usize), Vec<usize>> = HashMap::new();
+    // #2769: keyed on the lead's degree and folded support rather than the lead itself, which
+    // hashed every exponent; the lead is compared before the polynomial.
+    let mut keys: Vec<(u64, u128)> = Vec::with_capacity(g.len());
+    let mut by_shape: HashMap<(u64, u128, usize), Vec<usize>> = HashMap::new();
     // `g` is consumed and each element scaled **in place**. `scale` allocated a fresh term map per
     // element, which was a third full copy of the basis live beside the caller's two — #304. At
     // twenty variables a term is ~88 bytes of payload before hashbrown's slack, none of it covered
@@ -234,33 +237,26 @@ fn minimize_grobner_basis<const N: usize, F: FiniteField>(
         let lead = p.leading_monomial(order);
         p.scale_assign(&p.leading_coefficient(order).inverse());
         let scaled = p;
-        let shape = (lead, scaled.terms().len());
-        let same_shape = by_shape.entry(shape).or_default();
-        if same_shape.iter().any(|&i| monic[i].1 == scaled) {
+        let key = lead_key(&lead);
+        let same_shape = by_shape
+            .entry((key.0, key.1, scaled.terms().len()))
+            .or_default();
+        if same_shape
+            .iter()
+            .any(|&i| monic[i].0 == lead && monic[i].1 == scaled)
+        {
             continue;
         }
         same_shape.push(monic.len());
         monic.push((lead, scaled));
+        keys.push(key);
     }
 
     // Drop any element whose leading term is divisible by another's, which is exactly
-    // LT(p) in <LT(G \ {p})> for a set of leading terms.
-    //
-    // Two elements can share a leading monomial, in which case each divides the other and one
-    // must go. Indices decide which, so the result is reproducible; a `HashSet` here made the
-    // surviving element depend on iteration order.
-    let mut keep = vec![true; monic.len()];
-    for i in 0..monic.len() {
-        for j in 0..monic.len() {
-            if i == j || !keep[j] {
-                continue;
-            }
-            if divides(&monic[j].0, &monic[i].0) {
-                keep[i] = false;
-                break;
-            }
-        }
-    }
+    // LT(p) in <LT(G \ {p})> for a set of leading terms. Of equal leads the last stays, so the
+    // result is reproducible.
+    let leads: Vec<&Monomial<N>> = monic.iter().map(|(lead, _)| lead).collect();
+    let keep = undivided_leads_keyed(&leads, &keys);
 
     monic
         .into_iter()
@@ -2087,4 +2083,142 @@ mod tests {
         MonomialOrder::GradedLexicographic,
         MonomialOrder::GradedReverseLexicographic,
     ];
+
+    /// #2769: what `minimize_grobner_basis` returned before it stopped testing every lead against
+    /// every other at full width — first occurrences of distinct monic polynomials, then those no
+    /// other kept lead divides, the later of two equal leads dividing the earlier.
+    fn minimize_by_the_full_width_scan<const N: usize, F: FiniteField>(
+        g: Vec<MultivariatePolynomial<N, F>>,
+        order: MonomialOrder,
+    ) -> Vec<(crate::Monomial<N>, MultivariatePolynomial<N, F>)> {
+        let mut monic: Vec<(crate::Monomial<N>, MultivariatePolynomial<N, F>)> = Vec::new();
+        for p in g.into_iter().filter(|p| !p.is_zero()) {
+            let scaled = p.scale(&p.leading_coefficient(order).inverse());
+            if monic.iter().all(|(_, q)| *q != scaled) {
+                monic.push((scaled.leading_monomial(order), scaled));
+            }
+        }
+        let mut keep = vec![true; monic.len()];
+        for i in 0..monic.len() {
+            for j in 0..monic.len() {
+                if i != j && keep[j] && crate::grobner::pairs::divides(&monic[j].0, &monic[i].0) {
+                    keep[i] = false;
+                    break;
+                }
+            }
+        }
+        monic
+            .into_iter()
+            .zip(keep)
+            .filter_map(|(element, kept)| kept.then_some(element))
+            .collect()
+    }
+
+    /// #2769: of two elements with one leading monomial the later stays, duplicates of a
+    /// polynomial count once, and the survivors keep their input order.
+    #[test]
+    fn test_minimize_keeps_the_later_of_equal_leads_in_input_order() {
+        type F = Zp13;
+        let vars = ["x", "y", "z"];
+        let parse = |s: &str| MultivariatePolynomial::<3, F>::parse(s, vars).unwrap();
+        for order in ALL_ORDERS {
+            let g = vec![
+                parse("x + 1"),
+                parse("z^2 + z"),
+                parse("2*x + 4"),
+                parse("x*y + 3"),
+                parse("x + 1"),
+                parse("y^3"),
+                parse("z^2 + 5"),
+            ];
+            let minimal = super::minimize_grobner_basis(g.clone(), order);
+            let expected = [parse("x + 2"), parse("y^3"), parse("z^2 + 5")];
+            let kept: Vec<_> = minimal.iter().map(|(_, p)| p.clone()).collect();
+            assert_eq!(kept, expected, "{}", order.name());
+            for (lead, p) in &minimal {
+                assert_eq!(*lead, p.leading_monomial(order), "{}", order.name());
+            }
+            assert_eq!(
+                minimal,
+                minimize_by_the_full_width_scan(g, order),
+                "{}",
+                order.name()
+            );
+        }
+    }
+
+    /// #2769: the same elements in the same order as the full-width scan, on random sets whose
+    /// leads repeat and divide one another, at a narrow width and at one the support mask folds.
+    #[test]
+    fn test_minimize_matches_the_full_width_scan() {
+        use rand::{prelude::StdRng, Rng, SeedableRng};
+        fn check<const N: usize>(seed: u64) {
+            let mut rng = StdRng::seed_from_u64(seed);
+            for order in ALL_ORDERS {
+                for _ in 0..25 {
+                    let g: Vec<MultivariatePolynomial<N, Zp13>> = (0..rng.gen_range(1..50))
+                        .map(|_| {
+                            let terms: Vec<_> = (0..rng.gen_range(1..4))
+                                .map(|_| {
+                                    let mut exponents = [0u32; N];
+                                    for _ in 0..rng.gen_range(0..3) {
+                                        // Six variables spread over the width, so leads collide.
+                                        let v = rng.gen_range(0..6) * (N / 6).max(1) % N;
+                                        exponents[v] += rng.gen_range(1..3);
+                                    }
+                                    (
+                                        crate::Monomial::new(&exponents),
+                                        Zp13::new(rng.gen_range(0..3u64)),
+                                    )
+                                })
+                                .collect();
+                            MultivariatePolynomial::new(&terms)
+                        })
+                        .collect();
+                    assert_eq!(
+                        super::minimize_grobner_basis(g.clone(), order),
+                        minimize_by_the_full_width_scan(g, order),
+                        "{}",
+                        order.name()
+                    );
+                }
+            }
+        }
+        check::<3>(0x2769);
+        check::<140>(0x2769_0140);
+    }
+
+    /// #2769: on 240 leads of which 40 survive, the old scan made a full-width test per pair
+    /// until a divisor was found; degree order and the support mask leave only tests that a
+    /// survivor of lower degree could pass.
+    #[test]
+    fn test_minimize_tests_few_leads_at_full_width() {
+        type F = Zp13;
+        const N: usize = 200;
+        // x_i for i < 40, then x_i x_j for 200 pairs: every product is divided by a survivor.
+        let mut g: Vec<MultivariatePolynomial<N, F>> = Vec::new();
+        for k in 0..200usize {
+            let (i, j) = (k % 40, (k * 7 + 3) % 40);
+            let mut exponents = [0u32; N];
+            exponents[i] += 1;
+            exponents[j] += 1;
+            g.push(MultivariatePolynomial::new(&[
+                (crate::Monomial::new(&exponents), F::one()),
+                (crate::Monomial::one(), F::new(k as u64 % 12 + 1)),
+            ]));
+        }
+        for i in (0..40).rev() {
+            g.push(MultivariatePolynomial::new(&[(
+                crate::Monomial::univariate(i, 1),
+                F::one(),
+            )]));
+        }
+        crate::grobner::pairs::UNDIVIDED_LEADS_DIVIDES.with(|count| count.set(0));
+        let minimal = super::minimize_grobner_basis(g, MonomialOrder::GradedReverseLexicographic);
+        let tests = crate::grobner::pairs::UNDIVIDED_LEADS_DIVIDES.with(|count| count.get());
+        assert_eq!(minimal.len(), 40);
+        // A product x_i x_j passes the mask against x_i and x_j alone, and the first of those it
+        // reaches divides it: at most two tests each, none for the univariates.
+        assert!(tests <= 400, "{tests} full-width tests");
+    }
 }

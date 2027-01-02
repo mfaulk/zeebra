@@ -309,7 +309,10 @@ fn test_undivided_leads_match_the_full_width_scan() {
                     Monomial::new(&exponents)
                 })
                 .collect();
-            assert_eq!(super::super::undivided_leads(&leads), reference(&leads));
+            assert_eq!(
+                crate::grobner::pairs::undivided_leads(&leads),
+                reference(&leads)
+            );
         }
     }
     check::<3>(0x9e37_79b9_7f4a_7c15);
@@ -322,7 +325,7 @@ fn test_undivided_leads_match_the_full_width_scan() {
         Monomial::<140>::univariate(2, 1),
     ];
     assert_eq!(
-        super::super::undivided_leads(&folded),
+        crate::grobner::pairs::undivided_leads(&folded),
         [false, true, false, true]
     );
 }

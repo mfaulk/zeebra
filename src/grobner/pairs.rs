@@ -16,8 +16,9 @@
 //! leading monomials at once and nothing else.
 
 use std::{
+    borrow::Borrow,
     cmp::Reverse,
-    collections::{BinaryHeap, HashSet},
+    collections::{BinaryHeap, HashMap, HashSet},
 };
 
 use crate::{poly::MonomialOrder, FiniteField, Monomial, MultivariatePolynomial};
@@ -167,6 +168,71 @@ pub fn divides<const N: usize>(a: &Monomial<N>, b: &Monomial<N>) -> bool {
         .iter()
         .zip(b.exponents().iter())
         .all(|(x, y)| x <= y)
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Full-width [`divides`] calls [`undivided_leads`] has made on this thread (#2769).
+    pub(crate) static UNDIVIDED_LEADS_DIVIDES: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+/// Which of `leads` to keep so that none divides another: a lead no other lead properly divides,
+/// and of equal leads the last (#1916).
+///
+/// #2769: leads are taken by ascending degree. A proper divisor has lower degree, and a lead with
+/// one has one that is kept, so each lead is tested only against kept leads of lower degree, and
+/// only those whose folded support is within its own reach a full-width [`divides`].
+pub(crate) fn undivided_leads<const N: usize>(leads: &[Monomial<N>]) -> Vec<bool> {
+    let keys: Vec<(u64, u128)> = leads.iter().map(lead_key).collect();
+    undivided_leads_keyed(leads, &keys)
+}
+
+/// A lead's degree and its support folded onto 128 bits, the two [`undivided_leads`] filters on.
+pub(crate) fn lead_key<const N: usize>(lead: &Monomial<N>) -> (u64, u128) {
+    (lead.degree(), super::f4::symbolic::folded_support(lead))
+}
+
+/// [`undivided_leads`] with each lead's [`lead_key`] already computed.
+pub(crate) fn undivided_leads_keyed<const N: usize, L: Borrow<Monomial<N>>>(
+    leads: &[L],
+    keys: &[(u64, u128)],
+) -> Vec<bool> {
+    let lead = |i: usize| leads[i].borrow();
+    let mut by_degree: Vec<usize> = (0..leads.len()).collect();
+    by_degree.sort_by_key(|&i| keys[i].0);
+    let mut keep = vec![false; leads.len()];
+    let mut kept: Vec<(u128, usize)> = Vec::new();
+    let mut equal_degree: HashMap<u128, Vec<usize>> = HashMap::new();
+    for group in by_degree.chunk_by(|&a, &b| keys[a].0 == keys[b].0) {
+        let below = kept.len();
+        equal_degree.clear();
+        // Latest first, so that of equal leads the last is the one kept.
+        for &i in group.iter().rev() {
+            let support = keys[i].1;
+            let divided = kept[..below]
+                .iter()
+                .any(|&(s, k)| s & !support == 0 && counted_divides(lead(k), lead(i)));
+            if divided {
+                continue;
+            }
+            let twins = equal_degree.entry(support).or_default();
+            if twins.iter().any(|&k| lead(k) == lead(i)) {
+                continue;
+            }
+            twins.push(i);
+            keep[i] = true;
+            kept.push((support, i));
+        }
+    }
+    keep
+}
+
+/// [`divides`], counted in tests.
+#[inline]
+fn counted_divides<const N: usize>(a: &Monomial<N>, b: &Monomial<N>) -> bool {
+    #[cfg(test)]
+    UNDIVIDED_LEADS_DIVIDES.with(|count| count.set(count.get() + 1));
+    divides(a, b)
 }
 
 /// [`divides`] with the comparison unrolled over blocks of 16 exponents, each decided at once, so
