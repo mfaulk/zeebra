@@ -61,6 +61,10 @@ JOBS = {
     'prefreeze-b8': (1, 1000, 3630, [('b8', B8, [32], ARMS, lambda: [C.B8])], []),
     # Session 1. The AIR chain's basis, heights 1-4 at 8 workers, nine pairs against Z0.
     'air': (9, 1000, 630, [('air', AIR, [8], ARMS, lambda: list(C.F4.AIR))], []),
+    # Added after `air` stopped on its aggregate wall at 67 of 72 attempts (its estimate, 1,000 s,
+    # was under the 1,140 s M48 I's `air` took, and the budget holds back one 630 s attempt cap):
+    # heights 2-4 once more, both arms, so each cell holds nine pairs with this job's.
+    'air-rest': (1, 400, 630, [('air', AIR, [8], ARMS, lambda: list(C.F4.AIR)[1:])], []),
     # The same rows, the final tree beside grobx 0.202.2, nine pairs (M48 I's `air-comparands`
     # without msolve, which no AIR clause names).
     'air-grobx': (9, 1400, COMPARAND_CAP, [('airc', AIR, [8], FINAL, lambda: list(C.F4.AIR))],
@@ -81,7 +85,7 @@ JOBS = {
 GUARDS = {
     'prefreeze': ('screen', [1, 8, 32], 2600),
 }
-ORDER = ['prefreeze', 'prefreeze-b8', 'air', 'air-grobx', 'h412-s1', 'b8bb-s1', 'h412-s2', 'b8bb-s2']
+ORDER = ['prefreeze', 'prefreeze-b8', 'air', 'air-rest', 'air-grobx', 'h412-s1', 'b8bb-s1', 'h412-s2', 'b8bb-s2']
 SESSION2 = ['h412-s2', 'b8bb-s2']
 
 
