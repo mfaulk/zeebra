@@ -1127,6 +1127,15 @@ impl<const N: usize, F: FiniteField> MonicBasis<N, F> {
         self.refresh_sparse_terms();
     }
 
+    /// #2754: the serial closure on support lists searches for reducers among `G_min` alone
+    /// ([`F4Reduction::minimal_reducers`](super::F4Reduction::minimal_reducers)). A no-op
+    /// without the index.
+    pub(crate) fn keep_minimal_reducers(&mut self) {
+        if let Some(index) = self.sparse_terms.as_mut() {
+            index.keep_minimal();
+        }
+    }
+
     /// Whether the serial closure can run on support lists.
     pub fn indexes_sparse_terms(&self) -> bool {
         self.sparse_terms

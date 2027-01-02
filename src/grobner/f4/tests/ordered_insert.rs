@@ -385,3 +385,16 @@ fn test_the_team_setup_matches_the_serial_setup() {
         }
     }
 }
+
+/// #2754: under lex `F4Reduction::minimal_reducers` is inert, the same basis and statistics: there a
+/// `G_min` reducer's tail multiplied this chain's closure past 20,000 rows.
+#[test]
+fn test_minimal_reducers_are_inert_under_lex() {
+    let lex = |reducers: bool| {
+        let mut options = F4Options::conventional();
+        options.reduction.minimal_reducers = reducers;
+        f4_with_options(&wide_chain::<40>(), MonomialOrder::Lexicographic, &options)
+            .expect("within limits")
+    };
+    assert_eq!(lex(true), lex(false));
+}

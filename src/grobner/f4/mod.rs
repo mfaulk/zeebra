@@ -722,6 +722,16 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
     }
     if options.reduction.sparse_symbolic {
         monic.index_sparse_terms();
+        // #2754: graded only. Under lex a reducer's tail is not bounded by its lead's degree, and
+        // a newer `G_min` reducer's tail can multiply the closure (chain-40 passed 20,000 rows).
+        if options.reduction.minimal_reducers
+            && matches!(
+                order,
+                MonomialOrder::GradedReverseLexicographic | MonomialOrder::GradedLexicographic
+            )
+        {
+            monic.keep_minimal_reducers();
+        }
     }
     if options.diagnostics.measure_divmask {
         // Calibrated from the system as read, not from the basis as it grows: thresholds that move
@@ -756,6 +766,7 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
         None => {
             let seeded = PairQueue::scheduled_in(options.pairs.schedule, order)
                 .with_sparse_leads(sparse_leads)
+                .with_minimal_pairs(options.pairs.minimal_pairs)
                 .seeded_with(
                     &leads,
                     &term_counts,
@@ -781,6 +792,7 @@ fn f4_run<const N: usize, F: FiniteField, O: BatchObserver<N, F>>(
                 checkpoint.track_handled,
             )
             .with_sparse_leads(sparse_leads)
+            .with_minimal_pairs(options.pairs.minimal_pairs)
         }
     };
     let mut cache = ReducerCache::new(options.reduction.reducer_cache);
