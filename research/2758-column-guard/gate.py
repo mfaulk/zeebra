@@ -59,6 +59,8 @@ JOBS = {
     # Re-read, staged after `ab`: busy SMT siblings flagged all ten of its attempts at 32 workers.
     'ab32-reread': (5, 300, 270, [('wide', C.WIDE, [32], PAIR, lambda: [C.BB]),
                                   ('seed', C.WIDE, [32], PAIR, lambda: [S1])]),
+    # Re-read, staged after `b8`: busy siblings flagged three of its four attempts, both `guard`'s.
+    'b8-reread': (2, 2000, 3630, [('b8', B8, [32], PAIR, lambda: [C.B8])]),
 }
 ORDER = list(JOBS)
 
