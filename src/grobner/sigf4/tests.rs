@@ -549,7 +549,11 @@ fn test_live_budget_does_not_depend_on_the_worker_count() {
         let (result, s) = sig_f4_reported(&system, GREVLEX, &one);
         let basis = result.expect("the default budget suffices");
         let peak = s.claim_peak_live_bytes;
-        assert_eq!(s.claim_peak_scratch_bytes, 0, "one worker holds no scratch");
+        // #2772: the serial band's four-row accumulator is the one scratch a worker holds.
+        assert!(
+            s.claim_peak_scratch_bytes == 0 || s.band_rows > 0,
+            "one worker holds no scratch but the band's"
+        );
         for (workers, parallel_cascade) in
             [(1, true), (2, false), (4, true), (16, false), (16, true)]
         {
@@ -2244,6 +2248,42 @@ fn test_the_cascade_band_is_on_by_default() {
     };
     let (_, statistics) = sig_f4_reported(&katsura::<7, Mersenne31>(), GREVLEX, &cascade);
     assert!(statistics.band_rows > 0);
+}
+
+/// #2772: the default share admits a dense lane batch, so dense MQ at BabyBear with every batch
+/// in the lane sweeps, serially and in the parallel cascade, every row it sweeps with no share
+/// asked, and keeps the batches and basis.
+#[test]
+fn test_the_default_band_admits_dense_lane_batches() {
+    use crate::fields::BabyBear;
+    let lane = SigF4Options {
+        tuning: crate::grobner::sigf4::SignatureTuning {
+            prime31_lane_min_reuse: 0,
+            ..(SigF4Options::default()).tuning
+        },
+        lane_min_entries: 0,
+        ..SigF4Options::default()
+    };
+    let every = SigF4Options {
+        tuning: crate::grobner::sigf4::SignatureTuning {
+            band_min_sparse_percent: 0,
+            ..(lane.clone()).tuning
+        },
+        ..lane.clone()
+    };
+    for seed in 0..3 {
+        let dense = dense_quadratics::<7, BabyBear>(seed);
+        let all = band_agrees(&dense, &every);
+        assert!(all > 0);
+        assert_eq!(band_agrees(&dense, &lane), all, "serial, seed {seed}");
+        let all = cascade_band_agrees(&dense, &every, 4).0;
+        assert_eq!(
+            cascade_band_agrees(&dense, &lane, 4).0,
+            all,
+            "cascade, seed {seed}"
+        );
+    }
+    assert_eq!(SigF4Options::default().band_min_sparse_percent, 0);
 }
 
 /// #1649: the parallel cascade with `keep_cascade` against the same cascade without it and
