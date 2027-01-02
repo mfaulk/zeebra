@@ -556,7 +556,7 @@ struct DivmaskProbe<const N: usize> {
 }
 
 /// The variables `monomial` has a nonzero exponent in, folded onto 128 bits by index modulo 128.
-pub(super) fn folded_support<const N: usize>(monomial: &Monomial<N>) -> u128 {
+pub(crate) fn folded_support<const N: usize>(monomial: &Monomial<N>) -> u128 {
     let mut folded = 0u128;
     for (index, &exponent) in monomial.exponents().iter().enumerate() {
         folded |= u128::from(exponent != 0) << (index % 128);
