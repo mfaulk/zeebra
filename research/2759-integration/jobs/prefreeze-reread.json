@@ -1,0 +1,168 @@
+{
+ "schema": "bench-job-manifest-v1",
+ "mode": "publication",
+ "context": {
+  "issue": 2759,
+  "agent": "agent-ae1af81cf86ee5d2a@m49-i-integration",
+  "job": "m49-i-prefreeze-reread"
+ },
+ "arms": [
+  {
+   "name": "guard32-z0",
+   "library": "zeebra",
+   "contract": "T-GB",
+   "configuration": "dispatcher",
+   "commit": "8e34a8d0542903af8c7d6d39fb2be3ebd24477b1",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/59cf4c56f4f019332539923a232a00023bf90320bca80916dc01a953cee3e2f4/m34_matrix",
+   "sha256": "59cf4c56f4f019332539923a232a00023bf90320bca80916dc01a953cee3e2f4",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 8e34a8d0542903af8c7d6d39fb2be3ebd24477b1 | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix; layout N: cargo rustc --release --locked -j24 --example m34_matrix -- -C link-arg=-Wl,--shuffle-sections=.text*=N (tools/guard_protocol.py build)"
+   },
+   "workers": [
+    32
+   ],
+   "instances": [
+    "babybear/gen-chandrasekhar-h-11",
+    "babybear/katsura-12",
+    "w59/eco-12",
+    "w59/eco-13",
+    "w59/gen-chandrasekhar-h-11"
+   ],
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--wall-s",
+    "300",
+    "--engine",
+    "adaptive"
+   ]
+  },
+  {
+   "name": "guard32-final",
+   "library": "zeebra",
+   "contract": "T-GB",
+   "configuration": "dispatcher",
+   "commit": "ca5e56c3ab7184efdbc63ce7e1d6ff4cee317ee4",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/805b7d8a2b75131ff128d03694af5477f390cc60407e29e1634d8152faf354a1/m34_matrix",
+   "sha256": "805b7d8a2b75131ff128d03694af5477f390cc60407e29e1634d8152faf354a1",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive ca5e56c3ab7184efdbc63ce7e1d6ff4cee317ee4 | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix; layout N: cargo rustc --release --locked -j24 --example m34_matrix -- -C link-arg=-Wl,--shuffle-sections=.text*=N (tools/guard_protocol.py build)"
+   },
+   "workers": [
+    32
+   ],
+   "instances": [
+    "babybear/gen-chandrasekhar-h-11",
+    "babybear/katsura-12",
+    "w59/eco-12",
+    "w59/eco-13",
+    "w59/gen-chandrasekhar-h-11"
+   ],
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--wall-s",
+    "300",
+    "--engine",
+    "adaptive"
+   ]
+  }
+ ],
+ "instances": [
+  {
+   "name": "babybear/gen-chandrasekhar-h-11",
+   "params": {
+    "id": "gen-chandrasekhar-h-11@babybear"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/5ca4c64873b385b20d8a18f41e1f994a7c5fe52c3d872d063e4bf7e1bc194b02/babybear__gen-chandrasekhar-h-11.record.record.json",
+     "sha256": "5ca4c64873b385b20d8a18f41e1f994a7c5fe52c3d872d063e4bf7e1bc194b02"
+    }
+   }
+  },
+  {
+   "name": "babybear/katsura-12",
+   "params": {
+    "id": "katsura-12@babybear"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/570c82259c45783e81f8f6166bbaf49f3ca95be9b8dca0b294416eb8c3f9bed3/babybear__katsura-12.record.record.json",
+     "sha256": "570c82259c45783e81f8f6166bbaf49f3ca95be9b8dca0b294416eb8c3f9bed3"
+    }
+   }
+  },
+  {
+   "name": "w59/eco-12",
+   "params": {
+    "id": "eco-12@w59"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/2d543343679a8f60513a9ca3c50975ecfb739cc1710984bb4eaab8485773f71f/w59__eco-12.record.record.json",
+     "sha256": "2d543343679a8f60513a9ca3c50975ecfb739cc1710984bb4eaab8485773f71f"
+    }
+   }
+  },
+  {
+   "name": "w59/eco-13",
+   "params": {
+    "id": "eco-13@w59"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/f8d7c502da90ceb6967635a3c2cd79ab75a095dffb652ad97bf1e15b886dc0b1/w59__eco-13.record.record.json",
+     "sha256": "f8d7c502da90ceb6967635a3c2cd79ab75a095dffb652ad97bf1e15b886dc0b1"
+    }
+   }
+  },
+  {
+   "name": "w59/gen-chandrasekhar-h-11",
+   "params": {
+    "id": "gen-chandrasekhar-h-11@w59"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/b6ba7cc21f2917e3b4da815fbdcac47999c5c3866b35e58ef5783728e46a1bab/w59__gen-chandrasekhar-h-11.record.record.json",
+     "sha256": "b6ba7cc21f2917e3b4da815fbdcac47999c5c3866b35e58ef5783728e46a1bab"
+    }
+   }
+  }
+ ],
+ "run": {
+  "workers": [
+   32
+  ],
+  "cpus": "8-39",
+  "placement": "whole-ccd",
+  "repetitions": 2,
+  "interleave": "rotate",
+  "seeds": [
+   0
+  ],
+  "retries": 0,
+  "mode_wait_seconds": 1800,
+  "limits": {
+   "wall_seconds": 330,
+   "kill_after_seconds": 30,
+   "rss_bytes": 68719476736,
+   "memory_max_bytes": 73014444032,
+   "live_bytes": null,
+   "output_bytes": 1073741824,
+   "aggregate_wall_seconds": 480
+  }
+ }
+}
