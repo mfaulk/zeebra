@@ -5,7 +5,7 @@
 | `babybear/eco-12` | 32 | 0.983 [0.979, 1.015] (3) | - | - | - | screen | pass |
 | `babybear/eco-13` | 1 | 1.000 [0.998, 1.011] (12) | 1.007 [1.004, 1.012] (9) | 0.0052 | 1.0288 | layout | pass |
 | `babybear/eco-13` | 8 | 1.000 [0.998, 1.001] (3) | - | - | - | screen | pass |
-| `babybear/eco-13` | 32 | 1.005 [0.993, 1.017] (2) | - | - | - | screen | **short**: 2 clean pairs of the default links |
+| `babybear/eco-13` | 32 | 1.005 [0.993, 1.010] (9) | - | - | - | screen | pass |
 | `babybear/eco-14` | 1 | 0.992 [0.991, 0.993] (3) | - | - | - | screen | pass |
 | `babybear/eco-14` | 8 | 0.985 [0.984, 0.989] (3) | - | - | - | screen | pass |
 | `babybear/eco-14` | 32 | 0.989 [0.986, 0.991] (3) | - | - | - | screen | pass |
@@ -75,4 +75,4 @@
 
 - 1 workers, 24 cells: geometric mean 0.9912 against 1.01, set pass; 24 pass.
 - 8 workers, 24 cells: geometric mean 0.9899 against 1.01, set pass; 24 pass.
-- 32 workers, 24 cells: geometric mean not scored against 1.01, set due; 23 pass, 1 short.
+- 32 workers, 24 cells: geometric mean 0.9962 against 1.01, set pass; 24 pass.
