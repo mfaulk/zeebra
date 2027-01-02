@@ -415,6 +415,11 @@ Before any Gröbner basis, both functions propagate what the inputs force (#2745
 multiple of itself plus terms in forced wires. The bits of a sum `Σ c·2^(e_i)·b_i` are forced when
 each has its own `b_i² − b_i` constraint and `Σ 2^(e_i)` is below the characteristic. That bound is
 what makes them unique: 31 bits over BabyBear can wrap, and there the question goes to the basis.
+When those rules stall, the rows whose unforced terms are all constant multiples of single unforced
+wires are solved together (#2763): a wire left alone in a row of their reduced echelon form is
+forced. A coefficient that is a forced wire is not a constant, so such a row waits until its term
+is forced outright. This carries halo2's Poseidon gadget, whose partial rounds mix three unknown
+state words in three rows, from the message to the digest.
 Range checks and bit decompositions, which stopped a single basis at 8 to 16 bits
 ([#2742's comparison with cvc5](../research/2742-cvc5-finite-fields.md)), are usually decided
 this way. A wire that propagation leaves out may still be forced, and the basis decides.

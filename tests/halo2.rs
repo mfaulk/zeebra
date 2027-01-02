@@ -11,7 +11,7 @@ use zeebra::{
     },
     halo2::{Cell, Column, Halo2, Halo2Error, Source},
     r1cs::ImportLimits,
-    uniqueness::{unique_at, Uniqueness},
+    uniqueness::{forced_wires, unique_at, unique_everywhere, Uniqueness},
     FiniteField, KnownOrder, One, Zero,
 };
 
@@ -185,6 +185,21 @@ fn test_the_poseidon_gadget_accepts_its_witness_only() {
         .unwrap();
     assert_eq!(recovered.as_slice(), &witness[1..]);
     assert_eq!(recovered[variable(instance(0, 0))], cells[&instance(0, 0)]);
+    // The partial rounds' linear rows, solved three at a time, carry the message to the digest
+    // without a Gröbner basis (#2763).
+    let wire = |cell| circuit.column_of(cell).unwrap() as u32;
+    let (words, digest) = (
+        [wire(advice(0, 0)), wire(advice(1, 0))],
+        wire(instance(0, 0)),
+    );
+    assert_eq!(forced_wires(&expansion, &words).unwrap().len(), 141);
+    let witness: [PallasFq; 141] = witness[1..].try_into().unwrap();
+    let options = SolveOptions::default();
+    let mut rng = StdRng::seed_from_u64(2763);
+    let at = unique_at::<141, 142, _, _>(&expansion, &words, digest, &witness, &options, &mut rng);
+    assert_eq!(at, Ok(Uniqueness::Forced));
+    let everywhere = unique_everywhere::<141, 281, _>(&expansion, &words, digest, &options.f4);
+    assert_eq!(everywhere, Ok(true));
     // One state word in the middle of the permutation.
     *cells.get_mut(&advice(1, 20)).unwrap() += PallasFq::one();
     assert!(!failing(&circuit, &cells).is_empty());
