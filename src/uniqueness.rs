@@ -4,7 +4,7 @@
 //! Both questions take an [`Expansion`], so they serve R1CS, CCS and ACIR alike. Both rest on one
 //! certificate: for a system `S` and a difference `d`, `1 ∈ ⟨S, 1 − t·d⟩` exactly when `d` vanishes
 //! on every solution of `S` over the algebraic closure. Before it, [`forced_wires`] propagates what
-//! the inputs force by two rules that need no basis (#2745).
+//! the inputs force by rules that need no basis (#2745, #2763).
 
 use std::fmt;
 
@@ -208,14 +208,17 @@ pub fn unique_everywhere<const N: usize, const M: usize, F: KnownOrder>(
     Ok(classify_ideal(&basis, ORDER) == IdealClass::Unit)
 }
 
-/// The wires that `inputs` force by two rules that need no Gröbner basis, the inputs included, in
+/// The wires that `inputs` force by three rules that need no Gröbner basis, the inputs included, in
 /// increasing order. Each rule is a proof over every extension of the field:
 ///
 /// - a polynomial `c·w + g` with `c` a nonzero constant, `w` not in `g` and every variable of `g`
 ///   forced, forces `w`;
 /// - a polynomial whose unforced terms are `c·2^(e_i)·b_i`, with distinct `e_i`, each `b_i` with
 ///   its own `b_i² − b_i`, and `Σ 2^(e_i)` below the characteristic, forces every `b_i`: the bits
-///   are 0 or 1, and that sum of distinct bit patterns cannot wrap.
+///   are 0 or 1, and that sum of distinct bit patterns cannot wrap;
+/// - the polynomials whose unforced terms are each a constant times one unforced variable, solved
+///   together, force every variable left alone in a row of their reduced echelon form. A term
+///   whose coefficient is a forced wire is not linear in this sense.
 ///
 /// A wire left out may still be forced; [`unique_at`] and [`unique_everywhere`] decide that.
 ///
@@ -260,17 +263,127 @@ fn propagate<const N: usize, F: KnownOrder>(
         })
         .collect();
     let powers = powers_of_two::<F>();
-    let mut changed = true;
-    while changed {
-        changed = false;
-        for p in &expansion.polynomials {
-            for i in newly_forced(p, &known, &bits, &powers) {
-                known[i] = true;
-                changed = true;
+    loop {
+        let mut changed = true;
+        while changed {
+            changed = false;
+            for p in &expansion.polynomials {
+                for i in newly_forced(p, &known, &bits, &powers) {
+                    known[i] = true;
+                    changed = true;
+                }
             }
         }
+        // The linear rows together, only once the single-row rules stall: it is the dearer rule.
+        let forced = linear_block_forced(&expansion.polynomials, &known);
+        if forced.is_empty() {
+            return known;
+        }
+        for i in forced {
+            known[i] = true;
+        }
     }
-    known
+}
+
+/// The unforced terms of `p` as `(variable, coefficient)`, if each is a constant times one unforced
+/// variable to the first power.
+fn unforced_linear<const N: usize, F: FiniteField>(
+    p: &MultivariatePolynomial<N, F>,
+    known: &[bool],
+) -> Option<Vec<(usize, F)>> {
+    let mut linear: Vec<(usize, F)> = vec![];
+    for (monomial, coefficient) in p.terms().iter() {
+        let mut unknown = monomial
+            .exponents()
+            .iter()
+            .enumerate()
+            .filter(|(i, e)| **e > 0 && !known[*i]);
+        let Some((i, &e)) = unknown.next() else {
+            continue;
+        };
+        if e != 1 || monomial.degree() != 1 || unknown.next().is_some() {
+            return None;
+        }
+        linear.push((i, *coefficient));
+    }
+    Some(linear)
+}
+
+/// The unforced variables that the rows linear in them fix together: those alone in a row of the
+/// reduced row echelon form of their coefficients. The forced terms are the right-hand side, so
+/// each such variable is a function of forced ones, over every extension of the field.
+fn linear_block_forced<const N: usize, F: FiniteField>(
+    polynomials: &[MultivariatePolynomial<N, F>],
+    known: &[bool],
+) -> Vec<usize> {
+    // Sparse rows sorted by variable, kept fully reduced: each pivot appears in its own row only.
+    let mut reduced: Vec<Vec<(usize, F)>> = vec![];
+    for p in polynomials {
+        let Some(mut row) = unforced_linear(p, known) else {
+            continue;
+        };
+        // One unknown is the defined-wire rule's, and it has already run.
+        if row.len() < 2 {
+            continue;
+        }
+        row.sort_unstable_by_key(|(i, _)| *i);
+        for pivot_row in &reduced {
+            let (pivot, _) = pivot_row[0];
+            if let Some(&(_, c)) = row.iter().find(|(i, _)| *i == pivot) {
+                row = axpy(&row, -c, pivot_row);
+            }
+        }
+        let Some(&(pivot, lead)) = row.first() else {
+            continue;
+        };
+        let scale = lead.inverse();
+        for (_, c) in &mut row {
+            *c *= scale;
+        }
+        for other in &mut reduced {
+            if let Some(&(_, c)) = other.iter().find(|(i, _)| *i == pivot) {
+                *other = axpy(other, -c, &row);
+            }
+        }
+        reduced.push(row);
+    }
+    reduced
+        .iter()
+        .filter(|row| row.len() == 1)
+        .map(|row| row[0].0)
+        .collect()
+}
+
+/// `x + a·y` for sparse rows sorted by variable, without zero entries.
+fn axpy<F: FiniteField>(x: &[(usize, F)], a: F, y: &[(usize, F)]) -> Vec<(usize, F)> {
+    let mut sum = Vec::with_capacity(x.len() + y.len());
+    let (mut i, mut j) = (0, 0);
+    while i < x.len() || j < y.len() {
+        let (v, c) = match (x.get(i), y.get(j)) {
+            (Some(&(u, c)), Some(&(v, _))) if u < v => {
+                i += 1;
+                (u, c)
+            }
+            (Some(&(u, c)), Some(&(v, d))) if u == v => {
+                i += 1;
+                j += 1;
+                (u, c + a * d)
+            }
+            (_, Some(&(v, d))) => {
+                j += 1;
+                (v, a * d)
+            }
+            (Some(&(u, c)), None) => {
+                i += 1;
+                (u, c)
+            }
+            (None, None) => unreachable!(),
+        };
+        if !c.is_zero() {
+            sum.push((v, c));
+        }
+    }
+    sum
 }
 
 /// Whether `p` is a nonzero multiple of `x_i² − x_i`.
@@ -295,29 +408,16 @@ fn powers_of_two<F: KnownOrder>() -> Vec<F> {
         .collect()
 }
 
-/// The unforced variables one polynomial forces, by either rule of [`forced_wires`].
+/// The unforced variables one polynomial forces, by the first two rules of [`forced_wires`].
 fn newly_forced<const N: usize, F: KnownOrder>(
     p: &MultivariatePolynomial<N, F>,
     known: &[bool],
     bits: &[bool],
     powers: &[F],
 ) -> Vec<usize> {
-    // The unforced terms, each of which must be one unforced variable to the first power.
-    let mut linear: Vec<(usize, F)> = vec![];
-    for (monomial, coefficient) in p.terms().iter() {
-        let mut unknown = monomial
-            .exponents()
-            .iter()
-            .enumerate()
-            .filter(|(i, e)| **e > 0 && !known[*i]);
-        let Some((i, &e)) = unknown.next() else {
-            continue;
-        };
-        if e != 1 || monomial.degree() != 1 || unknown.next().is_some() {
-            return vec![];
-        }
-        linear.push((i, *coefficient));
-    }
+    let Some(linear) = unforced_linear(p, known) else {
+        return vec![];
+    };
     match linear[..] {
         [] => vec![],
         [(i, _)] => vec![i],
