@@ -1,0 +1,136 @@
+{
+ "schema": "bench-job-manifest-v1",
+ "mode": "publication",
+ "context": {
+  "issue": 2759,
+  "agent": "agent-ae1af81cf86ee5d2a@m49-i-integration",
+  "job": "m49-i-b8bb-s2"
+ },
+ "arms": [
+  {
+   "name": "b8-z0",
+   "library": "zeebra",
+   "contract": "T-GB",
+   "configuration": "dispatcher",
+   "commit": "8e34a8d0542903af8c7d6d39fb2be3ebd24477b1",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/59cf4c56f4f019332539923a232a00023bf90320bca80916dc01a953cee3e2f4/m34_matrix",
+   "sha256": "59cf4c56f4f019332539923a232a00023bf90320bca80916dc01a953cee3e2f4",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 8e34a8d0542903af8c7d6d39fb2be3ebd24477b1 | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix; layout N: cargo rustc --release --locked -j24 --example m34_matrix -- -C link-arg=-Wl,--shuffle-sections=.text*=N (tools/guard_protocol.py build)"
+   },
+   "workers": [
+    32
+   ],
+   "instances": [
+    "babybear/bilinear-8x8-s1"
+   ],
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--task",
+    "gb",
+    "--engine",
+    "adaptive",
+    "--wall-s",
+    "3600",
+    "--live-budget-mb",
+    "68720",
+    "--matrix-side",
+    "100000000",
+    "--conversion-mb",
+    "68720",
+    "--conversion-dimension",
+    "40000",
+    "--memory-ceiling",
+    "{rss_bytes}"
+   ]
+  },
+  {
+   "name": "b8-final",
+   "library": "zeebra",
+   "contract": "T-GB",
+   "configuration": "dispatcher",
+   "commit": "ca5e56c3ab7184efdbc63ce7e1d6ff4cee317ee4",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/805b7d8a2b75131ff128d03694af5477f390cc60407e29e1634d8152faf354a1/m34_matrix",
+   "sha256": "805b7d8a2b75131ff128d03694af5477f390cc60407e29e1634d8152faf354a1",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive ca5e56c3ab7184efdbc63ce7e1d6ff4cee317ee4 | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix; layout N: cargo rustc --release --locked -j24 --example m34_matrix -- -C link-arg=-Wl,--shuffle-sections=.text*=N (tools/guard_protocol.py build)"
+   },
+   "workers": [
+    32
+   ],
+   "instances": [
+    "babybear/bilinear-8x8-s1"
+   ],
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--task",
+    "gb",
+    "--engine",
+    "adaptive",
+    "--wall-s",
+    "3600",
+    "--live-budget-mb",
+    "68720",
+    "--matrix-side",
+    "100000000",
+    "--conversion-mb",
+    "68720",
+    "--conversion-dimension",
+    "40000",
+    "--memory-ceiling",
+    "{rss_bytes}"
+   ]
+  }
+ ],
+ "instances": [
+  {
+   "name": "babybear/bilinear-8x8-s1",
+   "params": {
+    "id": "bilinear-8x8-s1@babybear"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/ee00d7f2cfbffbf70d7007301ba088dc48902c341a748db96f9ab5761412bc91/babybear__bilinear-8x8-s1.record.json",
+     "sha256": "ee00d7f2cfbffbf70d7007301ba088dc48902c341a748db96f9ab5761412bc91"
+    }
+   }
+  }
+ ],
+ "run": {
+  "workers": [
+   32
+  ],
+  "cpus": "8-39",
+  "placement": "whole-ccd",
+  "repetitions": 3,
+  "interleave": "rotate",
+  "seeds": [
+   0
+  ],
+  "retries": 0,
+  "mode_wait_seconds": 1800,
+  "limits": {
+   "wall_seconds": 3630,
+   "kill_after_seconds": 30,
+   "rss_bytes": 68719476736,
+   "memory_max_bytes": 73014444032,
+   "live_bytes": null,
+   "output_bytes": 1073741824,
+   "aggregate_wall_seconds": 6660
+  }
+ }
+}
