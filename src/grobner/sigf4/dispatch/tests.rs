@@ -2741,4 +2741,58 @@ fn test_the_one_pass_scan_matches_the_three_walk_reference() {
     same(&planted);
 }
 
+/// #2755: the scan on a team, forced below its size threshold, is bit-identical to the three-walk
+/// reference on the dispatch corpus at every team size, the constant-term and pure-power rows included.
+#[test]
+fn test_the_team_scan_matches_the_three_walk_reference() {
+    use crate::{fields::BabyBear, grobner::sigf4::tests::chandrasekhar_h};
+    fn same<const N: usize, F: FiniteField>(system: &[MultivariatePolynomial<N, F>]) {
+        let bits = u32::try_from(8 * std::mem::size_of::<F>()).unwrap_or(u32::MAX);
+        for count in [2, 3, 8, 32] {
+            let team = super::scan_features_on(system, count, bits, 0);
+            assert_eq!(team, reference_scan(system, count, bits), "{count} workers");
+        }
+    }
+    same(&eco::<13, BabyBear>());
+    same(&katsura::<12, Goldilocks>());
+    same(&noon::<9, BabyBear>());
+    same(&dense_quadratic::<11, BabyBear>(1));
+    same(&chandrasekhar_h::<12, BabyBear>());
+    same(&dense::<12, Zp32003>(24, 2, 7));
+    same(&dense::<7, Zp32003>(28, 6, 1784));
+    same(&sparse_seeded::<14, BabyBear>(7, 17, 150, 3));
+    same(&seeded_bilinear::<16, BabyBear>(4, 0));
+    same(&kipnis_shamir::<14, Zp32003>(6, 6, 5, 3, 1));
+    let planted: Vec<MultivariatePolynomial<6, Zp32003>> = dense::<6, Zp32003>(10, 2, 11)
+        .into_iter()
+        .map(|g| {
+            let value = g.eval(&(1..=6).map(Zp32003::new).collect::<Vec<_>>());
+            g - MultivariatePolynomial::new(&[(crate::Monomial::new(&[0; 6]), value)])
+        })
+        .collect();
+    same(&planted);
+    // A nonzero constant among the generators covers every variable.
+    let mut constant = katsura::<7, Zp32003>();
+    constant.push(MultivariatePolynomial::new(&[(
+        crate::Monomial::new(&[0; 7]),
+        Zp32003::new(5),
+    )]));
+    same(&constant);
+}
+
+/// #2755: a team of one, or an input under the threshold, scans on the calling thread and
+/// agrees with the reference; the threshold is what keeps small inputs off a team.
+#[test]
+fn test_the_scan_stays_serial_under_its_threshold() {
+    let system = katsura::<9, Zp32003>();
+    let terms: usize = system.iter().map(|p| p.terms().len()).sum();
+    assert!(terms * 9 < super::SCAN_TEAM_MIN_EXPONENTS);
+    for count in [1, 8] {
+        assert_eq!(
+            super::scan_features_on(&system, count, 32, super::SCAN_TEAM_MIN_EXPONENTS),
+            reference_scan(&system, count, 32)
+        );
+    }
+}
+
 mod rules;
