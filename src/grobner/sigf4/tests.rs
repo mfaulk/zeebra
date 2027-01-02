@@ -549,7 +549,11 @@ fn test_live_budget_does_not_depend_on_the_worker_count() {
         let (result, s) = sig_f4_reported(&system, GREVLEX, &one);
         let basis = result.expect("the default budget suffices");
         let peak = s.claim_peak_live_bytes;
-        assert_eq!(s.claim_peak_scratch_bytes, 0, "one worker holds no scratch");
+        // #2772: the serial band's four-row accumulator is the one scratch a worker holds.
+        assert!(
+            s.claim_peak_scratch_bytes == 0 || s.band_rows > 0,
+            "one worker holds no scratch but the band's"
+        );
         for (workers, parallel_cascade) in
             [(1, true), (2, false), (4, true), (16, false), (16, true)]
         {

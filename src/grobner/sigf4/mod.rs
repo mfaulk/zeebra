@@ -835,8 +835,9 @@ pub struct SigF4Statistics {
     /// (the serial one since #962). The same at every worker count (#1271).
     pub claim_peak_live_bytes: usize,
     /// The most bytes any batch's schedule held beyond those: the workspaces past the first, the
-    /// pre-reduced rows and the parallel cascade's coordination slots. Never charged, and zero on
-    /// one worker's serial cascade. An upper bound: a pre-reduced row is freed once finished.
+    /// pre-reduced rows, the parallel cascade's coordination slots and the serial band's four-row
+    /// accumulator. Never charged, and zero on one worker's serial cascade when no batch bands.
+    /// An upper bound: a pre-reduced row is freed once finished.
     pub claim_peak_scratch_bytes: usize,
     /// Parallel cascade only: phase A's wall and the cascade pass's, summed over batches.
     pub claim_phase_a: Duration,
