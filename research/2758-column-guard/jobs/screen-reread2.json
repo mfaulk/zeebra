@@ -1,0 +1,112 @@
+{
+ "schema": "bench-job-manifest-v1",
+ "mode": "publication",
+ "context": {
+  "issue": 2758,
+  "agent": "gleaming-riding-toucan@m49-s-column-guard",
+  "job": "guard-screen-reread2-guard"
+ },
+ "arms": [
+  {
+   "name": "guard32-z0",
+   "library": "zeebra",
+   "contract": "T-GB",
+   "configuration": "dispatcher",
+   "commit": "8e34a8d0542903af8c7d6d39fb2be3ebd24477b1",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/59cf4c56f4f019332539923a232a00023bf90320bca80916dc01a953cee3e2f4/m34_matrix",
+   "sha256": "59cf4c56f4f019332539923a232a00023bf90320bca80916dc01a953cee3e2f4",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 8e34a8d0542903af8c7d6d39fb2be3ebd24477b1 | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix; layout N: cargo rustc --release --locked -j24 --example m34_matrix -- -C link-arg=-Wl,--shuffle-sections=.text*=N (tools/guard_protocol.py build)"
+   },
+   "workers": [
+    32
+   ],
+   "instances": [
+    "babybear/eco-13"
+   ],
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--wall-s",
+    "300",
+    "--engine",
+    "adaptive"
+   ]
+  },
+  {
+   "name": "guard32-guard",
+   "library": "zeebra",
+   "contract": "T-GB",
+   "configuration": "dispatcher",
+   "commit": "31e043a967fbceedc4b13e0dc05b9bc24235bc73",
+   "binary": "/buildcache/bench-jobs/pinned/sha256/8c719159f93231e3be6a323c12ae7cca19d59625c9c0f75fda01fcbff7cd9494/m34_matrix",
+   "sha256": "8c719159f93231e3be6a323c12ae7cca19d59625c9c0f75fda01fcbff7cd9494",
+   "build": {
+    "profile": "release",
+    "flags": "thin LTO, codegen-units 16 (Cargo.toml)",
+    "recipe": "git archive 31e043a967fbceedc4b13e0dc05b9bc24235bc73 | tar -x; RUSTC_WRAPPER=\"\" CARGO_INCREMENTAL=0 cargo build --release --locked -j24 --example m34_matrix; layout N: cargo rustc --release --locked -j24 --example m34_matrix -- -C link-arg=-Wl,--shuffle-sections=.text*=N (tools/guard_protocol.py build)"
+   },
+   "workers": [
+    32
+   ],
+   "instances": [
+    "babybear/eco-13"
+   ],
+   "argv": [
+    "--catalog",
+    "{inputs[record]}",
+    "--id",
+    "{id}",
+    "--workers",
+    "{workers}",
+    "--wall-s",
+    "300",
+    "--engine",
+    "adaptive"
+   ]
+  }
+ ],
+ "instances": [
+  {
+   "name": "babybear/eco-13",
+   "params": {
+    "id": "eco-13@babybear"
+   },
+   "inputs": {
+    "record": {
+     "path": "/buildcache/bench-jobs/pinned/sha256/87054ff23a6163dd8e4e5a84e060cee35b9c7b264223f1e083a6c3bf9fdaaac7/babybear__eco-13.record.record.json",
+     "sha256": "87054ff23a6163dd8e4e5a84e060cee35b9c7b264223f1e083a6c3bf9fdaaac7"
+    }
+   }
+  }
+ ],
+ "run": {
+  "workers": [
+   32
+  ],
+  "cpus": "8-39",
+  "placement": "whole-ccd",
+  "repetitions": 4,
+  "interleave": "rotate",
+  "seeds": [
+   0
+  ],
+  "retries": 0,
+  "mode_wait_seconds": 1800,
+  "limits": {
+   "wall_seconds": 330,
+   "kill_after_seconds": 30,
+   "rss_bytes": 68719476736,
+   "memory_max_bytes": 73014444032,
+   "live_bytes": null,
+   "output_bytes": 1073741824,
+   "aggregate_wall_seconds": 420
+  }
+ }
+}
