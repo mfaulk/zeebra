@@ -1,0 +1,13 @@
+diff --git a/examples/m34_matrix.rs b/examples/m34_matrix.rs
+index 79b6521a..62a10431 100644
+--- a/examples/m34_matrix.rs
++++ b/examples/m34_matrix.rs
+@@ -3189,7 +3189,7 @@ macro_rules! full_shapes {
+ macro_rules! kernel_shapes {
+     ($callback:ident) => {
+         $callback! {
+-            "2147483647" => Zp2147483647: [9, 11, 12, 13],
++            "2147483647" => Zp2147483647: [5, 7, 11, 20],
+             "2013265921" => BabyBear: [9, 11, 12, 13],
+             "18446744073709551557" => Zp18446744073709551557: [9, 11, 12, 13],
+             "18446744069414584321" => PrimeFieldElement64<18446744069414584321>: [11, 12]
